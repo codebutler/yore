@@ -21,7 +21,12 @@ import type { UiEnvironmentServices } from "../../ui-environment.ts";
 import { FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE, WINDOW_BODY_LAYOUT } from "../frame-defaults.ts";
 import { domFontFamily, setFauxBoldFace } from "./dom-fonts.ts";
 import { renderStyledText } from "./dom-styled-text.ts";
-import { withDesktopWebChrome } from "./web-view-document.ts";
+import {
+  frameSource,
+  sandboxTokens,
+  withDesktopWebChrome,
+  withNavigationReports,
+} from "./web-view-document.ts";
 import { documentHtml } from "./rich-text-document.ts";
 import { readRichDocument } from "../rich-text-blocks-read.ts";
 import { WINDOW_TYPOGRAPHY } from "../../font-assets.ts";
@@ -94,7 +99,6 @@ import type {
   WidgetKind,
   GlyphState,
   WebViewMessage,
-  WebViewSandbox,
 } from "../types.ts";
 import type {
   DesktopKeySample,
@@ -112,7 +116,7 @@ import { richTextDebug, richTextDebugEnabled } from "./rich-text-debug.ts";
 import { pdfBytesFromTallElement } from "./pdf-raster.ts";
 import { printSubtree } from "./print.ts";
 import { CodeEditorSurface } from "./code-editor.ts";
-import { wireIframeNav } from "./web-view-navigation.ts";
+import { type PageNavigation, reportedNavigation, wireIframeNav } from "./web-view-navigation.ts";
 import { DomCanvasSurface } from "./canvas-surface.ts";
 import type { CanvasKitLoader } from "./canvas-presentation.ts";
 import { TerminalSurface, type TerminalSurfaceEvents } from "./terminal-surface.ts";
@@ -1108,8 +1112,12 @@ function elementFor(
       return document.createElement("div");
     case "media-player":
       return document.createElement(content.mediaType === "audio" ? "audio" : "video");
-    case "web-view":
-      return document.createElement("iframe");
+    case "web-view": {
+      // Sandboxed from the start: no page of it ever loads without.
+      const frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", sandboxTokens(undefined));
+      return frame;
+    }
     case "rich-text-editor":
     case "code-editor":
       return document.createElement("div");
@@ -1159,17 +1167,6 @@ function observedBoxSize(
     width: element.clientWidth || element.getBoundingClientRect().width,
     height: element.clientHeight || element.getBoundingClientRect().height,
   };
-}
-
-/** The iframe `sandbox` attribute for a WebView's permissions (absent: no
- *  attribute, so the page is not sandboxed). */
-function sandboxTokens(sandbox: WebViewSandbox | undefined): string | undefined {
-  if (!sandbox) return undefined;
-  const tokens: string[] = [];
-  if (sandbox.scripts) tokens.push("allow-scripts");
-  if (sandbox.sameOrigin) tokens.push("allow-same-origin");
-  if (sandbox.forms) tokens.push("allow-forms");
-  return tokens.join(" ");
 }
 
 function setStyle(style: CSSStyleDeclaration, name: string, value: string | undefined): void {
@@ -2044,22 +2041,30 @@ function applyContent(
       element.style.imageRendering = changes.mediaPixelated ? "pixelated" : "auto";
   }
   if (element instanceof HTMLIFrameElement) {
+    // Before the page: the flags are read as a load starts.
+    if ("webSandbox" in changes) element.setAttribute("sandbox", sandboxTokens(changes.webSandbox));
     const hasSource = "webSource" in changes;
     const hasDocument = "webDocument" in changes;
-    if (hasSource && changes.webSource !== undefined) {
+    const source =
+      hasSource && changes.webSource !== undefined
+        ? frameSource(changes.webSource, document.baseURI)
+        : null;
+    if (source !== null) {
       element.removeAttribute("srcdoc");
-      element.src = changes.webSource;
+      element.src = source;
     } else if (hasDocument && changes.webDocument !== undefined) {
+      if (changes.webHeld) setInert(element, "loading", true);
       element.removeAttribute("src");
-      element.srcdoc = changes.webDesktopChrome
+      const page = changes.webDesktopChrome
         ? withDesktopWebChrome(changes.webDocument)
         : changes.webDocument;
+      element.srcdoc = element.sandbox.contains("allow-scripts")
+        ? withNavigationReports(page)
+        : page;
     } else {
       if (hasSource) element.removeAttribute("src");
       if (hasDocument) element.removeAttribute("srcdoc");
     }
-    if ("webSandbox" in changes)
-      setAttribute(element, "sandbox", sandboxTokens(changes.webSandbox));
   }
   if ("headingLevel" in changes) {
     if (changes.headingLevel === undefined) element.removeAttribute("aria-level");
@@ -2191,8 +2196,9 @@ function applyControl(attachment: Attachment, changes: Partial<ControlState>): v
 }
 
 /** Why a subtree is inert: the semantic flag, a disabled element with no
- *  native disabled state, or both. */
-const inertReasons = new WeakMap<HTMLElement, { semantic: boolean; disabled: boolean }>();
+ *  native disabled state, or a held page (`webHeld`) that is not loaded. */
+type InertReason = "semantic" | "disabled" | "loading";
+const inertReasons = new WeakMap<HTMLElement, Partial<Record<InertReason, boolean>>>();
 
 /** Whether a browser focuses `element` without a tabindex (a control, a link,
  *  an editable region). */
@@ -2203,11 +2209,11 @@ function nativelyFocusable(element: HTMLElement): boolean {
   );
 }
 
-function setInert(subtree: HTMLElement, reason: "semantic" | "disabled", on: boolean): void {
-  const reasons = inertReasons.get(subtree) ?? { semantic: false, disabled: false };
+function setInert(subtree: HTMLElement, reason: InertReason, on: boolean): void {
+  const reasons = inertReasons.get(subtree) ?? {};
   reasons[reason] = on;
   inertReasons.set(subtree, reasons);
-  subtree.inert = reasons.semantic || reasons.disabled;
+  subtree.inert = Object.values(reasons).includes(true);
 }
 
 function applySemantics(
@@ -3032,9 +3038,15 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     const onLoad = () => {
       tree.events({ type: "web-view-load", id: attachment.id });
     };
+    const onNavigation = (navigation: PageNavigation) => {
+      tree.events({ type: "web-view-navigation", id: attachment.id, navigation });
+    };
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
-      if (isWebViewMessage(event.data)) {
+      // Both are null for a sender that is gone and a frame that is out.
+      if (!event.source || event.source !== frame.contentWindow) return;
+      const navigation = reportedNavigation(event.data);
+      if (navigation) onNavigation(navigation);
+      else if (isWebViewMessage(event.data)) {
         tree.events({
           type: "web-view-message",
           id: attachment.id,
@@ -3048,31 +3060,15 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       frame.removeEventListener("load", onLoad);
       window.removeEventListener("message", onMessage);
     });
-    attachment.capabilityDisposers.push(
-      wireIframeNav(attachment.element, {
-        onLink: (href) => {
-          tree.events({
-            type: "web-view-navigation",
-            id: attachment.id,
-            navigation: { type: "link", href },
-          });
-        },
-        onPost: (fields, action) => {
-          tree.events({
-            type: "web-view-navigation",
-            id: attachment.id,
-            navigation: { type: "form", verb: "POST", fields, action },
-          });
-        },
-        onGet: (fields, action) => {
-          tree.events({
-            type: "web-view-navigation",
-            id: attachment.id,
-            navigation: { type: "form", verb: "GET", fields, action },
-          });
-        },
-      }),
-    );
+    attachment.capabilityDisposers.push(wireIframeNav(frame, onNavigation));
+    // After it, so the page's links are heard of from its first press on.
+    const usable = () => {
+      setInert(frame, "loading", false);
+    };
+    frame.addEventListener("load", usable);
+    attachment.capabilityDisposers.push(() => {
+      frame.removeEventListener("load", usable);
+    });
   }
   if (snapshot.kind === "rich-text-editor") {
     const profile = snapshot.state.content.richTextProfile;
@@ -3606,8 +3602,6 @@ function richTextCommand(
       };
     }
     case "export-pdf":
-      // The browser prints through window.print, never a page-image PDF.
-      if (action.page) throw new Error("DOM rich-text PDF export has no print page setup");
       return {
         type: "rich-text",
         result: {
@@ -4190,8 +4184,9 @@ function installEventRouting(
     }
     const exported = result.export?.download;
     if (exported) {
+      // Only bytes: the type is told below, and a page would be one of ours.
       const blob = new Blob([Uint8Array.from(exported.bytes).buffer], {
-        type: exported.mime,
+        type: "application/octet-stream",
       });
       const url = URL.createObjectURL(blob);
       source.fileDragBlobUrl = url;
@@ -5726,7 +5721,8 @@ export class DomWidgetRenderer
         if (!(element instanceof HTMLIFrameElement)) {
           throw new Error("web-view-post-message command requires an iframe element");
         }
-        element.contentWindow?.postMessage(command.message, location.origin, [...command.transfer]);
+        // A page that listens runs scripts, so its origin has no name to address.
+        element.contentWindow?.postMessage(command.message, "*", [...command.transfer]);
         return { type: "none" };
       }
       case "terminal-surface":
@@ -5862,6 +5858,49 @@ function remoteDomHit(x: number, y: number): RemoteDomHit | null {
       )
         path.push(current.id);
       return { tree, target, path };
+    }
+  }
+  return null;
+}
+
+/** `DesktopProbe.at` over the mounted trees. Unlike a press it looks past the
+ *  roots in `skip`: the mode asking covers the screen with its own. */
+export function domDesktopProbe(
+  x: number,
+  y: number,
+  skip: ReadonlySet<WidgetId> = new Set(),
+): { root: WidgetId; path: WidgetId[] } | null {
+  const owner = (element: Element): { tree: DomTree; id: WidgetId } | null => {
+    for (const tree of mountedTrees) {
+      if (tree.stopped) continue;
+      const id = tree.elements.get(domInputOwner(element));
+      if (id !== undefined && tree.attachments.has(id)) return { tree, id };
+    }
+    return null;
+  };
+  const inShadow = (element: Element): Element[] => {
+    // A shadow root also answers with what lies over it from outside.
+    const inner = element.shadowRoot
+      ?.elementsFromPoint(x, y)
+      .find((candidate) => candidate.getRootNode() === element.shadowRoot);
+    return inner ? [...inShadow(inner), element] : [element];
+  };
+  for (const top of document.elementsFromPoint(x, y)) {
+    for (const deepest of inShadow(top)) {
+      for (let node: Element | null = deepest; node; ) {
+        const hit = owner(node);
+        if (hit) {
+          if (skip.has(hit.tree.rootId)) break;
+          const path: WidgetId[] = [];
+          for (let id: WidgetId | null = hit.id; id !== null; ) {
+            path.unshift(id);
+            id = hit.tree.attachments.get(id)?.parent ?? null;
+          }
+          return { root: hit.tree.rootId, path };
+        }
+        const parent: Node | null = node.parentNode;
+        node = parent instanceof ShadowRoot ? parent.host : node.parentElement;
+      }
     }
   }
   return null;

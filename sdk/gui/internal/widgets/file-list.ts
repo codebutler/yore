@@ -6,6 +6,7 @@
 import { signal } from "../../../std/signal.ts";
 import { fileRows, folderSpec, resolveFolder } from "../file-rows.ts";
 import type { FileHost } from "../host-services.ts";
+import { keepOrigin, type WorkOrigin } from "../../../platform/work-origin.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 import { itemAt } from "../../../std/array.ts";
@@ -43,6 +44,8 @@ export class FileList extends Widget {
   #files: readonly string[] = [];
   #value: string | null = null;
   #generation = 0;
+  /** Who has the folder read: for them, whoever shows the list. */
+  #asked: WorkOrigin = keepOrigin();
   #loaded = false;
   #hooked = false;
   readonly #change = new Listeners<(value: string | null) => void>();
@@ -129,6 +132,7 @@ export class FileList extends Widget {
    *  lists nothing. */
   reload(): this {
     const at = ++this.#generation;
+    this.#asked = keepOrigin();
     const services = this.hostServices;
     if (services) this.#read(services.files, at);
     else if (!this.#hooked) {
@@ -145,7 +149,9 @@ export class FileList extends Widget {
     const folder = resolveFolder(files, this.#folder);
     const pattern = this.#pattern;
     const listed =
-      files && folder !== null ? files.listFolder(folder).catch(() => []) : Promise.resolve([]);
+      files && folder !== null
+        ? this.#asked(() => files.listFolder(folder)).catch(() => [])
+        : Promise.resolve([]);
     void listed.then((entries) => {
       if (at !== this.#generation || this.lifecycle === "disposed") return;
       this.#files = fileRows(entries, pattern);

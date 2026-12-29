@@ -99,10 +99,16 @@ test("a carried project runs its carried libraries, under this realm's import ro
   const text = serializeProject(project);
   setImportRoots({ libraries: "/Users/someone/Libraries" });
   try {
-    const program = await installedAppProgram("/Apps/Program.wap", "Program", "/Apps", undefined, {
+    const carried = {
       text: () => Promise.resolve(text),
       libraries: { "@libraries/Library.wrench": "class Library {}" },
-    })();
+    };
+    const load = (shipped?: boolean) =>
+      installedAppProgram("/Apps/Program.wap", "Program", "/Apps", undefined, carried, shipped)();
+    const program = await load();
+    // Trusted only when the package says it is the desktop's own.
+    expect(program.shipped).toBeUndefined();
+    expect((await load(true)).shipped).toBe(true);
     expect(program.file).toBeUndefined();
     expect(program.libraries).toEqual({
       "/Users/someone/Libraries/Library.wrench": "class Library {}",
@@ -172,4 +178,16 @@ test("a shipped project is trusted only when every library it runs ships too", a
     await vfs.dispose();
     await rm(rootDirectory, { recursive: true, force: true });
   }
+});
+
+test("only an app built with its project is a package; a file run as a program is asked about", async () => {
+  const text = serializeProject(blankProject());
+  const libraries = { "@libraries/Cards.wrench": "" };
+  const carried = { text: () => Promise.resolve(text), libraries };
+  const load = (admit?: AdmitProgram) =>
+    installedAppProgram("/a/Feeds.wap", "Feeds", "/a", undefined, carried, false, admit)();
+  const built = await load();
+  expect([built.packaged, built.source]).toEqual([true, undefined]);
+  const file = await load(() => Promise.resolve());
+  expect([file.packaged, file.source]).toEqual([undefined, { text, libraries }]);
 });

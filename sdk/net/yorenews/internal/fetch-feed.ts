@@ -3,6 +3,7 @@
 // links and HTML against the feed's own address. The parse is the pure
 // sdk/lib/rss.ts.
 
+import { portableLinkBase } from "../../../platform/portable-link-base.ts";
 import { parseFrontmatter } from "../../../lib/blog/posts.ts";
 import {
   absolutizeItemHtml,
@@ -11,6 +12,7 @@ import {
   type RssFeed,
   type RssItem,
 } from "../../../lib/rss.ts";
+import { webFetch } from "../../../platform/web-fetch.ts";
 
 function looksLikeMarkdown(type: string, src: string): boolean {
   const t = type.toLowerCase();
@@ -40,15 +42,10 @@ function safeLink(url: string | undefined, base: URL): string | undefined {
 }
 
 /** Whether an entry's out-of-line body may be fetched: only from the feed's
- *  own site. On the web that is the feed's origin over http(s); a feed served
- *  from the site's own files (the native desktop's `file:` root) may read only
- *  under that root. So a feed cannot make the reader fetch a local file, a
- *  loopback service or another host (SSRF). */
-function sameSite(src: URL, base: URL, root: URL): boolean {
-  if (base.protocol === "http:" || base.protocol === "https:")
-    return src.protocol === base.protocol && src.origin === base.origin;
-  if (base.protocol === "file:") return src.protocol === "file:" && src.href.startsWith(root.href);
-  return false;
+ *  own origin, over http(s). So a feed cannot make the reader fetch a local
+ *  file, a loopback service or another host (SSRF). */
+function sameSite(src: URL, base: URL): boolean {
+  return /^https?:$/.test(base.protocol) && src.origin === base.origin;
 }
 
 /** What a feed loader answers: the part of a fetch Response the reader reads. */
@@ -75,29 +72,24 @@ export type FeedLoader = (url: string, options?: FeedLoadOptions) => Promise<Fee
 export interface FeedSource {
   /** Loads an address; `fetch` without the cache by default. */
   readonly load?: FeedLoader;
-  /** The site's root a relative feed resolves against (this module's site by default). */
+  /** The site's root a relative feed resolves against (`siteRoot()` by default). */
   readonly root?: string;
 }
 
 const webLoad: FeedLoader = (url, options) =>
-  fetch(url, { cache: "no-cache", ...(options?.noRedirects ? { redirect: "error" } : {}) });
+  webFetch(url, { cache: "no-cache", ...(options?.noRedirects ? { redirect: "error" } : {}) });
 
-async function fillOutOfLineContent(
-  item: RssItem,
-  base: URL,
-  root: URL,
-  load: FeedLoader,
-): Promise<void> {
+async function fillOutOfLineContent(item: RssItem, base: URL, load: FeedLoader): Promise<void> {
   const src = item.contentSrc;
   if (!src) return;
   try {
     const srcUrl = resolveUrl(src, base);
-    if (!sameSite(new URL(srcUrl), base, root)) return;
+    if (!sameSite(new URL(srcUrl), base)) return;
     // No redirects: a same-site address must not bounce the read elsewhere.
     // A loader that followed one anyway is checked by where it ended.
     const res = await load(srcUrl, { noRedirects: true });
     if (!res.ok) return;
-    if (res.url && !sameSite(new URL(res.url), base, root)) return;
+    if (res.url && !sameSite(new URL(res.url), base)) return;
     const raw = await res.text();
     if (looksLikeMarkdown(item.contentType || "", src)) {
       const { body } = parseFrontmatter(raw);
@@ -117,8 +109,15 @@ async function fillOutOfLineContent(
   }
 }
 
-/** The site's root (where blog/ and apps/ sit), from this module's address. */
-const SITE_ROOT = new URL("../../../../", import.meta.url);
+/** Where blog/ and apps/ sit, from this module's address. */
+const OWN_ROOT = new URL("../../../../", import.meta.url);
+
+/** The site's root: the one a page was served from. A program on disk reads
+ *  the public one, for no package holds the blog: it is over 150 MB with its
+ *  pictures, and has a new post most days. */
+function siteRoot(): string {
+  return /^https?:$/.test(OWN_ROOT.protocol) ? OWN_ROOT.href : portableLinkBase();
+}
 
 /**
  * Fetch + parse one RSS/Atom feed, dereference Atom `<content src>`, and
@@ -129,14 +128,12 @@ const SITE_ROOT = new URL("../../../../", import.meta.url);
 export async function fetchRssFeed(url: string, source: FeedSource = {}): Promise<RssFeed> {
   const load = source.load ?? webLoad;
   // A relative feed (the built-in dev blog, "blog/feed.xml") is the site's
-  // own: resolve it against the site root this module is served from, not
-  // the page. The native desktop has no page, and its fetch refused it.
-  const root = new URL(source.root ?? SITE_ROOT);
-  const base = new URL(url, root);
+  // own, not the page's: a program has no page.
+  const base = URL.canParse(url) ? new URL(url) : new URL(url, source.root ?? siteRoot());
   const res = await load(base.href);
   if (!res.ok) throw new Error(`HTTP ${String(res.status)} loading ${url}`);
   const feed = parseRssFeed(await res.text(), url);
-  await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base, root, load)));
+  await Promise.all(feed.items.map((item) => fillOutOfLineContent(item, base, load)));
   const resolve = (rel: string) => resolveUrl(rel, base);
   for (const item of feed.items) {
     if (item.format === "html") item.body = absolutizeItemHtml(item.body, resolve);

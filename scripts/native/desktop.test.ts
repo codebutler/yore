@@ -189,8 +189,8 @@ const gpuTest =
 gpuTest(
   "native host capabilities drive paired shared renderer frames without idle redraw",
   async () => {
-    const { createNativeRenderer, decodeNativeDesktopPng, nativeControlBounds } =
-      await import("./desktop.ts");
+    const { createNativeRenderer, nativeControlBounds } = await import("./desktop.ts");
+    const { decodeNativeDesktopPng } = await import("../../sdk/platform/native/desktop-image.ts");
     const { themePalette } = await import("../../sdk/platform/theme-palette.ts");
     const { Box } = await import("../../sdk/gui/internal/widgets/box.ts");
     const { Button } = await import("../../sdk/gui/internal/widgets/button.ts");

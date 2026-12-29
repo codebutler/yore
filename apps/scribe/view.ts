@@ -186,7 +186,7 @@ function dictionaryPaneView(onInsert: (s: Snippet) => unknown): Box {
   const list = new Box().grow().minH(0).scrollY().thinScrollbar();
   for (const group of tree) list.child(dictGroupView(group, onInsert));
   if (tree.length <= 1) {
-    list.child(new EmptyState("No app has declared a scriptable surface yet."));
+    list.child(new EmptyState("No scriptable apps"));
   }
   return new Box().flexCol().grow().minW(0).minH(0).background(bgWindow()).clip().child(list);
 }
@@ -520,13 +520,11 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         return opts.onRun();
       }),
     runCommand("stop", "Stop", "stop", "Run")
-      .tooltip("Stop the script and reset its VM")
       .bindEnabled(busy)
       .onRun(() => {
         return opts.onStop();
       }),
     runCommand("reset-vm", "Reset VM", "reload", "Run")
-      .tooltip("Reset the VM (clears all defined vars and classes)")
       .bindEnabled(notBusy)
       .onRun(() => {
         return opts.onResetVm();
@@ -646,7 +644,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     if (replaced) replLanguage.documentReplaced();
   });
 
-  const globalsText = new Text("Run a script to inspect its globals.")
+  const globalsText = new Text("No globals")
     .style("codeBlock")
     .mono()
     .size(12)
@@ -670,7 +668,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     try {
       const globals = await opts.inspectGlobals();
       if (generation === inspectorGeneration && !pause.get()) {
-        globalsText.text(globals ? formatGlobals(globals) : "Run a script to inspect its globals.");
+        globalsText.text(globals ? formatGlobals(globals) : "No globals");
       }
     } catch {
       if (generation === inspectorGeneration) globalsText.text("VM unavailable.");

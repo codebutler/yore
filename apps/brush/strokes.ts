@@ -15,8 +15,10 @@
 //     line/rect/ellipse   → { start: {x,y}, end: {x,y} }
 //     fill                → { point: {x,y} }
 //     clear               → no op fields
-//     image               → { dataURL }  (full-canvas baseline blit — the
-//                            host's pre-share artwork, seeded once at start)
+//     image               → { dataURL, end: {x: width, y: height} }
+//                           (full-board baseline blit — the shared part of
+//                            the host's pre-share artwork, seeded once at
+//                            start; `end` is that part's size, and the board's)
 
 import type { BrushDraft } from "./brush-window.ts";
 import type { CanvasPixels } from "../../sdk/gui/toolkit.ts";
@@ -36,15 +38,54 @@ export interface StrokeEnvelope extends BrushDraft {
   ts?: number;
 }
 
-export function readBrushPixels(target: CanvasDrawing): CanvasPixels {
+/** What a stroke is drawn on: a picture, or the part of one that is shared. */
+interface StrokeTarget extends Pick<
+  CanvasDrawing,
+  "width" | "height" | "paint" | "writePixels" | "decodeImage"
+> {
+  /** Its pixels, all of them unless a part is named. */
+  readPixels(x?: number, y?: number, width?: number, height?: number): CanvasPixels;
+}
+
+export interface BoardSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The upper-left part of `target` that others see and draw on: a stroke, a
+ *  fill or a clear on it leaves the rest of the picture as it is. */
+export function sharedPart(target: CanvasDrawing, board: BoardSize): StrokeTarget {
+  const width = Math.min(board.width, target.width);
+  const height = Math.min(board.height, target.height);
+  if (width === target.width && height === target.height) return target;
+  return {
+    width,
+    height,
+    paint: (draw) => {
+      target.paint((painter) => {
+        painter.save();
+        painter.clipRect(0, 0, width, height);
+        draw(painter);
+        painter.restore();
+      });
+    },
+    readPixels: (x = 0, y = 0, w = width, h = height) => target.readPixels(x, y, w, h),
+    writePixels: (pixels) => {
+      target.writePixels(pixels);
+    },
+    decodeImage: (bytes) => target.decodeImage(bytes),
+  };
+}
+
+export function readBrushPixels(target: StrokeTarget): CanvasPixels {
   return target.readPixels();
 }
 
-export function writeBrushPixels(target: CanvasDrawing, pixels: CanvasPixels): void {
+export function writeBrushPixels(target: StrokeTarget, pixels: CanvasPixels): void {
   target.writePixels(pixels);
 }
 
-export function fillBrushSurface(target: CanvasDrawing, color: string): void {
+export function fillBrushSurface(target: StrokeTarget, color: string): void {
   target.paint((p) => {
     p.clear(Color.hex(color));
   });
@@ -60,12 +101,7 @@ export function pickBrushColor(target: CanvasDrawing, x: number, y: number): str
   return pickColorAt(target.readPixels(x, y, 1, 1), 0, 0);
 }
 
-export function floodBrushSurface(
-  target: CanvasDrawing,
-  x: number,
-  y: number,
-  color: string,
-): void {
+export function floodBrushSurface(target: StrokeTarget, x: number, y: number, color: string): void {
   const pixels = readBrushPixels(target);
   if (floodFill(pixels, x, y, color)) writeBrushPixels(target, pixels);
 }
@@ -87,16 +123,16 @@ function dataUrlFromPng(bytes: Uint8Array): string {
   return `data:image/png;base64,${btoa(binary)}`;
 }
 
-export function decodeBrushImage(target: CanvasDrawing, source: string): Bitmap {
+export function decodeBrushImage(target: StrokeTarget, source: string): Bitmap {
   return target.decodeImage(bytesFromImageSource(source));
 }
 
-export function encodeBrushSurface(target: CanvasDrawing): string {
-  return dataUrlFromPng(target.encodePng());
+export function encodeBrushSurface(target: CanvasDrawing, part?: BoardSize): string {
+  return dataUrlFromPng(target.encodePng(part));
 }
 
 function paintStroke(
-  target: CanvasDrawing,
+  target: StrokeTarget,
   color: string,
   size: number,
   draw: (painter: Painter, paint: Paint) => void,
@@ -112,13 +148,7 @@ function paintStroke(
   });
 }
 
-function paintStamp(
-  target: CanvasDrawing,
-  color: string,
-  size: number,
-  x: number,
-  y: number,
-): void {
+function paintStamp(target: StrokeTarget, color: string, size: number, x: number, y: number): void {
   const rect = stampBounds(x, y, size);
   target.paint((painter) => {
     painter.drawRect(
@@ -131,7 +161,7 @@ function paintStamp(
   });
 }
 
-export function applyStroke(stroke: StrokeEnvelope, target: CanvasDrawing): void {
+export function applyStroke(stroke: StrokeEnvelope, target: StrokeTarget): void {
   const color = stroke.tool === "eraser" ? ERASER_COLOR : stroke.color;
   const size = stroke.tool === "pencil" ? 1 : stroke.size || 1;
 

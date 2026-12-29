@@ -1,11 +1,11 @@
 import { environmentOf } from "../../../gui/environment.ts";
 import { hasWindowPresentation } from "./window-presentation-state.ts";
-import { noteWindowDeparture } from "./window-departures.ts";
+import { noteWindowDeparture, noteWindowLeaving } from "./window-departures.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
 
-import { bringToFront, maximizedRect, snapRectFor, workingArea } from "./index.ts";
+import { bringToFront, maximizedRect, rememberedPlace, snapRectFor, workingArea } from "./index.ts";
 import { isClusterDetached, saveClusterOpenState } from "./cluster.ts";
 import { confirmDialog } from "../../dialog.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
@@ -40,6 +40,7 @@ import { windowSystem as frameSystem } from "../../../gui/internal/widgets/windo
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { addEditCommands } from "../../../gui/internal/edit-commands.ts";
+import { goesWith, ownersOf } from "./owned-windows.ts";
 import { addHistoryCommand } from "./history-command.ts";
 import { bindProgramHistory } from "./program-history.ts";
 import {
@@ -179,12 +180,16 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     // The canonical sheet: a question about ONE window's unsaved work, attached
     // to that window so every other window stays usable while it's up. (Off
     // screen — quitApp on a minimized window — openDialog falls back to modal.)
-    return confirmDialog(`"${win.label()}" has unsaved changes. Close anyway?`, {
-      parent: win,
-      title: "Unsaved changes",
-      okLabel: "Close",
-      cancelLabel: "Cancel",
-    });
+    return confirmDialog(
+      `Close without saving? Unsaved changes in “${win.label()}” will be lost.`,
+      {
+        parent: win,
+        title: "Unsaved Changes",
+        okLabel: "Close Without Saving",
+        cancelLabel: "Cancel",
+        defaultButton: "cancel",
+      },
+    );
   }
 
   function hideWindowGroup(value: Window, opts: { skipDirtyCheck?: boolean } = {}): void {
@@ -291,10 +296,12 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     if (animating(win)) return Promise.resolve(false);
     const finish = async () => {
       const host = effects();
-      const release =
+      const capture =
         host.hostsEnabled() && !isMobile()
-          ? await host.prepareCloseCapture?.(effectMembers(clusterMembers(win)))
+          ? host.prepareCloseCapture?.(effectMembers(clusterMembers(win)))
           : undefined;
+      if (capture) noteWindowLeaving(win, capture);
+      const release = capture ? await capture : undefined;
       // Close actions (an app's onClose, a dialog's cancel, a guest's own
       // close) are semantic policy: prepareClose runs the one stored on the
       // Window, so every renderer honors them.
@@ -396,7 +403,17 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   /** Minimize every currently visible desktop window for the Show Desktop verb. */
   function minimizeAllWindows(): void {
     for (const win of windowSystem.windows().filter((win) => win.lifecycle === "mounted")) {
-      if (!frameSystem(win).frameState().minimized) minimizeWindow(win);
+      if (!goesWith(win) && !frameSystem(win).frameState().minimized) minimizeWindow(win);
+    }
+  }
+
+  /** Brings back what `win` goes with, where that is out of sight: it cannot
+   *  be shown without. */
+  function showOwners(win: Window): void {
+    for (const owner of [...ownersOf(win)].reverse()) {
+      const { minimized, collapsed } = frameSystem(owner).frameState();
+      if (collapsed) setWindowCollapsed(owner, false);
+      if (minimized) restoreWindow(owner);
     }
   }
 
@@ -409,11 +426,14 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
             .find((candidate) => minimizeId(candidate) === value)
         : value;
     if (!win || animating(win)) return;
+    showOwners(win);
     busEmit(TOPIC_WINDOW_RESTORED, win);
     {
       const host = effects();
       const members = clusterMembers(win).filter((member) => !isWindowUserClosed(member));
       for (const member of members) setAnimating(member, true);
+      // A closed window is not raised: one hidden and wanted again is open first.
+      if (!isWindowUserClosed(win)) frameSystem(win).applyFrameState({ closed: false });
       bringToFront(win, windowSystem);
       const expected = new Map(
         members.map((member) => [
@@ -457,6 +477,8 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     else maximizeWindow(win);
   }
 
+  /** The geometry animation each window is in, the last one started. */
+  const morphs = new WeakMap<Window, object>();
   function morphGeometry(win: Window, apply: () => void, front = false): void {
     const registration = windowSystem.registration(win);
     if (!registration?.current()) return;
@@ -466,7 +488,16 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       if (front && current()) bringToFront(win, windowSystem);
       return;
     }
-    setAnimating(win, true);
+    // One that turns the window back ends the one before it, which is not to
+    // say that the window has arrived.
+    const own = {};
+    morphs.set(win, own);
+    const morphing = (on: boolean) => {
+      if (morphs.get(win) !== own) return;
+      setAnimating(win, on);
+      animationState(win).morphing = on;
+    };
+    morphing(true);
     void effects()
       .morphResize(frameSystem(win).frameId(), () => {
         if (current()) apply();
@@ -474,11 +505,11 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       .then(
         () => {
           if (!current()) return;
-          setAnimating(win, false);
+          morphing(false);
           if (front) bringToFront(win, windowSystem);
         },
         (error: unknown) => {
-          if (current()) setAnimating(win, false);
+          if (current()) morphing(false);
           console.error("Window geometry animation failed", error);
         },
       );
@@ -513,7 +544,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
   function snapWindow(value: Window, region: string): void {
     const win = value;
     if (animating(win) || !win.canMaximize()) return;
-    const rect = snapRectFor(region, workingArea());
+    const rect = snapRectFor(region, workingArea(win.frame()));
     if (!rect) return;
     if (snapRegion(win) !== null && snapRegion(win) === region) {
       morphGeometry(win, () => {
@@ -545,7 +576,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
       height: null,
     };
     // The rect may hold percentages of the desktop: the frame-length route.
-    frameSystem(win).setFrameGeometry(rect);
+    frameSystem(win).setFrameGeometry(rememberedPlace(rect));
     animationState(win).preMaxRect = null;
   }
 
@@ -663,6 +694,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     minimizeWindow,
     minimizeAllWindows,
     restoreWindow,
+    showOwners,
     setWindowCollapsed,
     toggleMaximize,
     maximizeWindow,

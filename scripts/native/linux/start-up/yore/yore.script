@@ -1,0 +1,145 @@
+// Yore's start-up picture: the ground of the Log On screen with the scale at
+// its edges, and the Log On window, rolled up to its banner, where it will be
+// (log-on-screen.ts). The pictures are drawn by ../draw.ts.
+//
+// The computer's own words are shown as they are; only of what is asked for is
+// it known that it is a password. Esc is plymouth's: it shows the text.
+W = Window.GetWidth(); H = Window.GetHeight();
+// What is set outside is text.
+s = 1;
+if (yore_scale == "1.5") s = 1.5;
+if (yore_scale == "2") s = 2;
+fun whole(n) { return Math.Int(n + 0.5); }
+fun file(name) { return Image(name + "-" + s + ".png"); }
+fun put(image, x, y, z) { local.p = Sprite(image); p.SetPosition(x, y, z); return p; }
+
+// The wash: a colour goes by x*sin + y*cos of the CSS angle, so a piece of one
+// square, cut by the screen's shape and stretched, is it for every screen.
+across = W * 0.34202; down = H * 0.93969;
+ground = Image("ground.png");
+piece = ground.Crop(0, 0, whole(1024 * across / (across + down)), whole(1024 * down / (across + down)));
+kept1 = put(piece.Scale(W, H), 0, 0, 0);
+kept2 = put(file("lines").Tile(W, H), 0, 0, 1);
+
+// The scale: a mark is faint until the start has got there, and strong then.
+// Settled, all are as on the Log On screen.
+marks = Math.Int((H * 0.8 + 24 * s - 1) / (24 * s));
+FAINT = 0.3;
+tick = file("tick"); strong = file("tick-reached");
+for (i = 0; i < marks; i++) {
+  y = whole(H * 0.1) + whole(i * 24 * s);
+  left[i] = put(tick, whole(24 * s), y, 2);
+  right[i] = put(tick, W - whole(36 * s), y, 2);
+}
+fun mark(i, image, opacity) {
+  left[i].SetImage(image); left[i].SetOpacity(opacity);
+  right[i].SetImage(image); right[i].SetOpacity(opacity);
+}
+reached = -1; settled = 0;
+fun reach(count) {
+  if (settled || count == global.reached) return;
+  global.reached = count;
+  for (i = 0; i < marks; i++) {
+    if (marks - i <= count) mark(i, strong, 1); else mark(i, tick, FAINT);
+  }
+}
+fun settle() {
+  global.settled = 1;
+  for (i = 0; i < marks; i++) mark(i, tick, 1);
+}
+reach(0);
+
+// The window: its upper edge is the one of a login 307 high.
+X = whole((W - 432 * s) / 2);
+top = Math.Int((H / s - 307) / 2);
+if (top < 0) top = 0;
+Y = whole(top * s);
+mode = Plymouth.GetMode();
+title = "start";
+if (mode == "shutdown") title = "shutdown";
+if (mode == "reboot") title = "restart";
+headImage = file("head-" + title); HEAD = headImage.GetHeight();
+ROW = whole(20.8 * s); GAP = whole(10 * s); INSET = whole(20.6 * s);
+kept3 = put(headImage, X, Y, 11);
+body = Sprite(); foot = Sprite(); under = Sprite(); beside = Sprite();
+bodyImage = file("body"); footImage = file("foot"); shade = file("shadow");
+WIDTH = headImage.GetWidth(); EDGE = footImage.GetHeight(); FAR = whole(2 * s);
+fun unroll(height) {
+  if (height > 0) { body.SetImage(bodyImage.Scale(WIDTH, height)); body.SetPosition(X, Y + HEAD, 11); body.SetOpacity(1); }
+  else body.SetOpacity(0);
+  foot.SetImage(footImage); foot.SetPosition(X, Y + HEAD + height, 11);
+  local.end = Y + HEAD + height + EDGE;
+  under.SetImage(shade.Scale(WIDTH, FAR)); under.SetPosition(X + FAR, end, 10);
+  beside.SetImage(shade.Scale(FAR, end - Y - FAR)); beside.SetPosition(X + WIDTH, Y + FAR, 10);
+}
+
+// Text, from pictures of Yore's own letters: a start has no fonts. A letter
+// there is no picture of is left out.
+letters = file("glyphs"); LETTER = whole(7 * s); TALL = letters.GetHeight();
+cell[0] = letters.Crop(0, 0, LETTER, TALL);
+cell[95] = file("dot"); DOT = 95;
+pen[0] = Sprite();
+CHARS = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+for (i = 0; i < CHARS.Length(); i++) at[CHARS.CharAt(i)] = i;
+WIDE = 57;
+used = 0; had = 0;
+fun letter(index, x, y) {
+  if (!cell[index]) cell[index] = letters.Crop(index * LETTER, 0, LETTER, TALL);
+  if (!pen[used]) pen[used] = Sprite();
+  pen[used].SetImage(cell[index]); pen[used].SetPosition(x, y, 13); pen[used].SetOpacity(1);
+  global.used++;
+}
+fun write(text, x, y) {
+  for (n = 0; n < text.Length(); n++) {
+    local.c = at[text.CharAt(n)];
+    if (c > 0) letter(c, x + whole(n * 6.8333 * s), y);
+  }
+}
+// Breaks at the last blank that fits; how many lines it took.
+fun paragraph(text, y) {
+  local.lines = 0;
+  while (text.Length() > 0 && lines < 6) {
+    local.end = text.Length();
+    if (end > WIDE) { end = WIDE; while (end > 0 && text.CharAt(end) != " ") end--; if (end == 0) end = WIDE; }
+    write(text.SubString(0, end), X + INSET, y + lines * ROW);
+    if (text.CharAt(end) == " ") end++;
+    text = text.SubString(end, text.Length());
+    lines++;
+  }
+  return lines;
+}
+
+message = ""; prompt = ""; typed = -1;
+fieldImage = file("field"); field = Sprite(); caret = Sprite(file("caret"));
+fun show() {
+  global.had = used; global.used = 0;
+  y = Y + HEAD + whole(18 * s); from = y;
+  if (message != "") y += paragraph(message, y) * ROW + GAP;
+  if (typed >= 0) {
+    if (prompt != "") y += paragraph(prompt, y) * ROW + GAP;
+    write("Password:", X + INSET, y + whole(3 * s));
+    field.SetImage(fieldImage); field.SetPosition(X + whole(125 * s), y, 12); field.SetOpacity(1);
+    for (d = 0; d < typed && d < 32; d++) letter(DOT, X + whole(132 * s) + whole(d * 6.8333 * s), y + whole(10 * s));
+    caret.SetPosition(X + whole(132 * s) + whole(d * 6.8333 * s), y + whole(4 * s), 13); caret.SetOpacity(1);
+    y += whole(26 * s) + GAP;
+  } else { field.SetOpacity(0); caret.SetOpacity(0); }
+  for (i = used; i < had; i++) pen[i].SetOpacity(0);
+  if (y > from) unroll(y - Y - HEAD + whole(8 * s)); else unroll(0);
+}
+show();
+
+Plymouth.SetDisplayPasswordFunction(fun (text, bullets) { global.prompt = text; global.typed = bullets; show(); });
+Plymouth.SetDisplayNormalFunction(fun () { global.typed = -1; show(); });
+Plymouth.SetDisplayMessageFunction(fun (text) { global.message = text; show(); });
+Plymouth.SetHideMessageFunction(fun (text) { if (text == message) { global.message = ""; show(); } });
+Plymouth.SetBootProgressFunction(fun (time, part) { if (title == "start") reach(Math.Int(marks * part)); });
+gone = 0;
+if (title != "start") reach(marks);
+Plymouth.SetUpdateStatusFunction(fun (text) {
+  // hand-over, before the Log On screen takes the display.
+  if (text == "yore:log-on") { global.message = ""; global.typed = -1; show(); settle(); return; }
+  // What runs is counted down: each part that ends puts a mark out.
+  if (title == "start") return;
+  global.gone++;
+  if (gone < marks) reach(marks - gone);
+});

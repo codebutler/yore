@@ -16,7 +16,7 @@ if (!isolated) {
       new Response(child.stderr).text(),
     ]);
     expect(exitCode, `${stdout}\n${stderr}`).toBe(0);
-    expect(`${stdout}\n${stderr}`).toContain("6 pass");
+    expect(`${stdout}\n${stderr}`).toContain("9 pass");
   });
 } else {
   const { serveWorkerWebSockets } = await import("../../sdk/lib/worker-websocket.ts");
@@ -98,8 +98,29 @@ if (!isolated) {
   if (roomMock) await roomMock;
   const identityMock = mock.module("../../sdk/system/identity.ts", () => ({
     currentIdentity: () => ({ pubkey: "owner", screenName: "Owner" }),
+    publicIdentity: () => Promise.resolve({ pubkey: "owner", screenName: "Owner" }),
   }));
   if (identityMock) await identityMock;
+  // Who has proven what, by peer id, in every room; the rest have failed.
+  const proven = new Map<string, string>();
+  const proofListeners = new Set<(peer: string) => void>();
+  const proves = (peer: string, key: string | null) => {
+    if (key === null) proven.delete(peer);
+    else proven.set(peer, key);
+    for (const fn of proofListeners) fn(peer);
+  };
+  const keysMock = mock.module("../../sdk/net/peer-keys.ts", () => ({
+    peerKeys: () => ({
+      keyOf: (peer: string) => proven.get(peer) ?? null,
+      unproven: (peer: string, key: string) => (proven.get(peer) === key ? "" : "Unverified"),
+      ask() {},
+      onChange(fn: (peer: string) => void) {
+        proofListeners.add(fn);
+        return () => proofListeners.delete(fn);
+      },
+    }),
+  }));
+  if (keysMock) await keysMock;
   const buzzMock = mock.module("./buzz-bridge.ts", () => ({
     syncBuzzRoom: () => Promise.resolve(),
   }));
@@ -176,7 +197,7 @@ if (!isolated) {
       expect(state.peers.size).toBe(0);
       active.channel("match").deliverQueued({ from: "current", data: announcement });
       active.channel("presence").deliverQueued({ from: "peer", data: presence });
-      expect(state.matches.get("game")?.hostPeerId).toBe("current");
+      expect(state.matches.get("current")?.matchId).toBe("game");
       expect(state.peers.get("peer")?.screenName).toBe("Peer");
       old.deliverQueuedLeave("peer");
       expect(state.peers.has("peer")).toBe(true);
@@ -198,6 +219,88 @@ if (!isolated) {
       expect(state.routerPeerId).toBeNull();
     } finally {
       await net.leaveMatch();
+    }
+  });
+
+  test("a host in its own match with a second computer is not taken for that one", async () => {
+    try {
+      nextPeers = ["second", "host"];
+      await net.joinMatch("two-computers", "host-key", "host");
+      const state = required(net.getMatch(), "client match is active");
+      proves("second", "host-key");
+      proves("host", "host-key");
+      expect(state.routerPeerId).toBe("host");
+      // Said again of the other one, it changes nothing.
+      proves("second", "host-key");
+      expect(state.routerPeerId).toBe("host");
+    } finally {
+      proven.clear();
+      await net.leaveMatch();
+    }
+  });
+
+  test("a client plays with the peer that proves the host's key, and no other", async () => {
+    try {
+      nextPeers = ["another"];
+      await net.joinMatch("proven", "host-key");
+      const room = lastRoom("yore-doom-match-proven");
+      const state = required(net.getMatch(), "client match is active");
+      const delivered: number[] = [];
+      const socket = net.createGameSocket(net.DOOM_WSS_URL);
+      Reflect.set(socket, "onmessage", (event: MessageEvent<ArrayBuffer>) => {
+        delivered.push(...new Uint8Array(event.data).slice(4));
+      });
+      await Promise.resolve();
+      const says = (from: string, value: number) => {
+        room.packets.deliverQueued({ from, bytes: Uint8Array.of(1, 0, 0, 0, value) });
+      };
+      const out = Uint8Array.of(1, 0, 0, 0, 7, 0, 0, 0, 9);
+      proves("another", "other-key");
+      room.deliverQueuedJoin("host");
+      says("another", 1);
+      says("host", 2);
+      socket.send(out);
+      expect([state.routerPeerId, delivered, room.packets.sent]).toEqual([null, [], []]);
+      proves("host", "host-key");
+      says("another", 3);
+      says("host", 4);
+      socket.send(out);
+      expect(delivered).toEqual([4]);
+      expect(room.packets.sent.map(({ peer }) => peer)).toEqual(["host"]);
+      // The proof ends with the connection, whoever has the peer id then.
+      proves("host", null);
+      says("host", 5);
+      socket.send(out);
+      expect(delivered).toEqual([4]);
+      expect(room.packets.sent).toHaveLength(1);
+    } finally {
+      proven.clear();
+      await net.leaveMatch();
+    }
+  });
+
+  test("a match is listed under its host's name once the host has proven it", async () => {
+    try {
+      const lobby = await net.joinLobby();
+      const room = lastRoom("yore-doom-lobby");
+      const announces = (from: string, label: string) => {
+        room.channel("match").deliverQueued({
+          from,
+          data: { matchId: "game", hostPubkey: "ann", label, currentPlayers: 1, maxPlayers: 4 },
+        });
+      };
+      proves("ann", "ann");
+      announces("ann", "Ann's\ngame");
+      announces("another", "Ann's game");
+      expect(lobby.listed().map((m) => [m.hostPeerId, m.label, m.unproven])).toEqual([
+        ["ann", "Ann's game", ""],
+        ["another", "DOOM match", "Unverified"],
+      ]);
+      room.deliverQueuedLeave("ann");
+      expect(lobby.listed().map((m) => m.hostPeerId)).toEqual(["another"]);
+    } finally {
+      proven.clear();
+      await net.leaveLobby();
     }
   });
 
@@ -228,6 +331,15 @@ if (!isolated) {
       });
       await new Promise((resolve) => setTimeout(resolve, 15));
       expect(received).toEqual([[0x22, 0, 0, 0, 0xde, 0xad]]);
+
+      // The place is that peer's now, and the server's is nobody else's.
+      for (const uid of [0x22, 1])
+        room.packets.deliverQueued({
+          from: "client-peer-b",
+          bytes: new Uint8Array([1, 0, 0, 0, uid, 0, 0, 0, 0xde, 0xad]),
+        });
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      expect(received).toHaveLength(1);
 
       // Server replies to learned UID 0x22 from a SharedArrayBuffer heap slice.
       const heap = new SharedArrayBuffer(12);

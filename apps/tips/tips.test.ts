@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { tipIndexForDate } from "./tips.ts";
+import { tipIndexForDate, tipsHere } from "./tips.ts";
 
 test("same calendar day yields the same index regardless of time-of-day", () => {
   const morning = new Date(2003, 5, 14, 8, 30);
@@ -26,4 +26,12 @@ test("index always in range", () => {
 
 test("guards against an empty tip list", () => {
   expect(tipIndexForDate(new Date(2003, 0, 1), 0)).toBe(0);
+});
+
+test("a tip is told only where it is true", () => {
+  const all = tipsHere({ hasApp: () => true, yoreHome: true });
+  const bare = tipsHere({ hasApp: () => false, yoreHome: false });
+  expect(all.some((tip) => tip.includes("/mnt/yore"))).toBe(true);
+  expect(bare.length).toBeGreaterThan(10);
+  expect(bare.filter((tip) => /\/mnt\/yore|Library →|\/Home\//.test(tip))).toEqual([]);
 });

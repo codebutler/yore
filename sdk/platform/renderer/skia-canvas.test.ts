@@ -298,6 +298,7 @@ test("text-input Canvas forwards IME caret rect and composing state to Skia edit
       caret: null,
       multiline: false,
       textEntry: PROSE_TEXT_ENTRY,
+      sendsBoth: true,
     });
     expect(textInputCalls.at(-1)).toEqual({ rect: null, active: true });
 
@@ -312,6 +313,7 @@ test("text-input Canvas forwards IME caret rect and composing state to Skia edit
       caret: { left: 65, top: 85, right: 79, bottom: 105, width: 14, height: 20 },
       multiline: false,
       textEntry: PROSE_TEXT_ENTRY,
+      sendsBoth: true,
     });
     expect(textInputCalls.at(-1)).toEqual({
       rect: { left: 65, top: 85, width: 14, height: 20 },
@@ -330,6 +332,7 @@ test("text-input Canvas forwards IME caret rect and composing state to Skia edit
       caret: null,
       multiline: false,
       textEntry: PROSE_TEXT_ENTRY,
+      sendsBoth: true,
     });
   } finally {
     mounted.unmount();

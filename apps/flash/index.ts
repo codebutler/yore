@@ -3,7 +3,7 @@
 // commands (Open Movie…, Open Recent, Back to Catalog, the movie controls and
 // About in the title list), the toolbar slot, the catalog and the statusbar
 // are declared in view.ts; its FlashConsole plays movies in a Flash session
-// (sdk/lib/flash.ts: Ruffle in its own worker, on a Canvas).
+// (sdk/lib/flash.ts: Ruffle, on a Canvas).
 // The app store owns catalog fetching; the driver owns VFS, recents and the
 // commands' behavior.
 

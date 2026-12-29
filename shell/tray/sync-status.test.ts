@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { Box, Button, Text, Window } from "../../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 import { filePathOfUrl } from "../../apps/filer/file-url.ts";
 import type {
@@ -9,8 +10,9 @@ import type {
   ConflictRow,
   ShareStatusView,
 } from "../../sdk/system/sync/internal/status.ts";
-import { fileUrlForPath, renderSyncStatusBody, type SyncStatusActions } from "./sync-status.ts";
-import { syncTrayState } from "./sync.ts";
+import { fileUrlForPath } from "../../sdk/system/urls.ts";
+import { renderSyncStatusBody, type SyncStatusActions } from "./sync-status.ts";
+import { syncTrayState } from "./sync-icon.ts";
 
 function nodes(node: WidgetNode): WidgetNode[] {
   return [node, ...node.childNodes.flatMap(nodes)];
@@ -33,10 +35,19 @@ function pressButton(host: ReturnType<typeof recordingEnvironment>, button: Butt
 }
 
 describe("Sync Status window helpers and actions", () => {
+  // The last sync's time is written with the hours the user chose.
+  let releaseStorage = () => {};
+  beforeEach(() => {
+    releaseStorage = bindTestStorage(new Map());
+  });
+  afterEach(() => {
+    releaseStorage();
+  });
+
   test("fileUrlForPath encodes conflict filenames and round-trips through Filer filePathOfUrl", () => {
     const paths = [
       "/Home/Sync/Docs/notes.txt",
-      "/Home/Sync/Docs/notes (conflicted copy from Studio 2026-12-09).txt",
+      "/Home/Sync/Docs/notes (from Studio).txt",
       "/Home/Sync/Docs/100% #1 ?draft.md",
     ];
     for (const p of paths) {
@@ -73,8 +84,8 @@ describe("Sync Status window helpers and actions", () => {
     };
     const conflict: ConflictRow = {
       shareId: "s1",
-      path: "notes (conflicted copy from Studio 2026-12-09).txt",
-      absPath: "/Home/Documents/notes (conflicted copy from Studio 2026-12-09).txt",
+      path: "notes (from Studio).txt",
+      absPath: "/Home/Documents/notes (from Studio).txt",
       at: 1_700_000_000_000,
       peerHostname: "Studio",
     };
@@ -133,10 +144,7 @@ describe("Sync Status window helpers and actions", () => {
       pressButton(host, findBtn("Copy invite", 0));
       pressButton(host, findBtn("Open folder", 0));
       pressButton(host, findBtn("Open folder", 1));
-      pressButton(
-        host,
-        findBtn("notes (conflicted copy from Studio 2026-12-09).txt (from Studio)"),
-      );
+      pressButton(host, findBtn("notes (from Studio).txt (from Studio)"));
       pressButton(host, findBtn("Clear"));
       pressButton(host, findBtn("Sync Settings…"));
 
@@ -146,7 +154,7 @@ describe("Sync Status window helpers and actions", () => {
         "copy:sync:join?s=abc&k=123",
         "open:/Home/Documents",
         "open:/Home/Sync/Photos",
-        "reveal:/Home/Documents/notes (conflicted copy from Studio 2026-12-09).txt",
+        "reveal:/Home/Documents/notes (from Studio).txt",
         "clear-conflicts",
         "open-settings",
       ]);
@@ -297,5 +305,77 @@ describe("Sync Status window helpers and actions", () => {
       icon: "px-sync",
       attention: true,
     });
+    // A folder that waits for an answer comes before everything else.
+    expect(
+      syncTrayState(
+        [],
+        [{ ...share, stopped: { question: 1, why: "empty", files: 3, known: 3 } }],
+        2,
+      ),
+    ).toEqual({ label: "Sync — “Docs” stopped", icon: "px-sync", attention: true });
+  });
+
+  test("a stopped share says what happened, and its buttons answer", () => {
+    const host = recordingEnvironment();
+    const win = new Window({ frame: { name: "sync-stopped" } });
+    const body = new Box();
+    win.child(body);
+    host.environment.mount(win);
+    const share: ShareStatusView = {
+      id: "s1",
+      name: "Docs",
+      localRoot: "/Home/Sync/Docs",
+      inviteUrl: "sync:join?s=1&k=2",
+      peers: [],
+      lastSyncAt: 1000,
+      paused: false,
+      stopped: { question: 2, why: "many", files: 25, known: 40 },
+      problems: [{ path: "film.mov", why: "large" }],
+    };
+    const answers: string[] = [];
+    const actions: SyncStatusActions = {
+      togglePause: () => {},
+      copyInvite: () => {},
+      openFolder: () => {},
+      revealConflict: () => {},
+      clearConflicts: () => {},
+      openSettings: () => {},
+      answerStop: (each, answer) => void answers.push(`${each.id}:${answer}`),
+      agreeToList: (each) => void answers.push(`${each.id}:${String(each.letOut)}`),
+    };
+    try {
+      renderSyncStatusBody(body, { transfers: [], shares: [share], conflicts: [] }, actions);
+      const all = nodes(body);
+      const texts = all.filter((n): n is Text => n instanceof Text).map((t) => t.getText());
+      expect(texts).toContain("25 of 40 files are gone. Nothing was deleted on other computers.");
+      expect(texts).toContain("film.mov is larger than 64 MB and is not synced.");
+      const buttons = all.filter((n): n is Button => n instanceof Button);
+      for (const label of ["Get Them Back", "Delete Everywhere"])
+        pressButton(
+          host,
+          required(
+            buttons.find((b) => b.getText() === label),
+            label,
+          ),
+        );
+      expect(answers).toEqual(["s1:keep", "s1:delete"]);
+
+      // What only the user's own list keeps back waits for a word, too.
+      const { stopped: _, ...going } = share;
+      const held = { ...going, letOut: ["Private/"] };
+      expect(syncTrayState([], [held], 0)).toMatchObject({
+        label: "Sync — “Docs” asks",
+        attention: true,
+      });
+      renderSyncStatusBody(body, { transfers: [], shares: [held], conflicts: [] }, actions);
+      const button = nodes(body).find(
+        (n): n is Button => n instanceof Button && n.getText() === "Sync It Too",
+      );
+      pressButton(host, required(button, "Sync It Too"));
+      expect(answers.at(-1)).toBe("s1:Private/");
+    } finally {
+      win.dispose();
+      host.environment.dispose();
+    }
   });
 });

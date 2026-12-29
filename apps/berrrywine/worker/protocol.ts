@@ -122,10 +122,11 @@ export interface BootMessage {
    *  async VFS. Absent for a read-only exe location (transient C:\, no persist).
    *  Shared by structured clone (a SharedArrayBuffer isn't transferable). */
   sab?: SharedArrayBuffer;
-  /** #660: the Z:\ (host) drive's SAB — a live window onto Yore's whole VFS,
-   *  always present (browse the host from inside Windows apps). The worker's Z:
-   *  client lists/reads/writes it; the shell services it against a
-   *  vfsSyncBacking rooted at "/". */
+  /** #660: the Z:\ (host) drive's SAB — a live window onto the user's home folder
+   *  at its VFS path (browse the host from inside Windows apps). Absent for a
+   *  program that has only its own folder. The worker's Z: client
+   *  lists/reads/writes it; the shell services it against the VFS with nothing
+   *  but that folder in it. */
   hostSab?: SharedArrayBuffer;
   mode: WineRunMode;
   /** This machine's name as Yore knows it (net-fs identity) — what the guest's
@@ -336,7 +337,7 @@ export interface RunningMessage {
 /** #660: a worker SyncVfsClient parked on Atomics.wait for an FS request — the
  *  shell services it against the async VFS and notifies back. `drive` selects
  *  which servicer's SAB has the pending request: "c" = the exe folder (C:\
- *  write-through), "z" = Yore's /Home (the Z:\ live drive). Absent ⇒ "c". */
+ *  write-through), "z" = the Z:\ live drive. Absent ⇒ "c". */
 export interface GoMessage {
   type: "go";
   drive?: "c" | "z";
@@ -498,11 +499,20 @@ export interface OpenUrlMessage {
   url: string;
 }
 
+/** A file on a guest drive, by the desktop's name for it: its "/"-separated path
+ *  within the drive's folder. */
+export interface UnsavedFile {
+  drive: "c" | "z";
+  path: string;
+}
+
 /** The program exited (cleanly or by crash). `reason` is the human-readable
  *  failure line (already cleaned worker-side); null for a clean exit.
  *  `sawWindow` = at least one guest window ever appeared. */
 export interface ExitedMessage {
   type: "exited";
+  /** The files whose last changes could not be written. */
+  unsaved: UnsavedFile[];
   reason: string | null;
   sawWindow: boolean;
 }
@@ -525,6 +535,8 @@ export interface UnimplementedMessage {
 
 export interface ShutdownDoneMessage {
   type: "shutdown-done";
+  /** The files whose last changes could not be written. */
+  unsaved: UnsavedFile[];
 }
 
 /** The guest EDIT clipboard changed (a copy happened in the guest) — main

@@ -108,18 +108,13 @@ try {
     await removeButton.focus();
     await page.keyboard.press("Enter");
     const dialog = page.locator('.yore-window[app="dialog"]:visible').last();
-    await dialog.getByText(new RegExp(`Remove the downloaded image.*${name}`)).waitFor();
-    await dialog.getByRole("button", { name: "OK", exact: true }).last().click();
+    await dialog.getByText(new RegExp(`Remove .*${name}`)).waitFor();
+    await dialog.getByRole("button", { name: "Remove", exact: true }).last().click();
     await label.waitFor({ state: "hidden" });
   };
   await confirmRemoval("Alpha Disk");
   await confirmRemoval("Beta Disk");
-  await sheet
-    .getByText(
-      "No disk images downloaded — a machine that needs one offers the download on Start.",
-      { exact: true },
-    )
-    .waitFor();
+  await sheet.getByText("No disk images", { exact: true }).waitFor();
   assert.equal(await sheet.getByRole("button", { name: "Remove" }).count(), 0);
 
   await sheet.evaluate((windowElement) => {

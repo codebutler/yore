@@ -14,15 +14,21 @@ name: Deploy PR preview
 # the current preview logic instead of a stale copy committed on its branch.
 # We only diff + upload files (never execute PR code) and the repo is private /
 # single-owner, so checking out the PR head here is safe.
+#
+# Only a READY PR gets a preview, or a draft with the label `preview`.
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, closed]
+    types: [opened, reopened, synchronize, ready_for_review, labeled, closed]
 
 # Serialize writes to a given PR's prefix so a rapid second push can't race the
 # purge/upload of the first. Per-PR group, and cancel the in-flight run — only
-# the latest commit's preview matters.
+# the latest commit's preview matters. Any other label deploys nothing, so it
+# gets a group of its own instead of cancelling a deploy in flight.
 concurrency:
-  group: pr-preview-${{ github.event.number }}
+  group: >-
+    ${{ github.event.action == 'labeled' && github.event.label.name != 'preview' &&
+    format('pr-preview-label-{0}', github.run_id) ||
+    format('pr-preview-{0}', github.event.number) }}
   cancel-in-progress: true
 
 permissions:
@@ -81,7 +87,11 @@ jobs:
 
   # ---- PR opened/updated: sync the diff overlay -----------------------------
   deploy:
-    if: github.event.action != 'closed'
+    if: >-
+      github.event.action != 'closed' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'preview') &&
+      (!github.event.pull_request.draft ||
+      contains(github.event.pull_request.labels.*.name, 'preview'))
     runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - name: Check provisioning

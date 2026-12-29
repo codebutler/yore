@@ -57,6 +57,7 @@ export async function startDesktop(
   options: DesktopBootOptions,
   progress: (label: string, fraction: number) => void = () => {},
   homeSeedScope?: HomeSeedScope,
+  startupItems: (onItem: (name: string) => void) => Promise<void> = runStartupItems,
 ): Promise<DesktopBoot> {
   const stops: Array<() => void | Promise<void>> = [];
   let active = true;
@@ -178,7 +179,7 @@ export async function startDesktop(
     options.platform.desktop.desktopLaidOut();
     own(initDesktopContextMenu());
     own(initWindowShortcuts());
-    own(initWindowSwitcher());
+    own(initWindowSwitcher(options.platform.desktop.ownsAltTab));
     own(initVirtualDesktops());
     own(initRunDialog());
     own(
@@ -200,7 +201,7 @@ export async function startDesktop(
     progress("Preparing Quick Launch…", 0.75);
     await desktopSession.quickLaunch.ready();
     progress("Opening startup items…", 0.85);
-    await runStartupItems((name) => {
+    await startupItems((name) => {
       progress(`Opening ${name}…`, 0.85);
     });
     desktopSession.finishBootstrap();

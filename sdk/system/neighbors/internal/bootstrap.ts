@@ -8,7 +8,10 @@
 // that the netFS backend can call when /Neighbors is first navigated.
 
 import { getState, ensureOnline, networkState } from "../../yorenet.ts";
+import { patch, remove, stat, uniqueName } from "../../files.ts";
 import { invalidate as vfsInvalidate } from "../../files/internal/changes.ts";
+import { fileOperation } from "../../files/internal/files-binding.ts";
+import { endCopies } from "../../files/internal/unfinished-copies.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
 import {
   getIdentity,
@@ -72,20 +75,52 @@ function isSharingActive() {
   return getSharingEnabledSync() && getState() === "online";
 }
 
+/** Tells the desktop's list of services (Task Manager) that this one began or
+ *  ended, where there is a desktop. */
+let servicesChanged = () => {};
+
+/** Runs neighbors as a service of the desktop. */
 export async function start() {
   if (booted) return;
+  registerService("sharing", {
+    label: "Sharing",
+    isActive: isSharingActive,
+    quit: () => setSharingEnabled(false),
+  });
+  servicesChanged = notifyServicesChanged;
+  // Copying to a neighbor is the desktop's work: only it knows which copies
+  // are still under way.
+  endCopies({
+    stat,
+    remove,
+    patch,
+    uniqueName,
+    renameById: (id, to) => fileOperation("renameById")(id, to),
+  }).catch((e: unknown) => {
+    console.warn("[net-fs] unfinished copies were not cleared away:", e);
+  });
+  await startNeighbors();
+}
+
+let files = true;
+
+/** The same with no desktop around it: a service of the computer's own. Without
+ *  `files` the others know this computer by its name, and it shares nothing. */
+export async function startNeighbors(options: { files: boolean } = { files: true }) {
+  if (booted) return;
   booted = true;
+  files = options.files;
   // Warm the machine identity so self-listing under /Neighbors and
   // client.resolvePeer → SELF work before the first announce.
   await getIdentity().catch((e: unknown) => {
     console.warn("[net-fs] identity load failed:", e);
   });
 
-  registerService("sharing", {
-    label: "Sharing",
-    isActive: isSharingActive,
-    quit: () => setSharingEnabled(false),
-  });
+  // Where another process takes the files, they are its own.
+  if (files)
+    host.restoreArrivals().catch((e: unknown) => {
+      console.warn("[net-fs] unfinished files were not cleared away:", e);
+    });
 
   // Re-render /Neighbors whenever the host roster changes.
   _unsubLobby = busOn(TOPIC_ROSTER_CHANGED, () => {
@@ -114,7 +149,7 @@ export async function start() {
     // property.on fires immediately with current value; skip the boot
     // call so we don't tear/build the lobby before the seed below.
     if (prev === undefined) return;
-    notifyServicesChanged();
+    servicesChanged();
     vfsInvalidate("/Neighbors");
     // The toggle only adds/removes the "sharing" REASON — the lobby stays up
     // while YoreNet's packet overlay remains online; file access itself
@@ -130,16 +165,22 @@ export async function start() {
   }
 }
 
+/** The others know this computer by its name still, and get nothing of it. */
+export function withholdFiles() {
+  files = false;
+  host.withhold();
+}
+
 async function startLobby() {
   try {
     await lobby.start();
-    host.start();
+    host.start({ files });
     client.start();
     overlay.start();
     // Roster may already have entries (peers' hellos arrive between
     // joinRoom and our first listener firing) — kick a re-render.
     vfsInvalidate("/Neighbors");
-    notifyServicesChanged();
+    servicesChanged();
   } catch (e) {
     console.error("[net-fs] bootstrap failed:", e);
   }
@@ -159,7 +200,7 @@ function stopLobby() {
     lobby.stop();
   } catch {}
   vfsInvalidate("/Neighbors");
-  notifyServicesChanged();
+  servicesChanged();
 }
 
 /** Undoes start() when the desktop session ends: subscriptions dropped, the
@@ -172,6 +213,7 @@ export function stop() {
   _unsubLobby = _unsubNetwork = _unsubEnabled = null;
   lobbyReasons.clear();
   if (lobby.isStarted()) stopLobby();
+  servicesChanged = () => {};
 }
 
 // Lazy dial helper. The netFS backend calls this from `list('/')` (a real

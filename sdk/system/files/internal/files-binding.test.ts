@@ -4,7 +4,13 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as files from "../../files.ts";
-import { bindFileSystem, type FileSystemHost } from "./files-binding.ts";
+import { rejection } from "../../../std/testing/promise.ts";
+import {
+  bindFileSystem,
+  checkMayGive,
+  checkMayOpen,
+  type FileSystemHost,
+} from "./files-binding.ts";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
 import { applicationVfs } from "./vfs-instance.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
@@ -41,7 +47,11 @@ const BACKENDS: Backend[] = [
         homeDirectory: () => home,
       };
       return {
-        host: createRealFileSystem({ ops, appDataRoot: join(home, "Library/Yore") }),
+        host: createRealFileSystem({
+          ops,
+          appDataRoot: join(home, "Library/Yore"),
+          closed: { yore: [] },
+        }),
         dispose: () => rm(home, { recursive: true, force: true }),
       };
     },
@@ -128,5 +138,18 @@ test("the Yore VFS keeps imported records' forks and file sessions", async () =>
   } finally {
     release();
     await instance.dispose();
+  }
+});
+
+test("a host over the computer's own files that judges none is refused, not passed", async () => {
+  const real = {
+    realPath: (path: string) => Promise.resolve(path),
+  } as unknown as FileSystemHost;
+  const release = bindFileSystem(real);
+  try {
+    for (const check of [checkMayOpen, checkMayGive])
+      expect(await rejection(check("/home/me/Documents"))).toMatchObject({ code: "EACCES" });
+  } finally {
+    release();
   }
 });

@@ -11,6 +11,8 @@
 // keeps its Undo history, restores a version, follows the file when it
 // moves and shares it in a YoreLink session.
 
+import type { FileBase } from "../../../system/files.ts";
+import { saveQueue } from "../../../system/documents/internal/save-queue.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { valueText } from "../../../std/value-text.ts";
 import type { Window } from "../../../gui/internal/widgets/window.ts";
@@ -59,6 +61,14 @@ export function decodeDocument(content: DocumentContent, body: string): JsonValu
   return JSON.parse(body) as JsonValue;
 }
 
+/** The file's text. One that holds something else (its bytes are not UTF-8)
+ *  is an error, not an empty document that saves over it. */
+function bodyText(rec: { readonly body?: unknown; readonly size?: unknown }): string {
+  if (typeof rec.body === "string") return rec.body;
+  if (typeof rec.size === "number" && rec.size > 0) throw new Error("This file is not text.");
+  return "";
+}
+
 /** The value as the file's body. */
 export function encodeDocument(content: DocumentContent, value: JsonValue): string {
   if (content === "text") return typeof value === "string" ? value : valueText(value);
@@ -67,12 +77,15 @@ export function encodeDocument(content: DocumentContent, value: JsonValue): stri
 
 /** The file system and window chrome one document uses (injected). */
 export interface DocumentFileDeps {
-  readById(id: string): Promise<{ readonly body?: unknown } | null>;
+  readById(id: string): Promise<(FileBase & { readonly body?: unknown }) | null>;
   writeById(
     id: string,
     record: Record<string, unknown>,
-    opts: { window?: Window },
-  ): Promise<unknown>;
+    opts: { window?: Window; base?: FileBase },
+  ): Promise<FileBase>;
+  /** The window's last save worked, or failed: its edits are only there. */
+  saved?(win: Window): void;
+  saveFailed?(win: Window, error: unknown): void;
   pathFor(id: string): Promise<string | null>;
   /** Follow the file by inode: a new path, or gone; returns the stop. */
   follow(id: string, on: { onPath(path: string): void; onGone(this: void): void }): () => void;
@@ -165,11 +178,32 @@ export async function openDocumentFile(
 ): Promise<OpenValueDocument> {
   const rec = await deps.readById(id);
   if (!rec) throw new Error("The file is gone.");
-  const body = typeof rec.body === "string" ? rec.body : "";
-  const value = decodeDocument(spec.content, body);
+  const value = decodeDocument(spec.content, bodyText(rec));
+  // One write at a time: the next one starts from the file the last one made,
+  // so it never takes that for another program's change.
+  const saves = saveQueue(
+    (encoded, base) => {
+      const win = windowOf();
+      return deps.writeById(
+        id,
+        { type: spec.type, creator, body: encoded },
+        { ...(base ? { base } : {}), ...(win ? { window: win } : {}) },
+      );
+    },
+    {
+      saved: () => {
+        const win = windowOf();
+        if (win) deps.saved?.(win);
+      },
+      failed: (error) => {
+        const win = windowOf();
+        if (win) deps.saveFailed?.(win, error);
+      },
+    },
+  );
+  saves.loaded(rec, encodeDocument(spec.content, value));
   let path = (await deps.pathFor(id)) ?? "";
   let pending: unknown = null;
-  let dirty = false;
   const sharing = documentSharing(spec.content, "host", {
     // Someone else's edit: the host keeps the file, so it saves it — but
     // it is not the user's edit, so the close prompt does not ask.
@@ -183,22 +217,20 @@ export async function openDocumentFile(
   });
 
   function scheduleSave(): void {
-    dirty = true;
     if (pending !== null) deps.clearTimeout(pending);
-    pending = deps.setTimeout(() => void write(), DOCUMENT_SAVE_DELAY_MS);
+    pending = deps.setTimeout(() => {
+      write().catch((error: unknown) => {
+        console.warn("[documents] save failed:", error);
+      });
+    }, DOCUMENT_SAVE_DELAY_MS);
   }
 
+  /** Resolves once the file holds the value as it is now: after a write that
+   *  is under way too. */
   async function write(): Promise<void> {
     if (pending !== null) deps.clearTimeout(pending);
     pending = null;
-    if (!dirty) return;
-    dirty = false;
-    const win = windowOf();
-    await deps.writeById(
-      id,
-      { type: spec.type, creator, body: encodeDocument(spec.content, doc.value) },
-      win ? { window: win } : {},
-    );
+    await saves.save(encodeDocument(spec.content, doc.value));
   }
 
   const doc = makeDocument(
@@ -259,10 +291,10 @@ export async function openDocumentFile(
     async apply() {
       if (pending !== null) deps.clearTimeout(pending);
       pending = null;
-      dirty = false;
       const rec = await deps.readById(id);
-      const body = typeof rec?.body === "string" ? rec.body : "";
-      replaceDocumentValue(doc, decodeDocument(spec.content, body));
+      const restored = decodeDocument(spec.content, rec ? bodyText(rec) : "");
+      saves.loaded(rec, encodeDocument(spec.content, restored));
+      replaceDocumentValue(doc, restored);
       history.sync();
     },
   };

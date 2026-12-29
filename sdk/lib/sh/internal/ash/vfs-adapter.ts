@@ -11,7 +11,9 @@ import type { SyncVfs } from "../../../../system/kernel/internal/wasi/sync-vfs.t
 // entire file into a JavaScript buffer for every small read/write.
 
 import { YoreError } from "../../../../std/errors.ts";
+import { isJoinable, joinableBlob } from "../../../../std/joinable-blob.ts";
 import type * as VfsModule from "../../../../system/files.ts";
+import { moveOne, removeOne } from "../../../../system/emulated/internal/folder.ts";
 
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";
@@ -54,6 +56,18 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     return blob.size;
   }
 
+  async function append(path: string, bytes: Uint8Array) {
+    if (!vfs.isWritablePath(path)) throw new YoreError(`Read-only path: ${path}`, "EROFS");
+    await track(async () => {
+      const writer = await vfs.openWrite(path, { append: true });
+      try {
+        await writer.write(bytes.slice());
+      } finally {
+        await writer.close();
+      }
+    });
+  }
+
   // Seeded `file:`-backed records and inline `body:` notes carry no `size`,
   // yet POSIX stat must report one (`ls -l`, and `file` says "empty" for 0).
   // Learn it from the bytes once per record version: the WASI host stats on
@@ -85,7 +99,8 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
 
   const list = async (path: string): Promise<ReturnType<SyncVfs["list"]>> => {
     if (path === DEV_DIR) return [{ name: "null", type: TYPE_FILE }];
-    const entries = await vfs.list(path);
+    // `ls` leaves the hidden ones out itself, and `rm -r` has to see them.
+    const entries = await vfs.list(path, { hidden: true });
     return entries.map((e) => {
       if (e.name === undefined) throw new TypeError("Directory entry has no name");
       return { name: e.name, type: e.type === "folder" ? TYPE_DIR : TYPE_FILE };
@@ -104,7 +119,13 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     },
     async write(path: string, offset: number, bytes: Uint8Array) {
       if (path === DEV_NULL) return bytes.length;
-      const cur = await readBlobOrEmpty(path);
+      const there = await readBlobOrEmpty(path);
+      // A large file on the computer's disk is not read to add to its end.
+      if (offset === there.size && !isJoinable(there)) {
+        await append(path, bytes);
+        return bytes.length;
+      }
+      const cur = await joinableBlob(there);
       const end = offset + bytes.length;
       await writeBlob(
         path,
@@ -119,10 +140,11 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
     },
     async truncate(path: string, size: number) {
       if (path === DEV_NULL) return;
-      const cur = await readBlobOrEmpty(path);
+      const there = await readBlobOrEmpty(path);
+      const cur = size > there.size ? await joinableBlob(there) : there;
       await writeBlob(
         path,
-        new Blob([cur.slice(0, size), new Uint8Array(Math.max(0, size - cur.size))]),
+        size > cur.size ? new Blob([cur, new Uint8Array(size - cur.size)]) : cur.slice(0, size),
       );
     },
     async mkdir(path: string) {
@@ -151,19 +173,10 @@ export function createVfsAdapter(vfs: typeof VfsModule) {
       if (!parentStat) throw new YoreError(`Missing parent: ${parent}`, "ENOENT");
       if (parentStat.type !== TYPE_DIR)
         throw new YoreError(`Not a directory: ${parent}`, "ENOTDIR");
-      const target = await stat(dst);
-      if (target) {
-        if (source.type === TYPE_DIR && target.type !== TYPE_DIR)
-          throw new YoreError("Not a directory", "ENOTDIR");
-        if (source.type !== TYPE_DIR && target.type === TYPE_DIR)
-          throw new YoreError("Is a directory", "EISDIR");
-        if (target.type === TYPE_DIR && (await list(dst)).length)
-          throw new YoreError("Directory not empty", "ENOTEMPTY");
-      }
-      await vfs.move(src, dst);
+      await moveOne(vfs, src, dst, { overwrite: true });
     },
     async remove(path: string) {
-      await vfs.remove(path);
+      await removeOne(vfs, path);
     },
   };
 

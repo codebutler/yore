@@ -27,7 +27,7 @@ export async function probeGuestMesh(room = "meshprobe") {
   const nicks = ["meshA", "meshB", "meshC"];
   const clients = await Promise.all(
     nicks.map(async (nick) => {
-      const s = await vnet.hostConnect("10.0.2.1", 6667);
+      const s = await vnet.hostConnect("10.0.2.1", 6667, "emulated");
       const lines: string[] = [];
       let buf = "";
       s.onData = (b) => {
@@ -83,7 +83,7 @@ export async function probeRoomMembership(room = "membershipprobe") {
   const nicks = ["memberA", "memberB", "memberC"];
   const clients = await Promise.all(
     nicks.map(async (nick) => {
-      const socket = await vnet.hostConnect("10.0.2.1", 6667);
+      const socket = await vnet.hostConnect("10.0.2.1", 6667, "emulated");
       const lines: string[] = [];
       let buffer = "";
       socket.onData = (data) => {

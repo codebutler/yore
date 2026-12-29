@@ -115,7 +115,7 @@ try {
 
     await activate(sheet.getByRole("button", { name: "Reset Hard Disk…", exact: true }));
     const confirm = page.locator('.yore-window[app="dialog"]:visible').last();
-    await confirm.getByText(/Reset this machine's hard disk/).waitFor();
+    await confirm.getByText(/Erase this machine’s disk/).waitFor();
     await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
     await confirm.waitFor({ state: "hidden" });
     await sheet.getByRole("textbox").waitFor();

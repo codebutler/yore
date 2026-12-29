@@ -31,6 +31,7 @@
  * @wren-service
  */
 
+import { screenLockHost } from "../platform/screen-lock.ts";
 import { APPS, eligibleSaverIds } from "./apps.ts";
 import { getConfig } from "./screensaver/internal/policy.ts";
 
@@ -38,12 +39,19 @@ export {
   getConfig,
   setIdleTimeout,
   setSaverEnabled,
+  setSaverLocks,
   previewSaver,
   activateSaver,
   lockScreen,
+  allowSaver,
 } from "./screensaver/internal/policy.ts";
 export type { SaverConfig } from "./screensaver/internal/policy.ts";
 export { screensaverActive as active } from "./screensaver/internal/active.ts";
+
+/** Whether locking the screen asks for a password here: where Yore is the computer's own desktop. */
+export function asksForPassword(): boolean {
+  return screenLockHost() !== null;
+}
 
 /** A screen saver the desktop has. */
 export interface SaverInfo {

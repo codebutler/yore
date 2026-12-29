@@ -18,7 +18,8 @@ import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/
 import { appWindows } from "../../sdk/system/apps.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
-import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
+import { hasLoginShell } from "../../sdk/system/login-shell.ts";
+import { shellProviders, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
 import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver, type NewTabOpts } from "./terminal-window.ts";
@@ -68,9 +69,14 @@ export function create() {
     // "+" left-click: one entry per menu:true provider (Yore Shell / Linux),
     // inheriting the active tab's cwd.
     const openNewTabMenu = (bounds: MenuBounds) => {
+      const kinds = shellProviders(store.system).filter((p) => p.menu);
+      if (kinds.length === 1) {
+        void driver.newTab({ cwd: driver.activeCwd() });
+        return;
+      }
       const menu = new Menu().replaceItems([
         new Menu("New Tab").header(),
-        ...PROVIDER_META.filter((p) => p.menu).map((p) =>
+        ...kinds.map((p) =>
           new Menu(p.label).onClick(() => {
             if (p.id === "remote") {
               // Always a chooser — never dial a discovered peer implicitly.
@@ -89,6 +95,7 @@ export function create() {
     };
     // "+" right-click: the persisted default shell.
     const openDefaultsMenu = (bounds: MenuBounds) => {
+      if (store.system) return;
       const defs = store.tabDefaults();
       const groups = new Map<keyof TabDefaults, Menu[]>();
       const radio = (group: keyof TabDefaults, label: string, value: string) => {
@@ -105,7 +112,9 @@ export function create() {
       };
       const menu = new Menu().replaceItems([
         new Menu("Default Shell").header(),
-        ...PROVIDER_META.filter((p) => p.id !== "remote").map((p) => radio("shell", p.label, p.id)),
+        ...shellProviders(false)
+          .filter((p) => p.id !== "remote")
+          .map((p) => radio("shell", p.label, p.id)),
       ]);
       openMenu({ menu, x: bounds.left, y: bounds.bottom }, desktopEnvironment());
     };
@@ -123,7 +132,7 @@ export function create() {
         // Setup runs after the environment mounts this window. Retain that
         // owner even if a queued last-tab close runs after detachment.
         const retirement = environmentOf(window).retirement;
-        store = createTerminalStore(`w${String(++windowSeq)}`);
+        store = createTerminalStore(`w${String(++windowSeq)}`, hasLoginShell());
         const view = buildTerminalView(window, store, {
           onCloseTab: (id) => {
             driver.closeTab(id);
@@ -162,11 +171,18 @@ export function create() {
     // Close kills the shells; warn first if more than one is running.
     setWindowClosePrompt(win, async () => {
       const n = inst.store.count();
-      if (n <= 1) return true;
-      return confirmDialog(`Close this terminal? ${String(n)} tabs will be closed.`, {
+      const busy = inst.driver.busyTabs();
+      if (n <= 1 && !busy) return true;
+      const running =
+        busy > 1
+          ? `Commands in ${String(busy)} tabs will be stopped.`
+          : "The running command will be stopped.";
+      const tabs = n > 1 ? ` ${String(n)} tabs will be closed.` : "";
+      return confirmDialog(`Close this terminal?${busy ? ` ${running}` : ""}${tabs}`, {
         parent: win,
         title: "Close Terminal",
         okLabel: "Close",
+        ...(busy ? { defaultButton: "cancel" } : {}),
       });
     });
     // TOPIC_BEFORE_CLOSE fires while the window is still in the DOM — SIGHUP
@@ -202,8 +218,14 @@ export function create() {
   // loadAppModule("terminal") — never a cross-app import.
   function openWith({
     shell,
+    peer,
     command,
-  }: { shell?: string; command?: { title: string; run: CommandRunner } } = {}): Promise<unknown> {
+  }: {
+    shell?: string;
+    /** Whose shell "remote" opens: the key of a computer on YoreNet. */
+    peer?: string;
+    command?: { title: string; run: CommandRunner };
+  } = {}): Promise<unknown> {
     return makeTerminalWindow(
       shell,
       undefined,
@@ -212,8 +234,21 @@ export function create() {
             title: command.title,
             session: () => promiseFrom(() => createCommandSession(command.run)),
           }
-        : { shell },
+        : { shell, ...(peer === undefined ? {} : { peer }) },
     );
+  }
+
+  // `yore-terminal -e vim notes.txt`: a program of this computer's in a window
+  // of its own, which ends with it.
+  function openCommand(command: readonly string[], cwd?: string): Promise<unknown> {
+    if (!hasLoginShell()) throw new Error("There is no computer here to run a command on.");
+    const [program = ""] = command;
+    return makeTerminalWindow(undefined, undefined, {
+      shell: "system",
+      command,
+      title: program.slice(program.lastIndexOf("/") + 1),
+      ...(cwd ? { cwd } : {}),
+    });
   }
 
   function hide(): void {
@@ -231,5 +266,5 @@ export function create() {
     drivers.clear();
   }
 
-  return { show, hide, isVisible, onQuit, openWith };
+  return { show, hide, isVisible, onQuit, openWith, openCommand };
 }

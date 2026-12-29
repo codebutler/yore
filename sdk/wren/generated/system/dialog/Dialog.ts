@@ -24,6 +24,7 @@ export const Dialog = defineService("Dialog", {
               title: t.optional(t.string),
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
+              defaultButton: t.optional(t.enum(["ok", "cancel"])),
             },
             "MessageDialogOptions",
           ),
@@ -44,6 +45,7 @@ export const Dialog = defineService("Dialog", {
               title: t.optional(t.string),
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
+              defaultButton: t.optional(t.enum(["ok", "cancel"])),
             },
             "MessageDialogOptions",
           ),
@@ -65,6 +67,7 @@ export const Dialog = defineService("Dialog", {
               buttons: t.optional(t.list(t.string)),
               icon: t.optional(t.enum(["info", "warning", "error", "question"])),
               modal: t.optional(t.bool),
+              agree: t.optional(t.list(t.string)),
             },
             "MessageBoxOptions",
           ),
@@ -135,6 +138,7 @@ export const Dialog = defineService("Dialog", {
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
               trim: t.optional(t.bool),
+              password: t.optional(t.bool),
             },
             "PromptOptions",
           ),
@@ -143,7 +147,7 @@ export const Dialog = defineService("Dialog", {
       t.optional(t.string),
       "Asks for a line of text; returns what the user typed, or null on Cancel.",
       {
-        docs: 'The answer is trimmed unless `trim` is false.\n\n```wren\nimport "system/dialog" for Dialog\nvar name = Dialog.prompt("Name the file:", {"defaultValue": "Untitled", "okLabel": "Save"})\nif (name != null) System.print(name.count > 0) //> true\n```',
+        docs: 'The answer is trimmed unless `trim` is false. With `password` the typed text\nis hidden and never trimmed: ask for passwords, keys and tokens that way.\n\n```wren\nimport "system/dialog" for Dialog\nvar name = Dialog.prompt("Name the file:", {"defaultValue": "Untitled", "okLabel": "Save"})\nif (name != null) System.print(name.count > 0) //> true\n```',
       },
     ),
     promptDate: method(
@@ -195,6 +199,9 @@ export const Dialog = defineService("Dialog", {
               folder: t.optional(t.string),
               kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
               fileAccept: t.optional(t.string),
+              filters: t.optional(
+                t.list(t.record({ label: t.string, accept: t.string }, "FileFilter")),
+              ),
               okLabel: t.optional(t.string),
             },
             "OpenFileOptions",
@@ -216,6 +223,9 @@ export const Dialog = defineService("Dialog", {
               folder: t.optional(t.string),
               kinds: t.optional(t.list(t.enum(["note", "image", "music", "movie", "file"]))),
               fileAccept: t.optional(t.string),
+              filters: t.optional(
+                t.list(t.record({ label: t.string, accept: t.string }, "FileFilter")),
+              ),
               okLabel: t.optional(t.string),
             },
             "OpenFileOptions",
@@ -277,7 +287,12 @@ export const Dialog = defineService("Dialog", {
               extraButtons: t.optional(
                 t.list(
                   t.record(
-                    { label: t.string, value: t.any, leading: t.optional(t.bool) },
+                    {
+                      label: t.string,
+                      value: t.any,
+                      leading: t.optional(t.bool),
+                      tooltip: t.optional(t.string),
+                    },
                     "DialogExtraButton",
                   ),
                 ),
@@ -294,6 +309,7 @@ export const Dialog = defineService("Dialog", {
               ),
               initialFocus: t.optional(t.handle(WidgetNode)),
               modal: t.optional(t.bool),
+              agree: t.optional(t.list(t.string)),
             },
             "CustomDialogOptions",
           ),

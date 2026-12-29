@@ -20,6 +20,7 @@ import {
   uniqueName,
 } from "../../sdk/system/files.ts";
 import { notify } from "../../sdk/system/notify.ts";
+import { failureText, showWork } from "./file-operations.ts";
 
 /** The file operations a drop uses (the desktop's filesystem by default). */
 export interface DropFiles {
@@ -70,25 +71,25 @@ export async function dropOnFolder(
   srcPath: string,
   targetFolderPath: string,
   options: DropOptions = {},
-) {
+): Promise<string | null> {
   const files = options.files ?? desktopFiles;
-  if (!srcPath || !targetFolderPath) return false;
+  if (!srcPath || !targetFolderPath) return null;
   const name = basename(srcPath);
-  if (!name) return false;
+  if (!name) return null;
   // Reject self / same-folder drops.
-  if (dirname(srcPath) === targetFolderPath) return false;
+  if (dirname(srcPath) === targetFolderPath) return null;
   // Reject dropping a folder onto itself or a descendant.
-  if (srcPath === targetFolderPath || targetFolderPath.startsWith(srcPath + "/")) return false;
+  if (srcPath === targetFolderPath || targetFolderPath.startsWith(srcPath + "/")) return null;
   let dst = targetFolderPath === "/" ? "/" + name : targetFolderPath + "/" + name;
-  if (dst === srcPath) return false;
+  if (dst === srcPath) return null;
   if (!files.isWritablePath(targetFolderPath)) {
-    notify(`Can't drop into "${basename(targetFolderPath)}" — read only.`);
-    return false;
+    notify(`“${basename(targetFolderPath)}” is read-only.`);
+    return null;
   }
   // Avoid clobber: if a file with the same name already lives in the
-  // destination, suffix with " (N)" — same convention as Trash. The VFS
-  // backend's move/write both silently overwrite on name collision, so
-  // collision-avoidance is the caller's job (see userFS.move comment).
+  // destination, suffix with " (N)" — same convention as Trash. A
+  // write replaces what has the name, and a move refuses (EEXIST), so
+  // finding a free one is the caller's job.
   let finalName = name;
   if (await files.stat(dst)) {
     finalName = await files.uniqueName(targetFolderPath, name);
@@ -96,29 +97,33 @@ export async function dropOnFolder(
   }
   const copy = async () => {
     try {
-      await files.copy(srcPath, dst);
-      if (finalName !== name) notify(`Copied as "${finalName}" — "${name}" already exists.`);
-      return true;
+      await showWork({ title: "Copy", message: `Copying “${name}”…` }, () =>
+        files.copy(srcPath, dst),
+      );
+      if (finalName !== name) notify(`Copied as “${finalName}”.`);
+      return dst;
     } catch (copyErr) {
-      notify(`Couldn't copy "${name}": ${describe(copyErr)}`);
-      return false;
+      notify(`Couldn’t copy “${name}”: ${describe(copyErr)}`, { timeout: 0 });
+      return null;
     }
   };
   if (options.copy) return copy();
   try {
-    await files.move(srcPath, dst);
-    if (finalName !== name) notify(`Renamed to "${finalName}" — "${name}" already exists.`);
-    return true;
+    // (To another disk it is a copy as well.)
+    await showWork({ title: "Move", message: `Moving “${name}”…` }, () => files.move(srcPath, dst));
+    if (finalName !== name) notify(`Renamed to “${finalName}”.`);
+    return dst;
   } catch (err) {
     const code = (err as { code?: string } | null)?.code;
     if (err && (code === "EXDEV" || code === "EROFS")) return copy();
-    notify(`Couldn't move "${name}": ${describe(err)}`);
-    return false;
+    notify(`Couldn’t move “${name}”: ${describe(err)}`, { timeout: 0 });
+    return null;
   }
 }
 
 function describe(err: unknown) {
   if (!err) return "unknown error";
+  if (err instanceof Error && err.message) return failureText(err);
   const e = err as { message?: string; code?: string };
   // Preserve diagnostic coercion for legacy thrown values, including custom toString.
   // oxlint-disable-next-line typescript/no-base-to-string

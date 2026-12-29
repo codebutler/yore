@@ -60,8 +60,10 @@ import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pi
 import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import type { FilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
-import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
-import type { RealFileRecords } from "../../../sdk/system/files/internal/real-file-records.ts";
+import {
+  createRealFileSystem,
+  type RealFileSystemOptions,
+} from "../../../sdk/system/files/internal/real-file-system.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
 import { DesktopInputRouter } from "../../../sdk/system/windows/internal/desktop-input-router.ts";
 import { workingArea } from "../../../sdk/system/windows/internal/index.ts";
@@ -78,7 +80,7 @@ import { startPackagedSession } from "../macos-app/session.ts";
 import type { SingleAppBinding } from "../macos-app/runtime.ts";
 import { assetService, type AssetReader } from "../macos-app/window.ts";
 import { desktopPointerActionService, type RawInputSample } from "../../../sdk/platform/input.ts";
-import { createIosInput } from "./input.ts";
+import { createSurfaceInput } from "../surface-input.ts";
 import { launchTrace } from "../macos-app/launch-trace.ts";
 import { createLoopWake, type LoopWake } from "../macos-app/loop-pacing.ts";
 import type { NativeLoopWait } from "../../../sdk/platform/native/skia/objects.ts";
@@ -173,6 +175,8 @@ export interface IosSurfaceHost {
   readonly peer: NativeSkiaWindow;
   /** The appearance (iOS's under the user's choices). */
   readonly preferences: ReturnType<typeof createAppearancePreferences>;
+  /** The text the surface draws. */
+  readonly text: SkiaText;
   /** Ends this session and starts a new one (a fault's Restart). */
   restart(): void;
   /** Hears the session leaving (a quit, a restart). */
@@ -234,7 +238,7 @@ export function presentIosPackage(
   native: NativeSkia,
   layout: SkiaLayoutProvider,
   readAsset: AssetReader,
-  realFiles: { readonly appDataRoot: string; readonly records?: RealFileRecords },
+  realFiles: Pick<RealFileSystemOptions, "appDataRoot" | "closed" | "records">,
   bindings: readonly SingleAppBinding[],
   screen: IosScreenReport,
   audio?: (() => NativeAudioOutput) | null,
@@ -243,6 +247,8 @@ export function presentIosPackage(
     const files = createRealFileSystem({ ops: realFileOperations(), ...realFiles });
     const session = await startPackagedSession(pkg, files, {
       environment: host.environment,
+      kit: native.kit,
+      text: host.text,
       platformName: "ios-app",
       platform: {
         isApple: true,
@@ -526,6 +532,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       desktop: host,
       peer,
       preferences,
+      text: run.text,
       restart() {
         restart.abort();
       },
@@ -564,7 +571,7 @@ async function runSurface(run: SurfaceRun): Promise<{ status: NativeSkiaStatus }
       router.dispose();
     });
     const admission = { current: () => !restart.signal.aborted && !session.signal.aborted };
-    const input = createIosInput({
+    const input = createSurfaceInput({
       router,
       admission,
       // Frames and delays on the desktop's clock; the hold measured on real

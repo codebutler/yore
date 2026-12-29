@@ -66,6 +66,12 @@ export const symbols = {
   ys_recorder_create: { args: [], returns: "u32" },
   ys_recorder_begin: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
   ys_recorder_finish: { args: ["u32"], returns: "u32" },
+  ys_recorder_keep_text: { args: ["u32"], returns: "i32" },
+  ys_pdf_create: { args: ["cstring"], returns: "u32" },
+  ys_pdf_page: { args: ["u32", "f32", "f32"], returns: "u32" },
+  ys_pdf_link: { args: ["u32", "buffer", "buffer_length", "cstring"], returns: "i32" },
+  ys_pdf_end_page: { args: ["u32"], returns: "i32" },
+  ys_pdf_finish: { args: ["u32"], returns: "u32" },
   ys_picture_bytes: { args: ["u32"], returns: "f64" },
   ys_canvas_picture: { args: ["u32", "u32"], returns: "i32" },
   ys_canvas_matrix: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
@@ -269,6 +275,7 @@ export const symbols = {
   ys_host_resize: { args: ["u32", "i32", "i32"], returns: "i32" },
   ys_host_text_accessibility: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_accessibility_tree: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_accessibility_wanted: { args: ["u32"], returns: "i32" },
   ys_host_accessibility_frames: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_geometry: { args: ["u32", "ptr"], returns: "i32" },
   ys_host_text_input_active: { args: ["u32"], returns: "i32" },
@@ -288,6 +295,9 @@ export const symbols = {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
   },
+  ys_host_clipboard_write_secret: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_host_clipboard_forget_secret: { args: ["u32"], returns: "i32" },
+  ys_host_clipboard_holds_secret: { args: ["u32"], returns: "i32" },
   ys_host_file_export: {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
@@ -296,6 +306,7 @@ export const symbols = {
     args: ["u32", "buffer", "buffer_length", "buffer", "buffer_length"],
     returns: "i32",
   },
+  ys_host_files_drag: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_host_file_export_pending: { args: ["u32"], returns: "i32" },
   ys_host_print_pdf: {
     args: [

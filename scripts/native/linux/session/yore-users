@@ -1,0 +1,205 @@
+#!/bin/sh
+# The people of this computer, for the Users panel. pkexec starts it as root once
+# polkit let somebody (computer.yore.users.policy):
+#   yore-users count NAME                 prints "<files> <bytes> <folder>"
+#   yore-users add NAME yes|no FULL-NAME  the password is a line on standard input
+#   yore-users administrator NAME yes|no
+#   yore-users password NAME              the password is a line on standard input
+#   yore-users picture NAME               a PNG on standard input; nothing takes it away
+#   yore-users own-picture                the same, for whoever asks
+#   yore-users remove NAME keep|delete    prints where the files are kept
+# What the panel does not offer is refused here too: this is what may do it.
+
+# pkexec passes neither of these on: they are the tests'.
+root=${YORE_USERS_ROOT:-}
+PATH=${YORE_USERS_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}
+LC_ALL=C
+export PATH LC_ALL
+umask 022
+icons=$root/var/lib/AccountsService/icons
+records=$root/var/lib/AccountsService/users
+
+no() {
+  printf '%s\n' "$1" >&2
+  exit 3
+}
+
+# Sets $uid, $home and $shell of a person: no service, and kept in this
+# computer's own list.
+is_person() {
+  case $1 in "" | *[!a-z0-9_-]* | [!a-z_]*) return 1 ;; esac
+  entry=$(grep "^$1:" "$root/etc/passwd") || return 1
+  # Never by echo: dash's reads \072 as a colon, and people write part of theirs.
+  part() { printf '%s\n' "$entry" | cut -d: -f"$1"; }
+  uid=$(part 3) home=$(part 6) shell=$(part 7)
+  limit() { sed -nE "s/^[[:space:]]*$1[[:space:]]+([0-9]+).*/\1/p" "$root/etc/login.defs" 2>/dev/null | tail -1; }
+  least=$(limit UID_MIN) most=$(limit UID_MAX)
+  [ "$uid" -ge "${least:-1000}" ] && [ "$uid" -le "${most:-60000}" ] || return 1
+  case $shell in */nologin | */false) return 1 ;; esac
+}
+person() { is_person "$1" || no "This user does not exist."; }
+
+# Whose members polkit takes for administrators.
+if [ -e "$root/etc/debian_version" ]; then administrators=sudo; else administrators=wheel; fi
+are_administrators() { grep "^$administrators:" "$root/etc/group" | cut -d: -f4 | tr , ' '; }
+
+# Whether somebody besides $1 can say yes when an administrator is asked for.
+has_another_administrator() {
+  for each in $(are_administrators); do
+    [ "$each" != "$1" ] || continue
+    # In a subshell: the one it is about keeps their $uid and $home.
+    (is_person "$each") || continue
+    case $(passwd -S "$each" 2>/dev/null) in "$each P"*) return 0 ;; esac
+  done
+  return 1
+}
+is_administrator() { case " $(are_administrators) " in *" $1 "*) return 0 ;; esac; return 1; }
+stays_managed() {
+  ! is_administrator "$1" || has_another_administrator "$1" ||
+    no "$1 is the only administrator with a password. Make another user an administrator first."
+}
+
+read_password() {
+  IFS= read -r password || [ -n "$password" ] || no "Enter a password."
+  [ -n "$password" ] || no "Enter a password."
+}
+set_password() {
+  # printf is the shell's own, so the password is in no process's arguments.
+  said=$(printf '%s:%s\n' "$1" "$password" | chpasswd 2>&1) || {
+    printf '%s\n' "$said" >&2
+    return 1
+  }
+}
+
+forget_picture() { rm -f "${icons:?}/${name:?}" "${records:?}/${name:?}"; }
+# Reads $name's from standard input.
+put_picture() {
+  mkdir -p "$icons" || no "Couldn't save the picture. Try again."
+  [ -d "$records" ] || mkdir -m 700 "$records"
+  new=$(mktemp "$icons/.yore-XXXXXX") || no "Couldn't save the picture. Try again."
+  trap 'rm -f "${new:?}"' EXIT
+  head -c 1048577 >"$new"
+  icon=""
+  if [ ! -s "$new" ]; then
+    forget_picture
+  else
+    [ "$(wc -c <"$new")" -le 1048576 ] || no "This picture is too large. Choose a smaller one."
+    [ "$(head -c 8 "$new" | od -An -tx1 | tr -d ' \n')" = 89504e470d0a1a0a ] || no "This file can't be used as a picture."
+    icon=$icons/$name
+    chmod 644 "$new" && mv -f "$new" "$icon" || no "Couldn't save the picture. Try again."
+  fi
+  # Other login screens and desktops ask AccountsService, which has its own list.
+  if [ -e "$root/usr/share/dbus-1/system-services/org.freedesktop.Accounts.service" ]; then
+    busctl --system call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$uid" \
+      org.freedesktop.Accounts.User SetIconFile s "$icon" >/dev/null 2>&1
+  elif [ -n "$icon" ]; then
+    printf '[User]\nIcon=%s\nSystemAccount=false\n' "$icon" >"$records/$name"
+  fi
+  return 0
+}
+
+name=${2:-}
+case ${1:-} in
+  count)
+    person "$name"
+    find "$home" -xdev ! -type d -printf '%s\n' 2>/dev/null |
+      awk -v home="$home" '{ files++; bytes += $1 } END { printf "%d %.0f %s\n", files, bytes, home }'
+    ;;
+  add)
+    case $name in "" | *[!a-z0-9_-]* | [!a-z_]*) no "Start the user name with a small letter. Use small letters, digits, - and _." ;; esac
+    [ "${#name}" -le 32 ] || no "Use at most 32 characters for the user name."
+    label=${4:-}
+    case $label in *[:,]*) no "A name can't have a colon or a comma." ;; esac
+    [ "$(printf %s "$label" | tr -d '[:cntrl:]')" = "$label" ] || no "A name can't have line breaks."
+    read_password
+    ! getent passwd "$name" >/dev/null || no "The user $name already exists."
+    ! getent group "$name" >/dev/null || no "The name $name is used by the system. Choose another one."
+    [ ! -e "$root/home/$name" ] && [ ! -L "$root/home/$name" ] || no "The folder /home/$name already exists. Choose another name."
+    shell=/bin/bash
+    [ -x "$shell" ] || shell=/bin/sh
+    said=$(useradd -m -s "$shell" -c "$label" -- "$name" 2>&1) || no "$said"
+    if ! set_password "$name"; then
+      userdel -r -- "$name" >/dev/null 2>&1
+      exit 3
+    fi
+    ! is_person "$name" || chmod 700 "$home"
+    [ "${3:-}" != yes ] || usermod -aG "$administrators" -- "$name" || no "$name was added, but not as an administrator."
+    ;;
+  administrator)
+    person "$name"
+    case ${3:-} in
+      yes) usermod -aG "$administrators" -- "$name" ;;
+      no)
+        stays_managed "$name"
+        gpasswd -d "$name" "$administrators" >/dev/null
+        ;;
+      *) no "yes or no?" ;;
+    esac || no "Couldn't make this change. Try again."
+    ;;
+  password)
+    person "$name"
+    read_password
+    set_password "$name" || exit 3
+    ;;
+  picture)
+    person "$name"
+    put_picture
+    ;;
+  own-picture)
+    name=$(getent passwd "${PKEXEC_UID:?}" | cut -d: -f1)
+    person "$name"
+    put_picture
+    ;;
+  remove)
+    person "$name"
+    case ${3:-} in keep | delete) ;; *) no "keep or delete?" ;; esac
+    [ "$uid" != "${PKEXEC_UID:-}" ] || no "You can't remove yourself."
+    stays_managed "$name"
+    [ -z "$(loginctl list-sessions --no-legend | awk -v uid="$uid" '$2 == uid')" ] || no "$name is logged in. Ask them to log out first."
+    # What goes on without a login (a service of theirs) ends with them.
+    loginctl disable-linger "$name" 2>/dev/null
+    loginctl terminate-user "$name" 2>/dev/null
+    waited=0
+    # Read from the kernel: a tool that is not there would say that none runs.
+    while grep -qsE "^Uid:.*[[:space:]]$uid([[:space:]]|\$)" "$root"/proc/[0-9]*/status; do
+      [ "$waited" -lt 10 ] || no "$name still has programs running. Restart the computer, then try again."
+      waited=$((waited + 1))
+      sleep 1
+    done
+    # Jobs that would run for the next one of that name.
+    ! command -v crontab >/dev/null || crontab -r -u "$name" 2>/dev/null
+    if command -v atq >/dev/null; then
+      for job in $(atq | awk -v name="$name" '$NF == name { print $1 }'); do atrm "$job"; done
+    fi
+    if [ "$3" = delete ]; then
+      # It deletes the folder that is theirs, and no other.
+      userdel -r -- "$name" >/dev/null 2>&1
+      ! (is_person "$name") || no "Couldn't remove $name. Try again."
+      forget_picture
+      [ ! -e "$home" ] || no "$name was removed. Some of their files are still in $home."
+      exit 0
+    fi
+    said=$(userdel -- "$name" 2>&1) || no "$said"
+    forget_picture
+    # What the system wrote to them is not for the next one of that name.
+    mail=$root/var/mail/$name
+    if [ -f "$mail" ] && [ ! -L "$mail" ]; then
+      chown root:root -- "$mail" && mv -T -- "$mail" "$mail.removed.$(date +%s)"
+    fi
+    # A folder that is not theirs (a home shared, or none) is left as it is.
+    [ -d "$home" ] && [ ! -L "$home" ] && [ "$(stat -c %u -- "$home")" = "$uid" ] || exit 0
+    # The next user may get their number, or their name, and is somebody else.
+    kept=$home
+    if [ "$home" = "$root/home/$name" ]; then
+      kept=$home.removed count=1
+      while [ -e "$kept" ] || [ -L "$kept" ]; do
+        count=$((count + 1))
+        kept=$home.removed$count
+      done
+      mv -- "$home" "$kept" 2>/dev/null || kept=$home
+    fi
+    chown root:root -- "$kept" && chmod 700 -- "$kept" || no "$name was removed. Their files are in $kept."
+    printf '%s\n' "$kept"
+    ;;
+  *) no "yore-users: count, add, administrator, password, picture, own-picture or remove" ;;
+esac

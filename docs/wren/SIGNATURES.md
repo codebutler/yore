@@ -528,6 +528,8 @@ A styled document, rendered: headings, lists, tables, code, quotes and images, i
 - `look(_)` → `gui/content.MarkdownView.look` — `look(look as DocumentLookOverrides)`. Change the look; unspecified fields keep the default document look.
 - `resources(_)` → `gui/content.MarkdownView.resources` — `resources(resources as List(of DocumentResource))`. Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.
 - `getResources()` → `gui/content.MarkdownView.getResources` — `getResources() as List(of DocumentResource)`. The resources the document's resource-keyed images resolve to.
+- `pictureBar()` → `gui/content.MarkdownView.pictureBar` — `pictureBar() as Notice`. For a document somebody else wrote: from now on its pictures from the web are not loaded, and this is the bar that says so. It shows only while the document has some; its Show Pictures loads them in this view from then on (`documentFrom`: whose). Place it above the view.
+- `documentFrom(_,_)` → `gui/content.MarkdownView.documentFrom` — `documentFrom(key as String, name as String)`. Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.
 - `embed(_)` → `gui/content.MarkdownView.embed` — `embed(key as String)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
 - `embed(_,_)` → `gui/content.MarkdownView.embed` — `embed(key as String, widget as Widget)`. Fills the `embed` blocks with `key` with a widget (null leaves them empty). The view owns the widget from then on: it disposes the one a key held before, and every one when it is itself disposed.
 - `clearEmbeds()` → `gui/content.MarkdownView.clearEmbeds` — `clearEmbeds()`. Disposes every embedded widget (a new page brings its own).
@@ -613,15 +615,17 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 
 ## WebView (class is Widget, import "gui/content")
 
-A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop.
+A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop; a link nobody listens for opens as one in a text does.
 
 - `static new()` (Wren) — `new()`. An empty view.
 - `source` (Wren) — `source as String or Null`. Shows the page at an address (null: nothing).
 - `source=(_)` (Wren) — `source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the page at an address (null: nothing).
-- `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
-- `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
+- `sandbox` (Wren) — `sandbox as WebViewSandbox or Null`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
+- `sandbox=(_)` (Wren) — `sandbox=(value as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
 - `bordered` (Wren) — `bordered as Bool`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `bordered=(_)` (Wren) — `bordered=(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
+- `pictureBar()` → `gui/content.WebView.pictureBar` — `pictureBar() as Notice`. For documents somebody else wrote (`document`): from now on nothing in them is loaded from the web, and this is the bar that says so. It shows only while the document has something there; its Show Pictures loads it in this view from then on. Place it above the view. A page shown by its address (`source`) is not held.
+- `documentFrom(_,_)` → `gui/content.WebView.documentFrom` — `documentFrom(key as String, name as String)`. Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.
 - `source()` → `gui/content.WebView.source` — `source()`. Shows the page at an address (null: nothing).
 - `source(_)` → `gui/content.WebView.source` — `source(value as String)`. Shows the page at an address (null: nothing).
 - `getSource()` → `gui/content.WebView.getSource` — `getSource() as String or Null`. The address shown, or null where it shows none (or HTML text).
@@ -629,15 +633,15 @@ A web page in a box: an address or an HTML document. Links and form submissions 
 - `document(_)` → `gui/content.WebView.document` — `document(value as String)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `document(_,_)` → `gui/content.WebView.document` — `document(value as String, options as WebViewDocumentOptions)`. Shows HTML text; desktopChrome asks the host to style its embedded page.
 - `bindDocument(_)` (Wren) — `bindDocument(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the HTML text shown (see `document`); give the view its sandbox first.
-- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.
-- `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (the desktop's own permissions).
+- `sandbox(_)` → `gui/content.WebView.sandbox` — `sandbox(permits as WebViewSandbox)`. Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.
+- `getSandbox()` → `gui/content.WebView.getSandbox` — `getSandbox() as WebViewSandbox or Null`. What the page may do, or null where the view was never sandboxed (it may run scripts and submit forms).
 - `bordered()` → `gui/content.WebView.bordered` — `bordered()`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `bordered(_)` → `gui/content.WebView.bordered` — `bordered(value as Bool)`. Draws the frame around the page (true, the default) or none, for a page that sits flush in its pane.
 - `isBordered()` → `gui/content.WebView.isBordered` — `isBordered() as Bool`. Whether the page has a frame around it.
 - `postMessage(_)` → `gui/content.WebView.postMessage` — `postMessage(message as Any)`. Posts a value (a String, Num, Bool, null, List or Map) to the page's own document.
 - `onForm(_)` → `gui/content.WebView.onForm` — `onForm(fn as Fn(WebViewFormEvent))`. A form in the page was submitted: its method, fields and action address.
 - `onLoad(_)` → `gui/content.WebView.onLoad` — `onLoad(fn as Fn(WebViewLoadEvent))`. The page finished loading.
-- `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `onMessage(_)` → `gui/content.WebView.onMessage` — `onMessage(fn as Fn(WebViewMessageEvent))`. A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 
 ## MediaControls (class is Widget, import "gui/content")
 
@@ -1054,8 +1058,8 @@ Where an embed is now (`onEmbedGeometry`).
 
 What a sandboxed page may do. Every permission is off unless given.
 
-- `scripts` — `scripts as Bool or Null`. The page may run scripts.
-- `sameOrigin` — `sameOrigin as Bool or Null`. The page keeps its own origin, so it can read its own storage and its document can be reached (`postMessage`); off, it is a unique origin.
+- `scripts` — `scripts as Bool or Null`. The page may run scripts, in an origin of its own.
+- `sameOrigin` — `sameOrigin as Bool or Null`. A page that runs no scripts has the desktop's origin, so its links are reported (`onLink`). With `scripts` it does nothing: a page that runs scripts always has an origin of its own.
 - `forms` — `forms as Bool or Null`. The page may submit forms (reported through `onForm`).
 
 ## PdfPageSize (value, import "gui/content")
@@ -1347,7 +1351,7 @@ What a WebView's Load event carries.
 
 What a WebView's Message event carries.
 
-- `message` — `message as Any`. A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
+- `message` — `message as Any`. A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## MediaControlsDownloadEvent (value, import "gui/content")
@@ -1784,22 +1788,23 @@ A registered game or browser engine running in a box. Choose its identity with `
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no program ("" shows none).
 - `engine(_)` → `gui/engines.EngineSurface.engine` — `engine(value as String)`. The registered engine identity. It can change only until the first `load`.
 - `getEngine()` → `gui/engines.EngineSurface.getEngine` — `getEngine() as String`. Which engine runs.
-- `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for Gecko. The first load starts the engine. DOOM runs once: a later load is ignored.
+- `load(_)` → `gui/engines.EngineSurface.load` — `load(options as EngineSurfaceLoad)`. Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`, or a web or YoreNet page for a browser engine. The first load starts the engine. DOOM runs once: a later load is ignored.
 - `empty(_)` → `gui/engines.EngineSurface.empty` — `empty(text as String)`. The note shown while it has no program ("" shows none).
 - `getEmpty()` → `gui/engines.EngineSurface.getEmpty` — `getEmpty() as String`. The note shown while it has no program.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no program (see `empty`).
 - `reload()` → `gui/engines.EngineSurface.reload` — `reload()`. Loads the current address again.
-- `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (Gecko).
-- `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (Gecko).
-- `evaluate(_)` → `gui/engines.EngineSurface.evaluate` — `evaluate(js as String) as String`. Evaluate JavaScript in the current page (Gecko).
+- `back()` → `gui/engines.EngineSurface.back` — `back()`. Goes back a page (a browser engine).
+- `forward()` → `gui/engines.EngineSurface.forward` — `forward()`. Goes forward a page (a browser engine).
+- `evaluate(_)` → `gui/engines.EngineSurface.evaluate` — `evaluate(js as String) as String`. Evaluate JavaScript in the current page (a browser engine).
 - `park()` → `gui/engines.EngineSurface.park` — `park()`. Hides the surface and pauses its drawing; the engine keeps its state.
 - `unpark()` → `gui/engines.EngineSurface.unpark` — `unpark()`. Shows a parked surface again.
 - `onStatus(_)` → `gui/engines.EngineSurface.onStatus` — `onStatus(fn as Fn(EngineSurfaceStatusEvent))`. The engine reports what it is doing ("Loading…", "Ready", "Idle", "Error: …").
 - `onBusy(_)` → `gui/engines.EngineSurface.onBusy` — `onBusy(fn as Fn(EngineSurfaceBusySample))`. The engine could not start: another engine is running. Today's engines each run in a worker of their own, so none reports it.
-- `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (Gecko).
-- `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (Gecko).
-- `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (Gecko).
-- `onConsole(_)` → `gui/engines.EngineSurface.onConsole` — `onConsole(fn as Fn(EngineSurfaceConsoleEvent))`. Page console messages and engine diagnostics (Gecko).
+- `onLocation(_)` → `gui/engines.EngineSurface.onLocation` — `onLocation(fn as Fn(EngineSurfaceLocationSample))`. The page's location changed (a browser engine).
+- `onTitle(_)` → `gui/engines.EngineSurface.onTitle` — `onTitle(fn as Fn(EngineSurfaceTitleEvent))`. The page's title changed (a browser engine).
+- `onNewWindow(_)` → `gui/engines.EngineSurface.onNewWindow` — `onNewWindow(fn as Fn(EngineSurfaceNewWindowEvent))`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `onPageClose(_)` → `gui/engines.EngineSurface.onPageClose` — `onPageClose(fn as Fn(EngineSurfacePageCloseEvent))`. The page closed itself, as a sign-in window does when it is done (a browser engine).
+- `onConsole(_)` → `gui/engines.EngineSurface.onConsole` — `onConsole(fn as Fn(EngineSurfaceConsoleEvent))`. Page console messages and engine diagnostics (a browser engine).
 
 ## TerminalSurface (class is Widget, import "gui/engines")
 
@@ -1918,9 +1923,9 @@ A key pressed or released in a terminal.
 
 ## EngineSurfaceLocation (value, import "gui/engines")
 
-Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`) or something else (`unknown`).
+Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`), something else, shown as it is (`other`: about:, blob:), or a place the engine cannot name yet (`unknown`).
 
-- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http" or "unknown".
+- `kind` — `kind as String`. What kind of place it is: "yore", "file", "http", "other" or "unknown".
 - `url` — `url as String`. The address as the desktop writes it.
 - `hostname` — `hostname as String or Null`. A YoreNet site's name.
 - `path` — `path as String or Null`. The path within the site, or the desktop file's path.
@@ -1937,22 +1942,29 @@ What a EngineSurface's Status event carries.
 
 What a EngineSurface's Title event carries.
 
-- `title` — `title as String`. The page's title changed (Gecko).
+- `title` — `title as String`. The page's title changed (a browser engine).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceNewWindowEvent (value, import "gui/engines")
 
 What a EngineSurface's NewWindow event carries.
 
-- `url` — `url as String`. The page asked for a new window with this address (Gecko).
+- `url` — `url as String`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `opened` — `opened as Num or Null`. The page asked for a new window with this address (a browser engine). `opened`, where it is not null, is the page the engine made for it already: another surface's `load` with it shows that page, which can talk to the one that opened it (a sign-in window).
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## EngineSurfacePageCloseEvent (value, import "gui/engines")
+
+What a EngineSurface's PageClose event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## EngineSurfaceConsoleEvent (value, import "gui/engines")
 
 What a EngineSurface's Console event carries.
 
-- `level` — `level as "log" or "error"`. Page console messages and engine diagnostics (Gecko).
-- `text` — `text as String`. Page console messages and engine diagnostics (Gecko).
+- `level` — `level as "log" or "error"`. Page console messages and engine diagnostics (a browser engine).
+- `text` — `text as String`. Page console messages and engine diagnostics (a browser engine).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## TerminalSurfaceDataEvent (value, import "gui/engines")
@@ -2204,8 +2216,8 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `static new()` (Wren) — `new()`. An empty browser.
 - `columnWidth` (Wren) — `columnWidth as Num`. The width of every column (200 by default).
 - `columnWidth=(_)` (Wren) — `columnWidth=(value as Num)`. The width of every column (200 by default).
-- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
-- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `columns` (Wren) — `columns as List(of ColumnBrowserColumn)`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
+- `columns=(_)` (Wren) — `columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
 - `selectedItems` (Wren) — `selectedItems as List(of String)`. Marks the chosen entries (highlighted, like the open branches).
 - `selectedItems=(_)` (Wren) — `selectedItems=(value as List(of String) or Null or Signal(of List(of String) or Null) or Computed(of List(of String) or Null) or (Fn() as List(of String) or Null))`. Marks the chosen entries (highlighted, like the open branches).
 - `focusedItem` (Wren) — `focusedItem as String or Null`. The entry the arrow keys move from (null: none yet).
@@ -2214,8 +2226,8 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `arrowKeys=(_)` (Wren) — `arrowKeys=(value as Bool)`. Lets the browser work its own keys while it has the focus: the arrows, Home, End, Page Up, Page Down and typing a name move from the focused entry (`onFocusRequest`), and Enter opens it, as a double-click does (`onItemPress` with a `clickCount` of 2). The browser is then one stop of the Tab key. Off by default, for a program that passes the keys on itself (`handleKey`).
 - `columnWidth(_)` → `gui/lists.ColumnBrowser.columnWidth` — `columnWidth(px as Num)`. The width of every column (200 by default).
 - `getColumnWidth()` → `gui/lists.ColumnBrowser.getColumnWidth` — `getColumnWidth() as Num`. The width of every column, in pixels.
-- `columns()` → `gui/lists.ColumnBrowser.columns` — `columns()`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
-- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.
+- `columns()` → `gui/lists.ColumnBrowser.columns` — `columns()`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
+- `columns(_)` → `gui/lists.ColumnBrowser.columns` — `columns(value as List(of ColumnBrowserColumn))`. Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.
 - `bindColumns(_)` (Wren) — `bindColumns(signal as Signal(of List(of ColumnBrowserColumn)) or Computed(of List(of ColumnBrowserColumn)) or (Fn() as List(of ColumnBrowserColumn)))`. Follows a signal of the stack of columns (see `columns`).
 - `getColumns()` → `gui/lists.ColumnBrowser.getColumns` — `getColumns() as List(of ColumnBrowserColumn)`. The stack of columns.
 - `selectedItems()` → `gui/lists.ColumnBrowser.selectedItems` — `selectedItems()`. Marks the chosen entries (highlighted, like the open branches).
@@ -2233,7 +2245,7 @@ Miller columns: a row of lists, each the contents of the branch picked in the li
 - `revealItem(_)` → `gui/lists.ColumnBrowser.revealItem` — `revealItem(id as String)`. Scrolls an entry's row into view.
 - `itemWidget(_)` → `gui/lists.ColumnBrowser.itemWidget` — `itemWidget(id as String) as Widget or Null`. The row showing an entry, once built (a program wires file drags on it).
 - `columnWidget(_)` → `gui/lists.ColumnBrowser.columnWidget` — `columnWidget(id as String) as Widget or Null`. The column showing a branch (a program makes it a drop target).
-- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label.
+- `onRowNeeded(_)` → `gui/lists.ColumnBrowser.onRowNeeded` — `onRowNeeded(fn as Fn(ColumnBrowserRowRequest))`. Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label. An entry that `columns` gives again as the same object keeps its row; another object with its id has the row filled again.
 - `onItemPress(_)` → `gui/lists.ColumnBrowser.onItemPress` — `onItemPress(fn as Fn(ColumnBrowserItemPress))`. The user pressed an entry (`e.clickCount` 2 for a double-click).
 - `onColumnPress(_)` → `gui/lists.ColumnBrowser.onColumnPress` — `onColumnPress(fn as Fn(ColumnBrowserColumnPressEvent))`. The user pressed a column's empty space: the id of its branch.
 - `onContextMenu(_)` → `gui/lists.ColumnBrowser.onContextMenu` — `onContextMenu(fn as Fn(ColumnBrowserContext))`. The user right-clicked an entry, a column or past the last column.
@@ -4651,7 +4663,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `tabIndex()` → `gui/toolkit.Widget.tabIndex` — `tabIndex()`. Sets the widget's place in the Tab order; -1 takes it out.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value as Num)`. Sets the widget's place in the Tab order; -1 takes it out.
 - `getTabIndex()` → `gui/toolkit.Widget.getTabIndex` — `getTabIndex() as Num or Null`. The widget's place in the Tab order (-1: reachable only by a press), or null where none was set.
-- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves.
+- `observeVisibility(_,_,_,_)` → `gui/toolkit.Widget.observeVisibility` — `observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn())`. Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves, or is taken out of the window (a long list's row scrolled far away).
 - `each(_,_)` (Wren) — `each(of T)(items as Signal(of List(of T)) or Computed(of List(of T)) or (Fn() as List(of T)), render as Fn(T))`. Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.
 - `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn as Fn(WordSample))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn as Fn(WidgetLinkEvent))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
@@ -5236,18 +5248,23 @@ A one-line text field.
 - `static new(_)` (Wren) — `new(opts as InputOptions)`. Makes a text field; `bare` leaves off its border and background.
 - `password` (Wren) — `password as Bool`. Hides what is typed (or, given false, shows it again).
 - `password=(_)` (Wren) — `password=(value as Bool)`. Hides what is typed (or, given false, shows it again).
+- `secret` (Wren) — `secret as Bool`. Marks what is typed as a secret, which a design note's picture leaves out.
+- `secret=(_)` (Wren) — `secret=(value as Bool)`. Marks what is typed as a secret, which a design note's picture leaves out.
 - `numericBounds` (Wren) — `numericBounds as NumericBounds or Null`. Sets the smallest and largest number the field takes, and its step.
 - `numericBounds=(_)` (Wren) — `numericBounds=(value as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `numeric(_)` → `gui/toolkit.Input.numeric` — `numeric(opts as NumericRange)`. Makes the field take numbers between min and max (in steps of step).
 - `password()` → `gui/toolkit.Input.password` — `password()`. Hides what is typed (or, given false, shows it again).
 - `password(_)` → `gui/toolkit.Input.password` — `password(value as Bool)`. Hides what is typed (or, given false, shows it again).
 - `isPassword()` → `gui/toolkit.Input.isPassword` — `isPassword() as Bool`. Whether what is typed is hidden.
+- `secret()` → `gui/toolkit.Input.secret` — `secret()`. Marks what is typed as a secret, which a design note's picture leaves out.
+- `secret(_)` → `gui/toolkit.Input.secret` — `secret(value as Bool)`. Marks what is typed as a secret, which a design note's picture leaves out.
+- `isSecret()` → `gui/toolkit.Input.isSecret` — `isSecret() as Bool`. Whether what is typed is marked as a secret.
 - `type()` → `gui/toolkit.Input.type` — `type()`. Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.
 - `type(_)` → `gui/toolkit.Input.type` — `type(value as "text" or "url" or "date" or "time" or "number" or "password")`. Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.
 - `getType()` → `gui/toolkit.Input.getType` — `getType() as "text" or "url" or "date" or "time" or "number" or "password" or Null`. The field's type, or null for a plain text field that was never given one.
 - `numericBounds(_)` → `gui/toolkit.Input.numericBounds` — `numericBounds(opts as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `getNumericBounds()` → `gui/toolkit.Input.getNumericBounds` — `getNumericBounds() as NumericBounds or Null`. The smallest and largest number the field takes, and its step, or null where none were set.
-- `flat()` → `gui/toolkit.Input.flat` — `flat()`. The historical flat-input class lost its transparent resting face to the more-specific global input rule. Preserve what main actually paints: standard input chrome at rest, with the class's hover/focus refinements.
+- `flat()` → `gui/toolkit.Input.flat` — `flat()`. The field of dialogs: a text field's border and background, which it keeps while focused and under the pointer (its border is stronger then): in the window's own colour it would read as no field at all.
 
 ## Listbox (class is Widget, import "gui/toolkit")
 
@@ -7403,12 +7420,12 @@ The desktop's calendar: its calendars, their events, invitations and Find a Time
 - `stopSharing(_)` → `lib/calendar.CalendarBook.stopSharing` — `stopSharing(id as String)`. Stops sharing calendar `id` (it stays on this desktop).
 - `leave(_,_)` → `lib/calendar.CalendarBook.leave` — `leave(id as String, trash as Bool)`. Leaves calendar `id`, which someone else shares; `trash` moves its folder to the Trash, else it stays here.
 - `publishState(_)` → `lib/calendar.CalendarBook.publishState` — `publishState(id as String) as PublishState`. What publishing calendar `id` needs, and whether it holds other people's events.
-- `publish(_,_,_)` → `lib/calendar.CalendarBook.publish` — `publish(id as String, busyOnly as Bool, notes as Bool) as String`. Publishes calendar `id` to Neighbors, turning on File Sharing and sharing /Shared when needed, and returns "" or why it could not be.
+- `publish(_,_,_)` → `lib/calendar.CalendarBook.publish` — `publish(id as String, busyOnly as Bool, notes as Bool) as String`. Publishes calendar `id` to Neighbors, turning on File Sharing and sharing `publishState(id).publicFolder` when needed, and returns "" or why it could not be.
 - `stopPublishing(_)` → `lib/calendar.CalendarBook.stopPublishing` — `stopPublishing(id as String)`. Stops publishing calendar `id` (its published file moves to the Trash).
 - `unsubscribe(_)` → `lib/calendar.CalendarBook.unsubscribe` — `unsubscribe(id as String)`. Stops subscribing to calendar `id` (its copy moves to the Trash).
 - `refresh(_)` → `lib/calendar.CalendarBook.refresh` — `refresh(id as String)`. Reads subscribed calendar `id` again from its neighbor.
 - `offerLink(_)` → `lib/calendar.CalendarBook.offerLink` — `offerLink(url as String) as CalendarOffer`. What a calendar share link (`calendar:join?…`) offers.
-- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, returning "added", "already-here" or "already-elsewhere".
+- `joinLink(_)` → `lib/calendar.CalendarBook.joinLink` — `joinLink(url as String) as String`. Joins the calendar a share link names, and returns what to tell the user of it ("" when it simply shows).
 - `offerFile(_)` → `lib/calendar.CalendarBook.offerFile` — `offerFile(path as String) as CalendarOffer`. What subscribing to the calendar file `path` (a `.ics` under /Neighbors) offers.
 - `subscribe(_)` → `lib/calendar.CalendarBook.subscribe` — `subscribe(path as String)`. Subscribes to the calendar file `path`: a read-only calendar that follows the neighbor's changes.
 - `availabilityOn(_,_)` → `lib/calendar.CalendarBook.availabilityOn` — `availabilityOn(day as Num, form as EventForm) as CalendarAvailability`. Find a Time's rows for `day`: the user and everyone `form` invites, with when each is busy (answers asked for with `ask`).
@@ -7566,6 +7583,7 @@ What publishing needs: file sharing on and a shared folder.
 
 - `fileSharing` — `fileSharing as Bool`. Whether File Sharing is on.
 - `sharedFolders` — `sharedFolders as Num`. How many folders are shared.
+- `publicFolder` — `publicFolder as String`. The folder publishing shares when none is, as neighbors see it (`/Shared`, `/Public` on Linux).
 - `shared` — `shared as Bool`. Whether the calendar is shared with other desktops (publishing shows their events too).
 
 ## CalendarOffer (value, import "lib/calendar")
@@ -7718,7 +7736,7 @@ The kind wants a window for a document (`DocumentKind.onOpen`).
 
 Markdown to HTML for exported documents, served pages and HTML readers.
 
-- `static MARKDOWN_CSS` (Wren) — `MARKDOWN_CSS = "\n  .md-doc {\n    font-family: 'Cairo', sans-serif;\n    font-size: 16px;\n    /* Pinned so the look never picks up an inherited chrome tracking. */\n    letter-spacing: normal;\n    line-height: 1.55;\n    padding: 32px 40px;\n    max-width: 680px;\n    color: rgb(var(--c-fg));\n    background: var(--bg-window, #f2f6fa);\n  }\n  h1, h2, h3 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 16px;\n    letter-spacing: 0.04em;\n  }\n  h1 { font-size: 28px; }\n  h2 { font-size: 22px; }\n  h3 { font-size: 18px; }\n  p { margin: 0 0 14px; }\n  ul, ol { margin: 0 0 14px; padding-left: 28px; }\n  li { margin: 0 0 4px; }\n  a { color: rgb(var(--c-accent)); }\n  strong { color: rgb(var(--c-fg)); font-weight: 600; }\n  img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }\n  img[src$=\".png\"], img[src$=\".webp\"] { border-radius: 2px; }\n  code {\n    font-family: var(--font-mono);\n    letter-spacing: 0;\n    background: rgb(var(--c-accent) / 0.08);\n    padding: 1px 6px;\n    border-radius: 2px;\n    font-size: 0.92em;\n  }\n  h4, h5, h6 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 12px;\n    letter-spacing: 0.04em;\n  }\n  h4 { font-size: 16px; }\n  h5 { font-size: 14px; }\n  h6 { font-size: 13px; opacity: 0.8; }\n  li > ul, li > ol { margin: 4px 0 0; }\n  blockquote {\n    margin: 0 0 14px;\n    padding: 2px 16px;\n    border-left: 3px solid rgb(var(--c-accent) / 0.5);\n    color: rgb(var(--c-fg) / 0.8);\n  }\n  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }\n  pre {\n    margin: 0 0 14px;\n    padding: 12px 14px;\n    background: rgb(var(--c-accent) / 0.08);\n    border-radius: 4px;\n    overflow-x: auto;\n  }\n  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner\n     <code> drops the inline pill styling. */\n  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }\n  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }\n  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }\n  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }\n  del { opacity: 0.6; }\n  li > input[type=\"checkbox\"] { margin-right: 6px; vertical-align: middle; }\n"`. The stylesheet of a Markdown page: the `.md-doc` document look `page` applies.
+- `static MARKDOWN_CSS` (Wren) — `MARKDOWN_CSS = "\n  .md-doc {\n    font-family: 'Cairo', sans-serif;\n    font-size: 16px;\n    /* Pinned so the look never picks up an inherited chrome tracking. */\n    letter-spacing: normal;\n    line-height: 1.55;\n    padding: 32px 40px;\n    max-width: 680px;\n    color: rgb(var(--c-fg));\n    background: var(--bg-window, #f2f6fa);\n  }\n  h1, h2, h3 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 16px;\n    letter-spacing: 0.04em;\n  }\n  h1 { font-size: 28px; }\n  h2 { font-size: 22px; }\n  h3 { font-size: 18px; }\n  p { margin: 0 0 14px; }\n  ul, ol { margin: 0 0 14px; padding-left: 28px; }\n  li { margin: 0 0 4px; }\n  a { color: rgb(var(--c-accent)); }\n  strong { color: rgb(var(--c-fg)); font-weight: 600; }\n  img { max-width: 100%; height: auto; margin: 0 2px; }\n  img[src$=\".png\"], img[src$=\".webp\"] { border-radius: 2px; }\n  code {\n    font-family: var(--font-mono);\n    letter-spacing: 0;\n    background: rgb(var(--c-accent) / 0.08);\n    padding: 1px 6px;\n    border-radius: 2px;\n    font-size: 0.92em;\n  }\n  h4, h5, h6 {\n    font-family: 'Workbench', monospace;\n    color: rgb(var(--c-accent));\n    margin: 0 0 12px;\n    letter-spacing: 0.04em;\n  }\n  h4 { font-size: 16px; }\n  h5 { font-size: 14px; }\n  h6 { font-size: 13px; opacity: 0.8; }\n  li > ul, li > ol { margin: 4px 0 0; }\n  blockquote {\n    margin: 0 0 14px;\n    padding: 2px 16px;\n    border-left: 3px solid rgb(var(--c-accent) / 0.5);\n    color: rgb(var(--c-fg) / 0.8);\n  }\n  hr { border: 0; border-top: 1px solid rgb(var(--c-fg) / 0.2); margin: 20px 0; }\n  pre {\n    margin: 0 0 14px;\n    padding: 12px 14px;\n    background: rgb(var(--c-accent) / 0.08);\n    border-radius: 4px;\n    overflow-x: auto;\n  }\n  /* Fenced code blocks: the <pre> owns the block backdrop, so the inner\n     <code> drops the inline pill styling. */\n  pre code { background: none; padding: 0; font-size: 0.88em; line-height: 1.45; }\n  table { border-collapse: collapse; margin: 0 0 14px; font-size: 0.95em; }\n  th, td { border: 1px solid rgb(var(--c-fg) / 0.2); padding: 5px 10px; text-align: left; }\n  th { background: rgb(var(--c-accent) / 0.1); font-weight: 600; }\n  del { opacity: 0.6; }\n  li > input[type=\"checkbox\"] { margin-right: 6px; vertical-align: middle; }\n"`. The stylesheet of a Markdown page: the `.md-doc` document look `page` applies.
 - `static ARTICLE_CSS` (Wren) — `ARTICLE_CSS = "\n  .md-doc img {\n    height: auto;\n    max-width: 100%;\n    width: auto;\n    display: block;\n    margin: 14px 0;\n    vertical-align: middle;\n    border: 1px solid rgb(var(--c-fg) / 0.2);\n    border-radius: 2px;\n    background: rgb(var(--c-fg) / 0.04);\n  }\n  .md-doc audio,\n  .md-doc video {\n    display: block;\n    max-width: 100%;\n    margin: 14px 0;\n  }\n  .md-doc .blog-meta {\n    font-family: 'VT323', monospace;\n    font-size: 14px;\n    letter-spacing: normal;\n    color: rgb(var(--c-fg) / 0.7);\n    margin: -8px 0 18px;\n    padding-bottom: 10px;\n    border-bottom: 1px solid rgb(var(--c-fg) / 0.15);\n  }\n  .md-doc .blog-meta a { color: rgb(var(--c-accent)); }\n  .md-doc .blog-tags { margin: 0 0 14px; }\n  .md-doc .blog-tag {\n    display: inline-block;\n    font-family: 'VT323', monospace;\n    font-size: 13px;\n    letter-spacing: normal;\n    padding: 1px 8px;\n    margin: 0 6px 4px 0;\n    border-radius: 2px;\n    background: rgb(var(--c-accent) / 0.12);\n    color: rgb(var(--c-accent));\n  }\n"`. Extra styles for a whole article (Beacon's posts): real figures, a meta line, tag pills. Pass it to `page`.
 - `static escapeHtml(_)` → `lib/markdown.Markdown.escapeHtml` — `escapeHtml(s as String) as String`. `s` with the characters HTML reads as markup (`& < > " '`) written as entities.
 - `static toHtml(_)` → `lib/markdown.Markdown.toHtml` — `toHtml(md as String) as String`. Markdown text as HTML.
@@ -7784,6 +7802,7 @@ Someone in a room.
 
 - `pubkey` — `pubkey as String`. Their public key.
 - `screenName` — `screenName as String`. Their screen name.
+- `unproven` — `unproven as String`. Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or "": their computer has proven it, or still has time to. A guest another desktop hosts (from IRC, say) is known as its guest while this one is signed on to chat.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## ChatLine (value, import "net/chat")
@@ -8084,15 +8103,15 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 - `onStatus(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onStatus` — `onStatus(fn as Fn(RemoteDesktopViewerStatusEvent))`. Reports connection and frame status, immediately and on change.
 - `onClose(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onClose` — `onClose(fn as Fn(RemoteDesktopViewerCloseEvent))`. Reports a finished or rejected connection.
 - `onChange(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onChange` — `onChange(fn as Fn(RemoteDesktopViewerChangeEvent))`. Reports toolbar-relevant state changes.
-- `onControlLost(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onControlLost` — `onControlLost(fn as Fn(RemoteDesktopViewerControlLostEvent))`. Reports the local Escape route or a revoked control grant.
+- `onControlLost(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onControlLost` — `onControlLost(fn as Fn(RemoteDesktopViewerControlLostEvent))`. Reports that control has ended, whichever side ended it.
 
 ## RemoteDesktopHostItem (value, import "net/remote-desktop-client")
 
-A verified host advertisement formatted for a picker list.
+A host advertisement formatted for a picker list.
 
-- `key` — `key as String`. The verified public key used to connect to this desktop.
+- `key` — `key as String`. The public key used to connect to this desktop.
 - `name` — `name as String`. The host's advertised display name.
-- `detail` — `detail as String`. A short key hint shown alongside the display name.
+- `detail` — `detail as String`. A short key hint shown alongside the display name, or why this desktop cannot be used: it needs a newer Yore, or did not prove its key.
 
 ## RemoteDesktopDiscoveryHostsEvent (value, import "net/remote-desktop-client")
 
@@ -8491,9 +8510,10 @@ A text everyone in a session edits together: edits made at once merge, character
 Someone in a session.
 
 - `name` — `name as String`. Their screen name.
-- `pubkey` — `pubkey as String or Null`. Their public key, or null when they have not said.
+- `pubkey` — `pubkey as String or Null`. Their public key, or null while they have not proven it.
 - `role` — `role as String`. "host" or "peer".
 - `isSelf` — `isSelf as Bool`. Whether this is the user.
+- `unproven` — `unproven as String`. What to say of someone who has not proven who they are: "Needs a newer Yore", "Unverified", or "".
 
 ## SessionStatus (value, import "net/yorelink")
 
@@ -8501,6 +8521,7 @@ Where a session is.
 
 - `state` — `state as String`. "connecting", "connected", "disconnected" or "left".
 - `hostName` — `hostName as String`. The host's screen name, once they have proved who they are ("" before).
+- `hostProblem` — `hostProblem as String`. Why the host that is there cannot be connected to, as a sentence ("" when nothing is wrong).
 - `memberCount` — `memberCount as Num`. How many people are in it, the user included.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
@@ -8551,6 +8572,7 @@ The desktop's YoreNews: the feeds the user follows (people on YoreNet and RSS fe
 - `refresh()` → `net/yorenews.NewsReader.refresh` — `refresh() as Num`. Catches up from every followed person online and reloads every RSS feed, returning how many posts came in.
 - `postLink(_)` → `net/yorenews.NewsReader.postLink` — `postLink(id as String) as String`. A link to the post `id` to share: a Beacon link for a YoreNet post, the item's own link for an RSS post.
 - `feedLink()` → `net/yorenews.NewsReader.feedLink` — `feedLink() as String`. A link that follows the user's own feed.
+- `linkFollows(_)` → `net/yorenews.NewsReader.linkFollows` — `linkFollows(url as String) as String or Null`. The feed that opening a `beacon:` link would start to follow, or null when it follows none (the user's own, one followed already, a post that is here).
 - `openLink(_)` → `net/yorenews.NewsReader.openLink` — `openLink(url as String) as NewsLinkTarget`. What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up from its author when it is not here yet) or `beacon:follow?k=…` (a feed, followed).
 - `close()` → `net/yorenews.NewsReader.close` — `close()`. Lets go of the reader (it closes by itself when its program ends).
 - `onChange(_)` → `net/yorenews.NewsReader.onChange` — `onChange(fn as Fn(NewsChange))`. Runs `handler` whenever the posts, the read marks or the feeds change.
@@ -8585,6 +8607,7 @@ A post ready to read.
 - `id` — `id as String`. The post's id ("" for a preview).
 - `feed` — `feed as String`. Its feed's id.
 - `title` — `title as String`. Its title.
+- `author` — `author as String`. The name of who posted it, or of the RSS feed.
 - `byline` — `byline as String`. Who posted it and when, in full.
 - `mine` — `mine as Bool`. Whether the user posted it.
 - `followable` — `followable as Bool`. Whether it is a person's post the user does not follow yet.
@@ -8793,6 +8816,9 @@ What a Timer's Tick event carries.
 The desktop's look: its accent colour, window effects, snap-to-grid and desktop picture.
 
 - `static desktopPicture` → `system/appearance.Appearance.desktopPicture` — `desktopPicture as DesktopPicture or Null (read-only)`. The picture covering the desktop, or null when the desktop shows its blueprint grid.
+- `static setDesktopPicture(_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String)`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+- `static setDesktopPicture(_,_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+- `static setDarkDesktopPicture(_)` → `system/appearance.Appearance.setDarkDesktopPicture` — `setDarkDesktopPicture(path as String)`. Shows the picture file at `path` on the desktop while the desktop is in dark mode.
 - `static desktopPictures()` → `system/appearance.Appearance.desktopPictures` — `desktopPictures() as List(of DesktopPictureChoice)`. The pictures that ship with the desktop, in the Appearance panel's order.
 - `static accentSwatches()` → `system/appearance.Appearance.accentSwatches` — `accentSwatches() as List(of AccentSwatch)`. The accent colours the desktop offers, in the Appearance panel's order.
 - `static closeEffects()` → `system/appearance.Appearance.closeEffects` — `closeEffects() as List(of "fade" or "burn" or "dust" or "wipe")`. The close effects a window can play (`fade` is the plain close).
@@ -8816,9 +8842,6 @@ The desktop's look: its accent colour, window effects, snap-to-grid and desktop 
 - `static setSnapEnabled(_)` → `system/appearance.Appearance.setSnapEnabled` — `setSnapEnabled(on as Bool) as Bool`. Turns snapping windows to the grid on or off (remembered).
 - `static clearDarkDesktopPicture()` → `system/appearance.Appearance.clearDarkDesktopPicture` — `clearDarkDesktopPicture()`. Shows the same desktop picture in dark mode as in light mode.
 - `static clearDesktopPicture()` → `system/appearance.Appearance.clearDesktopPicture` — `clearDesktopPicture()`. Takes the picture off the desktop (in both modes), back to the blueprint grid.
-- `static setDarkDesktopPicture(_)` → `system/appearance.Appearance.setDarkDesktopPicture` — `setDarkDesktopPicture(path as String)`. Shows the picture file at `path` on the desktop while the desktop is in dark mode.
-- `static setDesktopPicture(_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String)`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
-- `static setDesktopPicture(_,_)` → `system/appearance.Appearance.setDesktopPicture` — `setDesktopPicture(path as String, fit as "fill" or "fit" or "stretch")`. Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
 - `static setDesktopPictureFit(_)` → `system/appearance.Appearance.setDesktopPictureFit` — `setDesktopPictureFit(fit as "fill" or "fit" or "stretch")`. Changes how the desktop picture fits the screen (nothing when there is none).
 - `static onDesktopPictureChange(_)` → `system/appearance.Appearance.onDesktopPictureChange` — `onDesktopPictureChange(fn as Fn(DesktopPictureChangeEvent))`. Fires each time desktopPicture changes, for as long as the program runs.
 
@@ -9046,6 +9069,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static isEjectable(_)` → `system/files.Files.isEjectable` — `isEjectable(path as String) as Bool`. Whether path is a removable volume Eject would unmount (a mounted disc).
 - `static listMounts()` → `system/files.Files.listMounts` — `listMounts() as List(of MountInfo)`. Every mounted volume: where it is, what stores it, and whether it can be written.
 - `static watch(_,_)` → `system/files.Files.watch` — `watch(prefix as String, fn as Fn(FileChange)) as FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
+- `static watch(_,_,_)` → `system/files.Files.watch` — `watch(prefix as String, fn as Fn(FileChange), options as WatchOptions) as FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
 - `static list(_)` → `system/files.Files.list` — `list(path as String) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
 - `static list(_,_)` → `system/files.Files.list` — `list(path as String, options as ListOptions) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
 - `static stat(_)` → `system/files.Files.stat` — `stat(path as String) as FileEntry or Null`. The entry at path, or null if nothing is there.
@@ -9064,8 +9088,10 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static patch(_,_)` → `system/files.Files.patch` — `patch(path as String, partial as FileRecord) as FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static patch(_,_,_)` → `system/files.Files.patch` — `patch(path as String, partial as FileRecord, opts as PatchOptions) as FileEntry`. Changes some of the fields of the entry at path and returns it.
 - `static rename(_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
+- `static rename(_,_,_)` → `system/files.Files.rename` — `rename(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static copy(_,_)` → `system/files.Files.copy` — `copy(srcPath as String, dstPath as String) as FileEntry`. Copies the file or directory at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
+- `static move(_,_,_)` → `system/files.Files.move` — `move(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.Files.readBlob` — `readBlob(path as String) as Bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static size(_)` → `system/files.Files.size` — `size(path as String) as Num`. How many bytes the file at path holds, however the file stores them.
 - `static readText(_)` → `system/files.Files.readText` — `readText(path as String) as String`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
@@ -9077,6 +9103,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static readFork(_,_)` → `system/files.Files.readFork` — `readFork(path as String, name as String) as Bytes or Null`. The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
 - `static readURL(_)` → `system/files.Files.readURL` — `readURL(path as String) as String`. A URL for the file at path that a picture or player can load, valid for a few minutes.
 - `static remove(_)` → `system/files.Files.remove` — `remove(path as String)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
+- `static remove(_,_)` → `system/files.Files.remove` — `remove(path as String, item as ItemOptions)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
 - `static statById(_)` → `system/files.Files.statById` — `statById(id as String) as FileEntry or Null`. The entry with id (it survives renames and moves), or null if it is gone.
 - `static readById(_)` → `system/files.Files.readById` — `readById(id as String) as FileEntry`. The entry with id; aborts with `ENOENT` if it is gone.
 - `static writeById(_,_)` → `system/files.Files.writeById` — `writeById(id as String, record as FileRecord) as FileEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
@@ -9090,7 +9117,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static listVersions(_)` → `system/files.Files.listVersions` — `listVersions(path as String) as List(of FileVersion)`. The saved versions of the file at path, newest first.
 - `static readVersionById(_,_)` → `system/files.Files.readVersionById` — `readVersionById(id as String, vid as Num) as FileVersionRecord or Null`. One saved version of the file with id, with the record as it was; null if there is none.
 - `static restoreVersionById(_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
-- `static restoreVersionById(_,_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num, opts as WriteOptions) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
+- `static restoreVersionById(_,_,_)` → `system/files.Files.restoreVersionById` — `restoreVersionById(id as String, vid as Num, opts as RestoreOptions) as FileEntry`. Puts a saved version back as the file's contents; returns the file.
 - `static deleteVersionById(_,_)` → `system/files.Files.deleteVersionById` — `deleteVersionById(id as String, vid as Num)`. Forgets one saved version of the file with id.
 - `static checkpointById(_)` → `system/files.Files.checkpointById` — `checkpointById(id as String) as FileVersion or Null`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
 - `static checkpointById(_,_)` → `system/files.Files.checkpointById` — `checkpointById(id as String, opts as CheckpointOptions) as FileVersion or Null`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
@@ -9104,7 +9131,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static beginSessionById(_,_)` → `system/files.Files.beginSessionById` — `beginSessionById(id as String, opts as SessionOptions) as FileSession`. Opens a session on the file with id (see `beginSession`).
 - `static beginSession(_)` → `system/files.Files.beginSession` — `beginSession(path as String) as FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
 - `static beginSession(_,_)` → `system/files.Files.beginSession` — `beginSession(path as String, opts as SessionOptions) as FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
-- `static folder(_)` → `system/files.Files.folder` — `folder(name as "home" or "documents" or "desktop" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String`. The path of a named folder on this computer's filesystem.
+- `static folder(_)` → `system/files.Files.folder` — `folder(name as "home" or "documents" or "desktop" or "downloads" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String`. The path of a named folder on this computer's filesystem.
 - `static appDataFolder(_)` → `system/files.Files.appDataFolder` — `appDataFolder(id as String) as String`. The folder where the app or service `id` keeps its own data.
 - `static pathFor(_)` → `system/files.Files.pathFor` — `pathFor(id as String) as String or Null`. The path of the entry with id now, or null if it is gone.
 - `static mkAlias(_,_)` → `system/files.Files.mkAlias` — `mkAlias(path as String, target as String) as FileEntry`. Creates an alias at path that opens target; returns it.
@@ -9113,6 +9140,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static resolveAlias(_,_)` → `system/files.Files.resolveAlias` — `resolveAlias(path as String, limit as Int) as FileEntry or Null`. The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
 - `static uniqueName(_,_)` → `system/files.Files.uniqueName` — `uniqueName(parent as String, base as String) as String`. base, or base with " (2)", " (3)"… before its extension: the first name not taken in the folder parent.
 - `static moveToTrash(_)` → `system/files.Files.moveToTrash` — `moveToTrash(path as String) as String`. Moves the item at path to the Trash and returns its path there.
+- `static moveToTrash(_,_)` → `system/files.Files.moveToTrash` — `moveToTrash(path as String, item as ItemOptions) as String`. Moves the item at path to the Trash and returns its path there.
 - `static restoreFromTrash(_)` → `system/files.Files.restoreFromTrash` — `restoreFromTrash(trashPath as String) as String`. Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path.
 - `static emptyTrash()` → `system/files.Files.emptyTrash` — `emptyTrash()`. Deletes everything in the Trash for good.
 - `static appFolderIcon(_)` → `system/files.Files.appFolderIcon` — `appFolderIcon(inside as String) as FileIcon`. A folder icon with glyph inside it: how an app marks the folder it keeps its files in.
@@ -9130,7 +9158,7 @@ One mounted volume, as listMounts reports it.
 One change under a watched folder, as `Files.watch` reports it.
 
 - `path` — `path as String`. The path that changed.
-- `kind` — `kind as String or Null`. How: "remove", "move", "mount", "unmount"; absent for a write.
+- `kind` — `kind as String or Null`. How: "remove", "move", "mount", "unmount"; absent for a write. "lost": more changed than could be told, so look at what is there.
 - `id` — `id as String or Null`. The changed file's id (it survives renames and moves).
 - `from` — `from as String or Null`. A move's old path.
 - `to` — `to as String or Null`. A move's new path.
@@ -9512,7 +9540,7 @@ Nostr, as the user: publish notes signed with their key, read and follow what th
 - `static decodeNpubOrHex(_)` → `system/nostr.Nostr.decodeNpubOrHex` — `decodeNpubOrHex(input as String) as String or Null`. The hex public key an npub, nprofile or hex key names, or null when `input` is none of them.
 - `static parseNostrUri(_)` → `system/nostr.Nostr.parseNostrUri` — `parseNostrUri(raw as String) as NostrUri or Null`. What a NIP-21 `nostr:` link (or a bare npub/note/nprofile/nevent) names, or null when it names nothing.
 - `static blossomServers()` → `system/nostr.Nostr.blossomServers` — `blossomServers() as List(of String)`. The Blossom servers media is uploaded to, in the order tried.
-- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl as String) as String`. Build the SW media-proxy URL for an https remote. Relative to page base.
+- `static mediaProxyUrl(_)` → `system/nostr.Nostr.mediaProxyUrl` — `mediaProxyUrl(remoteUrl as String) as String`. Build the SW media-proxy URL for an https remote: the one path beside sw.js.
 - `static resolveMediaDisplayUrl(_)` → `system/nostr.Nostr.resolveMediaDisplayUrl` — `resolveMediaDisplayUrl(remoteUrl as String) as String`. Resolve a displayable same-origin URL for remote media. Tries CORS fetch → blob:; falls back to SW proxy URL (no fetch yet — the <img>/<video> src hits the SW).
 - `static userRelays()` → `system/nostr.Nostr.userRelays` — `userRelays() as List(of String)`. The relays the user's account reads and publishes through (Chirp also publishes them as a kind-10002 list).
 - `static normalizeRelayUrl(_)` → `system/nostr.Nostr.normalizeRelayUrl` — `normalizeRelayUrl(raw as String) as String or Null`. A relay address as typed, made usable: a bare host gets `wss://`; null when it is not a ws(s):// URL.
@@ -9617,7 +9645,8 @@ Packages: the heavy content apps fetch on demand — encyclopedias, maps, guest 
 
 - `static packages()` → `system/packages.Packages.packages` — `packages() as List(of PackageInfo)`. Every package the desktop offers, with what is installed (a channel package's live version when online).
 - `static install(_)` → `system/packages.Packages.install` — `install(id as String) as Bool`. Installs or updates the package `id` through the Setup wizard; false when the user cancels it.
-- `static remove(_)` → `system/packages.Packages.remove` — `remove(id as String) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files), shutting down the app using it first; false when that app would not stop or nothing was installed.
+- `static remove(_)` → `system/packages.Packages.remove` — `remove(id as String) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
+- `static remove(_,_)` → `system/packages.Packages.remove` — `remove(id as String, options as RemovePackageOptions) as Bool`. Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
 - `static ensureDisc(_)` → `system/packages.Packages.ensureDisc` — `ensureDisc(id as String) as String`. Makes sure the disc `id` is installed and mounted (the Setup wizard runs only when it must fetch); answers its `/Discs` path.
 - `static ensurePackage(_)` → `system/packages.Packages.ensurePackage` — `ensurePackage(id as String) as String or Null`. Makes sure the package `id` of either kind is installed; answers a disc's `/Discs` path, or null for cached files.
 - `static ensureApp(_)` → `system/packages.Packages.ensureApp` — `ensureApp(appId as String) as Map(of String, String)`. Makes sure every package the app `appId` declares is installed (a checklist when it has optional ones); answers each disc's path by package id.
@@ -9665,6 +9694,7 @@ Who is on YoreNet: the buddies online, their status, and this user's own status.
 - `static getRoster()` → `system/presence.Presence.getRoster` — `getRoster() as List(of RosterEntry)`. Everyone on YoreNet who has announced themselves now: `buddies`' current value.
 - `static findPeerByPubkey(_)` → `system/presence.Presence.findPeerByPubkey` — `findPeerByPubkey(pubkey as String) as String or Null`. The peer id `pubkey` is reachable at now, or null when they are not online.
 - `static getByPubkey(_)` → `system/presence.Presence.getByPubkey` — `getByPubkey(pubkey as String) as RosterEntry or Null`. The roster entry for `pubkey`, or null when they are not online.
+- `static whenProven(_)` → `system/presence.Presence.whenProven` — `whenProven(pubkey as String) as Bool`. Waits until the computer `pubkey` is at has proven to be theirs (true), or has not in time (false).
 - `static getRecord(_)` → `system/presence.Presence.getRecord` — `getRecord(peerId as String) as RosterEntry or Null`. The first roster entry that comes from `peerId`, or null.
 - `static recordsForPeer(_)` → `system/presence.Presence.recordsForPeer` — `recordsForPeer(peerId as String) as List(of RosterEntry)`. Every roster entry that comes from `peerId`.
 - `static getStatus()` → `system/presence.Presence.getStatus` — `getStatus() as String`. This user's own status: "available", "away", "idle" or "offline".
@@ -9698,6 +9728,8 @@ Someone on YoreNet (or an IRC/AIM guest hosted here): who they are and what they
 - `card` — `card as ContactCard or Null`. Their My Card, or null when they publish none.
 - `ts` — `ts as Num`. When they last announced themselves, in milliseconds since 1970.
 - `peerId` — `peerId as String`. The peer id their messages come from.
+- `proven` — `proven as Bool`. Whether the computer they are at has proven to be theirs.
+- `unproven` — `unproven as String`. What to say of one that has not: "Needs a newer Yore", "Unverified", or "" (it has, or still may).
 
 ## BuddiesChangeEvent (value, import "system/presence")
 
@@ -9837,14 +9869,18 @@ A right click on the bare desktop, as Screen.onRightClick reports it.
 The screen saver: its pool of savers, its idle wait, preview and lock.
 
 - `static active` → `system/screensaver.Screensaver.active` — `active as Bool (read-only)`. Whether a screen saver has the screen now.
+- `static asksForPassword()` → `system/screensaver.Screensaver.asksForPassword` — `asksForPassword() as Bool`. Whether locking the screen asks for a password here: where Yore is the computer's own desktop.
 - `static savers()` → `system/screensaver.Screensaver.savers` — `savers() as List(of SaverInfo)`. Every screen saver the desktop has, by name, and whether each is in the pool.
 - `static getConfig()` → `system/screensaver.Screensaver.getConfig` — `getConfig() as SaverConfig`. How the screen saver is set up now.
 - `static setIdleTimeout()` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout()`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
 - `static setIdleTimeout(_)` → `system/screensaver.Screensaver.setIdleTimeout` — `setIdleTimeout(seconds as Num)`. Sets how long the desktop waits idle before a saver plays, in seconds, or null for never (remembered).
 - `static setSaverEnabled(_,_)` → `system/screensaver.Screensaver.setSaverEnabled` — `setSaverEnabled(id as String, on as Bool)`. Puts the saver `id` in the idle pool or takes it out (remembered).
+- `static setSaverLocks(_)` → `system/screensaver.Screensaver.setSaverLocks` — `setSaverLocks(on as Bool)`. Whether the screen is locked once a saver has played for a minute (remembered; only where Yore is the computer's own desktop).
 - `static previewSaver(_)` → `system/screensaver.Screensaver.previewSaver` — `previewSaver(id as String) as Bool`. Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here.
 - `static activateSaver(_)` → `system/screensaver.Screensaver.activateSaver` — `activateSaver(id as String)`. Plays the saver `id` now, exactly as the idle timer would.
-- `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Plays a saver from the pool now (the Start menu's Lock Screen).
+- `static lockScreen()` → `system/screensaver.Screensaver.lockScreen` — `lockScreen()`. Locks the screen, where Yore is the computer's own desktop; elsewhere plays a saver from the pool (the Start menu's Lock Screen).
+- `static allowSaver(_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
+- `static allowSaver(_,_)` → `system/screensaver.Screensaver.allowSaver` — `allowSaver(id as String, ask as Bool) as Bool`. Whether the saver `id` may run. One made from a file that may not have been written on this computer is asked about, unless `ask` is false; any other may. The idle wait and Lock Screen never ask: they play another one.
 - `static onActiveChange(_)` → `system/screensaver.Screensaver.onActiveChange` — `onActiveChange(fn as Fn(ActiveChangeEvent))`. Fires each time active changes, for as long as the program runs.
 
 ## SaverInfo (value, import "system/screensaver")
@@ -9861,6 +9897,7 @@ How the screen saver is set up.
 
 - `timeoutSec` — `timeoutSec as Num or Null`. Seconds of idle before a saver plays, or null for never.
 - `enabled` — `enabled as Map(of String, Bool)`. Which savers are in the pool, by id (one missing from here is in it).
+- `locks` — `locks as Bool`. Whether the screen is locked once a saver has played for a minute, where Yore is the computer's own desktop.
 
 ## ActiveChangeEvent (value, import "system/screensaver")
 
@@ -9951,13 +9988,13 @@ A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
 A program's own permissions: what the user has said it may (or may not) do as them.
 
 - `static grants()` → `system/security.Security.grants` — `grants() as List(of ProgramGrant)`. The answers the user has saved for this program (none for the desktop's own code).
-- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action as String) as Bool`. Gives up this program's saved answer for `action`, so the next use asks again; false when it had none.
+- `static revoke(_)` → `system/security.Security.revoke` — `revoke(action as String) as Bool`. Gives up this program's Always for `action`, so the next use asks again; false when it had none.
 
 ## ProgramGrant (value, import "system/security")
 
 One thing the user has answered for this program.
 
-- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar" or "yorelink".
+- `action` — `action as String`. What it is: "sign", "mail", "nostr", "nostr-account", "nostr-dms", "nostr-settings", "chat", "news", "calendar", "yorelink" or "internet".
 - `doing` — `doing as String`. What it lets the program do, as the prompt said it ("send mail as you").
 - `value` — `value as String`. "always" or "never".
 
@@ -9973,7 +10010,7 @@ What this desktop shares with its neighbors on YoreNet: its name, its folders, i
 - `static computerName()` → `system/sharing.Sharing.computerName` — `computerName() as String`. This desktop's name as its neighbors see it.
 - `static setComputerName(_)` → `system/sharing.Sharing.setComputerName` — `setComputerName(name as String) as "saved" or "empty"`. Renames this desktop for its neighbors; "empty" when `name` is blank.
 - `static setFileSharing(_)` → `system/sharing.Sharing.setFileSharing` — `setFileSharing(on as Bool)`. Turns file sharing on or off: whether neighbors see this desktop's shared folders.
-- `static shareFolder(_)` → `system/sharing.Sharing.shareFolder` — `shareFolder(path as String) as "added" or "reserved" or "duplicate"`. Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".
+- `static shareFolder(_)` → `system/sharing.Sharing.shareFolder` — `shareFolder(path as String) as "added" or "reserved" or "duplicate" or "unshared"`. Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared), "duplicate" or "unshared" (somebody stopped sharing it before its disk had answered).
 - `static unshareFolder(_)` → `system/sharing.Sharing.unshareFolder` — `unshareFolder(path as String)`. Stops sharing the folder `path` (its files stay).
 - `static setWebServing(_)` → `system/sharing.Sharing.setWebServing` — `setWebServing(on as Bool)`. Serves this desktop's web site to neighbors, or stops.
 - `static setShellServing(_)` → `system/sharing.Sharing.setShellServing` — `setShellServing(on as Bool)`. Lets neighbors open this desktop's shell, or stops.
@@ -10110,6 +10147,8 @@ Folder sync: folders this desktop keeps in step with other desktops over YoreNet
 - `static invite(_,_)` → `system/sync.Sync.invite` — `invite(id as String, options as SyncInviteOptions) as String`. The invite that joins the share `id`: whoever holds it can join and read the folder. Pass `{ readOnly: true }` to mint a read-only invite link.
 - `static leaveShare(_)` → `system/sync.Sync.leaveShare` — `leaveShare(id as String)`. Stops syncing the share `id` here (the folder's files stay).
 - `static setSharePaused(_,_)` → `system/sync.Sync.setSharePaused` — `setSharePaused(id as String, paused as Bool)`. Pauses or resumes syncing the share `id` on this desktop.
+- `static answer(_,_,_)` → `system/sync.Sync.answer` — `answer(id as String, question as String, choice as String)`. Says to the share `id` what the user answered to its `question`: the ids of the two.
+- `static moveShare(_,_)` → `system/sync.Sync.moveShare` — `moveShare(id as String, folder as String)`. Goes on with the share `id` in `folder`, where its folder was moved to.
 - `static setShareOfflineRelay(_,_)` → `system/sync.Sync.setShareOfflineRelay` — `setShareOfflineRelay(id as String, enabled as Bool)`. Enables or disables encrypted Blossom offline blob relay for the share `id`.
 - `static devices()` → `system/sync.Sync.devices` — `devices() as List(of SyncDevice)`. Other online desktops discovered under the same Yore/Nostr account.
 - `static joinFromDevice(_,_)` → `system/sync.Sync.joinFromDevice` — `joinFromDevice(deviceId as String, roomId as String) as SyncShare`. Joins a folder offered by another desktop under the same Yore/Nostr account without pasting an invite link.
@@ -10128,6 +10167,8 @@ A folder this desktop syncs.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
 - `role` — `role as String`. Access role on this desktop: `"read-write"` or `"read-only"`.
 - `offlineRelay` — `offlineRelay as Bool`. Whether encrypted Blossom offline blob relay is enabled for this share.
+- `question` — `question as SyncQuestion or Null`. What it waits for, or null while it goes on by itself.
+- `problems` — `problems as List(of String)`. What is not in step, and why, a sentence each.
 
 ## SyncDevice (value, import "system/sync")
 
@@ -10137,6 +10178,16 @@ Another desktop discovered under the same Yore/Nostr account.
 - `hostname` — `hostname as String`. The remote device's computer name.
 - `online` — `online as Bool`. Whether the device is currently online.
 - `shares` — `shares as List(of SyncDeviceShare)`. Folders synced on that device.
+- `unproven` — `unproven as String or Null`. Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours.
+
+## SyncQuestion (value, import "system/sync")
+
+What a share waits for the user to say before it goes on.
+
+- `id` — `id as String`. Which question it is: an answer is one to this and no other.
+- `text` — `text as String`. What happened, and what did not happen because of it.
+- `answers` — `answers as List(of SyncAnswer)`. What can be said to it, the harmless answer first.
+- `folderMissing` — `folderMissing as Bool`. Whether the folder is not where it was: `moveShare` says where it is.
 
 ## SyncDeviceShare (value, import "system/sync")
 
@@ -10146,6 +10197,13 @@ A folder offered by another desktop signed into the same Yore/Nostr account.
 - `name` — `name as String`. The folder's name on that device.
 - `role` — `role as String`. Role offered by that device (`"read-write"` or `"read-only"`).
 - `joined` — `joined as Bool`. Whether this desktop is already syncing that folder.
+
+## SyncAnswer (value, import "system/sync")
+
+One thing the user can say to a `SyncQuestion`.
+
+- `id` — `id as String`. What `answer` takes.
+- `label` — `label as String`. What a button for it says.
 
 ## Terminal (service, import "system/terminal")
 
@@ -10424,6 +10482,18 @@ The size of a frame: its painter's, in pixels.
 - `width` — `width as Num`. How wide.
 - `height` — `height as Num`. How tall.
 
+## TimeFormat (service, import "system/time-format")
+
+How the user reads the time: with twelve hours or with twenty-four.
+
+- `static hourChoice()` → `system/time-format.TimeFormat.hourChoice` — `hourChoice() as "auto" or "12" or "24"`. What the user chose: "12", "24", or "auto" for what their language has.
+- `static setHourChoice(_)` → `system/time-format.TimeFormat.setHourChoice` — `setHourChoice(choice as "auto" or "12" or "24")`. Chooses the clock's hours for every program.
+- `static usesTwelveHours()` → `system/time-format.TimeFormat.usesTwelveHours` — `usesTwelveHours() as Bool`. Whether times are written with twelve hours, and AM or PM.
+- `static timeText(_)` → `system/time-format.TimeFormat.timeText` — `timeText(ms as Num) as String`. The time of day of a moment (milliseconds since 1970): "2:05 PM" or "14:05".
+- `static timeText(_,_)` → `system/time-format.TimeFormat.timeText` — `timeText(ms as Num, options as TimeTextOptions) as String`. The time of day of a moment (milliseconds since 1970): "2:05 PM" or "14:05".
+- `static dateTimeText(_)` → `system/time-format.TimeFormat.dateTimeText` — `dateTimeText(ms as Num) as String`. The day and the time of a moment (milliseconds since 1970), as the user's language writes them.
+- `static onHoursChange(_)` → `system/time-format.TimeFormat.onHoursChange` — `onHoursChange(handler as Fn())`. Calls handler each time the user chooses other hours.
+
 ## Tray (service, import "system/tray")
 
 Puts an icon in the system tray: a running program's glyph beside the clock, with a menu and a click.
@@ -10545,7 +10615,7 @@ YoreNet, the desktop's peer-to-peer network: whether it is online, coming online
 - `static disconnect()` → `system/yorenet.YoreNet.disconnect` — `disconnect()`. Takes the desktop off YoreNet (while connecting, stops the attempt).
 - `static noteActivity()` → `system/yorenet.YoreNet.noteActivity` — `noteActivity()`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
 - `static noteActivity(_)` → `system/yorenet.YoreNet.noteActivity` — `noteActivity(direction as String)`. Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second).
-- `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() as Num`. How many of the relays that introduce peers to each other are connected (0 offline).
+- `static getRelayCount()` → `system/yorenet.YoreNet.getRelayCount` — `getRelayCount() as Num`. How many of the relays that introduce peers to each other answer now (0 offline). Online with none, the desktop keeps the peers it has and finds no new ones until a relay answers again.
 - `static getConnections()` → `system/yorenet.YoreNet.getConnections` — `getConnections() as List(of JoinedRoom)`. Every room the desktop is in now, with its peers (Internals' Network tab).
 - `static getMessageLog()` → `system/yorenet.YoreNet.getMessageLog` — `getMessageLog() as List(of NetworkMessage)`. The last 500 messages the desktop sent and received on YoreNet, oldest first (a program sees no payloads).
 - `static clearMessageLog()` → `system/yorenet.YoreNet.clearMessageLog` — `clearMessageLog()`. Empties the message log.

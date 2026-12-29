@@ -41,6 +41,7 @@ test("native text publication leases reject stale revisions and focus epochs", (
       textAccessibility: (snapshot) => {
         writes.push(snapshot);
       },
+      accessibilityWanted: () => 1,
     },
   );
   try {

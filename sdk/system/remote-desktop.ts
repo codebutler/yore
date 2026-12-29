@@ -15,7 +15,10 @@ export type RemoteDesktopAvailability =
   | "hidden"
   | "screensaver"
   | "viewing-remote"
-  | "capture-unavailable";
+  | "capture-unavailable"
+  /** It is another program that has the desktop, which does not answer or is
+   *  locked. */
+  | "desktop-unavailable";
 
 export function remoteDesktopAvailability(): RemoteDesktopAvailability {
   const remote = remoteDesktopWorkerTransport();

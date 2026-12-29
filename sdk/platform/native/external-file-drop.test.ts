@@ -4,9 +4,22 @@ import { expect, test } from "bun:test";
 import { mkdtemp, writeFile, rm, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ExternalDropFile, HeldFileDrop } from "../renderer/file-transfer-contract.ts";
 import { createExternalFileDrop, readDroppedFile } from "./external-file-drop.ts";
 
 const mimeOf = () => "application/octet-stream";
+
+/** A place where files are let go, and what takes them there. */
+const onTarget =
+  (
+    accept: (x: number, y: number) => ((files: readonly ExternalDropFile[]) => boolean) | null,
+    dropPaths: HeldFileDrop["dropPaths"] = () => false,
+  ) =>
+  (x: number, y: number): HeldFileDrop => ({
+    isThere: () => true,
+    dropPaths,
+    accept: () => accept(x, y),
+  });
 
 test("host files preserve names and exact empty/binary bytes; directory trees preserve hierarchy and reject symbolic links", async () => {
   const directory = await mkdtemp(join(tmpdir(), "yore-file-drop-"));
@@ -47,10 +60,10 @@ test("retirement invalidates delivery and waits for every in-flight host read", 
   const drop = createExternalFileDrop({
     mimeOf,
     over: () => true,
-    accept: () => () => {
+    hold: onTarget(() => () => {
       delivered = true;
       return true;
-    },
+    }),
     cancel() {},
     read: () =>
       new Promise((resolve) => {
@@ -84,10 +97,10 @@ test("a failed batch reports its original failure and never delivers a partial b
   const drop = createExternalFileDrop({
     mimeOf,
     over: () => true,
-    accept: () => () => {
+    hold: onTarget(() => () => {
       delivered = true;
       return true;
-    },
+    }),
     cancel() {},
     read(path) {
       return promiseFrom(() => {
@@ -119,9 +132,9 @@ test("a throwing leave callback cannot abandon an in-flight read during retireme
   const drop = createExternalFileDrop({
     mimeOf,
     over: () => true,
-    accept: () => () => {
+    hold: onTarget(() => () => {
       throw new Error("retired delivery");
-    },
+    }),
     cancel() {
       if (retiring) throw failure;
     },
@@ -157,7 +170,7 @@ function promiseDrop(
   const drop = createExternalFileDrop({
     mimeOf,
     over: () => true,
-    accept: (x, y) => {
+    hold: onTarget((x, y) => {
       log.push(`accept ${String(x)},${String(y)}`);
       return accepting
         ? (files) => {
@@ -165,7 +178,7 @@ function promiseDrop(
             return true;
           }
         : null;
-    },
+    }),
     cancel: () => log.push("cancel"),
     read:
       read ??
@@ -295,7 +308,7 @@ test("a drop no target takes hands its paths to the host, unread", () => {
   // Nothing under the drop takes files.
   const drop = createExternalFileDrop({
     over: () => false,
-    accept: () => null,
+    hold: onTarget(() => null),
     cancel() {},
     mimeOf,
     read: () => Promise.reject(new Error("an unclaimed drop is not read")),
@@ -316,4 +329,157 @@ test("a drop no target takes hands its paths to the host, unread", () => {
   drop.event(16, 10, 10, "");
   expect(unclaimed).toHaveLength(1);
   return drop.dispose();
+});
+
+test("a drag that only left leaves nothing marked, though a drop before it waits", () => {
+  let marked = "";
+  const drop = createExternalFileDrop({
+    mimeOf,
+    over: () => Boolean((marked = "over")),
+    hold: () => {
+      marked = "held";
+      return { isThere: () => true, dropPaths: () => true, accept: () => null };
+    },
+    cancel: () => void (marked = ""),
+    byPath: true,
+    onError: (error) => {
+      throw error;
+    },
+  });
+  drop.event(43, 1, 2, "", 0, 1);
+  expect(marked).toBe("held");
+  drop.event(13, 0, 0, "");
+  drop.event(14, 5, 6, "");
+  expect(marked).toBe("over");
+  drop.event(16, 5, 6, "");
+  expect(marked).toBe("");
+  return drop.dispose();
+});
+
+test("a drop whose files never came is said, and takes nothing", () => {
+  const said: string[] = [];
+  let left = 0;
+  const drop = createExternalFileDrop({
+    mimeOf,
+    over: () => true,
+    hold: onTarget(() => {
+      throw new Error("nothing to accept");
+    }),
+    cancel: () => void left++,
+    onError: (error) => said.push((error as Error).message),
+  });
+  drop.event(13, 0, 0, "");
+  drop.event(14, 1, 2, "");
+  drop.event(16, 1, 2, "late");
+  expect(said).toEqual(["The other program did not answer. Try again."]);
+  expect(left).toBe(2);
+  return drop.dispose();
+});
+
+test("where files are the machine's own, a drop is offered by path before anything is read", async () => {
+  const offered: string[] = [];
+  const read: string[] = [];
+  const drop = createExternalFileDrop({
+    mimeOf,
+    over: () => true,
+    hold: onTarget(
+      () => () => true,
+      (paths, copy) => {
+        offered.push(`${paths.join()} ${copy ? "copy" : "move"}`);
+        return !copy;
+      },
+    ),
+    byPath: true,
+    cancel() {},
+    read: (path) => {
+      read.push(path);
+      return Promise.resolve({ name: path, mime: "text/plain", bytes: new Uint8Array() });
+    },
+    onError: (error) => {
+      throw error;
+    },
+  });
+  for (const own of [1, 0]) {
+    drop.event(13, 0, 0, "");
+    drop.event(15, 1, 2, "/a");
+    drop.event(15, 1, 2, "/b");
+    drop.event(16, 1, 2, "", own);
+  }
+  await drop.dispose();
+  expect(offered).toEqual(["/a,/b move", "/a,/b copy"]);
+  expect(read).toEqual(["/a", "/b"]);
+});
+
+test("files that are known later go to what they were let go on, and to nothing if it changed", async () => {
+  // Under the pointer, and what is still there.
+  let under = "docs";
+  const there = new Set(["docs", "music", "films"]);
+  const got: string[] = [];
+  const said: string[] = [];
+  const drop = createExternalFileDrop({
+    mimeOf,
+    over: () => true,
+    hold: () => {
+      const name = under;
+      if (!name) throw new Error("nothing to hold");
+      return {
+        isThere: () => there.has(name),
+        dropPaths: (paths, copy) => {
+          got.push(`${name} ${paths.join()} ${copy ? "copy" : "move"}`);
+          return true;
+        },
+        accept: () => null,
+      };
+    },
+    byPath: true,
+    cancel() {},
+    onError: (error) => said.push((error as Error).message),
+  });
+  const letGo = (number: number) => {
+    drop.event(43, 1, 2, "", 0, number);
+  };
+  const come = (path: string, number = 0) => {
+    drop.event(15, 1, 2, path);
+    drop.event(16, 1, 2, "", 1, number);
+  };
+  // Two are on their way, and something else is under the pointer by then. The
+  // later one is known first.
+  letGo(1);
+  under = "music";
+  letGo(2);
+  under = "films";
+  come("/b", 2);
+  come("/a", 1);
+  expect(got).toEqual(["music /b move", "docs /a move"]);
+  // One that nothing had to wait for goes to what is there.
+  come("/c");
+  expect(got.pop()).toBe("films /c move");
+  letGo(3);
+  there.delete("films");
+  come("/d", 3);
+  expect(got).toHaveLength(2);
+  expect(said).toEqual(["What you dropped them on changed. Try again."]);
+  // Nothing came of it: nothing to say.
+  letGo(4);
+  drop.event(16, 1, 2, "", 0, 4);
+  expect(said).toHaveLength(1);
+  // What it was let go on could not be told: it goes nowhere, and the next one
+  // where it was let go.
+  under = "";
+  expect(() => {
+    letGo(5);
+  }).toThrow("nothing to hold");
+  under = "docs";
+  letGo(6);
+  come("/x", 5);
+  expect(said).toHaveLength(2);
+  come("/y", 6);
+  expect(got.pop()).toBe("docs /y move");
+  // The window is closed meanwhile.
+  letGo(7);
+  const [told, closed] = [drop.hold(1, 2), drop.dispose()];
+  come("/e", 7);
+  told(["/e"], true);
+  await closed;
+  expect(got).toHaveLength(2);
 });

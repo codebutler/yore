@@ -8,7 +8,11 @@ const BOB = "b".repeat(64);
 
 let roster: { hostname: string; pubkey: string; peerId: string }[] = [];
 
-await mock.module("./lobby.ts", () => ({ getRoster: () => roster }));
+let unproven: { hostname: string; pubkey: string; standing: "old" | "failed" }[] = [];
+await mock.module("./lobby.ts", () => ({
+  getRoster: () => roster,
+  getUnproven: () => unproven,
+}));
 await mock.module("../identity.ts", () => ({
   getIdentitySync: () => ({ pubkey: SELF, hostname: "Me" }),
   getSharingEnabledSync: () => true,
@@ -67,9 +71,31 @@ let unregister: () => void = () => {};
 beforeEach(() => {
   roster = [{ hostname: "Bob", pubkey: BOB, peerId: "p-b" }];
   listFails = null;
+  unproven = [];
 });
 afterEach(() => {
   unregister();
+});
+
+test("a computer that has not proven its key is listed with the reason and never asked", async () => {
+  unproven = [
+    { hostname: "Ann·cccc", pubkey: "c".repeat(64), standing: "old" },
+    { hostname: "Eve·dddd", pubkey: "d".repeat(64), standing: "failed" },
+  ];
+  const hosts = (await neighborSources.sources()[0]?.hosts()) ?? [];
+  expect(hosts.map(({ name, state, headline }) => [name, state, headline])).toEqual([
+    ["Me", "connected", undefined],
+    ["Bob", "available", undefined],
+    ["Ann·cccc", "error", "Ann·cccc: Needs a newer Yore"],
+    ["Eve·dddd", "error", "Eve·dddd: Unverified"],
+  ]);
+  listFails = { code: "asked" };
+  expect(await netFS.connect("Ann·cccc")).toEqual({
+    error: "That computer needs a newer Yore. Update it, or reload its page.",
+  });
+  expect(await netFS.connect("Eve·dddd")).toEqual({
+    error: "That computer did not prove who it is.",
+  });
 });
 
 test("YoreNet registers first, before anything else", () => {

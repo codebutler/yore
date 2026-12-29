@@ -21,6 +21,9 @@ export interface FloatingArea {
   readonly top: number;
   readonly width: number;
   readonly height: number;
+  /** The most of it one root may take, where the host knows no better than
+   *  that a part of the area is free, and not which. */
+  readonly most?: { readonly width: number; readonly height: number };
 }
 
 export interface UiMount {
@@ -103,6 +106,9 @@ export interface UiEnvironmentServices {
    *  tokens say the same (`displayPaced`); this is for an app worker, which
    *  must know before main has answered. */
   selfPacedCanvases?(this: void): boolean;
+  /** How this host's text editor lays out a line far longer than the window.
+   *  Absent: whole. */
+  readonly longLines?: LongLineLayout;
   /** Synchronous host pointer observation for GUI gestures that must stop a
    *  default action before the next renderer event. */
   readonly pointerAction?: {
@@ -114,12 +120,16 @@ export interface UiEnvironmentServices {
   };
 }
 
+/** `whole`: all of the line, at a cost in memory that grows with its length.
+ *  `in-part`: only what shows of it. */
+export type LongLineLayout = "whole" | "in-part";
+
 const NO_HOST_SERVICES: UiHostServices = Object.freeze({});
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */
 export class UiEnvironment {
   readonly retirement = new AsyncRetirement();
-  readonly #mounts = new Set<UiMount>();
+  readonly #mounts = new Map<UiMount, WidgetNode>();
   #disposed = false;
   #hostServices: UiHostServices | null = null;
   readonly #cleanups: Dispose[] = [];
@@ -139,6 +149,10 @@ export class UiEnvironment {
   }
   get mountedRoots(): number {
     return this.#mounts.size;
+  }
+  /** Every root mounted now, in the order they were mounted. */
+  roots(): readonly WidgetNode[] {
+    return [...this.#mounts.values()];
   }
 
   /** The windows, files, sessions and state store the host attached
@@ -210,7 +224,7 @@ export class UiEnvironment {
         }
       },
     };
-    this.#mounts.add(mount);
+    this.#mounts.set(mount, root);
     root.own(() => {
       mount.unmount();
     });
@@ -227,7 +241,7 @@ export class UiEnvironment {
     if (this.#disposed) return;
     this.#disposed = true;
     const errors: unknown[] = [];
-    for (const mount of this.#mounts) {
+    for (const mount of this.#mounts.keys()) {
       try {
         mount.dispose();
       } catch (error) {

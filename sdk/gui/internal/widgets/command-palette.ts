@@ -50,6 +50,7 @@ import type { Input } from "./input.ts";
 import type { ListView, ListViewItem } from "./list-view.ts";
 import type { ListViewRow } from "./list-view-row.ts";
 import { Popover } from "./popover.ts";
+import { onRowPress } from "./repeater.ts";
 import {
   QUICK_OPEN_LABEL_INSET,
   QUICK_OPEN_MAX_ROWS,
@@ -208,17 +209,16 @@ export class CommandPalette extends Popover {
       this.#list
         .bindRows(rows)
         .bindValue(computed(() => rows.get()[this.#chosen.get() ?? -1]?.id ?? null))
-        .onChange((key) => {
-          const index = this.#list.indexOfKey(key);
-          if (this.#shown.get()[index]?.pick) {
-            this.#chosen.set(index);
-            this.pick(index);
-          } else {
-            // A header or a rule is no choice: the keys stay where they were.
-            this.#list.value(rows.get()[this.#chosen.get() ?? -1]?.id ?? null);
-          }
-        })
         .bindEmpty(computed(() => this.#activeSearch()?.getEmpty() ?? EMPTY));
+      onRowPress(this.#list, (index) => {
+        if (this.#shown.get()[index]?.pick) {
+          this.#chosen.set(index);
+          this.pick(index);
+        } else {
+          // A header or a rule is no choice: the keys stay where they were.
+          this.#list.value(rows.get()[this.#chosen.get() ?? -1]?.id ?? null);
+        }
+      });
       // A search coming into use is asked for its items.
       let using: PaletteSearch | undefined;
       this.own(

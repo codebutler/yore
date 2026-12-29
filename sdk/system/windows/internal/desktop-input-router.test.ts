@@ -16,6 +16,7 @@ import type {
 import { DESKTOP_KEYBOARD_INGRESS_UNAVAILABLE } from "../../../platform/desktop-input-routing.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import type { Rect, WidgetId } from "../../../platform/renderer/types.ts";
+import { grabDesktopInput } from "../../../platform/desktop-input-grab.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
 import { DesktopInputRouter } from "./desktop-input-router.ts";
@@ -158,9 +159,10 @@ class FakeInputRoots implements DesktopInputRoots {
     root.onCancel?.(pointerId);
   }
 
-  cancelSession(receipts: readonly DesktopInputRootReceipt[]): void {
+  cancelSession(receipts: readonly DesktopInputRootReceipt[]): () => void {
     this.sessionCancellations.push([...receipts]);
     this.onSessionCancel?.();
+    return () => {};
   }
 
   onRootRetiring(callback: (root: DesktopInputRootReceipt) => void): () => void {
@@ -291,6 +293,38 @@ describe("DesktopInputRouter", () => {
     expect(app.window.frameState().active).toBe(true);
     host.router.pointer({ type: "down", x: 5, y: 60, button: 0, buttons: 1 }, admitted);
     expect(app.root.pointers).toHaveLength(1);
+    host.dispose();
+  });
+
+  test("a mode that has the pointer keeps it from every window, but not a press begun before it", () => {
+    const host = fixture();
+    const app = host.add(1, "app", rect(0, 0, 100, 100));
+    const card = host.roots.add(2 as WidgetId, rect(0, 0, 100, 100), "surface");
+    card.onHit = (x) => x < 20;
+    const at = (type: "move" | "down" | "up", x: number) =>
+      host.router.pointer({ type, x, y: 50, button: 0, buttons: type === "up" ? 0 : 1 }, admitted);
+    at("down", 50);
+    const release = grabDesktopInput({
+      pointer: (sample) => (sample.x < 20 ? "own" : "take"),
+      wheel: () => "take",
+    });
+    try {
+      at("up", 50);
+      expect(app.root.pointers.map((sample) => sample.type)).toEqual(["down", "up"]);
+      at("down", 50);
+      at("up", 50);
+      host.router.wheel({ x: 50, y: 50, deltaX: 0, deltaY: 10 }, admitted);
+      expect(app.root.pointers).toHaveLength(2);
+      expect(app.root.wheels).toHaveLength(0);
+      at("down", 5);
+      expect(card.pointers.map((sample) => sample.type)).toEqual(["down"]);
+      at("up", 5);
+      expect(() => grabDesktopInput({ pointer: () => "own", wheel: () => "own" })).toThrow();
+    } finally {
+      release();
+    }
+    at("down", 50);
+    expect(app.root.pointers).toHaveLength(3);
     host.dispose();
   });
 

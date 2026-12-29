@@ -39,7 +39,7 @@ test("a version-2 trip opens no window", async () => {
     document: docOf({ format: "yore.atlas.trip", version: 2 }),
   }).catch((e: unknown) => e);
   expect(err).toBeInstanceOf(TripFormatError);
-  expect((err as Error).message).toBe("This trip was saved by a newer Atlas (version 2).");
+  expect((err as Error).message).toBe("This trip needs a newer Atlas.");
   expect(calls.mount).toBe(0);
 });
 

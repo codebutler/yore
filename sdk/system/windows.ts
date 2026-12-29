@@ -168,6 +168,11 @@ export function restoreWindow(value: string | Window): void {
   }
 }
 
+/** Brings back the windows `value` goes with, where they are out of sight. */
+export function showOwners(value: Window): void {
+  desktopWindowActions().showOwners(value);
+}
+
 /** Rolls a window up to its titlebar, or (false) down again. */
 export function setWindowCollapsed(value: Window, collapsed: boolean): void {
   {

@@ -44,6 +44,7 @@ import {
   uniqueName,
   folder,
 } from "../system/files.ts";
+import { fileOpenersHost } from "../platform/file-openers.ts";
 import { invalidate as invalidateDir } from "../system/files/internal/changes.ts";
 import {
   APPS,
@@ -61,14 +62,22 @@ import {
   dropletFiles as registered,
   type DropletFile,
 } from "../system/scripting/internal/droplet-files.ts";
-import { checkMayStart, noteAppMade } from "../system/scripting/internal/script-run.ts";
+import {
+  checkMayStart,
+  checkStartAhead,
+  mayStartAhead,
+  noteAppMade,
+  type FileProgram,
+} from "../system/scripting/internal/script-run.ts";
 import { dropletWorkerTransport } from "../system/scripting/internal/droplet-transport.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
-import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
+import { Console, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
 import { ON_OPEN, openedFiles } from "./opened-files.ts";
 import { notRespondingSheet } from "./not-responding.ts";
 import { reportLaunchFailure } from "../system/apps/internal/launch-alert.ts";
+import { startFrom, startWindow } from "../system/apps/internal/start-window.ts";
+import type { DialogParent } from "../system/dialog.ts";
 import { YoreError } from "../std/errors.ts";
 import {
   dropletStem,
@@ -181,11 +190,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
           (consoleWindow) => {
             conOut = new Console({ prompt: null, appearance: "transcript" });
             dropletConsoles.set(consoleWindow, conOut);
-            consoleWindow
-              .flexCol()
-              .h("100%")
-              .minH(0)
-              .children([conOut, new StatusBar().text("Closing this console quits the droplet.")]);
+            consoleWindow.flexCol().h("100%").minH(0).child(conOut);
           },
         );
         conWin = mounted.win;
@@ -203,7 +208,13 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         const text = rec && typeof rec.body !== "string" ? await readBlob(rec.path ?? "") : null;
         const source = (text ? await text.text() : rec?.body) || "";
         if (!dropletProblem(source))
-          await checkMayStart({ kind: "script", name: stem, path: rec?.path ?? "", text: source });
+          await checkMayStart({
+            kind: "script",
+            name: stem,
+            path: rec?.path ?? "",
+            text: source,
+            parent: startWindow(id),
+          });
         return source;
       })().catch((error: unknown) => {
         // The next launch asks again; until then the droplet is not running.
@@ -237,7 +248,7 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
         vm = await createVM({
           thread: "worker",
           stdlib: true,
-          program: { title: () => stem },
+          program: { title: () => stem, source: () => ({ text: source }) },
           methods: opened.methods,
           watchdog: {
             ...sheet,
@@ -353,6 +364,34 @@ function makeDropletModule(id: string, stem: string, inode: unknown) {
   return { create };
 }
 
+/** The script at `path` as app `id` of a process of its own (`yore-wap`). */
+export async function scriptFileModule(id: string, path: string) {
+  const entry = await vfsStat(path);
+  if (!entry) throw new YoreError(`There is no script ${path}`, "ENOENT");
+  return makeDropletModule(id, dropletStem(entry.name), entry.id);
+}
+
+/** Whether a made saver may start (its row's `mayStart`). `load` reads its
+ *  program and asks `admit` about it, as its launch does. */
+export async function saverMayStart(
+  id: string,
+  name: string,
+  load: (admit: (program: FileProgram) => Promise<void>) => Promise<unknown>,
+  ask: boolean,
+): Promise<boolean> {
+  try {
+    await load(async (program) => {
+      if (!(await mayStartAhead(id, program, ask)))
+        throw new YoreError(`${name} is asked about first`, "CANCELLED");
+    });
+    return true;
+  } catch (error) {
+    // Nobody is there to read why; the next saver plays.
+    if (ask) reportLaunchFailure({ id, label: name }, error);
+    return false;
+  }
+}
+
 // ── Registration ─────────────────────────────────────────────────────
 
 // The registry entry for one droplet file under `id`. Re-registering the
@@ -364,6 +403,7 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
   const stem = row.label;
   const inode = entry.id as string;
   const verbNames = "verbs" in row && row.verbs ? Object.keys(row.verbs) : [];
+  const admit = (program: FileProgram) => checkMayStart({ ...program, parent: startWindow(id) });
   registerDynamicApp(id, {
     ...row,
     // A made wallpaper or screensaver is a desktop visual: the
@@ -376,22 +416,30 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
           appKind === "terminal"
           ? () =>
               import("./runtime/made-app.ts").then((m) =>
-                m.madeTerminalFileModule(id, inode, checkMayStart),
+                m.madeTerminalFileModule(id, inode, admit),
               )
           : appKind === "app"
             ? () =>
-                import("./runtime/made-app.ts").then((m) =>
-                  m.madeAppFileModule(id, inode, checkMayStart),
-                )
+                import("./runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode, admit))
             : () =>
                 import("./runtime/made-app.ts").then((m) =>
-                  m.madeVisualFileModule(id, appKind, inode, checkMayStart),
+                  m.madeVisualFileModule(id, appKind, inode, (program) =>
+                    checkStartAhead(id, program),
+                  ),
                 )
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
     // is shown (Start menu, /Apps, Filer, a shortcut).
     ...(kind === "wrench"
       ? { contextItems: () => [{ label: "Open in Wrench", action: () => openMadeAppSource(id) }] }
+      : {}),
+    ...(kind === "wrench" && appKind === "saver"
+      ? {
+          mayStart: async (ask: boolean) => {
+            const { fileProgram } = await import("./runtime/made-app.ts");
+            return saverMayStart(id, stem, (admit) => fileProgram(inode, admit)(), ask);
+          },
+        }
       : {}),
     // Its verbs (Apps.tell) run in its program: the dispatcher finds each
     // one here and the app starts on the first.
@@ -576,20 +624,26 @@ export async function restoreDroplets() {
 // Context-menu "Run" on a Wren script. A registered droplet opens through
 // its app id; anything else gets a hidden ad-hoc registration
 // so the run still flows through the standard droplet lifecycle
-// (console window, process record, quit-on-close).
-export async function runWrenEntry(entry: VfsEntryLike | null | undefined) {
+// (console window, process record, quit-on-close). `parent` is the window it
+// is run from (a Filer folder), which the question about it is a sheet on.
+export async function runWrenEntry(
+  entry: VfsEntryLike | null | undefined,
+  parent: DialogParent = null,
+) {
   if (!entry) return;
   if (!isWrenScript(entry))
     throw new YoreError(`${String(entry.name)} is not a Wren script.`, "EINVAL");
   const id = inodeRegisteredAs(entry.id) || registerDropletFile(entry, { hidden: true });
-  await openApp(id);
+  await startFrom(parent, id, () => openApp(id));
 }
 
 // Drag-drop onto a droplet tile (a script Save as Droplet marked, or a made
 // app): route each dropped path to the droplet's openFile → Main.onOpen(path).
+// `parent` is the window the tile is in, as in runWrenEntry.
 export async function openPathsWithDroplet(
   tileEntry: { id?: unknown; appId?: unknown; type?: string; creator?: unknown },
   paths: string[],
+  parent: DialogParent = null,
 ) {
   const id = dropletIdForEntry(tileEntry as Parameters<typeof dropletIdForEntry>[0]);
   const app = id ? propertyAt(APPS, id) : undefined;
@@ -606,7 +660,7 @@ export async function openPathsWithDroplet(
     if (s) {
       if (!mod.openFile) throw new Error(`Droplet ${id} has no openFile entry point`);
       try {
-        await mod.openFile(s);
+        await startFrom(parent, id, () => mod.openFile?.(s));
       } catch (error) {
         // The user refused to run it (no alert), or it could not start.
         reportLaunchFailure({ id, label: app.label || id }, error);
@@ -616,6 +670,22 @@ export async function openPathsWithDroplet(
   }
 }
 
+/** Where any `.wren` file runs and takes files, a droplet is one that is at
+ *  hand: on the desktop. */
+async function moveToDesktop(inode: string): Promise<string> {
+  const path = await pathFor(inode);
+  if (!path) throw new Error("saveAsDroplet: record not found");
+  const at = path.lastIndexOf("/");
+  const name = /\.wren$/i.test(path) ? path.slice(at + 1) : `${path.slice(at + 1)}.wren`;
+  const desktop = folder("desktop");
+  if (path !== `${desktop}/${name}`) {
+    const to = await vfsStat(desktop);
+    if (!to) throw new YoreError(`There is no folder ${desktop}`, "ENOENT");
+    await renameById(inode, { name: await uniqueName(desktop, name), parentId: to.id });
+  }
+  return dropletIdForStem(dropletStem(name));
+}
+
 // Scribe's "Save as Droplet" — move the script (inode-preserving, so
 // the open editor window follows) into the Droplets folder, stamp its
 // creator with the droplet id so double-click routes to Run instead of
@@ -623,6 +693,7 @@ export async function openPathsWithDroplet(
 export async function saveAsDroplet(inode: string) {
   const remote = dropletWorkerTransport();
   if (remote) return remote.saveAsDroplet(inode);
+  if (fileOpenersHost()?.runScript) return moveToDesktop(inode);
   await ensureDropletsDir();
   const dir = await vfsStat(dropletsDir());
   const curPath = await pathFor(inode);
@@ -737,7 +808,10 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     ...(req.libraries ? { libraries: req.libraries } : {}),
   });
   const path = `${dropletsDir()}/${fileName}`;
-  await noteAppMade(req.sourceId, req.body, req.libraries ?? {});
+  await noteAppMade(req.sourceId, req.body, req.libraries ?? {}, {
+    text: req.body,
+    imported: Object.values(req.libraries ?? {}),
+  });
   let inode: string;
   if (existing) {
     inode = existing.id as string;

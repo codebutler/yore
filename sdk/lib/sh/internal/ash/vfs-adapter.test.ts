@@ -135,3 +135,30 @@ test("stat reports the bytes of a file whose record carries no size, reading it 
   expect((await adapter.sync.stat("/Home/Documents/Teapot.obj"))?.size).toBe(8);
   expect(reads).toBe(1);
 });
+
+test("a folder is removed, or replaced by another, only while it is empty", async () => {
+  const folders: Record<string, string[]> = { "/": ["a", "b"], "/a": [".hidden"], "/b": [] };
+  const done: string[] = [];
+  const vfs = {
+    stat: (path: string) => fixturePromise(() => (folders[path] ? { type: "folder" } : null)),
+    list: (path: string, options?: { hidden?: boolean }) =>
+      fixturePromise(() =>
+        (folders[path] ?? [])
+          .filter((name) => options?.hidden === true || !name.startsWith("."))
+          .map((name) => ({ name, type: "file" })),
+      ),
+    remove: (path: string) => fixturePromise(() => done.push(path)),
+    move: (from: string, to: string) => fixturePromise(() => done.push(`${from} to ${to}`)),
+  } as unknown as Parameters<typeof createVfsAdapter>[0];
+  const { sync } = createVfsAdapter(vfs);
+  const code = (work: Promise<unknown>) =>
+    work.then(
+      () => null,
+      (error: unknown) => (error as { code?: string }).code,
+    );
+  expect(await code(sync.remove("/a"))).toBe("ENOTEMPTY");
+  expect(await code(sync.move("/b", "/a"))).toBe("ENOTEMPTY");
+  expect(await code(sync.move("/a", "/b"))).toBeNull();
+  expect(await code(sync.remove("/b"))).toBeNull();
+  expect(done).toEqual(["/a to /b", "/b"]);
+});

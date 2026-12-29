@@ -2,6 +2,8 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 // Exercise the real manifest walker and engine with an isolated VFS.
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { filesWithSights } from "./sight.fixture.mjs";
 
 /** @import { ShareRecord } from "./store.ts" */
 /** @import { SyncEntry, SyncEntryType } from "./protocol.ts" */
@@ -33,7 +35,13 @@ const synced =
     ? { sub: entry("sub", "folder", 0), "sub/child.txt": entry("sub/child.txt") }
     : mode === "unreadable-file"
       ? { "bad.txt": entry("bad.txt") }
-      : { "same.txt": entry("same.txt") };
+      : mode === "links"
+        ? {
+            linked: entry("linked", "folder", 0),
+            "linked/child.txt": entry("linked/child.txt"),
+            key: entry("key"),
+          }
+        : { "same.txt": entry("same.txt") };
 /** @type {ShareRecord} */
 const share = {
   id: "local-share-id",
@@ -50,7 +58,8 @@ const share = {
 };
 let joins = 0;
 let reads = 0;
-let lists = 0;
+/** @type {string[]} */
+const listed = [];
 /** @type {string[]} */
 const warnings = [];
 const originalWarn = console.warn;
@@ -67,6 +76,7 @@ await mock.module("../../files.ts", () => ({
   write: async () => {},
   mkdir: async () => {},
   moveToTrash: async () => {},
+  rename: async () => {},
   remove: async () => {},
   openWrite: () => fixturePromise(() => ({ write: async () => {}, close: async () => {} })),
   /** @param {string} path */
@@ -79,7 +89,7 @@ await mock.module("../../files.ts", () => ({
   /** @param {string} path */
   list: (path) => {
     return fixturePromise(() => {
-      lists++;
+      listed.push(path);
       if (path === `${root}/sub`) throw new Error("permission denied");
       if (path !== root || mode === "missing-root") throw new Error("missing");
       if (mode === "unlistable-subfolder") {
@@ -87,6 +97,13 @@ await mock.module("../../files.ts", () => ({
       }
       if (mode === "unreadable-file") {
         return [{ path: `${root}/bad.txt`, type: "file", modifiedAt: 10, size: 4 }];
+      }
+      if (mode === "links") {
+        const link = { modifiedAt: 11, size: 9, linkTarget: "/elsewhere" };
+        return [
+          { ...link, path: `${root}/linked`, type: "folder" },
+          { ...link, path: `${root}/key`, type: "file" },
+        ];
       }
       return [
         { path: `${root}/same.txt`, type: "file", modifiedAt: 10, size: 4 },
@@ -155,14 +172,18 @@ await mock.module("../../neighbors/identity.ts", () => ({
   getIdentity: () => fixturePromise(() => ({ hostname: "pc" })),
 }));
 
+// What asks for the files bound (a folder's lasting id, the room on its disk)
+// gets these.
+bindFileSystem(filesWithSights(await import("../../files.ts")));
+
 const { reloadShare, stopSession } = await import("./engine.ts");
 await reloadShare(share.id);
 if (mode === "missing-root") {
   assert.equal(joins, 0, "a missing share root must not connect to peers");
-  assert.equal(lists, 0, "a missing root must not be listed");
+  assert.deepEqual(listed, [], "a missing root must not be listed");
   assert.equal(share.synced["same.txt"].deleted, undefined);
   assert.ok(
-    warnings.some((line) => line.includes("share root unavailable") && line.includes(root)),
+    warnings.some((line) => line.includes("stopped: gone") && line.includes(root)),
     "a missing share root must emit a visible warning",
   );
 } else if (mode === "unlistable-subfolder") {
@@ -175,6 +196,11 @@ if (mode === "missing-root") {
   assert.equal(reads, 0, "unchanged and oversized files need no blob reads");
   assert.equal(share.synced["same.txt"].hash, sameHash);
   assert.equal(share.synced["oversized.bin"], undefined, "oversized file is not announced");
+} else if (mode === "links") {
+  assert.equal(reads, 0, "what a link leads to is not read");
+  assert.deepEqual([...new Set(listed)], [root], "nor listed");
+  for (const each of Object.values(share.synced)) assert.equal(each.deleted, undefined);
+  assert.equal(share.localSeq, 1);
 } else {
   throw new Error(`unknown scan-safety mode: ${String(mode)}`);
 }

@@ -116,6 +116,33 @@ test("catalog icon activation owns its callback's original Promise even when the
   }
 });
 
+test("choosing another program keeps the icons, so a second press on one opens it", () => {
+  const calls: string[] = [];
+  const f = fixture({
+    onOpen() {},
+    onRemove() {},
+    onRun(value) {
+      calls.push(value.id);
+    },
+  });
+  try {
+    const other = { ...demo, id: "other" };
+    f.view.handle.setRows([demo, other].map((program) => ({ demo: program, installed: true })));
+    const grid = required(
+      nodes(f.window).find((node): node is IconGrid => node instanceof IconGrid),
+      "catalog icon grid",
+    );
+    const tile = required(grid.tileWidget("other"), "the other tile");
+    f.press(tile);
+    expect(grid.selectedIds()).toEqual(["other"]);
+    expect(grid.tileWidget("other")).toBe(tile);
+    f.press(tile, 2);
+    expect(calls).toEqual(["other"]);
+  } finally {
+    f.dispose();
+  }
+});
+
 test("catalog table keyboard activation owns its original run completion and preserves the selected demo", async () => {
   const pending = Promise.withResolvers<number>();
   const calls: WineDemo[] = [];

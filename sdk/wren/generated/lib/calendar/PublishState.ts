@@ -9,10 +9,12 @@ export const PublishState = defineValue("PublishState", {
   wire: "lib/calendar.PublishState",
   description: "What publishing needs: file sharing on and a shared folder.",
   docs: "",
-  fields: { fileSharing: t.bool, sharedFolders: t.num, shared: t.bool },
+  fields: { fileSharing: t.bool, sharedFolders: t.num, publicFolder: t.string, shared: t.bool },
   fieldDocs: {
     fileSharing: "Whether File Sharing is on.",
     sharedFolders: "How many folders are shared.",
+    publicFolder:
+      "The folder publishing shares when none is, as neighbors see it (`/Shared`, `/Public` on Linux).",
     shared:
       "Whether the calendar is shared with other desktops (publishing shows their events too).",
   },

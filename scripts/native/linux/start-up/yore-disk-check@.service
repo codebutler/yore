@@ -1,0 +1,13 @@
+[Unit]
+Description=The disk check on the start-up picture
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+# Whatever happens to the words, the check is heard to its end: it would wait
+# for its reader otherwise.
+ExecStart=-/bin/sh -c '/usr/lib/yore/start-up/disk-check; exec cat >/dev/null'
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal

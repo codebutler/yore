@@ -1,0 +1,23 @@
+# The Linux build container for the Yore desktop (build-skia.sh, build-natives.sh, build-apps.ts).
+# Its base is the Arch Linux ARM root filesystem the QEMU image is made from,
+# so a library built here links against what the guest has.
+ARG BASE=yore-archlinuxarm:base
+FROM $BASE
+RUN sed -i 's/^#\?DisableSandbox.*/DisableSandbox/; s/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf \
+ && pacman-key --init && pacman-key --populate archlinuxarm \
+ && pacman -Rdd --noconfirm linux-aarch64 linux-firmware 2>/dev/null; true
+RUN pacman -Syu --noconfirm --needed \
+      base-devel git python cmake ninja clang lld llvm rust pkgconf unzip nodejs \
+      wayland wayland-protocols libxkbcommon mesa libglvnd libdrm libinput seatd systemd-libs \
+      pixman pipewire libpipewire fontconfig freetype2 poppler-glib fuse3 pam dbus \
+      libx11 libxext libxcursor libxi libxfixes libxrandr libxss libdecor alsa-lib libpulse \
+      xorg-xwayland weston foot grim wtype wl-clipboard gn \
+ && pacman -Scc --noconfirm
+# ffmpeg is for yore-media, wpewebkit for libyore-web.so; the X11 programs for scripts/e2e/linux-desktop.ts.
+RUN pacman -Sy --noconfirm --needed ffmpeg wpewebkit xterm xwayland-satellite ttf-liberation && pacman -Scc --noconfirm
+# Ruffle compiles Flash's own classes with a compiler written in Java.
+RUN pacman -Sy --noconfirm --needed jre17-openjdk-headless && pacman -Scc --noconfirm
+# Web pages play with it; scripts/e2e/linux-web.ts has one that does.
+RUN pacman -Sy --noconfirm --needed gst-plugins-good && pacman -Scc --noconfirm
+ENV PATH=/opt/yore-linux/bun/bin:/usr/bin CARGO_HOME=/opt/yore-linux/cargo
+WORKDIR /src

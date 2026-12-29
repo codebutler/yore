@@ -1,0 +1,32 @@
+# Built beside Ruffle's source, which is where `../ruffle` is, and with the
+# versions of Ruffle's own Cargo.lock (scripts/native/linux/build-natives.sh).
+[package]
+name = "flash"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+async-channel = "2.5.0"
+ruffle_core = { path = "../ruffle/core", features = [
+  "audio",
+  "mp3",
+  "aac",
+  "nellymoser",
+  "jpegxr",
+  "default_font",
+  "default_compatibility_rules",
+] }
+ruffle_render_wgpu = { path = "../ruffle/render/wgpu" }
+ruffle_video_software = { path = "../ruffle/video/software" }
+url = "2.5.9"
+wgpu = { version = "30.0.2", default-features = false, features = ["vulkan", "gles"] }
+
+[profile.release]
+panic = "abort"
+strip = true
+
+[profile.release.build-override]
+opt-level = 0

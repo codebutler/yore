@@ -1,3 +1,4 @@
+import { YoreError } from "../../../../std/errors.ts";
 import { requiredProperty as requiredFixtureCapability } from "../../../../std/testing/required.ts";
 import { required as requiredFixtureValue } from "../../../../std/testing/required.ts";
 import { fixturePromise } from "../../../../std/testing/promise.ts";
@@ -29,7 +30,10 @@ function workerRegistry(): Map<string, AppWorkerHandle> {
   ).handles;
 }
 
-function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
+function runtimeHarness(
+  workerEntry = FIXTURE_ENTRY,
+  readText: () => Promise<string> = () => fixturePromise(() => ""),
+) {
   const deaths: Array<{ id: string; label: string; message: string }> = [];
   const launchFailures: Array<{ id: string; label: string }> = [];
   const renderer = new RecordingRenderer();
@@ -67,7 +71,7 @@ function runtimeHarness(workerEntry = FIXTURE_ENTRY) {
       }),
       vfs: Object.freeze({}) as AppVfs,
       catalog: Object.freeze({ list: () => [] }),
-      content: Object.freeze({ readText: () => fixturePromise(() => "") }),
+      content: Object.freeze({ readText }),
       urls: Object.freeze({
         openHttp: () =>
           fixturePromise(() =>
@@ -201,6 +205,26 @@ test("a worker app's cancelled show stays a cancel across the worker", async () 
   }
 }, 60_000);
 
+test("a refused service call reaches a worker app as it was, its code a field and not text", async () => {
+  const { runtime } = runtimeHarness(
+    new URL("./app-worker-failed-call.fixture.ts", import.meta.url).href,
+    () => Promise.reject(new YoreError("No such file", "ENOENT")),
+  );
+  try {
+    const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
+    expect(
+      await requiredFixtureCapability(app, "failedRead", "failedRead")["failedRead"](),
+    ).toEqual({
+      text: "Error: No such file",
+      name: "Error",
+      message: "No such file",
+      code: "ENOENT",
+    });
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
 test("a retired worker's late kill does not end the app's replacement, and a load is ready", async () => {
   const { runtime } = runtimeHarness();
   try {
@@ -258,6 +282,21 @@ test("a throwing or stale command run does not fault the app worker", async () =
     await sleep(50);
     expect(workerRegistry().get("fixture")?.alive).toBe(true);
     expect(await app.frameState()).not.toBeNull();
+  } finally {
+    await runtime.dispose();
+  }
+}, 60_000);
+
+test("an overlay a worker app closes lets go of what it took", async () => {
+  const { runtime } = runtimeHarness();
+  try {
+    await runtime.openApp("fixture");
+    const app = (await runtime.loadAppModule("fixture")) as Record<string, () => Promise<unknown>>;
+    // All of it, though one of the cleanups fails, which is still reported.
+    expect(await app.closeOverlay()).toEqual({
+      released: 1,
+      reported: "Error: fixture cleanup failed",
+    });
   } finally {
     await runtime.dispose();
   }

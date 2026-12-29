@@ -23,6 +23,19 @@ export const manifest = {
     "vendor/wren-docs/src/",
   ],
   keywords: ["help", "docs", "documentation", "manual", "guide", "reference", "about", "support"],
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
+  verbs: {
+    open: {
+      description:
+        "Open Help at a page: a topic, an app's own help (by its id), or the page of a Wren class (by its name). With none, Help as it was left.",
+      args: {
+        topic: { type: "string", optional: true },
+        app: { type: "string", optional: true },
+        wrenClass: { type: "string", optional: true },
+      },
+    },
+  },
   module: () => import("./index.ts"),
   worker: new URL("./index.ts", import.meta.url).href,
 };

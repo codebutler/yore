@@ -2,6 +2,7 @@ import { propertyAt } from "../../../std/record.ts";
 // Reactive sync status for Filer overlays + tray + device roster. No network I/O.
 
 import { property as busProperty } from "../../bus.ts";
+import type { ProblemReason, StopReason } from "./disk.ts";
 import type { ShareRole } from "./protocol.ts";
 import { syncWorkerTransport } from "./transport.ts";
 
@@ -30,6 +31,32 @@ export interface SharePeerView {
   sameAccount?: boolean;
 }
 
+/** A share that waits for the user before it goes on. */
+export interface ShareStop {
+  /** Which question this is: an answer is one to this and no other. */
+  question: number;
+  why: StopReason;
+  /** How many of its files are not there (or were deleted elsewhere). */
+  files: number;
+  /** How many of its folders are not there, of another folder in its place. */
+  folders?: number;
+  /** How many files it had. */
+  known: number;
+  /** The computer that deleted them; absent: they are missing here. */
+  from?: string;
+  /** How many more went to the Trash before it was asked. */
+  trashed?: number;
+}
+
+/** What the user says to a stop: "delete" the files on the other computers
+ *  too, "keep" them (what is not here comes back), or look "again". */
+export type StopAnswer = "delete" | "keep" | "again";
+
+export interface ShareProblem {
+  path: string;
+  why: ProblemReason;
+}
+
 export interface ShareStatusView {
   id: string;
   name: string;
@@ -38,10 +65,18 @@ export interface ShareStatusView {
   readOnlyInviteUrl?: string;
   role?: ShareRole;
   peers: SharePeerView[];
+  /** Who is there and not synced with, because it did not prove who it is. */
+  unproven?: { hostname: string; why: string }[];
   lastSyncAt: number | null;
   paused: boolean;
   offlineRelay?: boolean;
   ignoreRuleCount?: number;
+  stopped?: ShareStop;
+  /** Rules that kept files back here, and that the list of the others lacks
+   *  (or exceptions it adds): they hold until the user agrees. */
+  letOut?: string[];
+  /** Files that are not in step, and why. */
+  problems?: ShareProblem[];
 }
 
 export interface ConflictRow {
@@ -65,9 +100,11 @@ export interface AccountDeviceView {
   online: boolean;
   lastSeen: number;
   shares: AccountDeviceShareView[];
+  /** Why nothing can be synced from it; absent when it can. */
+  unproven?: string;
 }
 
-interface Snapshot {
+export interface Snapshot {
   enabled: boolean;
   transfers: TransferRow[];
   shares: ShareStatusView[];
@@ -137,9 +174,8 @@ export function getSnapshot(): Snapshot {
 }
 
 export function getSyncStatus(absPath: string): PathSyncState {
-  if (syncWorkerTransport()) {
-    return propertyAt(statusProp.get().pathStates, absPath) || "idle";
-  }
+  const remote = syncWorkerTransport();
+  if (remote) return remote.pathState(absPath);
   return propertyAt(snap.pathStates, absPath) || "idle";
 }
 
@@ -233,6 +269,10 @@ export function addConflict(row: ConflictRow) {
 }
 
 export function clearConflicts() {
+  if (serviceActions?.clearConflicts) {
+    void serviceActions.clearConflicts();
+    return;
+  }
   snap = { ...snap, conflicts: [] };
   publish();
 }
@@ -248,6 +288,10 @@ export interface SyncServiceActions {
   setSharePaused(shareId: string, paused: boolean): Promise<void>;
   setShareOfflineRelay?(shareId: string, enabled: boolean): Promise<void>;
   joinFromDevice?(deviceId: string, roomId: string, localRoot?: string): Promise<void>;
+  /** Where the list is kept by another program. */
+  clearConflicts?(): Promise<void>;
+  answerStop?(shareId: string, question: number, answer: StopAnswer): Promise<void>;
+  agreeToList?(shareId: string, letOut: readonly string[]): Promise<void>;
 }
 
 let serviceActions: SyncServiceActions | null = null;
@@ -292,4 +336,21 @@ export async function joinSyncShareFromDevice(
     throw new Error("Folder Sync device pairing action is unavailable.");
   }
   await serviceActions.joinFromDevice(deviceId, roomId, localRoot);
+}
+
+/** Answers a share that stopped (`ShareStatusView.stopped`). */
+export async function answerSyncShareStop(
+  shareId: string,
+  question: number,
+  answer: StopAnswer,
+): Promise<void> {
+  if (!serviceActions?.answerStop) throw new Error("Folder Sync service is unavailable.");
+  await serviceActions.answerStop(shareId, question, answer);
+}
+
+/** Lets files go out that only the user's own list kept back, by the rules the
+ *  user was shown (`ShareStatusView.letOut`). */
+export async function agreeToSyncList(shareId: string, letOut: readonly string[]): Promise<void> {
+  if (!serviceActions?.agreeToList) throw new Error("Folder Sync service is unavailable.");
+  await serviceActions.agreeToList(shareId, letOut);
 }

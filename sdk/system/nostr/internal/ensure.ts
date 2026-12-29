@@ -65,6 +65,8 @@ export interface NostrHandle {
 }
 
 let handlePromise: Promise<NostrHandle> | null = null;
+/** Whether NDK could not start, and the network in memory stands in for it. */
+let fellBack = false;
 
 function toNote(ev: {
   id: string;
@@ -275,17 +277,27 @@ async function buildNdk(): Promise<NostrHandle> {
 /** Lazy NDK (or mock) singleton. Safe to call from Chirp / settings-yorenet. */
 export function ensureNostr(): Promise<NostrHandle> {
   if (!handlePromise) {
+    fellBack = false;
     handlePromise = (async () => {
       if (isMockNostrEnabled()) return buildMock();
       try {
         return await buildNdk();
       } catch (e) {
         console.warn("[nostr] NDK connect failed, falling back to mock:", e);
+        fellBack = true;
         return buildMock();
       }
     })();
   }
   return handlePromise;
+}
+
+/** Who the user is on Nostr. It is this computer's to answer: no relay hears
+ *  that somebody asked. */
+export async function nostrAccount(): Promise<{ pubkey: string; npub: string; mock: boolean }> {
+  await loadOrCreate();
+  const pubkey = requireCurrent().nostrPubkey;
+  return { pubkey, npub: encodeNpub(pubkey), mock: fellBack || isMockNostrEnabled() };
 }
 
 /** Release the lazy NDK singleton before a native profile's cache closes.

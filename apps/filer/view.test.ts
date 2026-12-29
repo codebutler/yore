@@ -51,7 +51,11 @@ test("Filer mounts one semantic window tree with replaceable content hosts", () 
     onUp() {},
     navState: signal({ back: false, forward: false, up: false }),
     onFindReveal() {},
+    lookInside: null,
+    onLookInside: () => Promise.resolve(false),
     onFindOpen() {},
+    canRename: signal(false),
+    onRename() {},
   });
 
   expect(renderer.mounts).toHaveLength(1);
@@ -102,7 +106,11 @@ test("Filer keeps composed folder glyphs in its tree", () => {
     onUp() {},
     navState: signal({ back: false, forward: false, up: false }),
     onFindReveal() {},
+    lookInside: null,
+    onLookInside: () => Promise.resolve(false),
     onFindOpen() {},
+    canRename: signal(false),
+    onRename() {},
   });
 
   const row = itemAt(view.handle.tree.childNodes, 0);

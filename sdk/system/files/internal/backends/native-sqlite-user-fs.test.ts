@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 
 import { defineUserFsConformance } from "../user-fs-conformance.test.ts";
 import {
@@ -16,6 +16,8 @@ import {
   createNativeSqliteUserFs,
   createNativeSqliteUserFsStorage,
 } from "./native-sqlite-user-fs.ts";
+import { bunSqliteFileHost } from "./bun-sqlite-host.ts";
+import { createSqliteUserFsStorage } from "./sqlite-user-fs.ts";
 
 const artifactRoot = mkdtempSync(join(tmpdir(), "yore-native-sqlite-user-fs-tests-"));
 let rootSequence = 0;
@@ -49,6 +51,112 @@ afterAll(() => {
 defineUserFsConformance("native SQLite", () =>
   createNativeSqliteUserFs({ rootDirectory: newRoot("conformance") }),
 );
+
+test("a new Home that another program opens at the same moment opens in both", async () => {
+  const other = newRoot("opened-elsewhere");
+  const elsewhere = createNativeSqliteUserFsStorage({ rootDirectory: other });
+  await elsewhere.ready();
+  await elsewhere.dispose();
+  const rows = new Database(databasePath(other), { readonly: true });
+  const made = rows.query("SELECT * FROM records").all() as Record<string, string>[];
+  rows.close();
+  expect(made).toHaveLength(1);
+
+  const root = newRoot("opened-together");
+  let raced = 0;
+  const storage = createSqliteUserFsStorage({
+    rootDirectory: root,
+    host: {
+      ...bunSqliteFileHost,
+      open(path, options) {
+        const database = bunSqliteFileHost.open(path, options);
+        return {
+          exec: (sql) => {
+            database.exec(sql);
+          },
+          close: () => {
+            database.close();
+          },
+          query(sql) {
+            const statement = database.query(sql);
+            return {
+              all: (...bindings) => statement.all(...bindings),
+              run: (...bindings) => statement.run(...bindings),
+              get(...bindings) {
+                const row = statement.get(...bindings);
+                if (row || !sql.includes("FROM records") || raced++) return row;
+                // The other program makes the root between the look and the write.
+                const theirs = new Database(path);
+                const [record] = made;
+                const names = Object.keys(record ?? {});
+                theirs
+                  .query(
+                    `INSERT INTO records(${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+                  )
+                  .run(...Object.values(record ?? {}));
+                theirs.close();
+                return row;
+              },
+            };
+          },
+        };
+      },
+    },
+  });
+  try {
+    await storage.ready();
+    expect(raced).toBe(1);
+    expect((await storage.read((tx) => tx.getRecord(USER_FS_ROOT_ID)))?.type).toBe("folder");
+  } finally {
+    await storage.dispose();
+  }
+});
+
+test("a write there is no room for says so, and what was there stays", async () => {
+  let full = () => {};
+  const storage = createSqliteUserFsStorage({
+    rootDirectory: newRoot("full"),
+    host: {
+      ...bunSqliteFileHost,
+      open(path, options) {
+        const database = bunSqliteFileHost.open(path, options);
+        // Not the database that only says whose the store is.
+        if (!path.endsWith(NATIVE_SQLITE_USER_FS_DATABASE_FILE)) return database;
+        full = () => {
+          const pages = Number(database.query("PRAGMA page_count").get()?.page_count);
+          database.exec(`PRAGMA max_page_count = ${String(pages + 2)}`);
+        };
+        return database;
+      },
+    },
+  });
+  const file = (id: string, body: string) => ({
+    id,
+    parentId: USER_FS_ROOT_ID,
+    name: id,
+    type: "file",
+    modifiedAt: 1,
+    body,
+  });
+  try {
+    await storage.ready();
+    await storage.write((tx) => tx.putRecord(file("small", "kept")));
+    full();
+    const reason = await rejectionReason(
+      storage.write((tx) => tx.putRecord(file("big", "x".repeat(1_000_000)))),
+    );
+    expect(reason).toMatchObject({
+      code: "ENOSPC",
+      message: "There is no more room on this disk.",
+    });
+    expect(await storage.read((tx) => tx.getRecord("big"))).toBeNull();
+    expect(await storage.read((tx) => tx.getRecord("small"))).toMatchObject({ body: "kept" });
+    // It goes on with what fits.
+    await storage.write((tx) => tx.putRecord(file("small", "again")));
+  } finally {
+    await storage.dispose();
+  }
+});
 
 describe("native SQLite userFS codec", () => {
   test("imports historic versions with their IDs, bytes, and session references intact", async () => {
@@ -106,30 +214,13 @@ describe("native SQLite userFS codec", () => {
         });
       });
 
-      {
-        expect(
-          storage.importVersionSnapshot({
-            vid: 41,
-            recordId: live.id,
-            ts: 101,
-            size: 4,
-            snapshot: { ...historic, body: "oops" },
-          }),
-        ).rejects.toThrow();
-        await Promise.resolve();
-      }
-      {
-        expect(
-          storage.importVersionSnapshot({
-            vid: 42,
-            recordId: live.id,
-            ts: 101,
-            size: 4,
-            snapshot: { ...historic, id: "wrong" },
-          }),
-        ).rejects.toThrow("does not match");
-        await Promise.resolve();
-      }
+      const refusal = (vid: number, snapshot: typeof historic) =>
+        storage.importVersionSnapshot({ vid, recordId: live.id, ts: 101, size: 4, snapshot }).then(
+          () => "taken",
+          (error: unknown) => String(error),
+        );
+      expect(await refusal(41, { ...historic, body: "oops" })).not.toBe("taken");
+      expect(await refusal(42, { ...historic, id: "wrong" })).toContain("does not match");
     } finally {
       await storage.dispose();
     }
@@ -732,6 +823,119 @@ describe("native SQLite userFS schema and root ownership", () => {
     unchanged.close();
   });
 });
+
+/** A store of schema 1 with its root in it. */
+async function schemaOne(root: string): Promise<void> {
+  const old = new Database(databasePath(root), { create: true });
+  old.run(await Bun.file(new URL("./fixtures/user-fs-v1.sql", import.meta.url)).text());
+  old.run("PRAGMA application_id=1498760787; PRAGMA user_version=1;");
+  old
+    .query("INSERT INTO metadata VALUES (?,?),(?,?)")
+    .run("schema_version", "1", "codec_version", "1");
+  old
+    .query("INSERT INTO records VALUES (?,?,?,?,?,?)")
+    .run("__root__", null, "", "folder", 1, JSON.stringify(["object", []]));
+  old.close();
+}
+
+/** Bun's SQLite, with `hear` called before each statement that is run and
+ *  after each row that is read. */
+const heard = (hear: (sql: string, path: string) => void): typeof bunSqliteFileHost => ({
+  ...bunSqliteFileHost,
+  open(path, options) {
+    const database = bunSqliteFileHost.open(path, options);
+    return {
+      exec: (sql) => {
+        hear(sql, path);
+        database.exec(sql);
+      },
+      close: () => {
+        database.close();
+      },
+      query(sql) {
+        const statement = database.query(sql);
+        return {
+          all: (...bindings) => statement.all(...bindings),
+          run: (...bindings) => statement.run(...bindings),
+          get(...bindings) {
+            const row = statement.get(...bindings);
+            hear(sql, path);
+            return row;
+          },
+        };
+      },
+    };
+  },
+});
+
+/** Another program that opens the store in `root`; `slow` keeps its lock for a
+ *  while before it lets others in, and says so in the file `held`. */
+const openElsewhere = (root: string, slow = false) => [
+  process.execPath,
+  "--eval",
+  `const { bunSqliteFileHost } = await import(${JSON.stringify(import.meta.resolve("./bun-sqlite-host.ts"))});
+   const { createSqliteUserFsStorage } = await import(${JSON.stringify(import.meta.resolve("./sqlite-user-fs.ts"))});
+   const { writeFileSync } = await import("node:fs");
+   const root = ${JSON.stringify(root)};
+   let waits = ${String(slow)};
+   const host = { ...bunSqliteFileHost, open(path, options) {
+     const database = bunSqliteFileHost.open(path, options);
+     return { query: (sql) => database.query(sql), close: () => database.close(), exec(sql) {
+       if (sql === "COMMIT" && waits) { waits = false; writeFileSync(root + "/held", ""); Bun.sleepSync(500); }
+       database.exec(sql);
+     } };
+   } };
+   const storage = createSqliteUserFsStorage({ rootDirectory: root, host });
+   await storage.ready();
+   await storage.dispose();`,
+];
+
+test("an old store that another program upgrades between two looks opens", async () => {
+  const root = newRoot("upgraded-elsewhere");
+  await schemaOne(root);
+  let raced = 0;
+  const storage = createSqliteUserFsStorage({
+    rootDirectory: root,
+    host: heard((sql) => {
+      if (sql !== "PRAGMA user_version" || raced++) return;
+      const other = Bun.spawnSync(openElsewhere(root), { stderr: "pipe" });
+      expect([other.exitCode, other.stderr.toString()]).toEqual([0, ""]);
+    }),
+  });
+  try {
+    await storage.ready();
+    expect(raced).toBeGreaterThan(1);
+    expect((await storage.read((tx) => tx.getRecord(USER_FS_ROOT_ID)))?.type).toBe("folder");
+  } finally {
+    await storage.dispose();
+  }
+}, 20_000);
+
+for (const [what, prepare] of [
+  ["a new store", () => Promise.resolve()],
+  ["an old store", schemaOne],
+] as const)
+  test(`of two programs that open ${what} at once, the second waits for the first`, async () => {
+    const root = newRoot("opened-at-once");
+    await prepare(root);
+    const first = Bun.spawn(openElsewhere(root, true), { stderr: "pipe" });
+    while (!existsSync(`${root}/held`)) {
+      if (first.exitCode !== null) throw new Error(await new Response(first.stderr).text());
+      await Bun.sleep(5);
+    }
+    const second = createNativeSqliteUserFsStorage({ rootDirectory: root });
+    try {
+      await second.ready();
+      expect((await second.read((tx) => tx.getRecord(USER_FS_ROOT_ID)))?.type).toBe("folder");
+      expect([await first.exited, await new Response(first.stderr).text()]).toEqual([0, ""]);
+    } finally {
+      await second.dispose();
+    }
+    const inspect = new Database(databasePath(root), { readonly: true });
+    expect(inspect.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    expect(inspect.query("SELECT count(*) AS n FROM records").get()).toEqual({ n: 1 });
+    inspect.close();
+  }, 20_000);
 
 test("schema 1 upgrades additively without rewriting records, versions, or blob bytes", async () => {
   const root = newRoot("schema-one-history");

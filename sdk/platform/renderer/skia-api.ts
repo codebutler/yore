@@ -224,6 +224,9 @@ export interface SkiaApi {
    *  (null: not a valid document). The native binding and CanvasKit built
    *  with `svg.patch` have it. */
   MakeSVG?(fonts: SkiaTypefaceFontProvider, bytes: Uint8Array): SkiaSvgDocument | null;
+  /** Starts a PDF: text drawn on its pages stays text, in subset fonts, and
+   *  shapes stay shapes. CanvasKit is built without it. */
+  MakePdf?(title: string): SkiaPdfFile;
   /** A family's primary face's ascent, descent and x-height at a size. */
   fontMetrics?(
     fonts: SkiaTypefaceFontProvider,
@@ -256,7 +259,7 @@ export interface SkiaCanvas {
   drawImage(img: SkiaImage, left: number, top: number, paint?: SkiaPaint | null): void;
   drawPicture?(picture: SkiaPicture): void;
   /** Sprite draws from a shared mask atlas. Native hosts without this method
-   *  keep drawing the source picture. */
+   *  draw each sprite as an image. */
   drawAtlas?(
     atlas: SkiaImage,
     srcRects: number[],
@@ -322,7 +325,22 @@ export interface SkiaPicture {
 export interface SkiaPictureRecorder {
   /** The canvas to draw on; `bounds` is the cull rect (what may be drawn). */
   beginRecording(bounds: InputRect, computeBounds?: boolean): SkiaCanvas;
+  /** The recording is for a PDF: its paragraphs carry their characters, so
+   *  the file says what a ligature or a joined letter reads as. Where
+   *  `MakePdf` is. */
+  keepText?(): void;
   finishRecordingAsPicture(): SkiaPicture;
+  delete(): void;
+}
+
+export interface SkiaPdfFile {
+  /** Starts a page, points; the canvas is good until `endPage`. */
+  beginPage(width: number, height: number): SkiaCanvas;
+  /** Makes a box of the open page (in its canvas's coordinates) a link. */
+  link(bounds: InputRect, url: string): void;
+  endPage(): void;
+  /** The whole file, once every page has ended. */
+  finish(): Uint8Array;
   delete(): void;
 }
 

@@ -51,10 +51,9 @@ async function evalModelInPage({ modelId, filter, contextWindow }) {
       );
     }
   };
-  const llm = await load("/apps/butler/llm.ts", () => import("/apps/butler/llm.ts"));
-  const { webLlmToolEngine } = await load(
-    "/apps/butler/webllm-tool-engine.ts",
-    () => import("/apps/butler/webllm-tool-engine.ts"),
+  const { openLanguageModel } = await load(
+    "/sdk/system/language-models.ts",
+    () => import("/sdk/system/language-models.ts"),
   );
   const { runScenario } = await load(
     "/apps/butler/eval/run-scenario.ts",
@@ -117,24 +116,20 @@ async function evalModelInPage({ modelId, filter, contextWindow }) {
     "You are B.U.T.L.E.R. (Basic User Tool for Lookup, Explanation & Reference), a friendly " +
     "chatbot inside pc, a retro simulation of an early-2000s personal computer. Today is " +
     "Tuesday, July 8, 2003. Reply briefly, in one or two short sentences.";
-  const extra = modelId.startsWith("Qwen3") ? { extra_body: { enable_thinking: false } } : {};
 
   const t0 = performance.now();
-  await llm.loadModel(modelId, () => {}, { contextWindowSize: contextWindow });
+  const model = await openLanguageModel(modelId, { contextTokens: contextWindow });
   const loadMs = performance.now() - t0;
-  const engine = llm.getRawEngine();
-  if (!engine) throw new Error("no engine after load");
 
   const scenarios = filter ? SCENARIOS.filter((s) => filter.includes(s.id)) : SCENARIOS;
   const results = [];
   for (const scenario of scenarios) {
     try {
       const r = await runScenario(scenario, {
-        engine: webLlmToolEngine(engine),
+        model,
         execToolCall: simulatedTools(appIds, dictionaries, appListing),
         specs,
         persona: scenario.tools ? persona : persona, // same persona both ways
-        extra,
       });
       results.push({
         id: scenario.id,
@@ -155,7 +150,7 @@ async function evalModelInPage({ modelId, filter, contextWindow }) {
       });
     }
   }
-  await llm.unload();
+  await model.close();
   return { modelId, loadMs: Math.round(loadMs), results };
 }
 
@@ -198,7 +193,7 @@ async function main() {
 
   // Discover the model list from the app itself.
   let models = await page.evaluate(async () => {
-    const { MODELS } = await import("/apps/butler/models.ts");
+    const { MODELS } = await import("/sdk/platform/vendors/web-llm/models.ts");
     return MODELS.map((m) => ({ id: m.id, label: m.label, sizeMb: m.sizeMb }));
   });
   if (MODEL_FILTER) {

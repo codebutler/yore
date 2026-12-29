@@ -10,9 +10,17 @@ import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 export interface WindowAnimationState {
   hideTimer: Dispose | null;
   animating: boolean;
+  /** It is moving to another size: maximized, tiled, or put back. */
+  morphing: boolean;
   /** The region the window is tiled to, or null. A reactive read: a menu row
    *  that marks the current tile follows it. */
   snapRegion: string | null;
+  /** It covers its whole screen (a film, a game), the taskbar too: it is not
+   *  fitted to the room there is. */
+  coversScreen: boolean;
+  /** Set for another program's window with a sheet on it: how tall the
+   *  titlebar it draws is. It dims what is under the sheet itself. */
+  client: { readonly titlebar: number } | null;
   preMaxRect: Pick<WindowFrameAuthoredGeometry, "left" | "top" | "width" | "height"> | null;
 }
 
@@ -26,6 +34,9 @@ export function windowAnimationState(win: Window): WindowAnimationState {
       hideTimer: null,
       preMaxRect: null,
       animating: false,
+      morphing: false,
+      coversScreen: false,
+      client: null,
       get snapRegion() {
         return region.get();
       },

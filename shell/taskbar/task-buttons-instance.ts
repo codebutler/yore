@@ -1,6 +1,8 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // The existing task buttons and mobile switcher, owned by one desktop.
+import type { AppLaunch } from "../../sdk/system/apps/internal/launching.ts";
 import { publishWindowAnchor } from "../../sdk/system/windows/internal/minimize-anchors.ts";
+import { familyActive } from "../../sdk/system/windows/internal/owned-windows.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type {
   isPinned,
@@ -21,6 +23,7 @@ import {
   px,
   prefersReducedMotion,
   Surface,
+  untrack,
   transparentColor,
   windowColor,
   each,
@@ -33,7 +36,7 @@ import {
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { isTaskbarLead, taskButtonControlId, taskButtonIdentity } from "./window-identity.ts";
-import type { ReadSignal } from "../../sdk/std/signal.ts";
+import { onCleanup, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
@@ -43,9 +46,13 @@ import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { MOBILE_TASKBAR_HEIGHT } from "./surface.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
+/** One place on the taskbar: a window's, or an app's that is starting, which
+ *  its first window then takes over as it stands. */
 type TaskModel = {
-  readonly identity: string;
-  readonly win: Window;
+  identity: string;
+  readonly win: Signal<Window | null>;
+  /** The app's id, while it is starting. */
+  readonly launch: string | null;
   readonly title: Signal<string>;
   readonly glyph: Signal<GlyphSpec | null>;
   readonly pressed: Signal<boolean>;
@@ -59,6 +66,22 @@ type TaskModel = {
   enterFrame: Dispose | null;
   button: Box | null;
 };
+
+/** How long a button takes to come and go, and to take on another look. */
+const MOVE_MS = 180;
+const LOOK_MS = 140;
+/** Half a pulse of the icon of an app that is starting. */
+const PULSE_MS = 600;
+
+/** A button's icon. */
+const BUTTON_GLYPH = {
+  box: 14,
+  icon: 14,
+  overlay: 8,
+  overlayOffset: -2,
+  badge: 5,
+  accent: 1,
+} as const;
 
 export interface TaskButtonsDependencies {
   desktopEnvironment: () => UiEnvironment;
@@ -85,6 +108,8 @@ export interface TaskButtonsDependencies {
   viewport: () => { width: number; height: number };
   onWindowResize: (callback: () => void) => Dispose;
   scheduleFrame: (callback: () => void) => Dispose;
+  /** The apps that are starting: each has a button before it has a window. */
+  launching: ReadSignal<readonly AppLaunch[]>;
 }
 export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
   const {
@@ -112,6 +137,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     viewport,
     onWindowResize,
     scheduleFrame,
+    launching,
   } = dependencies;
 
   class SwitcherSurface extends Surface {
@@ -140,8 +166,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     );
   }
 
-  async function openButtonContextMenu(x: number, y: number, model: TaskModel) {
-    const win = model.win;
+  async function openButtonContextMenu(x: number, y: number, win: Window) {
     const state = windowSystem(win).frameState();
     const minimized = state.minimized;
     const maximized = state.maximized;
@@ -183,11 +208,11 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     openContextMenu(x, y, menu);
   }
 
-  function clickButton(model: TaskModel) {
-    const state = windowSystem(model.win).frameState();
-    if (state.minimized) restoreWindow(model.win);
-    else if (state.active) minimizeWindow(model.win);
-    else model.win.activate();
+  function clickButton(win: Window) {
+    const state = windowSystem(win).frameState();
+    if (state.minimized) restoreWindow(win);
+    else if (familyActive(win, listSemanticWindows())) minimizeWindow(win);
+    else win.activate();
   }
 
   function collapseDrawerRow(row: Box, onCollapsed: () => void): void {
@@ -203,15 +228,96 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     else setTimeout(onCollapsed, 180);
   }
 
-  function updateModel(model: TaskModel) {
-    model.title.set(titleFor(model.win));
-    model.glyph.set(glyphForWindow(model.win));
-    const state = windowSystem(model.win).frameState();
-    model.pressed.set(state.active && !state.minimized);
-    model.minimized.set(state.minimized);
-    model.attention.set(model.win.attention());
+  function makeModel(identity: string, win: Window | null, launch: AppLaunch | null): TaskModel {
+    return {
+      identity,
+      win: signal(win),
+      launch: launch?.id ?? null,
+      title: signal(win ? titleFor(win) : (launch?.label ?? "")),
+      glyph: signal(win ? glyphForWindow(win) : glyphForApp(launch?.id ?? "")),
+      pressed: signal(false),
+      minimized: signal(false),
+      attention: signal(false),
+      presence: signal(true),
+      expanded: signal(isDesktopSwitching()),
+      wanted: true,
+      leaving: false,
+      leaveTimer: null,
+      enterFrame: null,
+      button: null,
+    };
   }
 
+  function updateModel(model: TaskModel, win: Window) {
+    model.title.set(titleFor(win));
+    model.glyph.set(glyphForWindow(win));
+    const state = windowSystem(win).frameState();
+    model.pressed.set(!state.minimized && familyActive(win, listSemanticWindows()));
+    model.minimized.set(state.minimized);
+    model.attention.set(win.attention());
+  }
+
+  /** The icon of an app that is starting pulses, by steps of its opacity, so
+   *  that it comes to rest from wherever it is when the window is there. */
+  function pulseUntilShown(icon: Icon, model: TaskModel) {
+    icon.own(
+      effect(() => {
+        if (model.win.get() || prefersReducedMotion(desktopEnvironment())) {
+          icon.motion(["opacity"], LOOK_MS, "ease-out").opacity(1);
+          return;
+        }
+        let dim = true;
+        const step = () => {
+          icon.motion(["opacity"], PULSE_MS, "ease-in-out").opacity(dim ? 0.5 : 1);
+          dim = !dim;
+          timer = setTimeout(step, PULSE_MS);
+        };
+        let timer = setTimeout(step, MOVE_MS);
+        onCleanup(() => {
+          clearTimeout(timer);
+        });
+      }),
+    );
+  }
+
+  /** What a button does once it stands for a window. */
+  function attachWindow(button: Box, model: TaskModel, win: Window) {
+    // A program retitling its window, or giving it a new icon, reaches its
+    // button at once: the Window's title and icon getters are reactive.
+    button.own(
+      effect(() => {
+        model.title.set(titleFor(win));
+        model.glyph.set(glyphForWindow(win));
+      }),
+    );
+    if (!canPreview()) button.bindTooltip(model.title);
+    button
+      .cursor("pointer")
+      .controlId(taskButtonControlId(win))
+      .reorderItem(model.identity)
+      .bindPressed(model.pressed)
+      .selectedStyle(new Style().background(accentColor(0.18)))
+      .hover(new Style().background(accentColor(0.08)))
+      .active(new Style().background(accentColor(0.18)));
+    button.onClick(() => {
+      clickButton(win);
+    });
+    taskbarButton(button, () => {
+      clickButton(win);
+    });
+    button.onRightClick((e) => {
+      void openButtonContextMenu(e.x, e.y, win);
+      // Same sequence race as tray icons: the bar's menu opens on the bubble
+      // and replaces this button's menu unless the click stops here.
+      return { type: "consume" };
+    });
+    if (canPreview()) attachPreview(button, () => win);
+    // The window minimizes to (and restores from) this button.
+    button.own(publishWindowAnchor(win, button));
+  }
+
+  /** The button of a window, or of an app that is starting: the same one, so
+   *  that the window finds its place, width and icon already there. */
   function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box {
     const title = new Text()
       .style("inline")
@@ -220,25 +326,10 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .grow()
       .minW(0)
       .uppercase();
-    const glyph = new Icon(model.glyph.get(), {
-      box: 14,
-      icon: 14,
-      overlay: 8,
-      overlayOffset: -2,
-      badge: 5,
-      accent: 1,
-    }).foreground(accentColor(0.95));
+    const glyph = new Icon(model.glyph.get(), BUTTON_GLYPH).foreground(accentColor(0.95));
     glyph.own(
       effect(() => {
         glyph.spec(model.glyph.get());
-      }),
-    );
-    // A program retitling its window, or giving it a new icon, reaches its
-    // button at once: the Window's title and icon getters are reactive.
-    glyph.own(
-      effect(() => {
-        model.title.set(titleFor(model.win));
-        model.glyph.set(glyphForWindow(model.win));
       }),
     );
     const button = new Box()
@@ -250,7 +341,6 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .minW(0)
       .wFull()
       .hFull()
-      .border(accentColor(0.35))
       .background(transparentColor())
       .repeatingLinearGradient(0, [
         { color: transparentColor(), position: px(0) },
@@ -261,19 +351,10 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       .overflow("hidden")
       .pulseColors(accentColor(0.1), accentColor(0.4), 1400)
       .bindBackgroundPulse(model.attention)
-      .bindOpacity(computed(() => (model.minimized.get() ? 0.7 : 1)))
-      .cursor("pointer")
-      .ariaLabel(model.title.get())
-      .controlId(taskButtonControlId(model.win))
-      .reorderItem(model.identity)
-      .bindPressed(model.pressed)
-      .selectedStyle(new Style().background(accentColor(0.18)))
-      .hover(new Style().background(accentColor(0.08)))
-      .active(new Style().background(accentColor(0.18)))
+      .bindOpacity(computed(() => (model.win.get() && !model.minimized.get() ? 1 : 0.7)))
       .child(glyph)
       .child(title)
-      .motion(["opacity", "border", "background"], 140, "ease-out");
-    if (!canPreview()) button.bindTooltip(model.title);
+      .motion(["opacity", "border", "background"], LOOK_MS, "ease-out");
     button.own(
       effect(() => {
         const vertical = isVertical(taskbarEdge.get());
@@ -282,35 +363,51 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
           .minH(vertical ? 24 : 0)
           .padX(narrow && !vertical ? 4 : 8)
           .border(
-            model.attention.get()
-              ? accentColor(0.85)
-              : model.pressed.get()
-                ? accentColor(0.6)
-                : accentColor(0.35),
+            accentColor(
+              !model.win.get()
+                ? 0
+                : model.attention.get()
+                  ? 0.85
+                  : model.pressed.get()
+                    ? 0.6
+                    : 0.35,
+            ),
           );
       }),
     );
-    button.onClick(() => {
-      clickButton(model);
-    });
-    taskbarButton(button, () => {
-      clickButton(model);
-    });
-    button.onRightClick((e) => {
-      void openButtonContextMenu(e.x, e.y, model);
-      // Same sequence race as tray icons: the bar's menu opens on the bubble
-      // and replaces this button's menu unless the click stops here.
-      return { type: "consume" };
-    });
-    button.own(effect(() => button.ariaLabel(model.title.get())));
-    if (canPreview()) attachPreview(button, () => model.win);
-    // The window minimizes to (and restores from) this button.
-    button.own(publishWindowAnchor(model.win, button));
-    const slot = new Box().overflow("hidden").child(button);
+    button.own(
+      effect(() => {
+        const label = model.title.get();
+        button.ariaLabel(model.win.get() ? label : `${label} is starting`);
+      }),
+    );
+    button.own(
+      effect(() => {
+        const win = model.win.get();
+        if (win)
+          untrack(() => {
+            attachWindow(button, model, win);
+          });
+      }),
+    );
+    const slot = new Box().relative().overflow("hidden").child(button);
+    if (!untrack(() => model.win.get())) {
+      pulseUntilShown(glyph, model);
+      // A dashed line does not turn into a whole one: it fades out over it.
+      slot.child(
+        new Box()
+          .absolute()
+          .inset(0)
+          .noPointer()
+          .border(accentColor(0.35), 1, "dashed")
+          .bindOpacity(computed(() => (model.win.get() ? 0 : 1)))
+          .motion(["opacity"], LOOK_MS, "ease-out"),
+      );
+    }
     // Workspace switches remount these slots under the cube overlay. Motion
     // here would capture a collapsed bar and then grow it after the spin.
     const snap = isDesktopSwitching() || model.expanded.get();
-    if (!snap) slot.motion(["maxWidth", "opacity"], 180, "ease-out");
+    if (!snap) slot.motion(["maxWidth", "opacity"], MOVE_MS, "ease-out");
     slot.own(
       effect(() => {
         const vertical = isVertical(taskbarEdge.get());
@@ -368,6 +465,9 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       ),
     );
     const taskModels = new Map<string, TaskModel>();
+    /** The places of the apps that are starting, a window's since or not. */
+    const launches = new Map<AppLaunch, TaskModel>();
+    let launchCount = 0;
     const order = signal<string[]>([]);
     const version = signal(0);
     const mobileState = signal(mobile);
@@ -381,7 +481,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         .map((id) => byId.get(id))
         .filter((model): model is TaskModel => !!model);
     });
-    const taskItems = computed(() => (mobile ? [] : orderedModels.get()));
+    const taskItems = computed((): readonly TaskModel[] => (mobile ? [] : orderedModels.get()));
     const taskStrip = bindWidget(() => {
       const edge = taskbarEdge.get();
       const strip = new Box()
@@ -439,7 +539,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     const switcherHasAnyWindow = signal(false);
     const switcherHasWindow = signal(false);
     const switcherCloseLabel = signal("Close window");
-    let switcherActiveModel: TaskModel | null = null;
+    let switcherActive: Window | null = null;
     const switcher = new Box()
       .controlId("yore-task-switcher")
       .flexRow()
@@ -527,7 +627,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       ])
       .onClick((event) => {
         event.consume();
-        if (switcherActiveModel) closeWindow(switcherActiveModel.win);
+        if (switcherActive) closeWindow(switcherActive);
       });
     switcherClose.own(effect(() => switcherClose.ariaLabel(switcherCloseLabel.get())));
     const switcherTitle = new Text()
@@ -627,7 +727,8 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       const rows = each(
         items,
         (model) => {
-          const win = model.win;
+          const win = model.win.get();
+          if (!win) return new Box();
           const row = new Box()
             .flexRow()
             .items("center")
@@ -722,48 +823,93 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       openDrawer();
     });
 
+    /** Takes a model off the bar at once. */
+    const drop = (model: TaskModel) => {
+      if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+      model.leaveTimer = null;
+      model.leaving = false;
+      model.presence.set(false);
+      taskModels.delete(model.identity);
+      version.set(version.get() + 1);
+    };
+    /** Takes a model off the bar as it closes up. */
+    const leave = (model: TaskModel) => {
+      model.wanted = false;
+      if (model.leaving) return;
+      model.leaving = true;
+      if (!model.button || !model.presence.get()) {
+        drop(model);
+        return;
+      }
+      model.expanded.set(false);
+      if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+      model.leaveTimer = setTimeout(() => {
+        model.leaveTimer = null;
+        if (!model.wanted) drop(model);
+      }, MOVE_MS);
+    };
+    /** Keeps a model that may have begun to leave. */
+    const keep = (model: TaskModel) => {
+      model.wanted = true;
+      if (!model.leaving) return;
+      model.leaving = false;
+      if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
+      model.leaveTimer = null;
+      model.expanded.set(true);
+    };
+    /** Gives `win` the place that says its app is starting, if there is one. */
+    const adopt = (win: Window, identity: string): TaskModel | undefined => {
+      const app = win.app();
+      const model = [...taskModels.values()].find((each) => !each.win.get() && each.launch === app);
+      if (!model) return undefined;
+      const starting = model.identity;
+      taskModels.delete(starting);
+      model.identity = identity;
+      taskModels.set(identity, model);
+      // Last, when both agree: a model the order lacks loses its button.
+      order.set(order.get().map((id) => (id === starting ? identity : id)));
+      updateModel(model, win);
+      model.win.set(win);
+      return model;
+    };
+
+    // Also run when an app starts or is done starting. A window opens a moment
+    // before or after its launch ends, and either way takes the launch's place.
     const reconcile = () => {
+      const starting = mobile ? [] : launching.get();
+      for (const launch of starting) {
+        if (launches.has(launch)) continue;
+        const model = makeModel(`launch-${String(++launchCount)}`, null, launch);
+        launches.set(launch, model);
+        taskModels.set(model.identity, model);
+        order.set([...order.get(), model.identity]);
+        version.set(version.get() + 1);
+      }
       const wins = listSemanticWindows().filter(isTaskbarLead);
       const live = new Set<string>();
       for (const win of wins) {
         const identity = taskButtonIdentity(win);
         live.add(identity);
-        let model = taskModels.get(identity);
+        let model = taskModels.get(identity) ?? adopt(win, identity);
         if (!model) {
-          const snap = isDesktopSwitching();
-          model = {
-            identity,
-            win,
-            title: signal(titleFor(win)),
-            glyph: signal(glyphForWindow(win)),
-            pressed: signal(false),
-            minimized: signal(false),
-            attention: signal(false),
-            presence: signal(true),
-            expanded: signal(snap),
-            wanted: true,
-            leaving: false,
-            leaveTimer: null,
-            enterFrame: null,
-            button: null,
-          };
+          model = makeModel(identity, win, null);
           taskModels.set(identity, model);
           version.set(version.get() + 1);
         } else {
-          model.wanted = true;
-          if (model.leaving) {
-            model.leaving = false;
-            if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
-            model.leaveTimer = null;
-            model.expanded.set(true);
-          }
+          keep(model);
           model.presence.set(true);
           if (isDesktopSwitching()) model.expanded.set(true);
         }
-        updateModel(model);
+        updateModel(model, win);
+      }
+      for (const [launch, model] of launches) {
+        if (starting.includes(launch)) continue;
+        launches.delete(launch);
+        if (!model.win.get()) leave(model);
       }
       for (const [identity, model] of taskModels) {
-        if (live.has(identity)) continue;
+        const win = model.win.get();
+        if (!win || live.has(identity)) continue;
         model.wanted = false;
         // Off-desktop windows still exist — snap them off the bar so a cube
         // face isn't captured with the previous desktop's departing button.
@@ -773,8 +919,8 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
         // removed outright (killApp, the dev-loop relaunch) is already
         // unmounted and cannot report state — it is as gone as closed. The
         // content root can still be mounted while its frame is being retired.
-        const gone = !windowSystem(model.win).frameMounted();
-        if (!gone && !windowSystem(model.win).frameState().closed) {
+        const gone = !windowSystem(win).frameMounted();
+        if (!gone && !windowSystem(win).frameState().closed) {
           if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
           model.leaveTimer = null;
           model.leaving = false;
@@ -785,26 +931,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
           version.set(version.get() + 1);
           continue;
         }
-        if (model.leaving) continue;
-        model.leaving = true;
-        if (model.button && model.presence.get()) {
-          model.expanded.set(false);
-          if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
-          model.leaveTimer = setTimeout(() => {
-            model.leaveTimer = null;
-            if (model.wanted) return;
-            model.leaving = false;
-            model.presence.set(false);
-            taskModels.delete(identity);
-            version.set(version.get() + 1);
-          }, 180);
-        } else {
-          if (model.leaveTimer !== null) clearTimeout(model.leaveTimer);
-          model.leaveTimer = null;
-          model.presence.set(false);
-          taskModels.delete(identity);
-          version.set(version.get() + 1);
-        }
+        leave(model);
       }
       const ids = wins.map(taskButtonIdentity);
       const next = order.get().filter((id) => {
@@ -815,9 +942,7 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
       order.set(next);
       if (mobile) {
         const switcherActiveWin = activeWindow(wins);
-        switcherActiveModel = switcherActiveWin
-          ? (taskModels.get(taskButtonIdentity(switcherActiveWin)) ?? null)
-          : null;
+        switcherActive = switcherActiveWin;
         switcherCount.set(wins.length);
         switcherHasAnyWindow.set(wins.length > 0);
         switcherHasWindow.set(switcherActiveWin !== null);
@@ -847,7 +972,12 @@ export function createTaskButtons(dependencies: TaskButtonsDependencies): Box {
     root.own(() => {
       closeDrawer();
     });
-    reconcile();
+    root.own(
+      effect(() => {
+        launching.get();
+        untrack(reconcile);
+      }),
+    );
     return root;
   }
 

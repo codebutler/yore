@@ -2,9 +2,10 @@ import { installAppRuntimeFixture } from "../../sdk/system/apps/internal/app-ser
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
-import { Box } from "../../sdk/gui/toolkit.ts";
+import { Box, Menu } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { signal } from "../../sdk/std/signal.ts";
+import { required } from "../../sdk/std/testing/required.ts";
 import {
   add,
   onClick,
@@ -13,6 +14,8 @@ import {
   setPixels,
   flashActivity,
 } from "../../sdk/system/tray.ts";
+import { putIcon } from "../../sdk/system/tray/internal/model.ts";
+import { taskbarCovered } from "./covered.ts";
 import { createTrayInstance } from "./tray-instance.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
@@ -134,6 +137,52 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
     remove("tray-menu-test");
     remove("tray-plain-test");
     environment.dispose();
+  }
+});
+
+test("over a window that covers the taskbar, only what must stay in sight shows, with its menu", async () => {
+  for (const mobile of [false, true]) {
+    const host = setup(mobile);
+    const corner = () =>
+      host.mountedRoots.find(
+        (root) => widgetKernel(root).state.content.elementId === "yore-tray-corner",
+      );
+    const mounted = host.environment.mount(host.createTray());
+    const icon = {
+      id: "seen",
+      label: "Your desktop is viewed",
+      inSight: true,
+      menu: new Menu().add(new Menu("Disconnect")),
+    };
+    try {
+      add({ id: "plain", label: "Volume" });
+      putIcon(icon);
+      expect(corner()).toBeUndefined();
+      taskbarCovered.set(true);
+      const ids = (root: WidgetNode | undefined) =>
+        root?.childNodes.map((node) => widgetKernel(node).state.content.elementId);
+      expect(ids(corner())).toEqual(["seen"]);
+      const [shown] = corner()?.childNodes ?? [];
+      const before = host.mountedRoots.length;
+      host.renderer.emit(press(required(shown, "the icon in the corner").id));
+      // A menu opens once its rows are known.
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(host.mountedRoots.length).toBeGreaterThan(before);
+      remove("seen");
+      expect(corner()).toBeUndefined();
+      putIcon(icon);
+      expect(ids(corner())).toEqual(["seen"]);
+      taskbarCovered.set(false);
+      expect(corner()).toBeUndefined();
+      taskbarCovered.set(true);
+      mounted.dispose();
+      expect(corner()).toBeUndefined();
+    } finally {
+      taskbarCovered.set(false);
+      remove("plain");
+      remove("seen");
+      host.environment.dispose();
+    }
   }
 });
 

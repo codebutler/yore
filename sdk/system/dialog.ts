@@ -61,6 +61,7 @@ export {
   saveFileDialog,
 } from "./dialog/internal/file-picker.ts";
 export type {
+  FileFilter,
   FileKind,
   OpenFileOptions,
   OpenFolderOptions,
@@ -91,6 +92,8 @@ export interface MessageDialogOptions {
   okLabel?: string;
   /** The Cancel button's label (confirmDialog). */
   cancelLabel?: string;
+  /** The button Enter presses (confirmDialog): "ok", the default, or "cancel" for a question nobody here asked for, such as one a link raised. */
+  defaultButton?: "ok" | "cancel";
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
@@ -183,6 +186,13 @@ export interface MessageBoxOptions {
    *  desktop usable (a request that arrived unasked) instead of a screen
    *  modal. It takes no keys: answer it with its buttons or its close box. */
   modal?: boolean;
+  /** For a question that something else than the user's own act opened (a page,
+   *  a script, another computer): the labels of the buttons that agree. They
+   *  are greyed until the dialog has been in front for a second, and again each
+   *  time it comes back to the front, so no click or key meant for something
+   *  else agrees. It lies over every window, so that none covers what it
+   *  says; of several, one at a time can be agreed to. */
+  agree?: readonly string[];
 }
 
 /**
@@ -216,7 +226,7 @@ export async function messageDialog(
   if (remote) return remote.message(message, opts);
   const { Box, Text, Icon } = await loadToolkit();
   const buttons = opts.buttons?.length ? opts.buttons : ["OK"];
-  const text = new Text(message).preWrap().maxW(420);
+  const text = new Text(message).preWrap().wrapAnywhere().maxW(420);
   const body = new Box().flexRow().items("start").gap(12);
   if (opts.icon) body.child(new Icon(MESSAGE_ICONS[opts.icon]).size(32).flexNone());
   body.child(text);
@@ -230,6 +240,7 @@ export async function messageDialog(
     owner: opts.owner,
     signal: opts.signal,
     ...(opts.modal === false ? { modal: false } : {}),
+    ...(opts.agree ? { agree: opts.agree } : {}),
   }).result();
   if (answer === true) return buttons[0] ?? null;
   return typeof answer === "string" && buttons.includes(answer) ? answer : null;
@@ -441,6 +452,8 @@ export interface PromptOptions {
   okLabel?: string;
   cancelLabel?: string;
   trim?: boolean;
+  /** Hides what is typed. The answer is then never trimmed. */
+  password?: boolean;
   parent?: DialogParent;
   /** The owner's lifetime: when it aborts the dialog closes unanswered. */
   signal?: AbortSignal;
@@ -596,7 +609,8 @@ export interface DatePromptOptions {
 /**
  * Asks for a line of text; returns what the user typed, or null on Cancel.
  *
- * The answer is trimmed unless `trim` is false.
+ * The answer is trimmed unless `trim` is false. With `password` the typed text
+ * is hidden and never trimmed: ask for passwords, keys and tokens that way.
  *
  * @example
  * ```wren
@@ -626,8 +640,8 @@ export async function promptDialog(
   const { Box, Text, Input } = await loadToolkit();
   const body = new Box();
   if (message) body.child(new Text().text(message));
-  // Shared flat-until-focused text-field recipe.
   const input = new Input({ bare: true }).flat().w("100%").boxBorder();
+  if (opts.password) input.password();
   if (opts.placeholder) input.placeholder(opts.placeholder);
   if (opts.defaultValue != null) input.value(opts.defaultValue);
   body.child(input);
@@ -642,8 +656,8 @@ export async function promptDialog(
     signal: opts.signal,
   }).result();
   if (!ok) return null;
-  const value = opts.trim === false ? input.getValue() : input.getValue().trim();
-  return value;
+  const value = input.getValue();
+  return opts.password || opts.trim === false ? value : value.trim();
 }
 
 /**

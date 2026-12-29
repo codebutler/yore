@@ -1,0 +1,55 @@
+#!/bin/sh
+# Yore's login screen, on or off:
+#   yore-login-screen on|off|status
+# On is one file of ours for systemd; nothing in /etc/greetd is changed.
+
+root=${YORE_GREETD_ROOT:-}
+part=$root/usr/lib/yore/greetd/greetd.conf
+options=$root/usr/lib/yore/greetd/greetd-options
+folder=$root/etc/systemd/system/greetd.service.d
+file=$folder/yore.conf
+
+no() { echo "yore-login-screen: $1" >&2; exit 1; }
+# Ours says so in its first line, also one of an older version.
+is_on() { [ ! -L "$file" ] && head -n 1 "$file" 2>/dev/null | grep -q "^# Yore's login screen, for greetd"; }
+reload() { systemctl daemon-reload || no "systemd did not read its units again: restart the computer"; }
+
+case $1 in
+  on)
+    [ -s "$part" ] && [ -x "$options" ] || no "the package is not whole: install it again"
+    [ -e "$root/usr/lib/systemd/system/greetd.service" ] || [ -e "$root/etc/systemd/system/greetd.service" ] ||
+      no "greetd is not installed"
+    # What is there when Yore's fails.
+    command -v tuigreet >/dev/null || command -v agreety >/dev/null || no "there is no login in text to fall back to: install greetd-tuigreet"
+    said=$("$options" check 2>&1) || no "$said"
+    is_on || { [ ! -e "$file" ] && [ ! -L "$file" ]; } || no "${file#"$root"} is not Yore's"
+    if ! cmp -s "$part" "$file"; then
+      mkdir -p "$folder" 2>/dev/null
+      # systemd reads no file of another ending, so it never sees half of one.
+      if ! install -m 0644 "$part" "$file.new" 2>/dev/null || ! mv -f "$file.new" "$file"; then
+        no "${file#"$root"} could not be written (as root?)"
+      fi
+      reload
+    fi
+    echo "Yore's login screen is on, from the next start of greetd."
+    systemctl is-enabled --quiet greetd || echo "greetd itself is not enabled: systemctl enable greetd"
+    ;;
+  off)
+    if is_on; then
+      rm -f "$file" || no "${file#"$root"} could not be removed (as root?)"
+      rmdir "$folder" 2>/dev/null
+      reload
+    fi
+    echo "Yore's login screen is off, from the next start of greetd."
+    ;;
+  status)
+    if ! is_on; then
+      echo "off"
+      exit 0
+    fi
+    echo "on"
+    "$options" check 2>&1
+    exit 0
+    ;;
+  *) echo "usage: yore-login-screen on|off|status" >&2; exit 2 ;;
+esac

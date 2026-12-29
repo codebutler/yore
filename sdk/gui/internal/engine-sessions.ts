@@ -27,8 +27,12 @@ export interface EngineSessionEvents {
   stopped?(this: void): void;
   /** The engine's page moved (a browser engine). */
   location(this: void, location: EngineSurfaceLocation, change: EngineSurfaceLocationChange): void;
-  /** The page asked for a new window with this address (a browser engine). */
-  newWindow(this: void, url: string): void;
+  /** The page asked for a new window with this address (a browser engine).
+   *  `opened`: the engine has made its page already, which knows the one that
+   *  opened it; a `load` with it shows it. */
+  newWindow(this: void, url: string, opened?: number): void;
+  /** The page closed itself (a browser engine). */
+  closed?(this: void): void;
   /** A browser engine's page or engine diagnostic output. */
   console?(this: void, level: "log" | "error", text: string): void;
 }

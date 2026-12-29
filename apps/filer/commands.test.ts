@@ -35,6 +35,7 @@ function build(calls: string[]) {
   const tabs = signal<readonly FilerDocumentTab[]>([tab("a"), tab("b"), tab("c")]);
   const activeTab = signal<string | null>("a");
   const navState = signal({ back: false, forward: false, up: false });
+  const canRename = signal(false);
   const win = recordingWindow();
   const view = buildFilerView(win, {
     treeRoots: () => [{ id: "/Home", label: "Home", icon: "folder" }],
@@ -55,9 +56,13 @@ function build(calls: string[]) {
     onUp: () => calls.push("up"),
     navState,
     onFindReveal() {},
+    lookInside: null,
+    onLookInside: () => Promise.resolve(false),
     onFindOpen() {},
+    canRename,
+    onRename: () => calls.push("rename"),
   });
-  return { win, view, activeTab, navState };
+  return { win, view, activeTab, navState, canRename };
 }
 
 test("Filer declares its commands, an empty title list and its default toolbar", () => {
@@ -66,6 +71,7 @@ test("Filer declares its commands, an empty title list and its default toolbar",
     ["filer.back", "Back", ["mod+["]],
     ["filer.forward", "Forward", ["mod+]"]],
     ["filer.up", "Enclosing Folder", ["mod+arrowup"]],
+    ["filer.rename", "Rename", ["f2"]],
     ["filer.find", "Find…", ["mod+f"]],
     ["filer.new-tab", "New Tab", ["mod+t"]],
     ["filer.close-tab", "Close Tab", ["mod+w"]],
@@ -125,6 +131,17 @@ test("navigation commands call the tab's history and follow what it allows", () 
   back.run();
   up.run();
   expect(calls).toEqual(["back", "up"]);
+});
+
+test("Rename is there while a file that may be renamed is selected", () => {
+  const calls: string[] = [];
+  const { win, canRename } = build(calls);
+  const rename = requiredFixtureValue(win.command("filer.rename"), "Filer's Rename");
+  expect(rename.isEnabled()).toBe(false);
+  canRename.set(true);
+  expect(rename.isEnabled()).toBe(true);
+  rename.run();
+  expect(calls).toEqual(["rename"]);
 });
 
 test("Find opens the closed Find panel and leaves an open one open", () => {
@@ -243,6 +260,8 @@ for (const route of ["back", "new-tab"] as const) {
       onForward() {},
       onUp() {},
       navState: signal({ back: true, forward: false, up: false }),
+      canRename: signal(false),
+      onRename() {},
     };
     buildFilerView(window, callbacks);
     windowSystem(window).reveal(false);

@@ -39,12 +39,15 @@
  * @wren-service
  */
 
+import { documentSaved, documentSaveFailed } from "../system/documents.ts";
 import { pdfFromText } from "../platform/pdf-export.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { after, type Timer } from "../std/timers.ts";
 import { windowSystem, type Window } from "../gui/internal/widgets/window.ts";
 import * as files from "../system/files.ts";
 import { followById } from "../system/files/follow.ts";
+import { checkMayOpen } from "../system/files/internal/files-binding.ts";
+import { forProgram } from "../system/program/internal/calling.ts";
 import {
   chooseDocument,
   createDraft,
@@ -58,6 +61,7 @@ import { installKindWindow } from "./documents/internal/install.ts";
 import { alertDialog } from "../system/dialog.ts";
 import { answersAsk, askProgram, type Program } from "../system/program/internal/program.ts";
 import { host as hostSession, join as joinSession } from "../net/yorelink.ts";
+import { confirmJoin } from "../net/yorelink/accept.ts";
 import {
   makeDocumentKind,
   type DocumentKind,
@@ -102,10 +106,19 @@ export function kind(program: Program, spec: DocumentKindSpec, signal: AbortSign
 
 /** The desktop a kind runs on. */
 function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSignal): KindDeps {
+  // A kind works on long after the call that made it: its files are the
+  // program's all the same.
+  const asked = <T>(call: () => T): T => forProgram(program, call);
   return {
-    readById: async (id) => (await files.readById(id)) as { body?: unknown },
+    readById: (id) => asked(() => files.readById(id)),
     writeById: (id, record, opts) =>
-      files.writeById(id, record as Parameters<typeof files.writeById>[1], opts),
+      asked(() => files.writeById(id, record as Parameters<typeof files.writeById>[1], opts)),
+    saved: (win) => {
+      documentSaved(win);
+    },
+    saveFailed: (win, error) => {
+      documentSaveFailed(win, error);
+    },
     pathFor: (id) => files.pathFor(id),
     follow: (id, on) =>
       followById(files, id, {
@@ -124,7 +137,8 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
       (handle as Timer).cancel();
     },
     inodeOf: async (path) => {
-      const entry = await files.stat(path);
+      await asked(() => checkMayOpen(path));
+      const entry = await asked(() => files.stat(path));
       return entry?.id ? entry.id : null;
     },
     createDraft: (cfg) => createDraft(cfg),
@@ -132,9 +146,8 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     restoreDrafts: (cfg) => restoreDrafts(cfg),
     isDraftPath: (cfg, path) => isDraftPath(cfg, path),
     documentsFolder: () => files.folder("documents"),
-    removeDraft: async (path, edited) => {
-      if (edited) await files.moveToTrash(path);
-      else await files.remove(path);
+    removeDraft: async (path, id, edited) => {
+      await asked(() => (edited ? files.moveToTrash(path, { id }) : files.remove(path, { id })));
     },
     install: installKindWindow,
     instanceKey: (win) => {
@@ -155,6 +168,7 @@ function desktopDeps(program: Program, spec: DocumentKindSpec, signal: AbortSign
     },
     host: (options) => hostSession(options),
     join: (invite, options) => joinSession(invite, options),
+    confirmJoin: () => confirmJoin(spec.label),
     noteParticipants: (win, people) => {
       noteDocumentParticipants(win, people);
     },

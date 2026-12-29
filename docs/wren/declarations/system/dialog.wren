@@ -21,6 +21,7 @@ record CustomDialogOptions {
   resize as DialogResize or Null
   initialFocus as WidgetNode or Null
   modal as Bool or Null
+  agree as List(of String) or Null
 }
 
 record DatePromptOptions {
@@ -46,6 +47,7 @@ record DialogExtraButton {
   label as String
   value as Any
   leading as Bool or Null
+  tooltip as String or Null
 }
 
 record DialogResize {
@@ -55,17 +57,24 @@ record DialogResize {
   minHeight as Num
 }
 
+record FileFilter {
+  label as String
+  accept as String
+}
+
 record MessageBoxOptions {
   title as String or Null
   buttons as List(of String) or Null
   icon as "info" or "warning" or "error" or "question" or Null
   modal as Bool or Null
+  agree as List(of String) or Null
 }
 
 record MessageDialogOptions {
   title as String or Null
   okLabel as String or Null
   cancelLabel as String or Null
+  defaultButton as "ok" or "cancel" or Null
 }
 
 record OpenFileOptions {
@@ -73,6 +82,7 @@ record OpenFileOptions {
   folder as String or Null
   kinds as List(of "note" or "image" or "music" or "movie" or "file") or Null
   fileAccept as String or Null
+  filters as List(of FileFilter) or Null
   okLabel as String or Null
 }
 
@@ -99,6 +109,7 @@ record PromptOptions {
   okLabel as String or Null
   cancelLabel as String or Null
   trim as Bool or Null
+  password as Bool or Null
 }
 
 record SaveFileOptions {

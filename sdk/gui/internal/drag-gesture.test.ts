@@ -68,6 +68,22 @@ function mountDragHost() {
   return { renderer, host, child, blocked, drags, presses };
 }
 
+test("only the left button drags", () => {
+  const { renderer, host, drags } = mountDragHost();
+  for (const button of [1, 2, 3, 4]) {
+    for (const [phase, x] of [
+      ["down", 10],
+      ["move", 60],
+      ["up", 60],
+    ] as const)
+      renderer.emit({ ...pointer(host.id, phase, x), button, buttons: 8 });
+  }
+  expect(drags).toEqual([]);
+  renderer.emit(pointer(host.id, "down", 10));
+  renderer.emit(pointer(host.id, "move", 60));
+  expect(drags.length).toBeGreaterThan(0);
+});
+
 describe("dragOwner", () => {
   test("is the nearest drag listener unless a blocker sits below it", () => {
     expect(

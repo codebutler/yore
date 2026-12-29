@@ -96,7 +96,12 @@ const lazyServer = {
       } catch {
         // VFS may be unbound or read-only in headless environments; ignore.
       }
-      return createNinePServer({ vfs: ninePVfs(files), msize: 512 * 1024 });
+      const { notify } = await import("../../notify.ts");
+      const { openReadSource } = await import("../../files/internal/open-read-source.ts");
+      const vfs = ninePVfs({ ...files, openReadSource }, (text) => {
+        notify(text, { title: "Virtual computer", timeout: 8000 });
+      });
+      return createNinePServer({ vfs, msize: 512 * 1024 });
     });
     return (await serverPromise).handle(bytes, cid);
   },
@@ -160,7 +165,8 @@ export async function ensureGuestServices() {
       // RFC 1928 SOCKS5 gateway proxy (M8.4) routed through vnet's hostConnect FIB.
       serveSocks5Tcp(async (host, port) => {
         const { hostConnect } = await import("../../vnet.ts");
-        return hostConnect(host, port);
+        // Only guests reach the proxy (reach.ts), so it asks as one.
+        return hostConnect(host, port, "guest");
       });
 
       registered = true;

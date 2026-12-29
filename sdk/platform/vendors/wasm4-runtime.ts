@@ -260,6 +260,9 @@ export class Wasm4Runtime {
   readonly #data: DataView;
   readonly #disk: Uint8Array;
   #diskSize = 0;
+  /** The user's own disk while somebody else's game is on: what that game
+   *  saves is not theirs, and is not kept. */
+  #own: Uint8Array | null = null;
   #netplay = 0;
   #instance: WebAssembly.Instance | null = null;
   #cartridgeBytes: Uint8Array | null = null;
@@ -385,7 +388,7 @@ export class Wasm4Runtime {
         const bytes = new Uint8Array(this.memory.buffer, address, size);
         this.#disk.set(bytes);
         this.#diskSize = size;
-        this.ports.writeDisk(this.diskName, bytes.slice());
+        if (!this.#own) this.ports.writeDisk(this.diskName, bytes.slice());
         return size;
       },
       trace: (address: number) => {
@@ -417,6 +420,10 @@ export class Wasm4Runtime {
 
   async restart(): Promise<void> {
     if (!this.#cartridgeBytes) throw new Error("WASM-4 cartridge has not loaded");
+    if (this.#own) {
+      this.#setDisk(this.#own);
+      this.#own = null;
+    }
     new Uint8Array(this.memory.buffer).fill(0);
     await this.load(this.#cartridgeBytes);
   }
@@ -433,7 +440,15 @@ export class Wasm4Runtime {
     };
   }
 
-  restoreState(state: Wasm4SavedState): void {
+  /** Whether the game that is on came from somebody else (restoreState). */
+  get visiting(): boolean {
+    return this.#own !== null;
+  }
+
+  /** Goes on from `state`. With `visiting` it is somebody else's game: its disk
+   *  is the cartridge's until the cartridge starts anew or a state of the user's
+   *  own is put in, and what it saves never reaches the user's saved disk. */
+  restoreState(state: Wasm4SavedState, visiting = false): void {
     if (!this.#instance) throw new Error("WASM-4 cartridge has not loaded");
     if (state.memory.length !== this.memory.buffer.byteLength || state.disk.length > DISK_BYTES)
       throw new Error("Invalid WASM-4 save state");
@@ -449,19 +464,38 @@ export class Wasm4Runtime {
         // Immutable WASM globals are included in the state but cannot change.
       }
     }
-    this.replaceDisk(state.disk);
+    if (!visiting) {
+      this.#own = null;
+      this.replaceDisk(state.disk);
+      return;
+    }
+    this.#own ??= this.disk();
+    this.#setDisk(state.disk);
   }
 
+  /** The disk of the game that is on. */
   disk(): Uint8Array {
     return this.#disk.slice(0, this.#diskSize);
   }
 
+  /** The user's saved disk, also while somebody else's game is on. */
+  ownDisk(): Uint8Array {
+    return this.#own?.slice() ?? this.disk();
+  }
+
+  /** Saves `bytes` as the user's disk. Somebody else's game goes on with its
+   *  own: the user's is there when the cartridge starts anew. */
   replaceDisk(bytes: Uint8Array): void {
     if (bytes.length > DISK_BYTES) throw new Error("WASM-4 disk exceeds 1024 bytes");
+    if (this.#own) this.#own = bytes.slice();
+    else this.#setDisk(bytes);
+    this.ports.writeDisk(this.diskName, bytes.slice());
+  }
+
+  #setDisk(bytes: Uint8Array): void {
     this.#disk.fill(0);
     this.#disk.set(bytes);
     this.#diskSize = bytes.length;
-    this.ports.writeDisk(this.diskName, bytes.slice());
   }
 
   /** Updates the WASM-4 NETPLAY memory register (0x20): bit 2 = active, bits 0..1 = local player (0..3). */

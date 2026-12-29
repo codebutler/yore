@@ -2,13 +2,14 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
-import { nul } from "../../../bindings/marshal.ts";
+import { nul, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/screensaver.ts";
 import * as D from "./index.ts";
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Screensaver, {
+    asksForPassword: (_a, _c) => M.asksForPassword(),
     savers: (_a, _c) => {
       const r = M.savers();
       return [...r];
@@ -20,6 +21,9 @@ export const bindings: readonly ServiceBinding[] = [
     setSaverEnabled: (a, _c) => {
       M.setSaverEnabled(a.id, a.on);
     },
+    setSaverLocks: (a, _c) => {
+      M.setSaverLocks(a.on);
+    },
     previewSaver: (a, _c) => M.previewSaver(a.id),
     activateSaver: (a, _c) => {
       M.activateSaver(a.id);
@@ -27,6 +31,7 @@ export const bindings: readonly ServiceBinding[] = [
     lockScreen: (_a, _c) => {
       M.lockScreen();
     },
+    allowSaver: async (a, _c) => await M.allowSaver(a.id, opt(a.ask)),
     onActiveChange: (a, c) => {
       let live = false;
       const off = M.active.on((next, prev) => {

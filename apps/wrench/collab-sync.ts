@@ -162,6 +162,16 @@ export function bindProjectSync({
   // burst. Remote updates and undo apply at once (undo's caller reads the
   // result straight away).
   let queued = false;
+  /** Another person's change is in the Y.Doc and not in the store yet: what is
+   *  read next has it, whoever's transaction that follows. */
+  let unread = false;
+  /** Before any observer: a Code tab bound to its Y.Text shows a change, and
+   *  gives it to the store, before the transaction ends. */
+  function onChanges(tr: Y.Transaction): void {
+    if (tr.local || !tr.changed.size) return;
+    unread = true;
+    project.remoteComing();
+  }
   function onTransaction(tr: Y.Transaction): void {
     if (tr.local && OWN_ORIGINS.has(tr.origin)) return;
     trace?.("transaction", () => ({
@@ -197,7 +207,8 @@ export function bindProjectSync({
       origin: local ? "local" : "remote",
       changed: changedControlFields(before, read),
     }));
-    apply(read, !local);
+    apply(read, !local || unread);
+    unread = false;
     if (!local && before) {
       if (!synced) throw new Error("Applied project has no synchronized snapshot");
       const fixed = repairMerge(before, synced, role === "host", ydoc);
@@ -207,6 +218,7 @@ export function bindProjectSync({
       }
     }
   }
+  ydoc.on("beforeObserverCalls", onChanges);
   ydoc.on("afterTransaction", onTransaction);
 
   if (role === "host") {
@@ -224,6 +236,7 @@ export function bindProjectSync({
     history: (formId) => undo.get(formId)?.history ?? null,
     dispose() {
       disposed = true;
+      ydoc.off("beforeObserverCalls", onChanges);
       ydoc.off("afterTransaction", onTransaction);
       offEdit();
       for (const { history, um } of undo.values()) {

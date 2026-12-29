@@ -91,7 +91,7 @@ export function dataLimitsLine(
     const spec = inEffect === null ? null : editionById(inEffect);
     if (spec?.region && spec.noDirections) return spec.noDirections;
     return spec
-      ? `The ${spec.label} is not installed. Install it from Layers to get directions.`
+      ? `Install ${spec.label} in Layers to get directions.`
       : `No road map for ${String(choice.year)}.`;
   }
   const noDirections = editionById(shown)?.noDirections ?? null;
@@ -106,7 +106,7 @@ export function dataLimitsLine(
       : `${String(year)} map: no one-way or turn data; times are estimates.`;
   }
   if (shown === "atlas-data" && discRouting === false)
-    return "Detailed map shown; directions use the built-in highways until the Detailed disc is updated.";
+    return "Directions use the built-in highways. Update the Detailed disc in Layers.";
   return DATA_LIMITS_NE;
 }
 
@@ -318,7 +318,7 @@ export function tripFields(t: TripSettings): TripFields {
 /** The settings the fields say, or the first thing wrong with them. */
 export function validateTrip(f: TripFields): { trip?: TripSettings; error?: string } {
   const clock = parseClock(f.depart);
-  if (!clock) return { error: "Departure time must be a time of day, like 08:00." };
+  if (!clock) return { error: "Enter a time of day, like 08:00." };
   const num = (s: string): number => (s.trim() === "" ? NaN : Number(s));
   const mpg = num(f.mpg);
   if (!(mpg >= TRIP_RANGES.mpg.min && mpg <= TRIP_RANGES.mpg.max))

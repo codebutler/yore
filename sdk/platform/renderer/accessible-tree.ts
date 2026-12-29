@@ -84,6 +84,13 @@ export interface AccessibleNode {
   readonly protected?: boolean;
   /** An editing surface whose focused text the host's text bridge owns. */
   readonly editor?: boolean;
+  /** Told by itself when what it says changes. */
+  readonly live?: "polite" | "assertive";
+  /** The element that stands for this one while it has the keyboard: a
+   *  menu's highlighted row, the choice of a list of suggestions. */
+  readonly active?: WidgetId;
+  /** Where the keyboard is inside a control that is one Tab stop. */
+  readonly focusMark?: boolean;
   readonly children: readonly AccessibleNode[];
 }
 
@@ -166,7 +173,10 @@ const WINDOW_CONTROLS: Partial<Record<WidgetKind, string>> = {
 /** The role a widget plays, or null when it is transparent layout. */
 export function accessibleRole(kind: WidgetKind, state: WidgetState): AccessibleRole | null {
   const explicit = state.semantics.role;
-  if (explicit) return explicit === "textbox" && kind !== "text-field" ? "textarea" : explicit;
+  // Several lines are never a password's.
+  if (explicit === "textbox" && kind !== "text-field" && !state.semantics.protected)
+    return "textarea";
+  if (explicit) return explicit;
   if (WINDOW_CONTROLS[kind]) return "button";
   switch (kind) {
     case "application-window":
@@ -262,7 +272,7 @@ function describe(
             ? contentText(source, node.id)
             : (content.imageAlt ??
               (role === "textbox" || role === "textarea" ? (control.placeholder ?? "") : ""))));
-  const protectedText = control.inputType === "password";
+  const protectedText = control.inputType === "password" || semantics.protected === true;
   let value: string | undefined;
   if (role === "textbox" || role === "textarea") {
     const text = control.value;
@@ -310,6 +320,9 @@ function describe(
     ...(control.readOnly ? { readOnly: true } : {}),
     ...(protectedText ? { protected: true } : {}),
     ...(EDITOR_KINDS.has(node.kind) ? { editor: true } : {}),
+    ...(semantics.live && semantics.live !== "off" ? { live: semantics.live } : {}),
+    ...(semantics.activeDescendant !== undefined ? { active: semantics.activeDescendant } : {}),
+    ...(node.state.paint.focusMark ? { focusMark: true } : {}),
     children,
   };
 }
@@ -328,6 +341,56 @@ function collect(source: AccessibleSource, id: WidgetId): AccessibleNode[] {
     role && LEAF_ROLES.has(role) ? [] : node.children.flatMap((child) => collect(source, child));
   if (!role) return children;
   return [describe(source, node, role, children)];
+}
+
+/** Controls that are one Tab stop and move the keyboard among what they hold. */
+const COMPOSITE_ROLES: ReadonlySet<AccessibleRole> = new Set([
+  "listbox",
+  "list",
+  "tree",
+  "table",
+  "grid",
+  "menu",
+  "tablist",
+]);
+
+function findNode(
+  nodes: readonly AccessibleNode[],
+  is: (node: AccessibleNode) => boolean,
+): AccessibleNode | null {
+  for (const node of nodes) {
+    const found = is(node) ? node : findNode(node.children, is);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The element the keyboard acts on, among the roots a window shows (the
+ *  topmost first): what a screen reader that follows the keyboard reads. A
+ *  menu or a lock screen has the keyboard without the focus, and names its
+ *  element itself (`active`). Else it is the focused widget, or inside a list,
+ *  tree or table that is one Tab stop, the row the keyboard is on. */
+export function accessibleReadingFocus(
+  roots: readonly (readonly AccessibleNode[])[],
+): WidgetId | null {
+  const byId = (id: WidgetId) => {
+    for (const nodes of roots) if (findNode(nodes, (node) => node.id === id)) return id;
+    return null;
+  };
+  const top = roots[0]?.find((node) => node.role === "menu" || node.role === "dialog");
+  if (top?.active !== undefined && !top.focused) return byId(top.active) ?? top.id;
+  for (const nodes of roots) {
+    const focused = findNode(nodes, (node) => node.focused === true);
+    if (!focused) continue;
+    const active = focused.active === undefined ? null : byId(focused.active);
+    if (active !== null) return active;
+    if (!COMPOSITE_ROLES.has(focused.role)) return focused.id;
+    const row =
+      findNode(focused.children, (node) => node.focusMark === true) ??
+      findNode(focused.children, (node) => node.selected === true);
+    return (row ?? focused).id;
+  }
+  return null;
 }
 
 /** The accessibility tree of one root (a window or a desktop surface). */

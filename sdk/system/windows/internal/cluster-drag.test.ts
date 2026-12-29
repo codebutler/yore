@@ -1,6 +1,8 @@
 import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { Box } from "../../../gui/toolkit.ts";
+import { Box, type Window } from "../../../gui/toolkit.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
@@ -56,13 +58,21 @@ async function cluster(scale: number) {
   lead.setGeometry({ left: 100, top: 100 });
   reflowCluster("probe");
   const id = frameSystem(lead).frameId();
-  const tree = requiredFixtureValue(
-    host.renderer.mounts.find((mounted) => mounted.root.id === id),
-    "Expected fixture value in cluster-drag.test.ts",
-  );
-  const emit = (event: Parameters<typeof tree.events>[0] extends infer E ? E : never) =>
-    host.renderer.emit(event, tree);
+  const treeOf = (frame: typeof id) =>
+    requiredFixtureValue(
+      host.renderer.mounts.find((mounted) => mounted.root.id === frame),
+      "Expected fixture value in cluster-drag.test.ts",
+    );
+  const tree = treeOf(id);
+  const emit = (
+    event: Parameters<typeof tree.events>[0] extends infer E ? E : never,
+    on: typeof tree = tree,
+  ) => host.renderer.emit(event, on);
   return {
+    treeOf,
+    mount: (options: Omit<Parameters<typeof mounts.mountWindow>[0], "body">) =>
+      mounts.mountWindow({ ...options, body: new Box() }, null),
+    system,
     lead,
     member,
     id,
@@ -138,3 +148,151 @@ async function carriedMember(environmentScale: number) {
     c.dispose();
   }
 }
+
+const topEdge = (win: Window) => widgetKernel(windowFrameNode(win)).state.paint.borderTop;
+
+test("a window another desktop docks draws its edges as that says", async () => {
+  const c = await cluster(1);
+  try {
+    // Docked under the lead, whose edge stands for its own.
+    expect(topEdge(c.member)).toMatchObject({ width: 0 });
+    const { coverEdgeAsDocked, reflowCluster } = await import("./cluster.ts");
+    coverEdgeAsDocked(c.member, null);
+    // The frame's own edge again.
+    expect(topEdge(c.member)).toBeUndefined();
+    // Where its own process would have it lie no longer counts.
+    reflowCluster("probe");
+    expect(topEdge(c.member)).toBeUndefined();
+    coverEdgeAsDocked(c.member, "bottom");
+    expect(topEdge(c.member)).toMatchObject({ width: 0 });
+  } finally {
+    c.dispose();
+  }
+});
+
+test("a program is told the edge its window's neighbor draws, and when it is torn off", async () => {
+  const c = await cluster(1);
+  try {
+    const { joinWindowGroup } = await import("./cluster.ts");
+    const guest = await c.mount({ app: "guest", title: "Guest", width: 300, height: 100 });
+    const heard: unknown[] = [];
+    const place = {
+      name: "Guest",
+      group: "probe",
+      lead: false,
+      dockTo: "Tools",
+      side: "bottom",
+      align: "start",
+      fitHeight: false,
+      fitWidth: true,
+    } as const;
+    joinWindowGroup(guest, place, (side) => heard.push(side));
+    expect(heard).toEqual(["bottom"]);
+    const id = frameSystem(guest).frameId();
+    const tree = c.treeOf(id);
+    const gesture = { pointer: { x: 110, y: 310 }, frame: guest.frame() };
+    c.emit({ type: "window-frame", id, event: { type: "drag-start", gesture } }, tree);
+    expect(heard).toEqual(["bottom", null]);
+    guest.dispose();
+  } finally {
+    c.dispose();
+  }
+});
+
+const besideBoth = async (c: Awaited<ReturnType<typeof cluster>>, dockFitHeight = true) => {
+  const { reflowCluster } = await import("./cluster.ts");
+  // As tall as Lead and Tools together, whose right edges stand for its left.
+  const list = await c.mount({
+    app: "probe",
+    title: "List",
+    group: "probe",
+    dockTo: "Lead",
+    dockSide: "right",
+    dockFitHeight,
+    width: 200,
+    height: dockFitHeight ? 50 : c.lead.frame().height + c.member.frame().height,
+  });
+  reflowCluster("probe");
+  return { list, left: () => widgetKernel(windowFrameNode(list)).state.paint.borderLeft };
+};
+
+test("a window whose neighbor is torn off draws the edge that was its neighbor's", async () => {
+  const c = await cluster(1);
+  try {
+    const { list, left } = await besideBoth(c);
+    const height = list.frame().height;
+    expect(height).toBeGreaterThan(c.lead.frame().height);
+    expect(left()).toMatchObject({ width: 0 });
+    const id = frameSystem(c.member).frameId();
+    const gesture = { pointer: { x: 110, y: 310 }, frame: c.member.frame() };
+    c.emit({ type: "window-frame", id, event: { type: "drag-start", gesture } }, c.treeOf(id));
+    expect(left()).toBeUndefined();
+    // It stays as it is otherwise.
+    expect(list.frame().height).toBe(height);
+  } finally {
+    c.dispose();
+  }
+});
+
+test("a window whose neighbor left the group draws the edge that was its neighbor's", async () => {
+  const c = await cluster(1);
+  try {
+    const { left } = await besideBoth(c);
+    expect(left()).toMatchObject({ width: 0 });
+    const { leaveWindowGroup } = await import("./cluster.ts");
+    leaveWindowGroup(c.member);
+    expect(left()).toBeUndefined();
+  } finally {
+    c.dispose();
+  }
+});
+
+test("a neighbor that is closed covers no edge, and one shown again does", async () => {
+  const c = await cluster(1);
+  try {
+    const { left } = await besideBoth(c, false);
+    expect(left()).toMatchObject({ width: 0 });
+    // By its own close button, and by the program (Amp's buttons).
+    for (const close of [
+      () => c.system.prepareClose(c.member),
+      () => Promise.resolve(c.system.hideMember(c.member)),
+    ]) {
+      await close();
+      expect(left()).toBeUndefined();
+      c.system.showMember(c.member);
+      expect(left()).toMatchObject({ width: 0 });
+    }
+  } finally {
+    c.dispose();
+  }
+});
+
+test("a window that joins the active one's group looks active with it, and leaves it on its own", async () => {
+  const c = await cluster(1);
+  const { joinWindowGroup, leaveWindowGroup } = await import("./cluster.ts");
+  try {
+    const active = () => [c.lead, c.member].map((win) => frameSystem(win).frameState().active);
+    for (const win of [c.lead, c.member]) leaveWindowGroup(win);
+    c.system.bringToFront(c.member);
+    expect(active()).toEqual([false, true]);
+    const place = {
+      group: "other",
+      side: "bottom",
+      align: "start",
+      fitHeight: false,
+      fitWidth: true,
+    } as const;
+    const covered = () => {};
+    joinWindowGroup(c.member, { ...place, name: "Tools", lead: false, dockTo: "Lead" }, covered);
+    joinWindowGroup(c.lead, { ...place, name: "Lead", lead: true, dockTo: null }, covered);
+    expect(active()).toEqual([true, true]);
+    expect(c.system.inputLead()).toBe(c.member);
+    // Its program is gone: the others neither go with it nor hold it back.
+    leaveWindowGroup(c.lead);
+    const closing = c.system.prepareDetach(c.lead);
+    expect(closing).not.toBeNull();
+    expect(frameSystem(c.member).frameState().closed).toBe(false);
+  } finally {
+    c.dispose();
+  }
+});

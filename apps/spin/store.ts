@@ -12,6 +12,7 @@
 
 import {
   list as vfsList,
+  readBlob as vfsReadBlob,
   stat as vfsStat,
   write as vfsWrite,
   patch as vfsPatch,
@@ -27,10 +28,12 @@ import {
 } from "../../sdk/system/files.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { siteRoot, publicRoot } from "../../sdk/system/web/config.ts";
+import { isPage } from "../../sdk/system/web/pages.ts";
 import { registerPageVmFactory, renderPage } from "../../sdk/system/web/render.ts";
-import { createVM } from "../../sdk/wren/index.ts";
+import { PAGE_FAILED } from "../../sdk/system/web/protocol.ts";
+import { timedPageVm } from "../../sdk/wren/page-vm.ts";
 
-registerPageVmFactory(createVM);
+registerPageVmFactory(timedPageVm());
 import { kvSnapshot } from "../../sdk/system/web/storage.ts";
 import { type TreeNode } from "../../sdk/gui/toolkit.ts";
 
@@ -71,6 +74,8 @@ export interface FileEntry {
   path: string;
   icon?: FileIcon | null;
   body?: unknown;
+  /** Where a symbolic link leads. */
+  linkTarget?: unknown;
 }
 
 // Map that fires a "change" event after every set/delete/clear. Backs
@@ -213,9 +218,7 @@ export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
   const folders = entries
     .filter((e) => e.type === "folder")
     .sort((a, b) => a.name.localeCompare(b.name));
-  const files = entries
-    .filter((e) => e.type === "webpage" || e.type === "note")
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const files = entries.filter(isPage).sort((a, b) => a.name.localeCompare(b.name));
   const nodes: TreeNode[] = [];
   const pages: PageRef[] = [];
   for (const f of folders) {
@@ -230,12 +233,27 @@ export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
   return { nodes, pages };
 }
 
-// Read a page's record (for the editor to load) — null if missing.
+/** The page's record with its text as `body`, for the editor to load; null if
+ *  it is missing. One with no `body` is not text
+ *  (a picture, a page in an old encoding): an editor over it would save it
+ *  away. */
 export async function loadPageRecord(path: string): Promise<FileEntry | null> {
   try {
-    return (await vfsStat(path)) as FileEntry;
+    const record = (await vfsStat(path)) as FileEntry;
+    if (typeof record.body === "string") return record;
+    const bytes = await (await vfsReadBlob(path)).arrayBuffer();
+    return { ...record, body: utf8Text(bytes) };
   } catch {
     return null;
+  }
+}
+
+function utf8Text(bytes: ArrayBuffer): string | undefined {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return text.includes("\0") ? undefined : text;
+  } catch {
+    return undefined;
   }
 }
 
@@ -434,19 +452,15 @@ export async function movePath(
 }
 
 // Walk a tree, returning Map<relPath, entry>. Relative paths start with "/".
+// Fails when a folder in it cannot be listed: what is not in the map is not
+// there.
 export async function collectTree(rootDir: string): Promise<Map<string, FileEntry>> {
   const out = new Map<string, FileEntry>();
   async function walk(dir: string): Promise<void> {
-    let entries: FileEntry[] = [];
-    try {
-      entries = (await vfsList(dir)) as FileEntry[];
-    } catch {
-      return;
-    }
-    for (const e of entries) {
+    for (const e of (await vfsList(dir)) as FileEntry[]) {
       const rel = e.path.slice(rootDir.length);
       out.set(rel, e);
-      if (e.type === "folder") await walk(e.path);
+      if (e.type === "folder" && !e.linkTarget) await walk(e.path);
     }
   }
   await walk(rootDir);
@@ -460,6 +474,8 @@ export async function mirrorTree(
   dstRoot: string,
 ): Promise<{ written: number; removed: number }> {
   const srcMap = await collectTree(srcRoot);
+  // What a link leads to is not published.
+  for (const [rel, entry] of srcMap) if (entry.linkTarget) srcMap.delete(rel);
   const dstMap = await collectTree(dstRoot);
 
   let written = 0;
@@ -609,7 +625,12 @@ export async function renderPreviewSource(
       onLog: (msg: string) => entries.push({ kind: "log", message: msg }),
     });
   } catch (e) {
-    console.warn("[spin] preview render failed:", e);
+    // What a visitor gets, never the source. A mistake found before the scripts
+    // ran has been reported already, with its line.
+    out = PAGE_FAILED;
+    const why = e instanceof Error ? e.message : String(e);
+    if (!entries.some((entry) => entry.kind === "error" && why.endsWith(entry.message)))
+      entries.push({ kind: "error", message: why });
   }
   return { html: out, entries };
 }

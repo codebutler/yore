@@ -1,0 +1,32 @@
+#!/bin/sh
+# Yore's start-up picture (yore-start-up): an entry of GRUB's menu that starts
+# without it. It is the first entry of Linux with other words for the kernel.
+# With the path of a menu it is made from the first entry in that.
+if [ -n "$1" ]; then
+  cat "$1"
+else
+  [ -x "${0%/*}/10_linux" ] || exit 0
+  "${0%/*}/10_linux" 2>/dev/null
+fi | awk '
+  !on && /^[ \t]*menuentry / {
+    on = 1
+    sub(/^[ \t]+/, "")
+    # The name ends at the first quote with something after it.
+    if (match($0, /[\047"][ \t]/)) $0 = substr($0, 1, RSTART - 1) " (start as text)" substr($0, RSTART)
+    sub(/gnulinux-/, "yore-text-")
+  }
+  !on || done { next }
+  $1 ~ /^linux(16|efi)?$/ {
+    line = "\t" $1
+    for (i = 2; i <= NF; i++) if ($i != "quiet" && $i != "splash" && $i != "loglevel=3") line = line " " $i
+    $0 = line " plymouth.enable=0"
+    kernel = 1
+  }
+  # Saved, it would be the next start too.
+  $1 == "savedefault" { next }
+  { entry = entry $0 "\n" }
+  /^[ \t]*}/ {
+    # One that starts no Linux is not it.
+    if (kernel) done = 1; else on = entry = ""
+  }
+  END { if (done) printf "%s", entry }'

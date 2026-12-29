@@ -6,6 +6,8 @@ import { Window } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
 import { sourceRows } from "../../sdk/gui/internal/menu-tree.ts";
 import { buildCamView, type CamViewOpts } from "./view.ts";
+import { bindCameraHost } from "../../sdk/platform/camera.ts";
+import { createCamDriver } from "./cam-window.ts";
 import { FILTERS } from "./filters.ts";
 
 function recordingWindow(): Window {
@@ -32,6 +34,7 @@ function build(calls: string[], state = { index: 1, noBg: false }) {
     },
     onSnapshot: () => calls.push("snap"),
     onDetail: () => {},
+    onStart: () => calls.push("start"),
   });
 }
 
@@ -118,6 +121,7 @@ test("the snapshot button owns the original operation's pending work and failure
     onFilterSelect() {},
     onNoBackgroundToggle() {},
     onDetail() {},
+    onStart() {},
     onSnapshot() {
       receivers.push(this);
       return pending;
@@ -163,5 +167,41 @@ test("the snapshot button owns the original operation's pending work and failure
   } finally {
     window.dispose();
     host.environment.dispose();
+  }
+});
+
+test("a link's window offers the camera, and opens it only when it is turned on", async () => {
+  let opened = 0;
+  const release = bindCameraHost({
+    open: () => {
+      opened++;
+      return Promise.resolve({
+        frame: () => Promise.resolve(null),
+        segmentation: null,
+        close() {},
+      });
+    },
+  });
+  const offers: boolean[] = [];
+  const driver = createCamDriver(build([]).output, {
+    onStatus() {},
+    onFilterLabel() {},
+    onOverlay() {},
+    onOffer: (on) => void offers.push(on),
+  });
+  try {
+    driver.offer();
+    expect([offers, opened]).toEqual([[true], 0]);
+    await driver.start();
+    expect([offers, opened]).toEqual([[true, false], 1]);
+    // One that is on stays on.
+    driver.offer();
+    expect(offers).toEqual([true, false]);
+    driver.stop();
+    driver.offer();
+    expect([offers, opened]).toEqual([[true, false, true], 1]);
+  } finally {
+    driver.teardown();
+    release();
   }
 });

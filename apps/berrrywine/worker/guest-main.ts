@@ -13,7 +13,7 @@
 // body-mounted dropdown float → the transferred dropdownCanvas + dropdown
 // messages, localStorage/window.open → storage-set / open-url (via
 // worker/shim.ts), and the old debounced createVfsMirror → a synchronous
-// write-through (#660: wrapVfsWriteThrough over a SyncVfsClient on msg.sab; the
+// write-through (#660: wrapLiveFs over a SyncVfsClient on msg.sab; the
 // shell services each op against the async VFS — see live-fs.ts).
 //
 // Compiled under BOTH the no-DOM gate (webworker lib) and the root tsconfig
@@ -403,8 +403,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   };
 
   // #660 live filesystem: guest C:\ mutations to the exe's folder land in Yore's
-  // VFS synchronously (over msg.sab), and the Z:\ drive browses Yore's whole VFS live
-  // (over msg.hostSab) — each a SyncVfsClient blocked on Atomics.wait while the
+  // VFS synchronously (over msg.sab), and the Z:\ drive browses the user's home folder
+  // live (over msg.hostSab) — each a SyncVfsClient blocked on Atomics.wait while the
   // shell's matching servicer runs the op. `flush()` drains still-open files on
   // exit/shutdown. See live-fs.ts.
   let liveFs: LiveFsHandle | null = null;
@@ -677,7 +677,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // ── Live filesystem (#660) ──────────────────────────────────────────────────
 
   /** Wire the guest's two live drives to YoreFS. `exeSab` (when the exe folder
-   *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → VFS-root live
+   *  is writable) backs C:\ write-through; `hostSab` backs the Z:\ → home live
    *  drive. Each client blocks the worker on Atomics.wait and posts its `drive`
    *  tag so the shell services the matching servicer's SAB. */
   function setupLiveDrives(
@@ -697,13 +697,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   function buildExitReason(): string | null {
     if (missingDlls.length) {
-      return `Missing required file${missingDlls.length > 1 ? "s" : ""}: ${missingDlls.join(", ")} — this program can't run without ${missingDlls.length > 1 ? "them" : "it"}.`;
+      return `This program needs ${missingDlls.join(", ")} to run.`;
     }
     if (lastError) return cleanErrorLine(lastError);
     const unimpl = wine?.hostCtx?.lastUnimplemented;
-    if (unimpl) return `The program used a Windows feature that isn't supported yet: ${unimpl}.`;
+    if (unimpl) return `The program needs “${unimpl}”, which is not supported yet.`;
     // A window was seen → clean exit; none → it died before showing anything.
-    return primaryAssigned ? null : "The program exited before opening a window.";
+    return primaryAssigned ? null : "The program ended without opening a window.";
   }
 
   // ── The managed compositor (replaces Win98Renderer._repaintOnce) ─────────
@@ -1503,8 +1503,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       // a one-shot RO import; the fragile vendored read path — findFirstFile
       // fallbacks, MapViewOfFile — runs on identical data). Wrap the guest FS so
       // every C:\ WRITE persists straight through to YoreFS (when the folder is
-      // writable, msg.sab present), and mount the Z:\ live drive onto the VFS root
-      // (msg.hostSab, always present) so guests can browse the host in place.
+      // writable, msg.sab present), and mount the Z:\ live drive onto the home folder
+      // (msg.hostSab, when it may have them) so guests can browse the host in place.
       if (w.hostCtx?.vfs && (msg.sab || msg.hostSab)) {
         setupLiveDrives(w.hostCtx.vfs, {
           exeSab: msg.mirror ? msg.sab : undefined,
@@ -1581,8 +1581,8 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           exited = true;
           stopIntervals();
           // Persist any file the program left open the moment it exits.
-          liveFs?.flush();
-          post({ type: "exited", reason: buildExitReason(), sawWindow: primaryAssigned });
+          const unsaved = liveFs?.flush() ?? [];
+          post({ type: "exited", unsaved, reason: buildExitReason(), sawWindow: primaryAssigned });
         }
       }, 1000);
     } catch (err) {
@@ -1645,8 +1645,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         wine.running = false;
       }
     }
-    liveFs?.flush();
-    post({ type: "shutdown-done" });
+    post({ type: "shutdown-done", unsaved: liveFs?.flush() ?? [] });
   }
 
   return (data: unknown): void => {

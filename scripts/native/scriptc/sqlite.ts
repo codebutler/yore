@@ -194,4 +194,5 @@ export const scriptcSqliteFileHost: SqliteFileHost = {
   },
   remove: unlink,
   isBusy: (error) => error instanceof SqliteError && error.sqliteCode === 5,
+  isFull: (error) => error instanceof SqliteError && error.sqliteCode === 13,
 };

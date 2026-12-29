@@ -139,6 +139,7 @@ function makeSmb1Backend(): {
     statHandle: (h) => host.statHandle(h),
     queryDirectory: (h, pat, o) => host.queryDirectory(h, pat, o),
     fsSpace: (_s, name) => host.fsSpace(name),
+    flush: (h) => host.flush(h),
     closeHandle: (h, a) => host.closeHandle(h, a),
     closeSession: (k) => host.closeSessionHandles(k),
   };
@@ -331,6 +332,104 @@ describe("SMB1 / CIFS server ([MS-CIFS] & [MS-SMB])", () => {
     );
     expect(dec.decode(files.get("/Home/Shared/Win98.txt")?._bytes)).toBe("from win98!");
     expect(u8(clWords, 0)).toBeGreaterThan(0);
+    await srv.close();
+  });
+
+  test("a write and a read of more than 64 KB are taken whole", async () => {
+    const { backend, files } = makeSmb1Backend();
+    const srv = new Smb1ServerConnection({ backend, connId: "large" });
+    let mid = 1;
+    let uid = 0;
+    let tid = 0;
+    const flags2 = SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS;
+    const ask = async (command: number, words: Uint8Array, data = new Uint8Array(0)) => {
+      const header = encodeSmb1Header({ command, flags2, uid, tid, mid: ++mid });
+      const answer = await srv.handleMessage(buildSmb1Packet(header, words, data));
+      expect(parseSmb1Header(answer ?? new Uint8Array(0))?.status).toBe(NTSTATUS.SUCCESS);
+      return answer ?? new Uint8Array(0);
+    };
+    /** The words of a command that nothing follows. */
+    const wordsOf = (size: number, fill: (words: DataView) => void): Uint8Array => {
+      const words = new Uint8Array(size);
+      words[0] = SMB1_CMD.NO_ANDX_COMMAND;
+      fill(new DataView(words.buffer));
+      return words;
+    };
+
+    const negotiate = buildSmb1NegotiateRequest(["NT LM 0.12"], 1);
+    new DataView(negotiate.buffer).setUint16(10, flags2, true);
+    await srv.handleMessage(negotiate);
+    const session = await srv.handleMessage(
+      buildSmb1SessionSetupRequest({ mid: ++mid, accountName: "GUEST", unicode: false }),
+    );
+    uid = parseSmb1Header(session ?? new Uint8Array(0))?.uid ?? 0;
+    const tree = await srv.handleMessage(
+      buildSmb1TreeConnectRequest({ uid, mid: ++mid, path: "\\\\YORE\\Shared" }),
+    );
+    tid = parseSmb1Header(tree ?? new Uint8Array(0))?.tid ?? 0;
+    const opened = await ask(
+      SMB1_CMD.OPEN_ANDX,
+      wordsOf(30, (words) => {
+        words.setUint16(6, 2, true); // to read and write
+        words.setUint16(16, 0x12, true); // made, or emptied
+      }),
+      concatBytes(encodeOem("Large.bin"), Uint8Array.from([0])),
+    );
+    const fid = new DataView(opened.buffer, opened.byteOffset + 33).getUint16(4, true);
+
+    const sent = Uint8Array.from({ length: 100_000 }, (_, i) => (i * 7 + (i >> 8)) & 0xff);
+    const wrote = await ask(
+      SMB1_CMD.WRITE_ANDX,
+      wordsOf(28, (words) => {
+        words.setUint16(4, fid, true);
+        words.setUint16(18, sent.length >> 16, true);
+        words.setUint16(20, sent.length & 0xffff, true);
+        words.setUint16(22, 32 + 1 + 28 + 2, true);
+      }),
+      sent,
+    );
+    const count = new DataView(wrote.buffer, wrote.byteOffset + 33);
+    expect(count.getUint16(4, true) + count.getUint16(8, true) * 0x10000).toBe(sent.length);
+
+    const read = async (offset: number, most: number, high: number): Promise<Uint8Array> => {
+      const answer = await ask(
+        SMB1_CMD.READ_ANDX,
+        wordsOf(24, (words) => {
+          words.setUint16(4, fid, true);
+          words.setUint32(6, offset, true);
+          words.setUint16(10, most & 0xffff, true);
+          words.setUint32(14, high, true);
+        }),
+      );
+      const words = new DataView(answer.buffer, answer.byteOffset + 33);
+      const at = words.getUint16(12, true);
+      const length = words.getUint16(10, true) + words.getUint16(14, true) * 0x10000;
+      return answer.slice(at, at + length);
+    };
+    expect(await read(0, 0x10000, 1)).toEqual(sent.slice(0, 0x10000));
+    // An older client has a timeout in that place.
+    expect(await read(0x10000, 1000, 0xffffffff)).toEqual(sent.slice(0x10000, 0x10000 + 1000));
+
+    // Flushed, by its number or as one of all, it is in the user's file.
+    const stored = () => files.get("/Home/Shared/Large.bin")?._bytes;
+    expect(stored()).toEqual(new Uint8Array(0));
+    await ask(SMB1_CMD.FLUSH, Uint8Array.from([fid & 0xff, fid >> 8]));
+    expect(stored()).toEqual(sent);
+    await ask(
+      SMB1_CMD.WRITE_ANDX,
+      wordsOf(28, (words) => {
+        words.setUint16(4, fid, true);
+        words.setUint16(20, 1, true);
+        words.setUint16(22, 32 + 1 + 28 + 2, true);
+      }),
+      Uint8Array.of(99),
+    );
+    sent[0] = 99;
+    await ask(SMB1_CMD.FLUSH, Uint8Array.of(0xff, 0xff));
+    expect(stored()).toEqual(sent);
+
+    await ask(SMB1_CMD.CLOSE, Uint8Array.from([fid & 0xff, fid >> 8, 0, 0, 0, 0]));
+    expect(files.get("/Home/Shared/Large.bin")?._bytes).toEqual(sent);
     await srv.close();
   });
 

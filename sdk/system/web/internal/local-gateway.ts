@@ -1,26 +1,35 @@
-// local-gateway.ts — serve VFS content at http://local.<zone>/<vfs-path>
-// for Surf. Same Host-header routing as the net-web
-// peer proxy; reserved label `local` (see sdk/lib/gecko/url.ts LOCAL_FILE_HOST).
+// local-gateway.ts — serve VFS content to Surf at two reserved hosts, by the same
+// Host-header routing as the net-web peer proxy (sdk/lib/gecko/url.ts):
+//
+//   http://local.<zone>/<vfs-path>  any file
+//   http://site.<zone>/<vfs-path>   the user's own site and nothing else
+//
+// Each sends a page that belongs to the other there, so a file:// address leads
+// to the right one.
 //
 // The scripts in a page (Wren) run here, before the engine gets the document,
 // and only in pages of the user's own site: any other page is a file somebody
 // opened, a download say, and a script in it could write the site's Store. It
 // opens as it is.
 //
-// The same goes for JavaScript. Every file has this gateway's address, so to the
-// engine they would all be one site, and a downloaded page's script could read
-// any other file. Outside the user's own site each page has an origin of its own
-// (LOCAL_PAGE_CSP), and what its scripts then ask for is refused.
+// The same goes for JavaScript. To the engine a host is one site, so a page's
+// script could read any other file there. At `local.` each page has an origin of
+// its own (LOCAL_PAGE_CSP), and what its scripts then ask for is refused. The
+// pages of the user's own site share the origin of `site.`, where a script reads
+// the site and no file beside it.
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
-import { publicRoot, siteRoot } from "../config.ts";
+import { isOfOwnSite } from "../config.ts";
 import { LOCAL_PAGE_CSP, renderWebDocument, WEB_ASSET_ROOT } from "../document.ts";
+import { isPage } from "../pages.ts";
 import { KIND_GET, KIND_POST } from "../protocol.ts";
 import { hasScript, renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import {
   answersLocalRequest,
+  isOwnSiteHost,
+  otherLocalHost,
   renderNoFolderPage,
   vfsPathFromRequestPath,
 } from "./local-gateway-host.ts";
@@ -58,11 +67,14 @@ export async function serveLocalFileRequest(opts: {
   path: string;
   method: string;
   query?: Record<string, string>;
+  /** The query as it was written: it is sent on as it is. */
+  search?: string;
   post?: Record<string, string>;
   auth?: PostSignature;
-  /** The Host header that matched this gateway (`local.<zone>`) — the
-   *  expected same-origin target for `origin`/`referer` below. */
-  host?: string;
+  /** The Host header that matched this gateway (`local.<zone>` or
+   *  `site.<zone>`) — the expected same-origin target for `origin`/`referer`
+   *  below. */
+  host: string;
   origin?: string;
   referer?: string;
 }): Promise<LocalFileResponse> {
@@ -70,7 +82,7 @@ export async function serveLocalFileRequest(opts: {
   if (method !== "GET" && method !== "HEAD" && method !== "POST") {
     return { status: 405, body: "Method Not Allowed" };
   }
-  if (opts.host && !answersLocalRequest(opts.host, { ...opts, method })) {
+  if (!answersLocalRequest(opts.host, { ...opts, method })) {
     return { status: 403, body: "Forbidden" };
   }
 
@@ -81,6 +93,20 @@ export async function serveLocalFileRequest(opts: {
   }
 
   const vfsPath = vfsPathFromRequestPath(opts.path);
+  const atSite = isOwnSiteHost(opts.host);
+  const sendTo = (host: string, path: string): LocalFileResponse => {
+    const address = path.split("/").map(encodeURIComponent).join("/");
+    const location = `//${host}${address}${opts.search ? `?${opts.search}` : ""}`;
+    return { status: 307, headers: { location }, body: "" };
+  };
+  /** The other host, where `path` is. */
+  const elsewhere = (path: string): LocalFileResponse =>
+    method === "POST"
+      ? { status: 403, body: "Forbidden" }
+      : sendTo(otherLocalHost(opts.host), path);
+  // Not looked up, and nothing is said of it here. What a page can show, the
+  // other host answers, so it can still tell that such a file is there.
+  if (atSite && !isOfOwnSite(`${vfsPath}/`)) return elsewhere(vfsPath);
   let entry: FileEntry | null = null;
   try {
     entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as FileEntry | null;
@@ -88,7 +114,8 @@ export async function serveLocalFileRequest(opts: {
     entry = null;
   }
 
-  if (entry && entry.type === "folder") {
+  const folder = entry?.type === "folder";
+  if (folder) {
     const home = await resolveLocalHome(vfsPath);
     if (home) entry = home;
   }
@@ -96,6 +123,16 @@ export async function serveLocalFileRequest(opts: {
   if (!entry) {
     return { status: 404, body: "Not Found" };
   }
+  // Only a folder has a slash after its name: who may ask for one is told by
+  // that (mayReadFile in sdk/lib/webkit).
+  if (opts.path.endsWith("/") && !folder) return { status: 404, body: "Not Found" };
+
+  // An alias leads to where its file is.
+  const filePath = entry.path || vfsPath;
+  if (isOfOwnSite(filePath) !== atSite) return elsewhere(filePath);
+  // What a folder's page names is in the folder: its address ends with a slash.
+  if (folder && entry.type !== "folder" && method !== "POST" && !opts.path.endsWith("/"))
+    return sendTo(opts.host, `${vfsPath}/`);
 
   // A folder with no home page. Not its bytes (Surf offered to save the
   // folder record), and not a listing: nothing the gateway sees tells a
@@ -110,7 +147,7 @@ export async function serveLocalFileRequest(opts: {
     };
   }
 
-  if (entry.type === "webpage" || entry.type === "note") {
+  if (isPage(entry)) {
     const signer =
       method === "POST"
         ? await verifyPost(
@@ -166,22 +203,34 @@ async function servePage(
   },
 ): Promise<LocalFileResponse> {
   const own = isOfOwnSite(entry.path || opts.path);
+  const runs = (page: string) => own && hasScript(page);
   let text = "";
-  if (typeof entry.body === "string") {
-    text = entry.body;
-  } else if (entry.file) {
-    try {
-      const blob = await readBlob(entry.path || opts.path);
-      text = await blob.text();
-    } catch {
-      return { status: 404, body: "Not Found" };
-    }
+  try {
+    // Where it is not in the record it is in a file of its own, or on a
+    // neighbor's computer.
+    text =
+      typeof entry.body === "string"
+        ? entry.body
+        : await (await readBlob(entry.path || opts.path)).text();
+    // A whole document on a disk stays its own bytes: it may say that its
+    // letters are not UTF-8.
+    if (entry.type === "file" && looksLikeFullHtmlDocument(text) && !runs(text))
+      return {
+        status: 200,
+        headers: { "content-type": "text/html", ...originOf(entry.path || opts.path, "text/html") },
+        body:
+          opts.method === "HEAD"
+            ? ""
+            : new Uint8Array(await (await readBlob(entry.path || opts.path)).arrayBuffer()),
+      };
+  } catch {
+    return { status: 404, body: "Not Found" };
   }
 
   let body = text;
   // HEAD must not run Wren scripts — renderPage has real side effects
   // (Store.set, counters); a probe/crawler HEAD shouldn't trigger them.
-  if (opts.method !== "HEAD" && own && hasScript(body)) {
+  if (opts.method !== "HEAD" && runs(body)) {
     try {
       body = await renderPage(body, {
         path: opts.path,
@@ -204,7 +253,6 @@ async function servePage(
       return {
         status: 500,
         headers: { "content-type": "text/plain; charset=utf-8" },
-        // Only this computer and its guests are served local files (proxy.ts).
         body: `The script in this page did not run. ${why}.`,
       };
     }
@@ -228,12 +276,6 @@ async function servePage(
   };
 }
 
-/** Whether a path is in the user's own site: what Spin edits, or its published
- *  copy. */
-function isOfOwnSite(path: string): boolean {
-  return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
-}
-
 /** What gives a file its own origin when it is opened as a page. A PDF
  *  has no script of its own to hold: an engine shows it in its own viewer, or
  *  offers to save it. */
@@ -253,7 +295,7 @@ async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
   } catch {
     return null;
   }
-  const pages = entries.filter((e) => e.type === "webpage" || e.type === "note");
+  const pages = entries.filter(isPage);
   const idx = pages.find((e) => /^index(\.\w+)?$/i.test(e.name || ""));
   const pick = idx ?? pages.at(0);
   if (!pick?.path) return null;

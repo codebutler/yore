@@ -74,6 +74,8 @@ function elapse(milliseconds: number): void {
 interface DoubleOptions {
   readonly group?: string;
   readonly groupLead?: boolean;
+  readonly alwaysOnTop?: boolean;
+  readonly question?: boolean;
   readonly onApply?: (patch: Partial<WindowFrameProjectionState>) => void;
 }
 
@@ -124,7 +126,8 @@ function semanticWindow(options: DoubleOptions = {}): {
     group: () => options.group ?? null,
     isGroupLead: () => options.groupLead ?? false,
     canMinimize: () => true,
-    isAlwaysOnTop: () => false,
+    isAlwaysOnTop: () => options.alwaysOnTop ?? false,
+    isQuestion: () => options.question ?? false,
     usesIndependentStack: () => false,
     app: () => "probe",
     label: () => "Draft",
@@ -312,6 +315,31 @@ test("repeated raises keep the clicked window above the other and its sheet acro
       );
     }
   } finally {
+    release();
+  }
+});
+
+test("questions about permission lie over the windows that stay on top", () => {
+  const { window: parent } = semanticWindow();
+  const { window: other } = semanticWindow();
+  const { window: onTop } = semanticWindow({ alwaysOnTop: true });
+  const { window: sheet } = semanticWindow({ question: true });
+  const { window: floating } = semanticWindow({ question: true });
+  const z = (win: Window) => win.authoredGeometry().zIndex ?? 0;
+  const release = windowSystem.presentTransient(sheet, parent);
+  try {
+    for (let raise = 0; raise < 600; raise++) {
+      const [front, behind] = raise % 2 ? [sheet, floating] : [floating, sheet];
+      windowSystem.frontQuestion(front);
+      windowSystem.bringToFront(onTop);
+      windowSystem.bringToFront(raise % 3 ? other : parent);
+      expect(z(parent)).toBeLessThan(WINDOW_Z.alwaysOnTop);
+      expect(z(behind)).toBeGreaterThan(z(onTop));
+      expect(z(front)).toBeGreaterThan(z(behind));
+      expect(z(front)).toBeLessThan(WINDOW_Z.dialog);
+    }
+  } finally {
+    windowSystem.frontQuestion(null);
     release();
   }
 });

@@ -28,6 +28,15 @@ export interface ClipboardHost {
   readData?(): Promise<ClipboardData | null>;
   /** Replaces the clipboard with a multi-MIME payload in ONE host request. */
   writeData?(data: ClipboardData): Promise<boolean>;
+  /** Copies a password, said to be one: a clipboard's history leaves it out,
+   *  and nobody passes it on. */
+  writeSecret?(text: string): Promise<boolean>;
+  /** Takes a password `writeSecret` copied off the clipboard, unless something
+   *  else was copied since. */
+  forgetSecret?(): Promise<void>;
+  /** Whether what is on the clipboard, whoever copied it, is said to be a
+   *  password. A host that cannot tell leaves this out. */
+  holdsSecret?(): Promise<boolean>;
 }
 let current: ClipboardHost | null = null;
 export function bindClipboardHost(host: ClipboardHost): () => void {
@@ -121,6 +130,22 @@ export async function writeClipboardData(data: ClipboardData): Promise<boolean> 
   if (data.html && bound.writeRich) return bound.writeRich(data.text ?? "", data.html);
   if (data.text !== undefined) return bound.writeText(data.text);
   return false;
+}
+
+/** Copies a password; false where a clipboard cannot be told that it is one,
+ *  and nothing is copied then. */
+export async function writeClipboardSecret(text: string): Promise<boolean> {
+  return (await host().writeSecret?.(text)) ?? false;
+}
+/** Takes that password off the clipboard, unless something else was copied
+ *  since. */
+export async function forgetClipboardSecret(): Promise<void> {
+  await host().forgetSecret?.();
+}
+/** Whether what is on the clipboard is a password: only for the user to paste,
+ *  never for a program to pass on by itself. */
+export async function clipboardHoldsSecret(): Promise<boolean> {
+  return (await host().holdsSecret?.()) ?? false;
 }
 
 export interface PortableLinkClipboardPolicy {

@@ -119,6 +119,7 @@ import {
 } from "./version-pack.ts";
 import { decodeChunk } from "./chunk-codec.ts";
 import { encodeStreams, disposeChunkWorker } from "./chunk-client.ts";
+import { homeDatabaseError } from "./home-database.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 
 export type {
@@ -210,7 +211,8 @@ export function closeUserFileSystem(): Promise<void> {
     const stops: readonly (() => void | Promise<void>)[] = [
       disposeChunkWorker,
       async () => {
-        if (dbPromise) (await dbPromise).close();
+        // One that did not open has nothing to close, and its error is told already.
+        (await dbPromise?.catch(() => null))?.close();
       },
       async () => {
         releaseTabLock?.();
@@ -242,7 +244,7 @@ function openDB() {
       resolve(req.result);
     };
     req.onerror = () => {
-      reject(req.error || new Error("IDB open failed"));
+      reject(homeDatabaseError(req.error));
     };
   });
   return dbPromise;
@@ -817,6 +819,16 @@ function transactionStore(t: IDBTransaction, writable: boolean): UserFsWriteTran
     listVersions: async (id) => {
       check();
       return reqAsync<VersionRow[]>(databaseStore(t, VERSIONS).index(INDEX_BY_RECORD).getAll(id));
+    },
+    versionSizes: async () => {
+      check();
+      const rows = await reqAsync<StoredVersion[]>(databaseStore(t, VERSIONS).getAll());
+      return rows.map(({ vid, recordId, label, streams, size }) => ({
+        recordId,
+        named: !!label,
+        // One still to be packed is whole.
+        parts: (streams && flatParts(streams)) ?? [{ hash: `version ${String(vid)}`, bytes: size }],
+      }));
     },
     putRecord: async (rec) => {
       check();

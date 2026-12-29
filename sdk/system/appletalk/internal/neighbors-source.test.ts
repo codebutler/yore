@@ -21,7 +21,7 @@ import {
 import { AfpSession, UAM } from "./afp.ts";
 import { MacVolumeHost, serverStartPayload } from "./mac-volume.fixture.ts";
 import { AppleTalkNeighbors } from "./neighbors-source.ts";
-import { OP, RecordReader, RecordWriter, type AtRecord } from "./records.ts";
+import { AFP, encodeRecord, OP, RecordReader, RecordWriter, type AtRecord } from "./records.ts";
 import type { StationAccess } from "./service.ts";
 import { createInbox, StationPump } from "./station.ts";
 import { loadAfterTalk } from "./wasm.ts";
@@ -320,6 +320,174 @@ describe("a guest session", () => {
     expect(((await fs.list(at)) as { name: string }[]).map((r) => r.name)).not.toContain(
       "Projects",
     );
+  }, 60_000);
+
+  test("a file is replaced only by one that is there whole, and keeps what else it was", async () => {
+    const at = "/Quadra 650/Apple Extras";
+    const text = (name: string) => new TextDecoder().decode(host.find(1, name)?.data);
+    const names = () =>
+      [...(host.volumes.get(1)?.values() ?? [])]
+        .map((node) => node.name)
+        .filter((name) => name.startsWith("~yore"));
+    const code = (work: Promise<unknown>) =>
+      work.then(
+        () => "",
+        (error: unknown) => (error as { code?: string }).code,
+      );
+    // A document with a resource fork of its own, made in 1994.
+    await fs.write(`${at}/Letter`, {
+      blob: new Blob(["old words"]),
+      macType: "WDBN",
+      macCreator: "MSWD",
+      forks: { rsrc: new Blob([RSRC]) },
+    });
+    const old = required(host.find(1, "Letter"), "Letter");
+    old.created = -200_000_000;
+    const before = (await fs.stat(`${at}/Letter`)) as { id: string };
+    const replace = (blob: Blob) => fs.write(`${at}/Letter`, { type: "file", blob });
+    const made = await replace(new Blob(["new words, and more"]));
+    expect(text("Letter")).toBe("new words, and more");
+    const now = required(host.find(1, "Letter"), "Letter");
+    expect(now.id).not.toBe(old.id);
+    expect(now.rsrc).toEqual(RSRC);
+    expect(String.fromCharCode(...now.finderInfo.subarray(0, 8))).toBe("WDBNMSWD");
+    expect(now.created | 0).toBe(-200_000_000);
+    // Here it is the file it was.
+    expect(made).toMatchObject({ id: before.id, size: 19 });
+    expect(await fs.stat(`${at}/Letter`)).toMatchObject({ id: before.id });
+    await fs.patchById(before.id, { body: "by its id" });
+    expect(text("Letter")).toBe("by its id");
+    expect(await fs.stat(`${at}/Letter`)).toMatchObject({ id: before.id });
+    expect(names()).toEqual([]);
+
+    // The disk fills up, or the new file cannot be put there: the old one stays.
+    const large = new Blob([BIG]);
+    let writes = 0;
+    const refuses = (when: (call: AtRecord) => number | null) => {
+      host.override = (call) => {
+        const status = when(call);
+        return status === null
+          ? null
+          : encodeRecord({ id: call.id, op: call.op, status, payload: new Uint8Array(0) });
+      };
+    };
+    refuses((call) => (call.op === OP.forkWrite && ++writes > 3 ? AFP.diskFull : null));
+    expect(await code(replace(large))).toBe("ENOSPC");
+    expect(await code(fs.write(`${at}/New`, { blob: large }))).toBe("ENOSPC");
+    // One that says it took more than it was sent is not believed.
+    const boasts = spyOn(AfpSession.prototype, "forkWrite").mockImplementation(
+      (_fork, offset, bytes) => Promise.resolve(offset + bytes.length + 1),
+    );
+    try {
+      expect(await code(replace(large))).toBe("EIO");
+    } finally {
+      boasts.mockRestore();
+    }
+    expect(text("Letter")).toBe("by its id");
+    let renames = 0;
+    refuses((call) => (call.op === OP.volumeRename && ++renames === 2 ? AFP.accessDenied : null));
+    expect(await code(replace(large))).toBe("EACCES");
+    // The old one aside, the new one refused, the old one back.
+    expect(renames).toBe(3);
+    // The connection is as good as gone while the two change places: the old one
+    // is left under a name that says what it is, and the new one gets its place at
+    // the next visit. The folder is tried again first, after that refusal.
+    renames = 0;
+    refuses((call) => (call.op === OP.volumeRename && ++renames > 2 ? AFP.accessDenied : null));
+    expect(await code(replace(large))).toBe("EIO");
+    host.override = null;
+    expect(host.find(1, "Letter")).toBeNull();
+    expect(text("Letter (old copy)")).toBe("by its id");
+    await fs.unmountVolume("Quadra 650", "/Apple Extras");
+    notices.length = 0;
+    expect(await fs.mountVolume("Quadra 650", "/Apple Extras")).toMatchObject({ ok: true });
+    expect(host.find(1, "Letter")?.data.length).toBe(BIG.length);
+    expect(host.find(1, "Letter")?.rsrc).toEqual(RSRC);
+    expect(text("Letter (old copy)")).toBe("by its id");
+    expect(notices.join()).toContain("The older version is “Letter (old copy)”");
+    await fs.remove(`${at}/Letter`);
+    await fs.move(`${at}/Letter (old copy)`, `${at}/Letter`);
+    before.id = ((await fs.stat(`${at}/Letter`)) as { id: string }).id;
+    expect(names()).toEqual([]);
+
+    // Less of it is there than was sent.
+    refuses((call) => {
+      if (call.op !== OP.forkClose) return null;
+      const passing = [...(host.volumes.get(1)?.values() ?? [])].find((n) =>
+        n.name.startsWith("~yore"),
+      );
+      if (passing?.data.length) passing.data = passing.data.slice(0, -1);
+      return null;
+    });
+    expect(await code(replace(large))).toBe("EIO");
+    host.override = null;
+    expect(text("Letter")).toBe("by its id");
+    expect(await fs.stat(`${at}/Letter`)).toMatchObject({ id: before.id });
+    expect(host.find(1, "New")).toBeNull();
+    expect(names()).toEqual([]);
+
+    // A growing file, and one that is added to.
+    const ask = { size: null, record: { type: "file" } };
+    const grows = required(await fs.openWriter?.(`${at}/Log.txt`, { ...ask, append: false }), "it");
+    await grows.write(new TextEncoder().encode("one "));
+    await grows.write(new TextEncoder().encode("two three"));
+    await grows.truncate?.(7);
+    expect(await grows.finish()).toMatchObject({ name: "Log.txt", size: 7, macType: "TEXT" });
+    const more = required(await fs.openWriter?.(`${at}/Log.txt`, { ...ask, append: true }), "it");
+    await more.write(new TextEncoder().encode(" more"));
+    await more.finish();
+    expect(text("Log.txt")).toBe("one two more");
+
+    // Where nothing may be renamed, as is found out once on a visit, a new file is
+    // written at its place, and none is replaced.
+    await fs.unmountVolume("Quadra 650", "/Apple Extras");
+    expect(await fs.mountVolume("Quadra 650", "/Apple Extras")).toMatchObject({ ok: true });
+    refuses((call) => (call.op === OP.volumeRename ? AFP.accessDenied : null));
+    await fs.write(`${at}/Dropped`, {
+      blob: new Blob(["words"]),
+      macType: "WDBN",
+      macCreator: "MSWD",
+    });
+    expect(text("Dropped")).toBe("words");
+    expect(await code(replace(large))).toBe("EACCES");
+    expect(text("Letter")).toBe("by its id");
+    // An application has all of it in its resource fork, and is not empty.
+    const app = required(host.find(1, "SimpleText"), "SimpleText");
+    const forks = { rsrc: new Blob([RSRC.slice(0, 100)]) };
+    for (const its of [{ blob: new Blob(["words"]), forks }, { blob: new Blob(["words"]) }])
+      expect(await code(fs.write(`${at}/SimpleText`, its))).toBe("EACCES");
+    expect([app.data.length, app.rsrc]).toEqual([0, RSRC]);
+    const dropped = required(host.find(1, "Dropped"), "Dropped");
+    expect(String.fromCharCode(...dropped.finderInfo.subarray(0, 8))).toBe("WDBNMSWD");
+    writes = 0;
+    refuses((call) =>
+      call.op === OP.volumeRename
+        ? AFP.accessDenied
+        : call.op === OP.forkWrite && ++writes > 3
+          ? AFP.diskFull
+          : null,
+    );
+    expect(await code(fs.write(`${at}/Part`, { blob: large }))).toBe("ENOSPC");
+    host.override = null;
+    expect(host.find(1, "Part")).toBeNull();
+    expect(names()).toEqual([]);
+    // It is tried again after the next visit.
+    await fs.unmountVolume("Quadra 650", "/Apple Extras");
+    expect(await fs.mountVolume("Quadra 650", "/Apple Extras")).toMatchObject({ ok: true });
+
+    // One that is given up takes nobody else's file of that name with it.
+    for (const ends of ["drop", "finish"] as const) {
+      const mine = required(await fs.openWriter?.(`${at}/Two`, { ...ask, append: false }), "it");
+      await mine.write(new TextEncoder().encode("half"));
+      await fs.write(`${at}/Two`, { type: "file", blob: new Blob(["theirs, whole"]) });
+      if (ends === "finish") expect(await code(mine.finish())).toBe("EEXIST");
+      await mine.drop();
+      expect(text("Two")).toBe("theirs, whole");
+      expect(names()).toEqual([]);
+      await fs.remove(`${at}/Two`);
+    }
+    await fs.remove(`${at}/Letter`);
+    await fs.remove(`${at}/Log.txt`);
   }, 60_000);
 
   test("a classic application keeps its resource fork and codes through a copy out and back", async () => {

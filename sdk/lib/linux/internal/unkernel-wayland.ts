@@ -472,6 +472,7 @@ export function attachUnkernelWayland(
         }
         surface.onKey((e) => {
           send({ w: "key", id, code: e.code, key: e.key, down: e.kind === "down" });
+          return false;
         });
         frame.onGeometrySettled(() => {
           clearTimeout(sizeRec.shellResizeTimer);

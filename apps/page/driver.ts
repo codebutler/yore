@@ -1,3 +1,4 @@
+import type { FileBase } from "../../sdk/system/files.ts";
 import { pageEditorHistory } from "./editor-history.ts";
 // Page's editing controller — the DOM-free successor to page-window.ts
 // (#627 Phase 5 stage 2, ticket #862). Everything that used to be a
@@ -15,22 +16,21 @@ import { pageEditorHistory } from "./editor-history.ts";
 // find panel and float popover, which used to be styled from here too, are
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
-import { createPagePersistence } from "./persistence.ts";
-import { checkpointPageDocument, loadPageDocument } from "./document-storage.ts";
-import { encodeRichTextDocument, richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
+import { documentSaves } from "../../sdk/system/documents/saves.ts";
+import {
+  checkpointPageDocument,
+  checkpointPagePeerSnapshot,
+  loadPageDocument,
+} from "./document-storage.ts";
+import { richTextDocumentPolicy } from "../../sdk/gui/rich-text-codec.ts";
 import { receivePagePeerSnapshot, receivePagePeerStructuralSnapshot } from "./peer-snapshot.ts";
-import type { PagePeerSnapshot } from "./share-binding.ts";
+import type { PageCheckpoint, PagePeerSnapshot } from "./share-binding.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
-import {
-  documentSaved,
-  documentSaveFailed,
-  markDocumentEdited,
-  type DocWin,
-} from "../../sdk/system/documents.ts";
+import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { DOC_TEXT_CAP, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { readById, writeById, isWritablePath, readBlob } from "../../sdk/system/files.ts";
-import { parseSchemeUrl, hasScheme, listSchemes, dispatchUrl } from "../../sdk/system/urls.ts";
+import { parseSchemeUrl, hasScheme, listSchemes, openLinkUrl } from "../../sdk/system/urls.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -124,9 +124,10 @@ export interface PageEntry {
   shareInfo: PageShareInfo | null;
   unfollow: (() => void) | null;
   // Consumed by share.ts / find.ts / float.ts:
+  collabStarted?: () => void;
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
-  collabCheckpointDocument: () => Promise<PagePeerSnapshot>;
+  collabCheckpointDocument: () => Promise<PageCheckpoint>;
   collabWrite: (html: string) => Promise<void>;
   collabWriteTree?: (snapshot: PagePeerSnapshot) => Promise<void>;
   collabWriteStructuralTree?: (snapshot: PagePeerSnapshot) => Promise<void>;
@@ -173,7 +174,19 @@ const AWARENESS_SELECTION_LIMIT = 2_000;
 const attrEsc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function createPageDriver(entry: PageEntry, initial?: string): PageDriver {
+/** The file as the window read it before it opened. */
+export interface PageFile {
+  readonly file: FileBase;
+  readonly body: string;
+}
+
+const customLinkAllowed = (raw: string): boolean => {
+  const parsed = parseSchemeUrl(raw);
+  return !!parsed && hasScheme(parsed.scheme);
+};
+export const documentPolicy = richTextDocumentPolicy(customLinkAllowed);
+
+export function createPageDriver(entry: PageEntry, initial?: PageFile): PageDriver {
   const view = entry.view;
   function ownPageOperation(run: () => Promise<unknown> | undefined): void {
     const owner = mountedEnvironmentOf(entry.win);
@@ -199,10 +212,6 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     return id;
   }
 
-  const customLinkAllowed = (raw: string): boolean => {
-    const parsed = parseSchemeUrl(raw);
-    return !!parsed && hasScheme(parsed.scheme);
-  };
   const sanitizeLinkUrl = (raw: string): string | null =>
     modelSanitizeLinkUrl(raw, customLinkAllowed);
   const internalSchemes = listSchemes();
@@ -219,7 +228,6 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       { key: "Backspace", when: "embed-selected", response: "prevent-default" },
       { key: "Delete", when: "embed-selected", response: "prevent-default" },
     ]);
-  const documentPolicy = richTextDocumentPolicy(customLinkAllowed);
   entry.surface = surface;
   let retired = false;
   const readRetired = () => retired;
@@ -270,8 +278,8 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   }
 
   let loaded = false;
-  const persistence = createPagePersistence((body) =>
-    writeById(persistedId(), { type: "page", creator: "page", body }, { window: entry.win }),
+  const persistence = documentSaves(entry.win, (body, to) =>
+    writeById(persistedId(), { type: "page", creator: "page", body }, to),
   );
 
   async function loadInto(): Promise<void> {
@@ -283,7 +291,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     if (readRetired()) throw retiredError;
     const admitted = await loadPageDocument(rec.body, surface, documentPolicy);
     if (!active()) throw retiredError;
-    persistence.loaded(admitted);
+    persistence.loaded(rec, admitted);
     loaded = true;
   }
 
@@ -296,15 +304,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     // draft windows may already have had their records deleted by close policy.
     if (retired || !loaded || entry.win.isClosed() || !entry.id || !entry.writable || entry.isPeer)
       return persistence.settled();
-    return persistence.save(checkpointPageDocument(surface, documentPolicy)).then(
-      () => {
-        documentSaved(entry.win);
-      },
-      (error: unknown) => {
-        documentSaveFailed(entry.win, error);
-        throw error;
-      },
-    );
+    return persistence.save(checkpointPageDocument(surface, documentPolicy));
   }
 
   function saveInBackground(): void {
@@ -379,10 +379,10 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     label: string,
   ): Promise<void> {
     if (surface.getHtml() !== original) {
-      notify(
-        "The document changed while the picker was open. Select the insertion location again.",
-        { title: "Page", timeout: 5000 },
-      );
+      notify("The document changed. Click where it should go, and try again.", {
+        title: "Page",
+        timeout: 5000,
+      });
       return;
     }
     try {
@@ -533,7 +533,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     // same reason.
     const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
     if (surface.getHtml() !== original) {
-      notify("The document changed while the link dialog was open. Select the link again.", {
+      notify("The document changed. Select the link again.", {
         title: "Page",
         timeout: 5000,
       });
@@ -580,7 +580,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     const writable = entry.path ? isWritablePath(entry.path) : false;
     entry.writable = writable;
     view.setEditable(writable);
-    view.setBanner(writable ? null : "Read only — this file lives on another machine.");
+    view.setBanner(writable ? null : "Read only");
   }
 
   // Push buffer text onto the awareness bus for Butler (debounced with status).
@@ -695,7 +695,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   surface.onLinkClick((href) => {
     const parsed = parseSchemeUrl(href);
     if (!parsed || !hasScheme(parsed.scheme)) return false;
-    ownPageOperation(() => dispatchUrl(href));
+    ownPageOperation(() => openLinkUrl(href));
     return true;
   });
 
@@ -722,7 +722,7 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
       const markup = renderFancyTextMarkup(result.text, result.styleId);
       if (!markup) return;
       if (surface.getHtml() !== original) {
-        notify("The document changed while the picker was open. Select the object again.", {
+        notify("The document changed. Select the object again.", {
           title: "Page",
           timeout: 5000,
         });
@@ -769,25 +769,39 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   };
   entry.collabRead = () => surface.getHtml();
   entry.collabCheckpoint = () => surface.checkpointHtml();
-  entry.collabCheckpointDocument = async () => {
-    const snapshot = await surface.checkpointDocument();
-    return {
-      html: snapshot.html,
-      treeBody: encodeRichTextDocument(snapshot.tree, documentPolicy),
-    };
+  entry.collabCheckpointDocument = () => checkpointPagePeerSnapshot(surface, documentPolicy);
+  // A change from the other side that cannot be shown changes nothing here:
+  // the text stays and is saved as before. The binding stops with it, so say so,
+  // once for each time the document is shared.
+  let refusalSaid = false;
+  entry.collabStarted = () => {
+    refusalSaid = false;
+  };
+  const receive = async (change: Promise<unknown>) => {
+    try {
+      await change;
+    } catch (error) {
+      if (active() && !refusalSaid) {
+        refusalSaid = true;
+        notify("Sharing stopped after an error. Your text is safe. Share it again to continue.", {
+          title: "Page",
+        });
+      }
+      throw error;
+    }
   };
   entry.collabWrite = async (html: string) => {
-    await surface.receiveHtml(html);
+    await receive(surface.receiveHtml(html));
     if (!active()) throw retiredError;
     updateStatus();
   };
   entry.collabWriteTree = async (snapshot: PagePeerSnapshot) => {
-    await receivePagePeerSnapshot(snapshot, documentPolicy, surface);
+    await receive(receivePagePeerSnapshot(snapshot, documentPolicy, surface));
     if (!active()) throw retiredError;
     updateStatus();
   };
   entry.collabWriteStructuralTree = async (snapshot: PagePeerSnapshot) => {
-    await receivePagePeerStructuralSnapshot(snapshot, documentPolicy, surface);
+    await receive(receivePagePeerStructuralSnapshot(snapshot, documentPolicy, surface));
     if (!active()) throw retiredError;
     updateStatus();
   };
@@ -796,9 +810,9 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
     if (!entry.isPeer) {
       if (initial === undefined) await loadInto();
       else {
-        const admitted = await loadPageDocument(initial, surface, documentPolicy);
+        const admitted = await loadPageDocument(initial.body, surface, documentPolicy);
         if (!active()) throw retiredError;
-        persistence.loaded(admitted);
+        persistence.loaded(initial.file, admitted);
         loaded = true;
       }
     } else {

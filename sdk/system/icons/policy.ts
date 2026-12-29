@@ -44,6 +44,8 @@ function glyphSpecFrom(value: unknown): GlyphSpec | null {
 // spec set by the record) — glyphForEntry narrows it to GlyphSpec on the way
 // out.
 export interface GlyphEntry {
+  /** The app an `app` entry opens. */
+  appId?: string;
   type?: string;
   icon?: unknown;
   iconImg?: string;

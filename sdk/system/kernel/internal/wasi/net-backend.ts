@@ -19,6 +19,7 @@
 // guest as a connection/resolution failure. Kept DOM-free at load: vnet is
 // imported lazily so this module stays headless-importable (bun test / no-DOM).
 
+import type { Opener } from "../../../vnet/internal/reach.ts";
 import type { NetBackend, SockStream } from "./net-bridge.ts";
 
 /** The vnet surface this backend drives — injected so it's headless-testable
@@ -26,7 +27,7 @@ import type { NetBackend, SockStream } from "./net-bridge.ts";
 export interface VnetSeam {
   isEnabled(): boolean;
   enable(opts?: { persist?: boolean }): Promise<void>;
-  hostConnect(host: string, port: number): Promise<SockStream>;
+  hostConnect(host: string, port: number, opener: Opener): Promise<SockStream>;
   hostResolve(host: string): Promise<string | null>;
   /** pc's own gateway IPv4 (dotted), or null when the network is down. */
   hostAddress(): string | null;
@@ -46,10 +47,14 @@ function loadVnet(): Promise<VnetSeam> {
 }
 
 /**
- * Build a NetProvider that drives the vnet stack. `vnet` is injected in tests;
- * production lazily imports sdk/system/vnet.ts.
+ * Build a NetProvider that drives the vnet stack for `opener`: this computer's
+ * own listeners answer by it. `vnet` is injected in tests; production lazily
+ * imports sdk/system/vnet.ts.
  */
-export function createVnetNetProvider(vnet: () => Promise<VnetSeam> = loadVnet): NetProvider {
+export function createVnetNetProvider(
+  opener: Opener,
+  vnet: () => Promise<VnetSeam> = loadVnet,
+): NetProvider {
   /** Ensure the virtual network is up before any socket work. */
   async function ready(): Promise<VnetSeam> {
     const v = await vnet();
@@ -62,7 +67,7 @@ export function createVnetNetProvider(vnet: () => Promise<VnetSeam> = loadVnet):
     // drives (send/close/onData/onClose(error)). lwIP does the routing.
     async connect(host, port) {
       const v = await ready();
-      return v.hostConnect(host, port);
+      return v.hostConnect(host, port, opener);
     },
     async resolve(host) {
       const v = await ready();
@@ -77,8 +82,10 @@ export function createVnetNetProvider(vnet: () => Promise<VnetSeam> = loadVnet):
   return { backend, dispose() {} };
 }
 
-/** Process-wide shared provider — one desktop, one virtual network. */
-let shared: NetProvider | null = null;
-export function getSharedNetProvider(): NetProvider {
-  return (shared ??= createVnetNetProvider());
+/** One provider for each kind of caller — one desktop, one virtual network. */
+const shared = new Map<Opener, NetProvider>();
+export function getSharedNetProvider(opener: "terminal" | "emulated"): NetProvider {
+  let provider = shared.get(opener);
+  if (!provider) shared.set(opener, (provider = createVnetNetProvider(opener)));
+  return provider;
 }

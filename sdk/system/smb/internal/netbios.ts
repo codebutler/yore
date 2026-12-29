@@ -237,38 +237,72 @@ export function parseNbtSessionRequest(payload: Uint8Array): {
  */
 export class SmbStreamFramer {
   #buf: Uint8Array = new Uint8Array(0);
+  /** What waits in `#buf` is from here ... */
+  #start = 0;
+  /** ... to here. */
+  #end = 0;
   readonly #directTcp: boolean;
-  readonly #maxBytes: number;
+  /** The longest frame that is taken. */
+  maxBytes: number;
 
   constructor(opts: { readonly directTcp: boolean; readonly maxBytes?: number }) {
     this.#directTcp = opts.directTcp;
-    this.#maxBytes = opts.maxBytes ?? 2 * 1024 * 1024;
+    this.maxBytes = opts.maxBytes ?? 2 * 1024 * 1024;
+  }
+
+  /** How many bytes wait: whole frames, and the beginning of one. */
+  get held(): number {
+    return this.#end - this.#start;
   }
 
   /** Feed newly arrived TCP bytes and return every complete frame ready now. */
   push(chunk: Uint8Array): NbtSessionFrame[] {
-    if (chunk.length === 0) return [];
-    this.#buf = this.#buf.length ? concatBytes(this.#buf, chunk) : chunk.slice();
+    this.add(chunk);
     const out: NbtSessionFrame[] = [];
-    let off = 0;
-    while (off + 4 <= this.#buf.length) {
-      const type = u8(this.#buf, off);
-      const len = this.#directTcp
-        ? (u8(this.#buf, off + 1) << 16) | (u8(this.#buf, off + 2) << 8) | u8(this.#buf, off + 3)
-        : ((u8(this.#buf, off + 1) & 0x01) << 16) |
-          (u8(this.#buf, off + 2) << 8) |
-          u8(this.#buf, off + 3);
-      if (len > this.#maxBytes) {
-        throw new RangeError(
-          `SMB transport frame length ${String(len)} exceeds ${String(this.#maxBytes)}`,
-        );
-      }
-      if (off + 4 + len > this.#buf.length) break;
-      out.push({ type, payload: this.#buf.slice(off + 4, off + 4 + len) });
-      off += 4 + len;
-    }
-    if (off > 0) this.#buf = this.#buf.slice(off);
+    for (let frame = this.next(); frame; frame = this.next()) out.push(frame);
     return out;
+  }
+
+  /** Keeps newly arrived TCP bytes for `next`. */
+  add(chunk: Uint8Array): void {
+    const needed = this.held + chunk.length;
+    if (this.#end + chunk.length > this.#buf.length) {
+      if (needed <= this.#buf.length / 2) this.#buf.copyWithin(0, this.#start, this.#end);
+      else {
+        // Twice as much each time: many small pieces are not copied over and over.
+        const larger = new Uint8Array(Math.max(needed, this.held * 2));
+        larger.set(this.#buf.subarray(this.#start, this.#end));
+        this.#buf = larger;
+      }
+      this.#end = this.held;
+      this.#start = 0;
+    }
+    this.#buf.set(chunk, this.#end);
+    this.#end += chunk.length;
+  }
+
+  /** Takes the next complete frame; null while none is there. */
+  next(): NbtSessionFrame | null {
+    if (this.held < 4) return null;
+    const [at, buf] = [this.#start, this.#buf];
+    const high = this.#directTcp ? u8(buf, at + 1) : u8(buf, at + 1) & 0x01;
+    const len = (high << 16) | (u8(buf, at + 2) << 8) | u8(buf, at + 3);
+    if (len > this.maxBytes) {
+      throw new RangeError(
+        `SMB transport frame length ${String(len)} exceeds ${String(this.maxBytes)}`,
+      );
+    }
+    if (this.held < 4 + len) return null;
+    const frame = { type: u8(buf, at), payload: buf.slice(at + 4, at + 4 + len) };
+    this.#start += 4 + len;
+    if (!this.held) this.clear();
+    return frame;
+  }
+
+  /** Forgets what waits. */
+  clear(): void {
+    this.#buf = new Uint8Array(0);
+    this.#start = this.#end = 0;
   }
 }
 

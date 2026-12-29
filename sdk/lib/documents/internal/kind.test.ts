@@ -134,7 +134,7 @@ function fake(files: Record<string, string> = {}): Fake {
       },
       isDraftPath: (cfg, p) => isDraft(cfg, p),
       documentsFolder: () => "/Home/Documents",
-      removeDraft: (path, edited) =>
+      removeDraft: (path, _id, edited) =>
         promiseFrom(() => {
           f.removed.push({ path, edited });
         }),
@@ -159,6 +159,7 @@ function fake(files: Record<string, string> = {}): Fake {
       reshow: (win) => void f.reshown.push(win),
       host: () => Promise.reject(new Error("no sessions here")),
       join: () => Promise.reject(new Error("no sessions here")),
+      confirmJoin: () => Promise.resolve(true),
       noteParticipants: () => {},
       showInvite: () => Promise.resolve(),
       toggleInvite: () => {},
@@ -293,7 +294,7 @@ describe("closing a window", () => {
     const { win } = fixtureValue(windows[0], "draft window");
     const cfg = fixtureValue(f.installed[0], "installed draft").cfg;
     // The user closed it: the chrome accepted the close (beforeClose).
-    await fixtureValue(cfg.beforeClose, "beforeClose handler")(win);
+    await fixtureValue(cfg.beforeClose, "beforeClose handler")(win, { discards: false });
     f.edited.add(win);
     // Mounted while it leaves: the window's state is read then.
     Object.defineProperty(win, "lifecycle", { value: "mounted" });
@@ -327,6 +328,43 @@ describe("the launch", () => {
     await tick();
     await tick();
     expect(windows).toHaveLength(2);
+  });
+
+  test("a link's invite is joined only when the user agrees; declined, it is a plain launch", async () => {
+    const hub = createTestSessionHub();
+    const ada = { pubkey: "a".repeat(64), screenName: "Ada" };
+    const bob = { pubkey: "b".repeat(64), screenName: "Bob" };
+    const share: DocumentKindSpec = { ...SPEC, share: true, scheme: "jot" };
+    const { invite } = hub.sessions(ada).host({ name: "Plan", scheme: "jot" });
+    const link = { kind: "url", url: invite, scheme: "jot", rest: invite.slice(4) } as const;
+    const joins: string[] = [];
+    const launch = (agrees: boolean) => {
+      const f = fake();
+      Object.assign(f.deps, {
+        confirmJoin: () => Promise.resolve(agrees),
+        join: (i: string) => {
+          joins.push(i);
+          return promiseFrom(() => hub.sessions(bob).join(i));
+        },
+      });
+      const prog = program();
+      return { prog, ...kindWith(f, share, prog) };
+    };
+    const no = launch(false);
+    deliverIntent(no.prog, link);
+    await no.kind.start();
+    expect(joins).toEqual([]);
+    expect(no.windows.map((w) => w.doc.path)).toEqual([`${JOT_DRAFTS}/Draft 1`]);
+    // Running already, a declined link does nothing at all.
+    expect(offerIntent(no.prog, link)).toBe(true);
+    await tick();
+    expect([joins, no.windows.length]).toEqual([[], 1]);
+
+    const yes = launch(true);
+    deliverIntent(yes.prog, link);
+    await yes.kind.start();
+    expect(joins).toEqual([invite]);
+    expect(yes.windows).toHaveLength(1);
   });
 
   test("no file: its drafts, else a new draft; drafts false opens neither", async () => {

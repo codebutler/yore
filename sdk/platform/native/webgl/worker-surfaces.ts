@@ -3,12 +3,13 @@
 // and imports the worker's newest frame into the desktop's Skia context.
 // @ts-expect-error -- Bun FFI is available only in the native runtime.
 import * as runtimeFFI from "bun:ffi";
+import { workerModule } from "../../make-worker.ts";
 import { registerNativeWorkerSurface } from "../canvas-worker-transfer.ts";
 import type { NativeSkiaWindow } from "../skia/objects.ts";
 import type { SkiaWorkerSurfaces } from "../../renderer/skia-renderer.ts";
 
 // The worker-side realization this host's surfaces are drawn with.
-const REALIZATION = new URL("./worker-webgl.ts", import.meta.url).href;
+const REALIZATION = workerModule(new URL("./worker-webgl.ts", import.meta.url));
 
 interface SurfaceSymbols {
   yw_error(): string;

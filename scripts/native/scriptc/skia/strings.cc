@@ -10,6 +10,20 @@ extern "C" uint32_t ysc_ys_effect_program(const uint8_t *vertex, size_t vertex_l
   });
 }
 
+extern "C" uint32_t ysc_ys_pdf_create(const uint8_t *title, size_t title_length) noexcept {
+  return yore::skia::boundary<uint32_t>(0, [&] {
+    const std::string title_text(title_length ? reinterpret_cast<const char *>(title) : "", title_length);
+    return ys_pdf_create(title_text.c_str());
+  });
+}
+
+extern "C" int ysc_ys_pdf_link(uint32_t h, const float *bounds, size_t n, const uint8_t *url, size_t url_length) noexcept {
+  return yore::skia::boundary<int>(-1, [&] {
+    const std::string url_text(url_length ? reinterpret_cast<const char *>(url) : "", url_length);
+    return ys_pdf_link(h, bounds, n, url_text.c_str());
+  });
+}
+
 extern "C" uint32_t ysc_ys_path_svg(const uint8_t *svg, size_t svg_length) noexcept {
   return yore::skia::boundary<uint32_t>(0, [&] {
     const std::string svg_text(svg_length ? reinterpret_cast<const char *>(svg) : "", svg_length);

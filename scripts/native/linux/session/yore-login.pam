@@ -1,0 +1,12 @@
+#%PAM-1.0
+# Logging in through greetd, for whoever has it use this
+# (/etc/greetd/config.toml: `service = "yore-login"` under [general]). Who gets
+# in is greetd's own file's to say; then the password unlocks the keyring.
+#
+# Both lines are optional, and passed over when the module is not there (the
+# "-"): nobody is kept out by them.
+auth include greetd
+account include greetd
+session include greetd
+-auth optional pam_oo7.so
+-session optional pam_oo7.so auto_start

@@ -4,6 +4,7 @@ import type {
 } from "../../../../sdk/platform/native/skia/objects.ts";
 import type { SkiaDesktopEnvironment } from "../../../../sdk/platform/renderer/skia-desktop-environment.ts";
 import type { UiKeyboard } from "../../../../sdk/platform/ui-keyboard.ts";
+import { admittedText } from "../../../../sdk/platform/typed-text.ts";
 import { skiaKeyboardIngress } from "../../../../sdk/platform/renderer/skia-desktop-queries.ts";
 import { DesktopInputRouter } from "../../../../sdk/system/windows/internal/desktop-input-router.ts";
 import type { DesktopWindowSystem } from "../../../../sdk/system/windows/internal/desktop-window-system.ts";
@@ -122,7 +123,7 @@ export function createSingleAppInput(
       const offset = (count: number) =>
         Array.from(event.text).slice(0, Math.max(0, count)).join("").length;
       const start = value(v, 13);
-      host.renderer.textInput(
+      const input = admittedText(
         kind === 8
           ? { type: "text", text: event.text }
           : {
@@ -131,7 +132,10 @@ export function createSingleAppInput(
               start: offset(start),
               length: offset(start + Math.max(0, value(v, 14))) - offset(start),
             },
+        router.admitsText(),
+        host.renderer.editingTarget()?.composing ?? false,
       );
+      if (input) host.renderer.textInput(input);
     }
     return "continue";
   }

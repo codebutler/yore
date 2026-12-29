@@ -371,7 +371,7 @@ geocoding" are left out.
    days, gallons, fuel cost and states crossed. This is the one place route
    totals appear.
 
-The **⋯** menu has **Trip Settings…** (departure time, miles per gallon, fuel
+The **⋯** menu has **Trip Settings…** (departure time tomorrow, miles per gallon, fuel
 price, driving hours per day), **Read Directions Aloud** and **Clear Route**.
 
 ### Compare with another year
@@ -729,7 +729,7 @@ than 200 stops, does nothing.
 ### Sharing live
 
 **YoreLink…** shares the trip live: copy the invite and send it. Whoever opens
-it gets a window on the same trip, and every stop, option, pushpin,
+it is asked whether to join, and then gets a window on the same trip, and every stop, option, pushpin,
 measurement and annotation either of you changes shows up in the other's.
 Opening the same invite again brings that window forward.
 
@@ -804,8 +804,8 @@ map can show.
   - **Businesses**, named with the map's year: the Businesses disc's
     listings (see **Businesses**, above).
   - **History**: the six history layers (see **History layers**, below).
-  - **Terrain**: the terrain overlay, with how strongly it shows. Right-click
-    the row to choose another strength.
+  - **Terrain** and **Historical topo**: each with how strongly it shows.
+    Right-click the row to choose another strength.
   - **City names**: Cities (the major ones), and Towns as well.
   - **Pushpins**, **Route** and **Scale bar**.
 - A disc that is not installed is one grey row, "Terrain — not installed".

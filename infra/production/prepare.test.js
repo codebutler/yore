@@ -71,6 +71,7 @@ describe("infra/production/prepare.py", () => {
 
     for (const required of [
       "_headers",
+      "version.json",
       "index.html",
       "boot.js",
       "sw.js",

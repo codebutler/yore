@@ -12,7 +12,9 @@ import { promiseFrom } from "../../../std/promise.ts";
 //               change pushes for it; unmount tells the peer to stop
 //               (KIND_UNWATCH), and disconnect stops everything
 //   error       the connect failed: it did not answer in time, is not
-//               online, or refused (the reason is the host's message)
+//               online, or refused (the reason is the host's message); or
+//               the computer has not proven the key it announces, and then
+//               nothing is sent to it
 //
 // This desktop's own entry (self) is `permanent`: always connected, its
 // shared folders (read from the identity, no request) always mounted and not
@@ -33,13 +35,40 @@ import { promiseFrom } from "../../../std/promise.ts";
 //   'netfs:<pubkey>:<remotePath>'    → file/folder inside that peer
 // ('netfs:' alone is the /Neighbors folder, sources.ts's NEIGHBORS_ROOT_ID.)
 
+import { YoreError } from "../../../std/errors.ts";
+import { contentOf } from "../../files/internal/written-content.ts";
+import {
+  pour,
+  writeWhole,
+  type PieceWriter,
+  type PieceWriterAsk,
+} from "../../files/internal/piece-writer.ts";
+import { mimeForName } from "../../files/internal/mime.ts";
 import * as client from "./client.ts";
-import { getRoster } from "./lobby.ts";
+import { sentBody } from "./sent-content.ts";
+import { openParts } from "./remote-parts.ts";
+import { getRoster, getUnproven, type UnprovenEntry } from "./lobby.ts";
+import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
 import { buildNameIndex, listingPeers, type Peer } from "./peer-names.ts";
-import { TOPIC_ROSTER_CHANGED } from "./protocol.ts";
+import {
+  dataUrl,
+  holdsWords,
+  knownFields,
+  sharedTarget,
+  webAddress,
+  withContent,
+  wordsIn,
+} from "./remote-content.ts";
+import { MAX_FILE_BYTES, MAX_PART_BYTES, TOPIC_ROSTER_CHANGED } from "./protocol.ts";
 import { getIdentitySync, getSharedPathsSync, getSharingEnabledSync } from "../identity.ts";
 import { on as busOn } from "../../bus.ts";
-import type { NeighborHost, NeighborRecord, NeighborSource, NeighborVolume } from "./sources.ts";
+import type {
+  NeighborHost,
+  NeighborReadSource,
+  NeighborRecord,
+  NeighborSource,
+  NeighborVolume,
+} from "./sources.ts";
 
 // Peers shown under /Neighbors: remote roster, plus self when sharing is on.
 function neighborPeers(): Peer[] {
@@ -81,8 +110,8 @@ function parseId(id: string) {
   };
 }
 
-// Shape a remote entry at its host-relative path. Strips the host-supplied
-// id; we stamp our own.
+// Shape a remote entry at its host-relative path. `remoteEntry` has only the
+// fields taken from what the host sent; the id is ours.
 type RemoteEntry = { path?: string; name?: string; type?: string } & Record<string, unknown>;
 type RemoteFolder = RemoteEntry & { path: string; name: string };
 
@@ -96,6 +125,160 @@ function shapeRemoteEntry(remoteEntry: RemoteEntry, pubkey: string): NeighborRec
     id: idFor(pubkey, remotePath),
     path: remotePath,
   };
+}
+
+/** Where an alias or a shortcut from there leads: a web address, or a place in
+ *  that neighbor's shared folders as they are found here, never one of this
+ *  computer's own paths. Null for anything else, and then it does not open. */
+async function targetHere(pubkey: string, rec: RemoteEntry): Promise<string | null> {
+  const address = webAddress(rec.type, rec["target"]);
+  if (address !== null || rec["target"] == null) return address;
+  const conn = connections.get(pubkey);
+  const shared = isSelf(pubkey)
+    ? getSharedPathsSync()
+    : conn
+      ? (await loadShares(pubkey, conn)).map((folder) => folder.path)
+      : [];
+  const remote = sharedTarget(rec, shared);
+  const name = folderNameForPubkey(pubkey);
+  return remote === null || name === null ? null : `/Neighbors/${name}${remote}`;
+}
+
+/** The record with its content, where a local file's would have it. */
+async function readRemote(pubkey: string, remote: string): Promise<NeighborRecord | null> {
+  try {
+    const rec = (await client.read(pubkey, remote)) as RemoteEntry | null;
+    if (!rec) return null;
+    // An older host names a file that came with Yore instead of sending it.
+    if (rec["file"] != null && rec["body"] == null)
+      throw new YoreError("That computer needs a newer Yore to send this file.", "ENOTSUP");
+    const target = await targetHere(pubkey, rec);
+    return shapeRemoteEntry(
+      { ...withContent(rec), ...(target === null ? {} : { target }) },
+      pubkey,
+    );
+  } catch (e) {
+    const { code } = e as { code?: string };
+    if (code === "ENOENT") return null;
+    const long = code === "ETOOBIG" ? await readLong(pubkey, remote) : null;
+    if (long) return long;
+    throw e;
+  }
+}
+
+/** The most a text may be: it is read whole when it opens. */
+const MAX_WORDS_BYTES = 32 * 1024 * 1024;
+
+const nameIn = (remote: string) => remote.slice(remote.lastIndexOf("/") + 1);
+
+/** A file in parts. */
+const partsOf = (pubkey: string, remote: string) =>
+  openParts(remote, (at, count) => client.readPart(pubkey, remote, at, count));
+
+/** The record of a file that is too long for one answer; null when its
+ *  computer cannot give it in parts. */
+async function readLong(pubkey: string, remote: string): Promise<NeighborRecord | null> {
+  const rec = (await client.stat(pubkey, remote)) as RemoteEntry | null;
+  const parts = rec && (await partsOf(pubkey, remote));
+  if (!parts) return null;
+  const known = knownFields(rec);
+  const type = String(known["type"]);
+  const mime = mimeForName(nameIn(remote));
+  const pieces: Blob[] = [];
+  await pour(parts, (bytes) => {
+    pieces.push(new Blob([bytes]));
+    return Promise.resolve();
+  });
+  const blob = new Blob(pieces, { type: mime });
+  const words =
+    holdsWords(type) && blob.size <= MAX_WORDS_BYTES
+      ? wordsIn(new Uint8Array(await blob.arrayBuffer()), type, mime)
+      : null;
+  return shapeRemoteEntry({ ...known, ...(words === null ? { blob } : { body: words }) }, pubkey);
+}
+
+/** What the entry is that a write made, as far as it is known here. */
+function madeEntry(pubkey: string, remote: string, type: string, size: unknown): NeighborRecord {
+  return {
+    id: idFor(pubkey, remote),
+    name: nameIn(remote),
+    type,
+    path: remote,
+    modifiedAt: Date.now(),
+    // What the host says it has there; an older one does not.
+    ...(typeof size === "number" ? { size } : {}),
+  };
+}
+
+/** A new file at a neighbor, sent piece by piece; null when that computer takes
+ *  files only whole. */
+async function openWriter(
+  pubkey: string,
+  remote: string,
+  { size, record }: Pick<PieceWriterAsk, "size" | "record">,
+): Promise<PieceWriter | null> {
+  const { type, mime, creator, text } = record;
+  const kind = typeof type === "string" ? type : "file";
+  const put = await client.openPut(pubkey, remote, {
+    type: kind,
+    size,
+    ...(typeof mime === "string" ? { mime } : {}),
+    ...(typeof creator === "string" ? { creator } : {}),
+    ...(text === true ? { text } : {}),
+  });
+  if (!put) return null;
+  let sent = 0;
+  return {
+    get size() {
+      return sent;
+    },
+    async write(bytes) {
+      await put.piece(sent, bytes);
+      sent += bytes.length;
+    },
+    async finish() {
+      return madeEntry(pubkey, remote, kind, await put.end(sent));
+    },
+    drop: () => put.drop(),
+  };
+}
+
+/** Sends a file that does not go in one request; null when that computer takes
+ *  no other. */
+async function sendLong(
+  pubkey: string,
+  remote: string,
+  content: Blob | string,
+  type: string,
+  record: object,
+): Promise<NeighborRecord | null> {
+  const picture = typeof content === "string" && type === "image" ? dataUrl(content) : null;
+  const all = picture
+    ? new Blob([picture.bytes], { type: picture.mime })
+    : typeof content === "string"
+      ? new Blob([content])
+      : content;
+  if (all.size > MAX_FILE_BYTES)
+    throw new YoreError(
+      `“${nameIn(remote)}” was not sent: it is over ${String(MAX_FILE_BYTES / 1024 ** 3)} GB`,
+      "ETOOBIG",
+    );
+  const words =
+    holdsWords(type) && all.size <= MAX_WORDS_BYTES
+      ? wordsIn(new Uint8Array(await all.arrayBuffer()), type, "")
+      : null;
+  const { mime } = record as { mime?: unknown };
+  const writer = await openWriter(pubkey, remote, {
+    size: all.size,
+    record: {
+      ...record,
+      type,
+      // Words that begin so would be read as a data URL there.
+      text: words !== null && !words.startsWith("data:"),
+      mime: typeof mime === "string" ? mime : all.type || mimeForName(nameIn(remote)),
+    },
+  });
+  return writer && ((await writeWhole(writer, all)) as NeighborRecord);
 }
 
 // Lazy dial: any browse (list) of /Neighbors' root (Filer, terminal, the
@@ -142,12 +325,24 @@ function unreachableMessage(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
   if (code === "ETIMEDOUT") return "It did not answer in time.";
   if (code === "EOFFLINE") return "It is not online right now.";
-  if (code === "EPROTO") return "It runs a version of Yore this one cannot talk to.";
+  if (code === "EPROTO") return "One of the two needs a newer Yore.";
   return e instanceof Error && e.message ? e.message : "It did not answer.";
 }
 
 function notify(pubkey?: string) {
   for (const fn of changeListeners) fn(pubkey);
+}
+
+/** A computer whose key is only its word: listed with the reason, never used. */
+function unprovenHost(peer: UnprovenEntry): NeighborHost {
+  const { label, reason } = UNPROVEN[peer.standing];
+  return {
+    id: peer.pubkey,
+    name: peer.hostname,
+    state: "error",
+    headline: `${peer.hostname}: ${label}`,
+    message: reason,
+  };
 }
 
 function isSelf(pubkey: string): boolean {
@@ -238,6 +433,9 @@ export const yoreNetSource: NeighborSource = {
       if (me && peer.pubkey === me.pubkey) continue;
       out.push(hostFor(peer.pubkey, name));
     }
+    for (const peer of getUnproven()) {
+      if (peer.pubkey !== me?.pubkey) out.push(unprovenHost(peer));
+    }
     return out;
   },
 
@@ -261,6 +459,8 @@ export const yoreNetSource: NeighborSource = {
   // shared folders. It also starts the peer's pushes for that list.
   async connect(pubkey: string) {
     if (isSelf(pubkey)) return { ok: true };
+    const unproven = getUnproven().find((peer) => peer.pubkey === pubkey);
+    if (unproven) return { error: UNPROVEN[unproven.standing].reason };
     let entries: unknown[];
     try {
       entries = await client.list(pubkey, "/");
@@ -324,23 +524,51 @@ export const yoreNetSource: NeighborSource = {
   fs: {
     async list(pubkey: string, remote: string) {
       const entries = await client.list(pubkey, remote);
-      return entries.map((e) => shapeRemoteEntry(e as RemoteEntry, pubkey));
+      return entries
+        .map((e) => knownFields(e as RemoteEntry))
+        .filter((e) => e["name"] !== undefined)
+        .map((e) => shapeRemoteEntry(e, pubkey));
     },
 
-    // For file/folder entries inside a peer: fetch with body via client.read
-    // so that consumers calling vfs.read(path) get the body the same way
-    // they would for a local userFS file.
+    // Looking a file up does not fetch it. What an alias or a shortcut points
+    // at, only a read of it says.
     async stat(pubkey: string, remote: string) {
-      let rec: unknown;
-      try {
-        rec = await client.read(pubkey, remote);
-      } catch (e) {
-        if ((e as { code?: string }).code === "ENOENT") return null;
-        throw e;
-      }
-      if (!rec) return null;
-      return shapeRemoteEntry(rec as RemoteEntry, pubkey);
+      const rec = (await client.stat(pubkey, remote)) as RemoteEntry | null;
+      if (rec?.type === "alias" || rec?.type === "shortcut") return readRemote(pubkey, remote);
+      return rec && shapeRemoteEntry(knownFields(rec), pubkey);
     },
+
+    read: readRemote,
+
+    // Null from a neighbor that predates parts of files: the file is not read
+    // whole for this, and its type is what its name says.
+    async readHead(pubkey, remote, count) {
+      const head = await client.readPart(pubkey, remote, 0, Math.min(count, MAX_PART_BYTES));
+      return head && head.bytes.length <= count ? head.bytes : null;
+    },
+
+    async openReadSource(pubkey, remote): Promise<NeighborReadSource> {
+      const parts = await partsOf(pubkey, remote);
+      if (parts) return parts;
+      // An older host: the file whole, as `read` has it.
+      const content = contentOf((await readRemote(pubkey, remote)) ?? {});
+      if (content === null) throw new YoreError(`No such file: ${remote}`, "ENOENT");
+      const blob = typeof content === "string" ? new Blob([content]) : content;
+      return {
+        size: blob.size,
+        read: async (offset, length) =>
+          new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer()),
+        close: () => Promise.resolve(),
+      };
+    },
+
+    thumbnail: (pubkey, remote, ask) => client.thumbnail(pubkey, remote, ask),
+
+    // The host takes new files: a small one in one request, any other in
+    // pieces.
+    writesOnce: true,
+
+    openWriter,
 
     async write(
       pubkey: string,
@@ -349,20 +577,23 @@ export const yoreNetSource: NeighborSource = {
     ) {
       // The host only accepts `body` (+ optional type/creator). Strip
       // anything else to keep the wire payload predictable.
-      const payload: { type: string; body: unknown; creator?: string } = {
-        type: record.type || "page",
-        body: record.body,
-      };
+      const type = record.type || "page";
+      const content = contentOf(record);
+      if (content === null) throw new YoreError(`${remote} has no content to send`, "EINVAL");
+      let body: string;
+      try {
+        body = await sentBody(content, type, nameIn(remote));
+      } catch (refused) {
+        // Too long for one request, or not text: in pieces, where that
+        // computer takes them.
+        const made = await sendLong(pubkey, remote, content, type, record);
+        if (made) return made;
+        throw refused;
+      }
+      const payload: { type: string; body: string; creator?: string } = { type, body };
       if (typeof record.creator === "string") payload.creator = record.creator;
-      await client.write(pubkey, remote, payload);
-      // Synthesize the new entry locally — the host only echoes the path.
-      return {
-        id: idFor(pubkey, remote),
-        name: remote.slice(remote.lastIndexOf("/") + 1),
-        type: payload.type,
-        path: remote,
-        modifiedAt: Date.now(),
-      };
+      const answer = await client.write(pubkey, remote, payload);
+      return madeEntry(pubkey, remote, type, (answer as { size?: unknown } | null)?.size);
     },
 
     // A file directly inside a shared folder (the composite has already

@@ -29,10 +29,46 @@
 
 import type { Program } from "./program/internal/program.ts";
 import { syncWorkerTransport } from "./sync/internal/transport.ts";
+import { checkMayGive } from "./files/internal/files-binding.ts";
+import { forDesktop } from "./program/internal/calling.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import { parseSyncJoinParams } from "./sync/invite.ts";
-import { getSyncStatus } from "./sync/internal/status.ts";
+import { syncRoot } from "./sync/internal/folders.ts";
+import {
+  getSyncStatus,
+  statusProp,
+  type ShareStatusView,
+  type StopAnswer,
+} from "./sync/internal/status.ts";
+import {
+  LET_OUT_LABEL,
+  letOutWords,
+  listQuestion,
+  problemWords,
+  questionRules,
+  stopWords,
+} from "./sync/internal/stop-words.ts";
 import type { ShareRecord } from "./sync/internal/shares.ts";
+
+/** One thing the user can say to a `SyncQuestion`. */
+export interface SyncAnswer {
+  /** What `answer` takes. */
+  readonly id: string;
+  /** What a button for it says. */
+  readonly label: string;
+}
+
+/** What a share waits for the user to say before it goes on. */
+export interface SyncQuestion {
+  /** Which question it is: an answer is one to this and no other. */
+  readonly id: string;
+  /** What happened, and what did not happen because of it. */
+  readonly text: string;
+  /** What can be said to it, the harmless answer first. */
+  readonly answers: SyncAnswer[];
+  /** Whether the folder is not where it was: `moveShare` says where it is. */
+  readonly folderMissing: boolean;
+}
 
 /** A folder this desktop syncs. */
 export interface SyncShare {
@@ -52,6 +88,10 @@ export interface SyncShare {
   readonly role: string;
   /** Whether encrypted Blossom offline blob relay is enabled for this share. */
   readonly offlineRelay: boolean;
+  /** What it waits for, or null while it goes on by itself. */
+  readonly question: SyncQuestion | null;
+  /** What is not in step, and why, a sentence each. */
+  readonly problems: string[];
 }
 
 /** A folder offered by another desktop signed into the same Yore/Nostr account. */
@@ -76,11 +116,13 @@ export interface SyncDevice {
   readonly online: boolean;
   /** Folders synced on that device. */
   readonly shares: SyncDeviceShare[];
+  /** Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours. */
+  readonly unproven?: string;
 }
 
 /** Who is asking, and where a new share's folder goes. */
 export interface SyncOptions {
-  /** The folder to keep in step (default `<name>` in `folder("sync")`). */
+  /** The folder to keep in step, in no other share (default: a new one in `folder("sync")`). */
   readonly localRoot?: string;
   /** The program asking (the caller supplies it). */
   readonly program?: Program;
@@ -108,7 +150,46 @@ async function loadSyncInternals() {
   return { sharesMod, keysMod };
 }
 
+/** `work`, done here. The program has been checked by then: the records, and
+ *  the folders kept in step from now on, are the service's to read. */
+const here = <T>(
+  work: (internals: Awaited<ReturnType<typeof loadSyncInternals>>) => Promise<T>,
+): Promise<T> => forDesktop(async () => work(await loadSyncInternals()));
+
+/** Whether the program may pair this desktop's folders, and that one. Asked
+ *  before anything is handed on: the program does not cross to the main thread,
+ *  nor to the process that syncs, and who carries it out cannot ask for it. */
+async function checkMayPair({ program, localRoot }: SyncOptions): Promise<void> {
+  await checkProgramMay(program, "sync");
+  if (localRoot === undefined) return;
+  // Says why it refuses one, where the files' judge says only that it does.
+  syncRoot(localRoot);
+  await checkMayGive(localRoot);
+}
+
+function questionOf(view: ShareStatusView): SyncQuestion | null {
+  if (view.paused) return null;
+  const { stopped, letOut } = view;
+  if (stopped) {
+    const { text, choices } = stopWords(stopped, view.role);
+    return {
+      id: String(stopped.question),
+      text,
+      answers: choices.map(({ answer: id, label }) => ({ id, label })),
+      folderMissing: stopped.from === undefined && ["gone", "other", "empty"].includes(stopped.why),
+    };
+  }
+  if (!letOut) return null;
+  return {
+    id: listQuestion(letOut),
+    text: letOutWords(letOut),
+    answers: [{ id: "agree", label: LET_OUT_LABEL }],
+    folderMissing: false,
+  };
+}
+
 function share(rec: ShareRecord, me: string | undefined): SyncShare {
+  const view = statusProp.get().shares.find(({ id }) => id === rec.id);
   return {
     id: rec.id,
     name: rec.name,
@@ -118,6 +199,8 @@ function share(rec: ShareRecord, me: string | undefined): SyncShare {
     isOwner: !!me && rec.creatorPubkey === me,
     role: rec.role === "read-only" ? "read-only" : "read-write",
     offlineRelay: rec.offlineRelay === true,
+    question: view ? questionOf(view) : null,
+    problems: (view?.problems ?? []).map(problemWords),
   };
 }
 
@@ -125,9 +208,10 @@ function share(rec: ShareRecord, me: string | undefined): SyncShare {
 export async function shares(): Promise<SyncShare[]> {
   const remote = syncWorkerTransport();
   if (remote) return remote.shares();
-  const { sharesMod, keysMod } = await loadSyncInternals();
-  const me = keysMod.current()?.signingPubkey;
-  return (await sharesMod.listShares()).map((rec) => share(rec, me));
+  return here(async ({ sharesMod, keysMod }) => {
+    const me = keysMod.current()?.signingPubkey;
+    return (await sharesMod.listShares()).map((rec) => share(rec, me));
+  });
 }
 
 /**
@@ -136,20 +220,17 @@ export async function shares(): Promise<SyncShare[]> {
  * A program is asked once whether it may pair this desktop's folders with others.
  */
 export async function createShare(name: string, options: SyncOptions = {}): Promise<SyncShare> {
+  await checkMayPair(options);
   const remote = syncWorkerTransport();
-  if (remote) {
-    // The program is checked here: it does not cross to the main thread.
-    await checkProgramMay(options.program, "sync");
-    return remote.createShare(name, options);
-  }
-  await checkProgramMay(options.program, "sync");
-  const { sharesMod, keysMod } = await loadSyncInternals();
-  return share(
-    await sharesMod.createShare({
-      name,
-      ...(options.localRoot ? { localRoot: options.localRoot } : {}),
-    }),
-    keysMod.current()?.signingPubkey,
+  if (remote) return remote.createShare(name, options);
+  return here(async ({ sharesMod, keysMod }) =>
+    share(
+      await sharesMod.createShare({
+        name,
+        ...(options.localRoot ? { localRoot: options.localRoot } : {}),
+      }),
+      keysMod.current()?.signingPubkey,
+    ),
   );
 }
 
@@ -159,12 +240,9 @@ export async function createShare(name: string, options: SyncOptions = {}): Prom
  * A program is asked once whether it may pair this desktop's folders with others.
  */
 export async function joinShare(invite: string, options: SyncOptions = {}): Promise<SyncShare> {
+  await checkMayPair(options);
   const remote = syncWorkerTransport();
-  if (remote) {
-    // The program is checked here: it does not cross to the main thread.
-    await checkProgramMay(options.program, "sync");
-    return remote.joinShare(invite, options);
-  }
+  if (remote) return remote.joinShare(invite, options);
   let params: ReturnType<typeof parseSyncJoinParams> = null;
   try {
     params = parseSyncJoinParams(new URL(invite.trim()));
@@ -172,18 +250,20 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
     params = null;
   }
   if (!params) throw new Error("Sync.joinShare: that is not a sync invite.");
-  await checkProgramMay(options.program, "sync");
-  const { sharesMod, keysMod } = await loadSyncInternals();
-  return share(
-    await sharesMod.joinShare({
-      secret: params.secret,
-      hostPubkey: params.hostPubkey,
-      role: params.role,
-      writeKey: params.writeKey,
-      writePubkey: params.writePubkey,
-      ...(options.localRoot ? { localRoot: options.localRoot } : {}),
-    }),
-    keysMod.current()?.signingPubkey,
+  const { name, secret, hostPubkey, role, writeKey, writePubkey } = params;
+  return here(async ({ sharesMod, keysMod }) =>
+    share(
+      await sharesMod.joinShare({
+        ...(name ? { name } : {}),
+        secret,
+        hostPubkey,
+        role,
+        writeKey,
+        writePubkey,
+        ...(options.localRoot ? { localRoot: options.localRoot } : {}),
+      }),
+      keysMod.current()?.signingPubkey,
+    ),
   );
 }
 
@@ -201,10 +281,11 @@ export async function invite(id: string, options: SyncInviteOptions = {}): Promi
     return remote.invite(id, options);
   }
   await checkProgramMay(options.program, "sync");
-  const { sharesMod } = await loadSyncInternals();
-  const rec = await sharesMod.loadShare(id);
-  if (!rec) throw new Error(`Sync.invite: no share "${id}".`);
-  return sharesMod.inviteUrlFor(rec, options.readOnly ? { role: "read-only" } : {});
+  return here(async ({ sharesMod }) => {
+    const rec = await sharesMod.loadShare(id);
+    if (!rec) throw new Error(`Sync.invite: no share "${id}".`);
+    return sharesMod.inviteUrlFor(rec, options.readOnly ? { role: "read-only" } : {});
+  });
 }
 
 /**
@@ -220,24 +301,65 @@ export async function leaveShare(id: string, options: SyncCaller = {}): Promise<
     return remote.leaveShare(id, options);
   }
   await checkProgramMay(options.program, "sync");
-  const { sharesMod } = await loadSyncInternals();
-  await sharesMod.leaveShare(id);
+  await here(({ sharesMod }) => sharesMod.leaveShare(id));
 }
 
 /** Pauses or resumes syncing the share `id` on this desktop. */
 export async function setSharePaused(id: string, paused: boolean): Promise<void> {
   const remote = syncWorkerTransport();
   if (remote) return remote.setSharePaused(id, paused);
-  const { sharesMod } = await loadSyncInternals();
-  await sharesMod.setSharePaused(id, paused);
+  await here(({ sharesMod }) => sharesMod.setSharePaused(id, paused));
+}
+
+/**
+ * Says to the share `id` what the user answered to its `question`: the ids of the two.
+ *
+ * An answer to a question that is not asked any more does nothing. A program
+ * is asked once whether it may pair this desktop's folders with others.
+ */
+export async function answer(
+  id: string,
+  question: string,
+  choice: string,
+  options: SyncCaller = {},
+): Promise<void> {
+  await checkProgramMay(options.program, "sync");
+  const remote = syncWorkerTransport();
+  if (remote) return remote.answer(id, question, choice);
+  await here(async () => {
+    const engine = await import("./sync/internal/engine.ts");
+    const rules = questionRules(question);
+    if (rules) {
+      if (choice === "agree") await engine.agreeToList(id, rules);
+      return;
+    }
+    const known: readonly string[] = ["delete", "keep", "again"] satisfies StopAnswer[];
+    if (!known.includes(choice)) throw new Error(`Sync.answer: "${choice}" is no answer.`);
+    await engine.answerStop(id, Number(question), choice as StopAnswer);
+  });
+}
+
+/**
+ * Goes on with the share `id` in `folder`, where its folder was moved to.
+ *
+ * A program is asked once whether it may pair this desktop's folders with others.
+ */
+export async function moveShare(
+  id: string,
+  folder: string,
+  options: SyncCaller = {},
+): Promise<void> {
+  await checkMayPair({ ...options, localRoot: folder });
+  const remote = syncWorkerTransport();
+  if (remote) return remote.moveShare(id, folder);
+  await here(({ sharesMod }) => sharesMod.moveShare(id, folder));
 }
 
 /** Enables or disables encrypted Blossom offline blob relay for the share `id`. */
 export async function setShareOfflineRelay(id: string, enabled: boolean): Promise<void> {
   const remote = syncWorkerTransport();
   if (remote) return remote.setShareOfflineRelay(id, enabled);
-  const { sharesMod } = await loadSyncInternals();
-  await sharesMod.setShareOfflineRelay(id, enabled);
+  await here(({ sharesMod }) => sharesMod.setShareOfflineRelay(id, enabled));
 }
 
 /** Other online desktops discovered under the same Yore/Nostr account. */
@@ -268,21 +390,18 @@ export async function joinFromDevice(
   roomId: string,
   options: SyncOptions = {},
 ): Promise<SyncShare> {
+  await checkMayPair(options);
   const remote = syncWorkerTransport();
-  if (remote) {
-    // The program is checked here: it does not cross to the main thread.
-    await checkProgramMay(options.program, "sync");
-    return remote.joinFromDevice(deviceId, roomId, options);
-  }
-  await checkProgramMay(options.program, "sync");
-  const { sharesMod, keysMod } = await loadSyncInternals();
-  return share(
-    await sharesMod.joinShareFromDevice(
-      deviceId,
-      roomId,
-      options.localRoot ? { localRoot: options.localRoot } : {},
+  if (remote) return remote.joinFromDevice(deviceId, roomId, options);
+  return here(async ({ sharesMod, keysMod }) =>
+    share(
+      await sharesMod.joinShareFromDevice(
+        deviceId,
+        roomId,
+        options.localRoot ? { localRoot: options.localRoot } : {},
+      ),
+      keysMod.current()?.signingPubkey,
     ),
-    keysMod.current()?.signingPubkey,
   );
 }
 

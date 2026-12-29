@@ -4,16 +4,17 @@ import type { DesktopBackgroundServices } from "./background-service-lifetime.ts
 
 export const DESKTOP_BACKGROUND_SERVICES: DesktopBackgroundServices = [
   ["net-fs", () => import("../sdk/system/neighbors/internal/bootstrap.ts")],
+  ["neighbor-thumbnails", () => import("../sdk/system/neighbors/internal/thumbnail-maker.ts")],
   ["neighbors-ui", () => import("./neighbors/ui.ts")],
   [
     "net-web",
     async () => {
-      const [{ registerPageVmFactory }, { createVM }, bootstrap] = await Promise.all([
+      const [{ registerPageVmFactory }, { timedPageVm }, bootstrap] = await Promise.all([
         import("../sdk/system/web/render.ts"),
-        import("../sdk/wren/index.ts"),
+        import("../sdk/wren/page-vm.ts"),
         import("../sdk/system/web/internal/bootstrap.ts"),
       ]);
-      registerPageVmFactory(createVM);
+      registerPageVmFactory(timedPageVm());
       return bootstrap;
     },
   ],

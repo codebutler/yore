@@ -14,6 +14,9 @@ pub mod apple;
 #[cfg(all(feature = "skia", target_os = "ios"))]
 pub mod ios;
 
+#[cfg(target_os = "linux")]
+pub mod linux;
+
 #[cfg(all(feature = "macos", target_os = "macos"))]
 pub mod macos;
 
@@ -28,5 +31,8 @@ pub mod rtc;
 
 pub mod skia;
 
-#[cfg(all(feature = "webgl", target_os = "macos"))]
+#[cfg(all(
+    feature = "webgl",
+    any(target_os = "macos", all(target_os = "linux", feature = "skia"))
+))]
 pub mod webgl;

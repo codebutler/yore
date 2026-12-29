@@ -7,7 +7,8 @@
 //
 // Engine URLs (what Necko fetches over Module.tcpTransport → hostConnect):
 //   http://<name>-<32hex>.<32hex>.<zone>/<path>   yore, via the net-web gateway
-//   http://local.<zone>/<vfs-path>                file, via the file:// gateway
+//   http://local.<zone>/<vfs-path>                file, via the file:// gateway,
+//   http://site.<zone>/<vfs-path>                 which sends the user's own site here
 //   http(s)://…                                   identity
 //
 // Leaf module — no vnet registry, no roster, no DOM. Callers pass `zone` and
@@ -19,7 +20,7 @@ import {
   normalizePubkeyHex,
 } from "../../system/vnet/internal/yore6-addr.ts";
 import { sanitizeDnsLabel } from "../../system/vnet/internal/proxy/dns.ts";
-import { LOCAL_FILE_LABEL } from "../../system/web/internal/local-gateway-host.ts";
+import { LOCAL_FILE_LABEL, OWN_SITE_LABEL } from "../../system/web/internal/local-gateway-host.ts";
 import { requiredItem } from "../../std/array.ts";
 
 /** Reserved host label for the file:// gateway under a proxy DNS zone. */
@@ -120,6 +121,16 @@ export type ReverseUrl =
   | { kind: "unknown"; url: string };
 
 /**
+ * Whether the engine's connection to `host`:`port` is a visit to a YoreNet
+ * site. This computer's own gateway answers those: it fetches the page, takes
+ * its links, and signs its forms as the visitor.
+ */
+export function isYoreSite(host: string, port: number, zones: string[]): boolean {
+  if (port !== 80 && port !== 443) return false;
+  return fromEngineUrl(`http://${host}/`, zones).kind === "yore";
+}
+
+/**
  * Reverse an engine (or any) URL back to a display URL.
  * `zones` is the list of proxy DNS zones (e.g. from listProxyDnsZones()).
  */
@@ -139,7 +150,7 @@ export function fromEngineUrl(engineUrl: string, zones: string[]): ReverseUrl {
   const zoneList = zones.map(normalizeZone).filter(Boolean);
 
   for (const zone of zoneList) {
-    if (host === `${LOCAL_FILE_HOST}.${zone}`) {
+    if (host === `${LOCAL_FILE_HOST}.${zone}` || host === `${OWN_SITE_LABEL}.${zone}`) {
       return { kind: "file", url: "file://" + (path.startsWith("/") ? path : "/" + path), path };
     }
   }

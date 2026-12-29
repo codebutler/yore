@@ -8,7 +8,13 @@ import { loadOrCreate as loadIdentity } from "../../identity/internal/keys.ts";
 import { ensureOnline, noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { sign, verify, newMsgId } from "./protocol.ts";
-import { start as startPresence, stop as stopPresence } from "../../presence/internal/roster.ts";
+import {
+  lobbyLinkOf,
+  provenToBe,
+  start as startPresence,
+  stop as stopPresence,
+} from "../../presence/internal/roster.ts";
+import { installPeerProof, type PeerProof } from "../../yorenet/internal/peer-proof.ts";
 import type {
   PresenceEnvelope,
   ImEnvelope,
@@ -19,7 +25,6 @@ import type {
   TypingEnvelope,
 } from "./protocol.ts";
 import { log, dbg, warn, payloadSize } from "./debug.ts";
-import { leaveAllChatRooms } from "./room-transport.ts";
 
 const LOBBY_ID = "yore-buzz-lobby";
 const APP_ID = "yore-buzz";
@@ -58,7 +63,13 @@ type ActionRecv = (
 type LobbyActions = {
   sendPresence: ActionSend<PresenceEnvelope>;
   recvPresence: ActionRecv;
-  sendIm: ActionSend<ImEnvelope>;
+  /** A message is for the computer of the one it is to: without a proof it is
+   *  refused ("unproven"), unless whoever wrote it wants it sent all the same. */
+  sendIm: (
+    payload: ImEnvelope,
+    target: PeerTarget,
+    options?: { evenUnproven?: boolean },
+  ) => Promise<void>;
   recvIm: ActionRecv;
   sendAck: ActionSend<AckEnvelope>;
   recvAck: ActionRecv;
@@ -75,6 +86,21 @@ type OnActionsReady = ((room: LobbyRoom, actions: LobbyActions) => void) | null;
 
 let lobby: LobbyRoom | null = null;
 let lobbyActions: LobbyActions | null = null;
+
+/** Joins the room, and proves in it whose computer this is. */
+function enterLobby(): { room: LobbyRoom; proof: PeerProof } {
+  try {
+    const native = getTrystero().joinRoom({ appId: APP_ID }, LOBBY_ID);
+    const proof = installPeerProof(native, {
+      app: APP_ID,
+      room: LOBBY_ID,
+      key: async () => (await loadIdentity()).signingPubkey,
+    });
+    return { room: native as unknown as LobbyRoom, proof };
+  } catch {
+    throw new YoreError("YoreNet relays are unreachable", "relays-unreachable");
+  }
+}
 
 // Join the Buzz lobby. Requires the network service to be online —
 // caller should `await ensureOnline()` (or pass ensureNetwork: true to
@@ -99,13 +125,7 @@ export async function joinLobby({
     throw new YoreError("Identity storage is unavailable", "storage-unavailable");
   }
 
-  const trystero = getTrystero();
-  let room: LobbyRoom;
-  try {
-    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID) as unknown as LobbyRoom;
-  } catch {
-    throw new YoreError("YoreNet relays are unreachable", "relays-unreachable");
-  }
+  const { room, proof } = enterLobby();
   log("joined lobby room", LOBBY_ID);
   startPeerSetPoll(room);
 
@@ -113,7 +133,7 @@ export async function joinLobby({
   lobbyActions = setupLobbyActions(room);
   // Presence rides the lobby: the chat service runs it for as long as the
   // lobby is joined (every app that signs on gets it, none starts it).
-  startPresence(room);
+  startPresence(room, proof);
   log(
     "actions registered:",
     Object.keys(lobbyActions).filter((k) => k.startsWith("send")),
@@ -147,19 +167,13 @@ export async function rejoinLobby({
   lobbyActions = null;
   stopPeerSetPoll();
 
-  const trystero = getTrystero();
-  let room: LobbyRoom;
-  try {
-    room = trystero.joinRoom({ appId: APP_ID }, LOBBY_ID) as unknown as LobbyRoom;
-  } catch {
-    throw new YoreError("YoreNet relays are unreachable", "relays-unreachable");
-  }
+  const { room, proof } = enterLobby();
   log("rejoin: joined lobby room", LOBBY_ID);
   startPeerSetPoll(room);
 
   lobby = room;
   lobbyActions = setupLobbyActions(room);
-  startPresence(room);
+  startPresence(room, proof);
   if (typeof onActionsReady === "function") {
     try {
       onActionsReady(room, lobbyActions);
@@ -205,6 +219,8 @@ function stopPeerSetPoll() {
   }
 }
 
+/** Leaves the lobby. A chat room is left by whoever holds it: another program may
+ *  still be in one. */
 export function signOff() {
   stopPeerSetPoll();
   if (lobby) {
@@ -216,7 +232,6 @@ export function signOff() {
     lobby = null;
     lobbyActions = null;
   }
-  leaveAllChatRooms();
   stopPresence();
 }
 
@@ -244,7 +259,14 @@ function setupLobbyActions(room: LobbyRoom): LobbyActions {
   return {
     sendPresence: traceSend("presence", sendPresence),
     recvPresence: traceRecv("presence", recvPresence),
-    sendIm: traceSend("im", sendIm),
+    sendIm: async (payload, target, options) => {
+      const checked =
+        options?.evenUnproven === true ||
+        target === selfPeerId() ||
+        (await provenToBe(target, payload.toPubkey));
+      if (!checked) throw new YoreError("That computer is unverified", "unproven");
+      await traceSend("im", sendIm)(payload, target);
+    },
     recvIm: traceRecv("im", recvIm),
     sendAck: traceSend("ack", sendAck),
     recvAck: traceRecv("ack", recvAck),
@@ -318,7 +340,7 @@ function traceRecv<T>(
   };
 }
 
-export { sign, verify, newMsgId };
+export { lobbyLinkOf, sign, verify, newMsgId };
 export {
   joinChatRoom,
   leaveChatRoom,

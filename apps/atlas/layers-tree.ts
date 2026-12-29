@@ -148,7 +148,7 @@ function discRow(id: DiscId, st: DiscStatus | null): TreeNode {
     label: `${name} — not installed`,
     check: "off",
     muted: true,
-    tooltip: `Check to install the ${name} disc (${formatBytes(st?.bytes ?? 0)}).`,
+    tooltip: `Install (${formatBytes(st?.bytes ?? 0)})`,
   };
 }
 
@@ -215,9 +215,7 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
       leaf(input, "interstates", {
         label: input.region ? "Primary roads" : "Interstates",
         on: v.interstates,
-        why: input.support.interstates
-          ? null
-          : "This edition's roads don't mark Interstates; they all draw as Highways.",
+        why: input.support.interstates ? null : "This map does not mark Interstates.",
       }),
       leaf(input, "highways", { label: input.region ? "Other roads" : "Highways", on: v.highways }),
       ...(input.support.rail
@@ -261,10 +259,7 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
           leaf(input, kind, {
             label: POI_MARKS[kind].label,
             on: discOn(input, kind),
-            why:
-              kind !== "historic" && old
-                ? `Points of interest are today's: a map before ${String(MODERN_YEAR)} shows its own landmarks.`
-                : null,
+            why: kind !== "historic" && old ? `Only on maps from ${String(MODERN_YEAR)}.` : null,
           }),
         ),
         staleNote(places.status),
@@ -285,7 +280,7 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
         on: discOn(input, "businesses"),
         why: inRange
           ? null
-          : `Listings are from ${String(first)}–${String(last)}: choose a year from ${String(first)} to ${String(last + SHOWN_YEARS_AFTER)}.`,
+          : `Only on maps from ${String(first)} to ${String(last + SHOWN_YEARS_AFTER)}.`,
         tooltip: staleNote(biz.status),
       }),
     );
@@ -294,7 +289,7 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
   const history = o["atlas-history"];
   if (!installed(history.status)) rows.push(discRow("atlas-history", history.status));
   else {
-    const why = input.byYear ? null : "History layers show on a year's map.";
+    const why = input.byYear ? null : "Only on the map of a year.";
     const railNote =
       input.year !== null && input.year > RAIL_LAST_YEAR ? RAIL_AS_OF : "Railroads 1830–1916.";
     const h = (key: SwitchKey, label: string, tooltip?: string): TreeNode =>
@@ -355,8 +350,7 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
       ? leaf(input, "atlas-topo", {
           label: `Historical topo (${String(Math.round(v.topoOpacity * 100))}%)`,
           on: topo.on,
-          tooltip:
-            staleNote(topo.status) ?? "Right-click to change how strongly the topo map shows.",
+          tooltip: staleNote(topo.status),
         })
       : discRow("atlas-topo", topo.status),
   );

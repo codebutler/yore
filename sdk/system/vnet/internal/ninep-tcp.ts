@@ -103,6 +103,7 @@ export function serveNinePTcp(
   return registerService({
     port,
     label: "9P file sharing",
+    service: "9p",
     onConnection(conn: TcpConn) {
       const cid = allocCid();
       const surface = connSurface(conn);

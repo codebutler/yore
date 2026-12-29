@@ -75,6 +75,15 @@ interface LinuxVariantPointer {
   minEngine: number;
   nixCacheBaseUrl: string | null;
   image: { url: string; bytes: number; sha256: string };
+  /** The store path of the system the image boots, which the cache must have.
+   *  Older pointers do not say. */
+  system?: string;
+}
+
+/** The system a guest fetches from the cache as it first starts. */
+export interface OfferedSystem {
+  readonly system: string;
+  readonly cacheBaseUrl: string;
 }
 
 interface LinuxLatestPointer extends LinuxVariantPointer {
@@ -126,6 +135,7 @@ type ResolvedLinuxChannel = {
   nixCacheBaseUrl: string | null;
   offline: boolean;
   files?: LinuxImageFiles;
+  system?: string;
 };
 
 // The record shape `vfs.write()` is called with here — the disc .iso (via
@@ -169,6 +179,22 @@ interface LinuxInstaller {
 /** Minimum image ABI required when opt-in 9P root (`rootfstype=9p`) is enabled. */
 export const NINEP_ROOT_MIN_ENGINE_ABI = 15;
 
+/** The server answers and does not have it: trying again does not help. */
+export class LinuxSystemGoneError extends Error {
+  constructor() {
+    super("This Linux system is no longer on the server. Use Debian instead.");
+    this.name = "LinuxSystemGoneError";
+  }
+}
+
+/** The server does not answer, or not as it should. */
+export class LinuxSystemUnreachableError extends Error {
+  constructor(cause?: unknown) {
+    super("Can't reach the download server. Check your connection and try again.", { cause });
+    this.name = "LinuxSystemUnreachableError";
+  }
+}
+
 /** Image needs a NEWER engine than this build ships → the user reloads pc. */
 export class EngineTooOldError extends Error {
   have: number;
@@ -176,7 +202,7 @@ export class EngineTooOldError extends Error {
   /** @param {number} have engine ABI @param {number} need image ABI */
   constructor(have: number, need: number) {
     super(
-      `A newer Linux system is available — reload YoreOS to update. ` +
+      `Linux needs a newer Yore. Reload the page. ` +
         `(engine ABI ${String(have)}, image needs ${String(need)})`,
     );
     this.name = "EngineTooOldError";
@@ -192,8 +218,8 @@ export class ImageTooOldError extends Error {
   /** @param {number} have engine ABI @param {number} imageAbi */
   constructor(have: number, imageAbi: number) {
     super(
-      `The Linux system image is out of date for this version of pc and needs to ` +
-        `be rebuilt — please try again later. (engine ABI ${String(have)}, image ABI ${String(imageAbi)})`,
+      `Linux is not ready for this version of Yore yet. Try again later. ` +
+        `(engine ABI ${String(have)}, image ABI ${String(imageAbi)})`,
     );
     this.name = "ImageTooOldError";
     this.have = have;
@@ -238,8 +264,11 @@ export async function resolveLinuxChannel({
   stat?: (p: string) => Promise<OfflineDiscStat | null>;
 } = {}): Promise<ResolvedLinuxChannel> {
   try {
-    const resp = await fetchImpl(CHANNEL_URL, { cache: "no-store" });
-    if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
+    const resp = await fetchImpl(CHANNEL_URL, { cache: "no-store" }).catch((error: unknown) => {
+      throw new LinuxSystemUnreachableError(error);
+    });
+    if (resp.status === 404) throw new LinuxSystemGoneError();
+    if (!resp.ok) throw new LinuxSystemUnreachableError(`HTTP ${String(resp.status)}`);
     const m = (await resp.json()) as LinuxLatestPointer;
     // Schema 3 publishes browser-ready installed baselines beside the legacy
     // variants. Old clients ignore installedVariants and keep receiving their
@@ -247,7 +276,7 @@ export async function resolveLinuxChannel({
     const installed = m.installedVariants?.[mode];
     const selected = installed ?? (mode === "mmu" ? (m.variants?.mmu ?? m) : m.variants?.nommu);
     if (!selected) {
-      throw new Error("The NOMMU Linux image has not been published yet — try again later.");
+      throw new Error("This Linux is not published yet. Try again later.");
     }
     const files = installed ? PRESEEDED_MODE_FILES[mode] : LEGACY_MODE_FILES[mode];
     return {
@@ -265,6 +294,7 @@ export async function resolveLinuxChannel({
       nixCacheBaseUrl: selected.nixCacheBaseUrl,
       offline: false,
       files,
+      ...(selected.system?.startsWith("/nix/store/") ? { system: selected.system } : {}),
     };
   } catch (err) {
     let files = PRESEEDED_MODE_FILES[mode];
@@ -323,6 +353,9 @@ export async function ensureLinuxImage(
     stageDisc?: InstallDeps["stageDisc"];
     adoptDisc?: InstallDeps["adoptDisc"];
     pinnedSource?: LinuxStateBaseSource;
+    /** Asked before an image is downloaded, when the channel says what it
+     *  boots: rejects when that cannot be had. */
+    beforeDownload?: (offer: OfferedSystem) => Promise<void>;
   } = {},
 ): Promise<{
   vmlinux: Blob;
@@ -382,6 +415,12 @@ export async function ensureLinuxImage(
     }
   }
   if (imageAbi != null) checkImageAbi(imageAbi, { minAbi });
+
+  if (deps.beforeDownload && ch.system && ch.nixCacheBaseUrl) {
+    const installed = await vfs.stat(discPath(files.isoName));
+    if (installed?.pkgVersion !== ch.entry.version)
+      await deps.beforeDownload({ system: ch.system, cacheBaseUrl: ch.nixCacheBaseUrl });
+  }
 
   // Load iso-mount unless BOTH are injected (tests pass both/neither) — guarding
   // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.

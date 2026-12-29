@@ -1,8 +1,9 @@
 // Local YoreNet TURN preference. A user-supplied relay applies to new rooms;
 // existing WebRTC peer connections keep the ICE configuration they started with.
+import { systemPreference } from "../platform/system-preferences.ts";
 import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 
-const KEY = "yore.yorenet.turnServer";
+const KEY = systemPreference("yore.yorenet.turnServer");
 
 export interface TurnServer {
   urls: string;
@@ -17,7 +18,7 @@ export function validateTurnServer(value: TurnServer): string | null {
   )
     return "Enter a TURN URL such as turns:relay.example.com:443?transport=tcp.";
   if (value.username.length > 256 || value.credential.length > 256)
-    return "TURN username and password must each be at most 256 characters.";
+    return "Use at most 256 characters for the name and the password.";
   if (!value.username || !value.credential) return "Enter the TURN username and password.";
   return null;
 }

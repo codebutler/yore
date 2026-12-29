@@ -29,6 +29,7 @@
 
 import { Y, awarenessProtocol } from "../../../../vendor/yjs/yjs.mjs";
 import { joinSession } from "../doc.ts";
+import type { LinkParticipant } from "./session-link.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../invite.ts";
 import {
   current as currentLocalIdentity,
@@ -76,7 +77,8 @@ interface YoreLinkStatus {
   role: string;
   hostName: string;
   hostDocName: string;
-  participants: Array<{ name: string; role: string; isSelf: boolean }>;
+  hostProblem: string;
+  participants: LinkParticipant[];
 }
 
 interface YoreLinkHooks {

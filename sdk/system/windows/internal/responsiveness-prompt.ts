@@ -24,7 +24,7 @@ export class ResponsivenessPrompt {
     const title = this.hooks.title();
     try {
       const answer = await this.hooks.show(
-        `“${title}”${app ? ` (${app})` : ""} is not responding. Keep waiting${app ? " or quit the app and all its windows" : ""}?`,
+        `“${title}”${app ? ` (${app})` : ""} is not responding. ${app ? "Quit it? All its windows close." : "Keep waiting?"}`,
         `${title} — Not Responding`,
         app ? ["Wait", "Quit App"] : ["Wait"],
         controller.signal,

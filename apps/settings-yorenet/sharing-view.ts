@@ -7,6 +7,7 @@
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in sdk/system/sharing.ts; this file is widgets + signals only.
 
+import { errorText } from "../../sdk/std/errors.ts";
 import { signal, computed, type ReadSignal } from "../../sdk/std/signal.ts";
 import {
   Box,
@@ -23,7 +24,11 @@ import {
   Style,
   Text,
   Badge,
+  type Widget,
 } from "../../sdk/gui/toolkit.ts";
+import { folderSharing } from "../../sdk/system/folder-sharing.ts";
+import { networkFolders } from "./network-folders.ts";
+import { canOffer } from "../../sdk/system/yorenet-connection.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
 import {
   getSharingEnabled,
@@ -31,6 +36,8 @@ import {
   setSharingEnabled,
   sharingEnabledProp,
   getSharedPaths,
+  hostnameProp,
+  silentPathsProp,
 } from "../../sdk/system/neighbors/identity.ts";
 import {
   shellPeers,
@@ -78,11 +85,18 @@ import {
 } from "../../sdk/net/remote-desktop-host.ts";
 import { copyText } from "../../sdk/system/clipboard.ts";
 import { folder } from "../../sdk/system/files.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 // One row of a removable list (a shared folder, a blocked requester): its
 // glyph, its label, and a ghost × that removes it.
-function removableRow(icon: string, label: string, tooltip: string, onRemove: () => void): Box {
-  return new Box()
+function removableRow(
+  icon: string,
+  label: string,
+  tooltip: string,
+  onRemove: () => void,
+  beside?: Widget,
+): Box {
+  const row = new Box()
     .flexRow()
     .gap(8)
     .padY(4)
@@ -90,21 +104,22 @@ function removableRow(icon: string, label: string, tooltip: string, onRemove: ()
     .padR(10)
     .hover(new Style().background(accent(0.08)))
     .child(new Icon(icon).w(16).h(16).foreground(accent(0.8)).flexNone())
-    .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(label))
-    .child(
-      new Button()
-        .look("ghost")
-        .size(16)
-        .lineHeight(1)
-        .rounded(0)
-        .padY(0)
-        .padX(5)
-        .foreground(fg(0.6))
-        .hover(new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)))
-        .tooltip(tooltip)
-        .onClick(onRemove)
-        .child(new Icon("cancel")),
-    );
+    .child(new Text().style("inline").grow().foreground(fg(0.95)).ellipsis().text(label));
+  if (beside) row.child(beside);
+  return row.child(
+    new Button()
+      .look("ghost")
+      .size(16)
+      .lineHeight(1)
+      .rounded(0)
+      .padY(0)
+      .padX(5)
+      .foreground(fg(0.6))
+      .hover(new Style().foreground(accent(1)).border(accent(0.5)).background(accent(0.1)))
+      .tooltip(tooltip)
+      .onClick(onRemove)
+      .child(new Icon("cancel")),
+  );
 }
 
 const REMOTE_DESKTOP_GRANTS: Readonly<Record<string, string>> = {
@@ -178,25 +193,27 @@ function peerLists(
   return new Box()
     .flexCol()
     .minH(0)
-    .child(list("Trusted", trusted, "Nobody is trusted.", "user-plus", "Stop trusting"))
-    .child(list("Blocked", blocked, "Nobody is blocked.", "user-x", "Unblock"));
+    .child(list("Trusted", trusted, "Nobody", "user-plus", "Stop trusting"))
+    .child(list("Blocked", blocked, "Nobody", "user-x", "Unblock"));
 }
 
 function remoteStatusText(enabled: boolean, availability: RemoteDesktopAvailability): string {
-  if (!enabled) return "Sharing is off. Enable it to allow requests from YoreNet neighbors.";
+  if (!enabled) return "";
   switch (availability) {
     case "ready":
-      return "Each request asks for your approval, unless you trusted or blocked the requester below.";
+      return "";
     case "offline":
-      return "YoreNet is offline. Sharing resumes when it reconnects.";
+      return "YoreNet is offline.";
     case "hidden":
-      return "Sharing is paused while this desktop is hidden. A new request needs approval when you return.";
+      return "Paused while this desktop is hidden.";
     case "screensaver":
-      return "Sharing is paused while the screensaver is active.";
+      return "Paused during the screen saver.";
     case "viewing-remote":
-      return "Sharing is paused while you view another desktop.";
+      return "Paused while you view another desktop.";
     case "capture-unavailable":
-      return "This renderer cannot capture the desktop. DOM hosting requires html-in-canvas; Skia needs an active canvas.";
+      return "Yore can’t share this desktop here.";
+    case "desktop-unavailable":
+      return "Paused. The desktop is locked or does not answer.";
   }
 }
 
@@ -246,7 +263,8 @@ function led(on: ReadSignal<boolean>): Badge {
     );
 }
 
-/** The AppleTalk file server's line under the shared folders. */
+/** The AppleTalk file server's line under the shared folders; "" when it is
+ *  off and there is nothing to say about it. */
 export function appleTalkLine(status: AppleTalkStatus): string {
   const name = status.serverName ? `“${status.serverName}”` : "this computer";
   switch (status.state) {
@@ -263,9 +281,7 @@ export function appleTalkLine(status: AppleTalkStatus): string {
     case "unavailable":
       return `Macs on the Yore LAN: unavailable — ${status.reason ?? "no AppleTalk here"}`;
     case "off":
-      return status.reason
-        ? `Macs on the Yore LAN: off — ${status.reason}`
-        : "Macs on the Yore LAN: off — starts when a virtual machine joins the Yore LAN.";
+      return status.reason ? `Macs on the Yore LAN: off — ${status.reason}` : "";
   }
 }
 
@@ -277,7 +293,7 @@ export function appleTalkMacsLine(status: AppleTalkStatus, timeOf: (ms: number) 
   return `Connected: ${status.macs.map((m) => `${m.address} (since ${timeOf(m.since)})`).join(", ")}`;
 }
 
-/** The SMB file server's status line under the shared folders. */
+/** The SMB file server's status line under the shared folders; "" as above. */
 export function smbLine(status: SmbStatus): string {
   const name = status.serverName ? `\\\\${status.serverName}` : "this computer";
   switch (status.state) {
@@ -295,9 +311,7 @@ export function smbLine(status: SmbStatus): string {
     case "unavailable":
       return `Windows / SMB on the Yore LAN: unavailable — ${status.reason ?? "no SMB here"}`;
     case "off":
-      return status.reason
-        ? `Windows / SMB on the Yore LAN: off — ${status.reason}`
-        : "Windows / SMB on the Yore LAN: off — starts when a virtual machine joins the Yore LAN.";
+      return status.reason ? `Windows / SMB on the Yore LAN: off — ${status.reason}` : "";
   }
 }
 
@@ -311,14 +325,13 @@ const hint = (text: string): Text =>
   new Text().style("inline").size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
 // The header band shared by every service tab (File Sharing, Remote Shell,
-// and Web Site — see ./server-view.ts): icon + name + description on the
+// and Web Site — see ./server-view.ts): icon + name on the
 // left, live LED + labeled enable checkbox on the right. Exported so
 // server-view.ts's Web Site tab reuses the exact recipe with its own
 // "Serving" checkbox label instead of duplicating it.
 export function serviceHeader(opts: {
   icon: string;
   name: string;
-  desc: string;
   on: ReadSignal<boolean>;
   tooltip: string;
   /** Checkbox label — defaults to "Enabled"; Web Site uses "Serving". */
@@ -335,17 +348,7 @@ export function serviceHeader(opts: {
     .background(accent(0.08))
     .borderBottom(accent(0.25))
     .child(iconTile(opts.icon, 40, 22))
-    .child(
-      new Box()
-        .flexCol()
-        .gap(2)
-        .grow()
-        .minW(0)
-        .child(new Text().style("bold").size(18).letterSpacing(0.04).text(opts.name))
-        .child(
-          new Text().style("inline").size(14).lineHeight(1.35).foreground(fg(0.6)).text(opts.desc),
-        ),
-    )
+    .child(new Text().style("bold").size(18).letterSpacing(0.04).grow().minW(0).text(opts.name))
     .child(led(opts.on))
     .child(
       new Checkbox(opts.checkboxLabel ?? "Enabled")
@@ -373,6 +376,21 @@ export function buildSharingTabs(): SharingTabsHandle {
   const remoteAudio = signal(remoteDesktopAudioEnabled.get());
   const remotePointerLock = signal(remoteDesktopAllowPointerLock.get());
   const folders = signal<string[]>([]);
+  /** Those that wait for their disk, and are not shared until it answers. */
+  const silent = signal<string[]>(silentPathsProp.get());
+  onCleanup(
+    silentPathsProp.on((paths, before) => {
+      silent.set(paths);
+      if (before) void refreshFolders();
+    }),
+  );
+  // Known only once the kept identity is read, which may be after the window opens.
+  const computer = signal(hostnameProp.get());
+  onCleanup(
+    hostnameProp.on((name) => {
+      computer.set(name);
+    }),
+  );
   let noticeListener: ((text: string) => void) | null = null;
 
   onCleanup(
@@ -462,10 +480,16 @@ export function buildSharingTabs(): SharingTabsHandle {
     notify(on ? "File sharing on." : "File sharing off.");
   }
 
+  // Only the virtual network of the desktop's machines has telnet and SSH.
+  const onLan = canOffer("virtual-lan");
   function toggleShell(on: boolean): void {
     setShellServing(on);
     // `shellOn` updates via the shellServingEnabledProp subscription above.
-    notify(on ? "Remote shell on (telnet :23, ssh :22, YoreNet)." : "Remote shell off.");
+    notify(
+      on
+        ? `Remote shell on${onLan ? " (telnet :23, ssh :22, YoreNet)" : ""}.`
+        : "Remote shell off.",
+    );
   }
 
   function toggleRemote(on: boolean): void {
@@ -473,6 +497,7 @@ export function buildSharingTabs(): SharingTabsHandle {
       notify(on ? "Remote Desktop sharing on." : "Remote Desktop sharing off.");
   }
 
+  const extras = canOffer("remote-desktop-extras");
   const remoteDesktopWidget = new Box()
     .flexCol()
     .grow()
@@ -481,7 +506,6 @@ export function buildSharingTabs(): SharingTabsHandle {
       serviceHeader({
         icon: "monitor",
         name: "Remote Desktop",
-        desc: "Let a neighbor request a view of this Yore desktop.",
         on: remoteOn,
         tooltip: "Allow Remote Desktop requests",
         onToggle: toggleRemote,
@@ -499,17 +523,20 @@ export function buildSharingTabs(): SharingTabsHandle {
             .size(13)
             .lineHeight(1.45)
             .foreground(fg(0.55))
-            .bindText(computed(() => remoteStatusText(remoteOn.get(), remoteAvailability.get()))),
+            .bindText(computed(() => remoteStatusText(remoteOn.get(), remoteAvailability.get())))
+            .bindVisible(
+              computed(() => remoteStatusText(remoteOn.get(), remoteAvailability.get()) !== ""),
+            ),
         )
         .child(
           new Button("Copy 10-minute invite link").onClick(() => {
             void createRemoteDesktopInvite()
               .then(async (link) => {
                 await copyText(link);
-                notify("Remote Desktop invite copied. Viewing still needs your approval.");
+                notify("Invite link copied.");
               })
               .catch((error: unknown) => {
-                notify(String(error));
+                notify(errorText(error));
               });
           }),
         )
@@ -523,7 +550,7 @@ export function buildSharingTabs(): SharingTabsHandle {
                   ? `Stopped ${String(current.length)} Remote Desktop sessions.`
                   : "Remote Desktop session stopped.",
               );
-            } else notify("No Remote Desktop session is active.");
+            } else notify("Nobody is connected.");
           }),
         )
         .child(
@@ -535,7 +562,11 @@ export function buildSharingTabs(): SharingTabsHandle {
             .child(
               new Select([
                 { value: "off", label: "Off" },
-                { value: "host-to-client", label: "Host to viewers" },
+                {
+                  value: "host-to-client",
+                  // (There a viewer who only looks gets nothing.)
+                  label: extras ? "Host to viewers" : "Host to controller",
+                },
                 { value: "client-to-host", label: "Controller to host" },
                 { value: "bidirectional", label: "Bidirectional" },
               ])
@@ -575,6 +606,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Checkbox("Allow controlling viewer to resize virtual display")
+            .hidden(!extras)
             .bindChecked(remoteAllowResize)
             .onChange((on) => {
               setRemoteDesktopAllowResize(on);
@@ -582,6 +614,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Checkbox("Forward desktop audio to viewers")
+            .hidden(!extras)
             .bindChecked(remoteAudio)
             .onChange((on) => {
               setRemoteDesktopAudioEnabled(on);
@@ -589,6 +622,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Checkbox("Forward pointer lock for relative-motion games")
+            .hidden(!extras)
             .bindChecked(remotePointerLock)
             .onChange((on) => {
               setRemoteDesktopAllowPointerLock(on);
@@ -626,11 +660,11 @@ export function buildSharingTabs(): SharingTabsHandle {
       return;
     }
     if (result === "duplicate") {
-      notify("Already shared.");
+      notify("Already on the list.");
       return;
     }
     await refreshFolders();
-    notify("Added " + picked + ".");
+    notify(result === "added" ? `Added ${picked}.` : `Sharing ${picked} was stopped meanwhile.`);
   }
 
   async function removeFolder(path: string): Promise<void> {
@@ -646,18 +680,30 @@ export function buildSharingTabs(): SharingTabsHandle {
   const fileSharingHeader = serviceHeader({
     icon: "folder",
     name: "File Sharing",
-    desc: "Your computer appears in /Neighbors; peers browse the folders below.",
     on: enabled,
     tooltip: "Enable file sharing",
     onToggle: (on) => void toggleSharing(on),
   });
 
+  const server = folderSharing();
+  const others = server && networkFolders(server, () => computer.get());
+
   const folderRows = each(
-    computed(() => (folders.get().length ? folders.get() : [" empty"])),
-    (path) =>
-      path === " empty"
-        ? new EmptyState("No folders shared.").padY(8)
-        : removableRow("folder", path, "Stop sharing", () => void removeFolder(path)),
+    computed((): (string | { readonly silent: string })[] => {
+      const all = [...folders.get(), ...silent.get().map((path) => ({ silent: path }))];
+      return all.length ? all : [" empty"];
+    }),
+    (row) => {
+      if (row === " empty") return new EmptyState("No shared folders").padY(8);
+      const path = typeof row === "string" ? row : row.silent;
+      return removableRow(
+        "folder",
+        typeof row === "string" ? path : `${path} (not reachable)`,
+        "Stop sharing",
+        () => void removeFolder(path),
+        typeof row === "string" ? others?.changeBox(path) : undefined,
+      );
+    },
   )
     .flexCol()
     // Natural height with a scroll cap — growing this list instead pins the
@@ -676,15 +722,16 @@ export function buildSharingTabs(): SharingTabsHandle {
     .motion(["opacity"], 120)
     .bindOpacity(computed(() => (enabled.get() ? 1 : 0.45)))
     .bindPointerEnabled(enabled)
+    .child(hint("Neighbors can open these folders and add files.").padX(14))
     .child(folderRows)
     .child(
       new Box()
         .flexNone()
         .flexRow()
+        .justify("end")
         .gap(8)
         .padX(14)
         .padT(6)
-        .child(hint("Peers can browse & drop files.").grow())
         .child(
           new Button()
             .icon("plus", "Add Folder…")
@@ -692,6 +739,8 @@ export function buildSharingTabs(): SharingTabsHandle {
             .onClick(() => void addFolder()),
         ),
     );
+
+  if (others) foldersBlock.child(others.widget);
 
   // The AppleTalk file server (sdk/system/appletalk.ts) offers the same
   // folders to classic Macs in Machines; its state, one line.
@@ -701,12 +750,10 @@ export function buildSharingTabs(): SharingTabsHandle {
       appleTalk.set(next);
     }),
   );
-  const macsLine = computed(() =>
-    appleTalkMacsLine(appleTalk.get(), (ms) =>
-      new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-    ),
-  );
+  const macsLine = computed(() => appleTalkMacsLine(appleTalk.get(), timeText));
+  const appleTalkText = computed(() => appleTalkLine(appleTalk.get()));
   const appleTalkRow = new Box()
+    .bindVisible(computed(() => appleTalkText.get() !== ""))
     .flexNone()
     .flexRow()
     .gap(6)
@@ -718,7 +765,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         .flexCol()
         .grow()
         .minW(0)
-        .child(hint("").bindText(computed(() => appleTalkLine(appleTalk.get()))))
+        .child(hint("").bindText(appleTalkText))
         .child(
           hint("")
             .bindText(macsLine)
@@ -732,12 +779,10 @@ export function buildSharingTabs(): SharingTabsHandle {
       smb.set(next);
     }),
   );
-  const smbConnsLine = computed(() =>
-    smbClientsLine(smb.get(), (ms) =>
-      new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-    ),
-  );
+  const smbConnsLine = computed(() => smbClientsLine(smb.get(), timeText));
+  const smbText = computed(() => smbLine(smb.get()));
   const smbRow = new Box()
+    .bindVisible(computed(() => smbText.get() !== ""))
     .flexNone()
     .flexRow()
     .gap(6)
@@ -749,7 +794,7 @@ export function buildSharingTabs(): SharingTabsHandle {
         .flexCol()
         .grow()
         .minW(0)
-        .child(hint("").bindText(computed(() => smbLine(smb.get()))))
+        .child(hint("").bindText(smbText))
         .child(
           hint("")
             .bindText(smbConnsLine)
@@ -762,16 +807,16 @@ export function buildSharingTabs(): SharingTabsHandle {
     .grow()
     .minH(0)
     .child(fileSharingHeader)
-    .child(foldersBlock)
-    .child(appleTalkRow)
-    .child(smbRow);
+    .child(foldersBlock);
+  // Only where the desktop itself keeps the virtual network its machines are on.
+  if (onLan) fileSharingWidget.child(appleTalkRow).child(smbRow);
+  else for (const row of [appleTalkRow, smbRow]) row.dispose();
 
   // ── Remote Shell tab ──
 
   const remoteShellHeader = serviceHeader({
     icon: "terminal",
     name: "Remote Shell",
-    desc: "Guests telnet (:23) / ssh (:22) in; peers open a Remote tab (consent required).",
     on: shellOn,
     tooltip: "Allow remote shell",
     onToggle: (on) => {
@@ -779,29 +824,20 @@ export function buildSharingTabs(): SharingTabsHandle {
     },
   });
 
+  const shellDanger = onLan
+    ? "Machines on the Yore LAN get in without a password."
+    : "Whoever has a shell can do everything you can.";
+
   const shellAccessPanel = new Box()
     .flexCol()
     .grow()
     .minH(0)
     .gap(8)
-    .padX(14)
     .padY(12)
     .motion(["opacity"], 120)
     .bindOpacity(computed(() => (shellOn.get() ? 1 : 0.45)))
     .bindPointerEnabled(shellOn)
-    .child(
-      hint(
-        "Telnet (:23) is plaintext; ssh (:22) is encrypted and host-keyed — prefer " +
-          "ssh where possible. A YoreNet request asks you first, naming the " +
-          "requester, unless you trusted or blocked them below.",
-      ),
-    )
-    .child(
-      hint(
-        "Off by default. SSH uses a persisted host key; with no password set, " +
-          "auth is open on the LAN (encrypted, host-keyed).",
-      ),
-    )
+    .child(hint(shellDanger).padX(14))
     .child(peerLists(shellPeers, forgetShellPeer, {}));
 
   const remoteShellWidget = new Box()

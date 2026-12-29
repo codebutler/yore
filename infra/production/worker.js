@@ -1,6 +1,6 @@
 // Cloudflare serves matching static assets before invoking this handler.
 import largeAssets from "./large-assets.json";
-import { isRangePackagePath, serveLinuxPackage } from "./package-route.js";
+import { isRangePackagePath, packageBucket, serveLinuxPackage } from "./package-route.js";
 import { parseRange } from "./range.js";
 
 export default {
@@ -20,7 +20,10 @@ export default {
       if (read) return new Response(null, { status: 400, headers });
     }
     if (path && isRangePackagePath(path) && (read || request.method === "OPTIONS")) {
-      return serveLinuxPackage(request, env.PACKAGES, path.slice("/packages/".length), headers);
+      const bucket = packageBucket(env, path);
+      // Its owner has not made it yet.
+      if (!bucket) return new Response(null, { status: 404, headers });
+      return serveLinuxPackage(request, bucket, path.slice("/packages/".length), headers);
     }
     if (!read) {
       headers.set("Allow", "GET, HEAD");

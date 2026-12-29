@@ -29,6 +29,9 @@ export interface FilePanelRequest {
    *  ("image/png", "image/*") or Yore file kinds ("note", "image", "music",
    *  "movie", "file"). */
   readonly types?: readonly string[];
+  /** Named choices of `types`, for the user to switch between; the first is
+   *  what `types` says. A host without them offers `types` alone. */
+  readonly filters?: readonly { readonly label: string; readonly types: readonly string[] }[];
   /** The window the panel belongs to, as a sheet; none: a free-standing
    *  panel. A host that cannot hang a panel from this window opens it
    *  free-standing. */
@@ -44,8 +47,11 @@ export interface FilePanelHost {
   readonly embeddable: boolean;
   /** The paths picked, or null when the user cancelled. */
   pick(request: FilePanelRequest, signal?: AbortSignal): Promise<string[] | null>;
-  /** Moves an item to the Trash; resolves with where it went. */
-  trash(path: string): Promise<string>;
+  /** Moves an item to the Trash; resolves with where it went. `at` leads to
+   *  the same item through the open folder it is in, for a host that can use
+   *  it: what gets the name `path` meanwhile is not taken. (The caller looks at
+   *  what went, and takes back another item.) */
+  trash(path: string, at?: string): Promise<string>;
 }
 
 let current: FilePanelHost | null = null;

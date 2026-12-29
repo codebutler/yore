@@ -28,7 +28,7 @@ import type {
 import type { DockFloatHost } from "../../gui/internal/dock-float-host.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
 import { windowSystem } from "../../gui/internal/window-system.ts";
-import { effect, untrack, type ReadSignal } from "../../std/signal.ts";
+import { computed, effect, untrack, type ReadSignal } from "../../std/signal.ts";
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import { clearWindowInstances } from "./internal/window-instance.ts";
 import { createLazyWindowMountBridge } from "./internal/window-mount-bridge.ts";
@@ -238,6 +238,9 @@ export interface ToolkitAdHocWindowOpts {
   utility?: boolean;
   /** A tool window its maker will own (a dock panel's float). */
   toolWindow?: boolean;
+  /** What is behind the window shows where it draws nothing, when it is an
+   *  OS window of its own. */
+  seeThrough?: boolean;
   compact?: boolean;
   paper?: boolean;
   sticky?: boolean;
@@ -322,6 +325,16 @@ export async function presentToolkitWindow(
 // `floating()` on the desktop uses it; the document History panel uses it
 // directly.
 
+/** Whether Yore itself shows a window nowhere, for the windows that go and come
+ *  with it. Not `isSuspended()`, which the computer's desktop has a say in:
+ *  what becomes of owned windows then is that desktop's to decide, and ones we
+ *  hid would come back as new windows, in another place. */
+const frameAway = (win: Window): ReadSignal<boolean> =>
+  computed(() => {
+    const state = windowSystem(win).watchFrameState();
+    return !state || !state.visible || state.closed || state.minimized || state.offDesktop;
+  });
+
 const floatTeardown = new WeakMap<Window, () => void>();
 let floatSerial = 0;
 
@@ -358,8 +371,9 @@ export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
 
     const focus = request.focus !== false;
     let first = true;
+    const ownerAway = frameAway(owner);
     const stopFollowing = effect(() => {
-      const away = owner.isSuspended();
+      const away = ownerAway.get();
       untrack(() => {
         if (win.lifecycle !== "mounted") return;
         const action = floatOwnerFollow(first, away, focus);
@@ -486,8 +500,9 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
 
     let first = true;
     let shown = false;
+    const ownerAway = frameAway(owner);
     const stopFollowing = effect(() => {
-      const away = owner.isSuspended();
+      const away = ownerAway.get();
       untrack(() => {
         if (win.lifecycle !== "mounted") return;
         // A reopened (restored) window must not take the owner's focus.

@@ -80,23 +80,8 @@ try {
   });
   assert.equal(promptState.tagName, "SPAN");
   assert.ok(promptState.fontWeight === "bold" || promptState.fontWeight === "700");
-  assert.equal(promptState.text, "Allow scripts to control Regression App?");
+  assert.equal(promptState.text, "Allow scripts to control “Regression App”?");
   assert.equal(promptState.sameLine, true);
-  const note = dialog.getByText(
-    "“Always” and “Never” are remembered — change them later in Security settings.",
-    { exact: true },
-  );
-  const noteStyle = await note.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      fontSize: Number.parseFloat(style.fontSize),
-      marginTop: style.marginTop,
-      maxWidth: style.maxWidth,
-    };
-  });
-  assert.ok(noteStyle.fontSize > 14 && noteStyle.fontSize < 15);
-  assert.equal(noteStyle.marginTop, "8px");
-  assert.equal(noteStyle.maxWidth, "340px");
   await dialog.screenshot({ path: `${out}/pc-950-retained-script-permission.png` });
 
   await dialog.getByRole("button", { name: "Once", exact: true }).click();

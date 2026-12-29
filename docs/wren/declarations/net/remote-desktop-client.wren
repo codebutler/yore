@@ -107,19 +107,20 @@ class RemoteDesktopViewer {
   // Reports toolbar-relevant state changes.
   onChange(fn as Fn(RemoteDesktopViewerChangeEvent))
 
-  // Reports the local Escape route or a revoked control grant.
+  // Reports that control has ended, whichever side ended it.
   onControlLost(fn as Fn(RemoteDesktopViewerControlLostEvent))
 }
 
-// A verified host advertisement formatted for a picker list.
+// A host advertisement formatted for a picker list.
 class RemoteDesktopHostItem {
-  // The verified public key used to connect to this desktop.
+  // The public key used to connect to this desktop.
   key as String
 
   // The host's advertised display name.
   name as String
 
-  // A short key hint shown alongside the display name.
+  // A short key hint shown alongside the display name, or why this desktop
+  // cannot be used: it needs a newer Yore, or did not prove its key.
   detail as String
 }
 

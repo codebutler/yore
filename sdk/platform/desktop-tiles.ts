@@ -1,3 +1,4 @@
+import type { DesktopCapturePart } from "./desktop-capture.ts";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 
 const TILE = 128;
@@ -9,8 +10,13 @@ export function maximumTileBytes(width: number, height: number): number {
   return HEADER + Math.ceil(width / TILE) * Math.ceil(height / TILE) * RECORD + width * height * 4;
 }
 
-/** A bounded, row-major RGBA tile patch. The caller chooses a PNG keyframe when larger. */
-export function encodeTiles(previous: CanvasPixels, next: CanvasPixels): Uint8Array | null {
+/** A bounded, row-major RGBA tile patch. The caller chooses a PNG keyframe when larger.
+ *  With `parts`, only the tiles those parts touch are compared. */
+export function encodeTiles(
+  previous: CanvasPixels,
+  next: CanvasPixels,
+  parts?: readonly DesktopCapturePart[] | null,
+): Uint8Array | null {
   if (previous.width !== next.width || previous.height !== next.height) return null;
   const { width, height } = next;
   if (previous.data.length !== width * height * 4 || next.data.length !== width * height * 4)
@@ -21,6 +27,14 @@ export function encodeTiles(previous: CanvasPixels, next: CanvasPixels): Uint8Ar
     for (let x = 0; x < width; x += TILE) {
       const w = Math.min(TILE, width - x);
       const h = Math.min(TILE, height - y);
+      if (
+        parts &&
+        !parts.some(
+          (part) =>
+            part.x < x + w && part.x + part.width > x && part.y < y + h && part.y + part.height > y,
+        )
+      )
+        continue;
       let different = false;
       for (let row = 0; row < h && !different; row++) {
         const start = ((y + row) * width + x) * 4;

@@ -35,7 +35,8 @@ import type { GlyphSpec } from "../../sdk/platform/renderer/glyph-contract.ts";
 import { dropletsDir } from "../../sdk/system/scripting/internal/droplet-folder.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 // The Start menu is its own panel, built on the menu engine's pieces.
-import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
+import { SafeZone, isMenuTarget } from "../../sdk/gui/internal/menu-engine.ts";
+import { ListTypeAhead } from "../../sdk/gui/internal/list-typeahead.ts";
 import { MOBILE_TASKBAR_HEIGHT, StartMenuSurface } from "./surface.ts";
 import { createMobileQuickLaunchGridFor } from "./quick-launch-instance.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
@@ -49,7 +50,7 @@ interface FileEntry {
   target?: string;
   appId?: string;
 }
-interface StartMenuItem {
+export interface StartMenuItem {
   separator?: boolean;
   label?: string;
   icon?: GlyphSpec | null;
@@ -58,6 +59,9 @@ interface StartMenuItem {
   openOnClick?: boolean;
   activate?: () => unknown;
   vfsEntry?: FileEntry;
+  /** The program it starts, where it is no file: its own menu rows are asked of
+   *  the program. */
+  appId?: string;
 }
 interface AppInfo {
   label?: string;
@@ -89,7 +93,9 @@ export interface StartMenuDependencies {
   glyphForEntry: (entry: FileEntry) => GlyphSpec | null;
   openEntry: (entry: OpenableEntry) => unknown;
   lockScreen: () => unknown;
-  showLogOffDialog: () => unknown;
+  showLogOffDialog: (first?: "logoff" | "shutdown") => unknown;
+  /** Whether the computer is this desktop's to turn off. */
+  canShutDown: () => boolean;
   openRunDialog: () => unknown;
   onMetaTap: (callback: () => void) => Dispose;
   onOpened: () => void;
@@ -110,6 +116,9 @@ export interface StartMenuDependencies {
   ) => { left: number; top: number; right: number; bottom: number } | null;
   scheduleFrame: (callback: () => void) => Dispose;
   onStartMenuCloseRequest: (callback: () => void) => Dispose;
+  /** The programs and places at the top, from a platform that has its own;
+   *  null for Yore's (/Apps, the droplets, the computer, Settings). */
+  platformItems?: () => Promise<StartMenuItem[]> | null;
 }
 export function createStartMenu(dependencies: StartMenuDependencies) {
   const {
@@ -125,6 +134,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     openEntry,
     lockScreen,
     showLogOffDialog,
+    canShutDown,
     openRunDialog,
     onMetaTap,
     onOpened,
@@ -143,6 +153,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     controlBounds,
     scheduleFrame: hostScheduleFrame,
     onStartMenuCloseRequest,
+    platformItems,
   } = dependencies;
   // Keyboard, hover and tray notification ports discard callback results.
   // Capture their desktop owner before a callback can close its own surface.
@@ -160,6 +171,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
   ): Dispose {
     if (!items.length) return () => {};
     let active = isMobile() ? -1 : 0;
+    const typeAhead = new ListTypeAhead();
     const highlight = () => {
       items.forEach((item, index) => {
         item.setHighlighted(index === active);
@@ -180,43 +192,42 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     ownAction(() =>
       Promise.resolve().then(() => {
         if (cancelled) return;
-        unregister = desktopEnvironment().services.keyboard.push("start-menu", (event) => {
-          if (event.kind !== "down") return;
-          if (event.key === "Escape") {
-            onClose();
+        // Every key is the open menu's, as in the menu engine.
+        unregister = desktopEnvironment().services.keyboard.push(
+          "start-menu",
+          (event) => {
+            if (event.kind !== "down") return;
+            if (event.key === "Escape") {
+              onClose();
+              return true;
+            }
+            if (event.key === "ArrowDown") active = active < 0 ? 0 : (active + 1) % items.length;
+            else if (event.key === "ArrowUp")
+              active = active < 0 ? items.length - 1 : (active - 1 + items.length) % items.length;
+            else if (event.key === "Home") active = 0;
+            else if (event.key === "End") active = items.length - 1;
+            else if (event.key === "ArrowRight") {
+              items[active]?.expand?.();
+              return true;
+            } else if (event.key === "ArrowLeft") {
+              opts.onLeft?.();
+              return true;
+            } else if (event.key === "Enter" || event.key === " ") {
+              items[active]?.activate();
+              return true;
+            } else if (event.key === "Tab") {
+              onClose();
+              return true;
+            } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
+              const jump = typeAhead.find(event.key, items, active, (item) => item.label);
+              if (jump < 0) return true;
+              active = jump;
+            } else return true;
+            highlight();
             return true;
-          }
-          if (event.key === "ArrowDown") active = active < 0 ? 0 : (active + 1) % items.length;
-          else if (event.key === "ArrowUp")
-            active = active < 0 ? items.length - 1 : (active - 1 + items.length) % items.length;
-          else if (event.key === "Home") active = 0;
-          else if (event.key === "End") active = items.length - 1;
-          else if (event.key === "ArrowRight" && active >= 0 && items[active]?.expand) {
-            const activeItem = items[active];
-            activeItem?.expand?.();
-            return true;
-          } else if (event.key === "ArrowLeft" && opts.onLeft) {
-            opts.onLeft();
-            return true;
-          } else if (event.key === "Enter" || event.key === " ") {
-            if (active < 0) return false;
-            items[active]?.activate();
-            return true;
-          } else if (event.key === "Tab") {
-            onClose();
-            return true;
-          } else if (event.key.length === 1 && !event.meta && !event.ctrl && !event.alt) {
-            const jump = jumpToLetter(
-              items.map((item) => item.label),
-              active,
-              event.key,
-            );
-            if (jump == null) return false;
-            active = jump;
-          } else return false;
-          highlight();
-          return true;
-        });
+          },
+          { keys: "all" },
+        );
       }),
     );
     return () => {
@@ -852,14 +863,14 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     const pinEntry = item.vfsEntry;
     const target = pinTargetForEntry(pinEntry);
     // The app's own right-click verbs (manifest `contextItems`) follow the shortcuts.
-    const appItems = appContextItems(pinEntry?.appId);
-    if (pinEntry && (target || appItems.length))
+    const appItems = appContextItems(pinEntry?.appId ?? item.appId);
+    if ((pinEntry && target) || appItems.length)
       row.onRightClick((event) => {
         ownAction((environment) => {
           return (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
             if (disposed || environment.disposed) return;
             const menu = new Menu();
-            if (target)
+            if (pinEntry && target)
               menu.add(
                 new Menu(pinned ? "Remove from quick launch" : "Add to quick launch").onClick(
                   () => {
@@ -878,7 +889,7 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
                   },
                 ),
               );
-            if (target)
+            if (pinEntry && target)
               menu.add(
                 new Menu("Add to desktop").onClick(() => {
                   return addToDesktop(pinEntry);
@@ -921,6 +932,17 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     return { row, kb };
   }
 
+  async function yoreItems(): Promise<StartMenuItem[]> {
+    const items = await buildItems("/Apps", { openOnClick: true });
+    if (hasStartMenuDroplets()) items.push(await folderShortcut(dropletsDir(), "Droplets"));
+    if (items.length) items.push({ separator: true });
+    items.push(
+      await folderShortcut("/", "Yore Computer"),
+      await folderShortcut("/System/Settings", "Settings"),
+    );
+    return items;
+  }
+
   async function toggleStartMenu() {
     if (disposed) return;
     if (openState.get()) {
@@ -929,19 +951,22 @@ export function createStartMenu(dependencies: StartMenuDependencies) {
     }
     closeOtherTaskbarOverlays(desktopEnvironment(), "start-menu");
     const token = ++openToken;
-    const items = await buildItems("/Apps", { openOnClick: true });
+    const items = await (platformItems?.() ?? yoreItems());
     if (token !== openToken) return;
-    if (hasStartMenuDroplets()) items.push(await folderShortcut(dropletsDir(), "Droplets"));
-    if (items.length) items.push({ separator: true });
-    items.push(
-      await folderShortcut("/", "Yore Computer"),
-      await folderShortcut("/System/Settings", "Settings"),
-    );
     items.push(
       { label: "Run…", icon: "px-terminal", activate: () => openRunDialog() },
       { separator: true },
       { label: "Lock", icon: "px-lock", activate: () => lockScreen() },
       { label: "Log Off…", icon: "px-logout", activate: () => showLogOffDialog() },
+      ...(canShutDown()
+        ? [
+            {
+              label: "Shut Down…",
+              icon: "px-power" as const,
+              activate: () => showLogOffDialog("shutdown"),
+            },
+          ]
+        : []),
     );
     const hostname = (await getIdentity()).hostname || "";
     if (token !== openToken) return;

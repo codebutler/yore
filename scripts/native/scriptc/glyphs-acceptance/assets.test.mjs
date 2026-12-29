@@ -4,10 +4,11 @@ import { inventoryAssets, repository } from "./assets.mjs";
 
 test("the real Glyphs corpus has SVGs, metadata, attributions and valid bundled fonts", () => {
   const inventory = inventoryAssets();
-  expect(inventory.total).toBe(6148);
+  // A floor: icons are added all the time.
+  expect(inventory.total).toBeGreaterThan(6000);
   expect(inventory.unmappedEmoji).toEqual([]);
   expect(inventory.sets).toHaveLength(10);
-  expect(inventory.files.filter((file) => file.kind === "svg")).toHaveLength(6148);
+  expect(inventory.files.filter((file) => file.kind === "svg")).toHaveLength(inventory.total);
   expect(inventory.files.some((file) => file.path === "fonts/gf-22.woff2")).toBe(true);
   expect(inventory.sha256).toMatch(/^[a-f0-9]{64}$/);
 });

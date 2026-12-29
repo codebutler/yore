@@ -19,17 +19,24 @@
 //   - editor ↔ Y.Doc binding (Y.Text observer / Y.Array observer etc.)
 //   - cursor rendering (read from awareness.getStates() on rAF)
 //   - at-most-one-session enforcement (the shim is reentrant)
+//
+// Whoever holds the link may be in the session and edit it. Who somebody is
+// says their proof on this very connection (yorenet/internal/peer-proof.ts):
+// a guest has found the host only once it is proven to have the invite's key,
+// and nobody is listed under a key they have not proven.
 
+import { shownName } from "../../std/shown-name.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import {
   syncProtocol,
   awarenessProtocol,
   encoding,
   decoding,
-  type Y,
+  Y,
 } from "../../../vendor/yjs/yjs.mjs";
 import { ensureOnline, networkState } from "../../system/yorenet.ts";
 import { getTrystero } from "../../system/yorenet/internal/fabric.ts";
+import { proofOf, UNPROVEN, type RoomProof } from "../../system/yorenet/internal/peer-proof.ts";
 import { roomsWorkerTransport } from "../../system/yorenet/internal/rooms-transport.ts";
 import { installPresenceProtocol } from "../../system/presence/internal/protocol.ts";
 import {
@@ -37,7 +44,8 @@ import {
   loadOrCreate as loadLocalIdentity,
 } from "../../system/identity/internal/keys.ts";
 import { identityWorkerTransport } from "../../system/identity/internal/transport.ts";
-import { signRoomNonce, verifyRoomNonce, randomNonce, validChallengeNonce } from "./invite.ts";
+import { signRoomNonce, validChallengeNonce } from "./invite.ts";
+import type { LinkParticipant } from "./internal/session-link.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 
 function currentIdentity(): { signingPubkey: string; screenName: string | null } | null {
@@ -67,6 +75,39 @@ async function loadIdentity(): Promise<void> {
 // CONNECT_TIMEOUT_MS gives up to 'disconnected'.
 const CONNECT_TIMEOUT_MS = 8000;
 
+/** Why a host that is there is not taken for the one of the invite. */
+const HOST_PROBLEM = {
+  old: "The host needs a newer Yore.",
+  failed: "The host is unverified. You can only read.",
+} as const;
+
+/** A copy of `ydoc` that takes each change from somebody else first. */
+function trialOf(ydoc: Y.Doc, accepts: (copy: Y.Doc) => boolean) {
+  const copy = new Y.Doc();
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(ydoc));
+  const follow = (update: Uint8Array, origin: unknown) => {
+    if (origin !== "remote") Y.applyUpdate(copy, update);
+  };
+  ydoc.on("update", follow);
+  return {
+    accepts(message: Uint8Array): boolean {
+      // A request for what is missing changes nothing.
+      if (message[0] === syncProtocol.messageYjsSyncStep1) return true;
+      syncProtocol.readSyncMessage(
+        decoding.createDecoder(message),
+        encoding.createEncoder(),
+        copy,
+        "remote",
+      );
+      return accepts(copy);
+    },
+    stop() {
+      ydoc.off("update", follow);
+      copy.destroy();
+    },
+  };
+}
+
 /**
  * @param {{
  *   roomId: string,
@@ -77,9 +118,10 @@ const CONNECT_TIMEOUT_MS = 8000;
  *   role?: 'host' | 'peer',
  *   ydoc: Y.Doc,
  *   awareness: awarenessProtocol.Awareness,
+ *   accepts?: (copy: Y.Doc) => boolean,
  *   hooks?: {
- *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, participants: Array<{ name: string, role: string, isSelf: boolean, pubkey?: string }> }) => void,
- *     onTeardown?: () => void,
+ *     onStatusChange?: (s: { state: string, memberCount: number, role: string, hostName: string, hostDocName: string, hostProblem: string, participants: LinkParticipant[] }) => void,
+ *     onTeardown?: (reason?: "refused") => void,
  *   },
  * }} opts
  */
@@ -92,6 +134,10 @@ export async function joinSession(opts: {
   role?: "host" | "peer";
   ydoc: Y.Doc | null | undefined;
   awareness: awarenessProtocol.Awareness | null | undefined;
+  /** Whether the app can hold the document as somebody else's change would
+   *  leave it. It is asked of a copy, before the change is in `ydoc`. On false
+   *  `ydoc` stays as it was and the session ends. */
+  accepts?: (copy: Y.Doc) => boolean;
   hooks?: {
     onStatusChange?: (s: {
       state: string;
@@ -99,9 +145,11 @@ export async function joinSession(opts: {
       role: string;
       hostName: string;
       hostDocName: string;
-      participants: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }>;
+      hostProblem: string;
+      participants: LinkParticipant[];
     }) => void;
-    onTeardown?: () => unknown;
+    /** The session is over; "refused" when `accepts` said no. */
+    onTeardown?: (reason?: "refused") => unknown;
   };
 }) {
   const role = opts.role === "peer" ? "peer" : "host";
@@ -137,12 +185,22 @@ export async function joinSession(opts: {
   }
   const remoteRooms = roomsWorkerTransport();
   let room: SessionRoom;
+  let proof: RoomProof;
+  const identity = {
+    app: appId,
+    room: roomId,
+    key: () => {
+      const key = currentIdentity()?.signingPubkey;
+      return key ? Promise.resolve(key) : Promise.reject(new Error("no identity"));
+    },
+  };
   if (remoteRooms) {
     const joined = await remoteRooms.join(roomId, {
       app: appId,
       ...(password ? { password } : {}),
     });
     const native = joined.native;
+    proof = proofOf(native, identity);
     room = {
       makeAction(name, binary) {
         const [send, recv] = native.makeAction(name, binary);
@@ -170,6 +228,7 @@ export async function joinSession(opts: {
     await ensureOnline();
     const trystero = getTrystero();
     const native = trystero.joinRoom({ appId, password }, roomId);
+    proof = proofOf(native, identity);
     room = {
       makeAction(name) {
         return native.makeAction(name) as [SessionActionSend, SessionActionRecv];
@@ -203,6 +262,7 @@ export async function joinSession(opts: {
     });
   }
   let leaving: Promise<void> | undefined;
+  let refused = false;
   let netUnsub: (() => boolean) | null = null;
   let presence: { stop: () => void } | null = null;
   let onYUpdate: ((update: Uint8Array, origin: string) => void) | null = null;
@@ -217,64 +277,79 @@ export async function joinSession(opts: {
     if (next !== status) trace("status", { from: status, to: next });
     status = next;
   };
-  let verifiedHostName = ""; // set once the host passes the challenge/response
   let connectTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const memberCount = () => {
-    // De-dupe by pubkey (a peer in two tabs = one user). +1 for self.
-    const byPubkey = new Set();
-    for (const m of members.values()) byPubkey.add(m.pubkey);
-    return byPubkey.size + 1;
-  };
+  /** The member is proven to have the key it says. */
+  const isProven = (peerId: string, m: Member) => proof.keyOf(peerId) === m.pubkey;
 
-  const hostPresent = () => {
-    if (role === "host") return true;
-    for (const m of members.values()) if (m.role === "host") return true;
-    return false;
+  /** The members that say they are the host an invite names. */
+  const saidHosts = () =>
+    [...members].filter(
+      ([, m]) => m.role === "host" && (!expectHostPubkey || m.pubkey === expectHostPubkey),
+    );
+
+  /** The host, proven when an invite says who it is. */
+  const foundHost = (): Member | null =>
+    saidHosts().find(([peerId, m]) => !expectHostPubkey || isProven(peerId, m))?.[1] ?? null;
+
+  /** What to say of a host that is there and has not proven to be it. */
+  const hostProblem = (): string => {
+    if (role === "host" || !expectHostPubkey || foundHost()) return "";
+    const standings = saidHosts().map(([peerId]) => proof.standing(peerId));
+    if (!standings.length || standings.includes("waiting")) return "";
+    return HOST_PROBLEM[standings.includes("old") ? "old" : "failed"];
   };
 
   // Full participant roster for the share-info UI: self first, then each
   // remote member de-duped by pubkey (a peer in two tabs = one person).
+  // Somebody unproven never stands in for the one whose key they name.
   const participants = () => {
     const id = currentIdentity();
-    const list: Array<{ name: string; role: string; isSelf: boolean; pubkey?: string }> = [
+    const list: LinkParticipant[] = [
       { name: id?.screenName || "You", role, isSelf: true, pubkey: id?.signingPubkey },
     ];
-    const seen = new Set();
-    if (id?.signingPubkey) seen.add(id.signingPubkey);
-    for (const m of members.values()) {
-      if (m.pubkey && seen.has(m.pubkey)) continue;
-      if (m.pubkey) seen.add(m.pubkey);
+    const seen = new Set([id?.signingPubkey]);
+    const unproven = new Set<string>();
+    for (const [peerId, m] of members) {
+      if (!isProven(peerId, m) || seen.has(m.pubkey)) continue;
+      seen.add(m.pubkey);
       list.push({
         name: m.screenName || "Anonymous",
-        role: m.role || "peer",
+        role: m.role,
         isSelf: false,
-        pubkey: m.pubkey || undefined,
+        pubkey: m.pubkey,
+      });
+    }
+    for (const [peerId, m] of members) {
+      if (isProven(peerId, m) || unproven.has(m.pubkey)) continue;
+      unproven.add(m.pubkey);
+      const standing = proof.standing(peerId);
+      list.push({
+        name: m.screenName || "Anonymous",
+        role: m.role,
+        isSelf: false,
+        ...(standing === "waiting"
+          ? {}
+          : { unproven: UNPROVEN[standing === "old" ? "old" : "failed"].label }),
       });
     }
     return list;
   };
 
-  // The (verified) host's document name, for the peer's window title.
-  const hostDocName = () => {
-    if (role === "host") return docName;
-    for (const m of members.values()) {
-      if (m.role !== "host") continue;
-      if (expectHostPubkey && m.pubkey !== expectHostPubkey) continue;
-      return m.docName || "";
-    }
-    return "";
-  };
+  // The host's document name, for the peer's window title.
+  const hostDocName = () => (role === "host" ? docName : (foundHost()?.docName ?? ""));
 
   const fireStatus = () => {
+    const list = participants();
     try {
       hooks.onStatusChange?.({
         state: status,
-        memberCount: memberCount(),
+        memberCount: list.length,
         role,
-        hostName: verifiedHostName,
+        hostName: expectHostPubkey && role === "peer" ? (foundHost()?.screenName ?? "") : "",
         hostDocName: hostDocName(),
-        participants: participants(),
+        hostProblem: hostProblem(),
+        participants: list,
       });
     } catch (e) {
       console.error("[y-session] onStatusChange threw:", e);
@@ -282,15 +357,22 @@ export async function joinSession(opts: {
   };
 
   // Recompute peer state from membership, then notify. Host stays
-  // 'connected'. Peer: host present (and verified, if an invite link was
-  // used) → 'connected'; host gone after we'd connected → 'disconnected';
-  // a host reappearing flips back to 'connected' (auto-recover).
-  // 'connecting' holds until host appears or the connect timer gives up.
+  // 'connected'. Peer: host present (and proven, if an invite link was
+  // used) → 'connected'; host gone after we'd connected, or there and not
+  // proven → 'disconnected'; a host reappearing flips back to 'connected'
+  // (auto-recover). 'connecting' holds until host appears, or until there has
+  // been time enough and nobody (or nobody any more) says to be the host.
+  let timeIsUp = false;
   const recomputeAndFire = () => {
     if (role === "peer") {
-      const hostOk = expectHostPubkey ? hostPresent() && !!verifiedHostName : hostPresent();
-      if (hostOk) setStatus("connected");
-      else if (status === "connected") setStatus("disconnected");
+      if (foundHost()) setStatus("connected");
+      else if (
+        status === "connected" ||
+        hostProblem() ||
+        // Whoever says to be the host has their own time to prove it.
+        (timeIsUp && !saidHosts().length)
+      )
+        setStatus("disconnected");
     }
     fireStatus();
   };
@@ -323,8 +405,10 @@ export async function joinSession(opts: {
       try {
         if (onYUpdate) ydoc.off("update", onYUpdate);
       } catch {}
+      trial?.stop();
+      proof.stop();
       const transport = promiseFrom(() => room.leave());
-      const teardown = promiseFrom(() => hooks.onTeardown?.());
+      const teardown = promiseFrom(() => hooks.onTeardown?.(refused ? "refused" : undefined));
       return Promise.allSettled([transport, teardown, ...pending]).then((results) => {
         const failures: unknown[] = [];
         for (const result of results)
@@ -335,6 +419,8 @@ export async function joinSession(opts: {
     });
     return leaving;
   }
+
+  const trial = opts.accepts ? trialOf(ydoc, opts.accepts) : null;
 
   // Network drop → tear down. Skip the initial fire (prev === undefined).
   netUnsub = networkState.on((next: string, prev: string | undefined) => {
@@ -374,6 +460,12 @@ export async function joinSession(opts: {
       trace("first-sync", { peerId, type: bytes[0], bytes: bytes.byteLength });
     }
     try {
+      if (trial && !trial.accepts(bytes)) {
+        trace("refused", { peerId, bytes: bytes.byteLength });
+        refused = true;
+        own(leave(), "departure after a refused change");
+        return;
+      }
       const decoder = decoding.createDecoder(bytes);
       const replyEnc = encoding.createEncoder();
       // readSyncMessage dispatches by message type:
@@ -491,34 +583,31 @@ export async function joinSession(opts: {
       trace("presence", { peerId, role: payload.role, pubkey: payload.pubkey.slice(0, 8) });
       members.set(peerId, {
         pubkey: payload.pubkey,
-        screenName: typeof payload.screenName === "string" ? payload.screenName : "",
+        screenName: typeof payload.screenName === "string" ? shownName(payload.screenName) : "",
         role: payload.role === "host" ? "host" : "peer",
         docName: typeof payload.docName === "string" ? payload.docName : "",
         ts: typeof payload.ts === "number" && payload.ts ? payload.ts : Date.now(),
       });
+      proof.ask(peerId, payload.pubkey);
       recomputeAndFire();
-      maybeChallengeHost(peerId, members.get(peerId));
     },
   });
 
   room.onPeerLeave((peerId: string) => {
-    challenges.delete(peerId);
-    const wasHost = members.get(peerId)?.role === "host";
-    if (members.delete(peerId)) {
-      if (wasHost) verifiedHostName = ""; // force re-verify if a host reconnects
-      recomputeAndFire();
-    }
+    if (members.delete(peerId)) recomputeAndFire();
+  });
+  proof.onChange((peerId) => {
+    if (stopped || !members.has(peerId)) return;
+    trace("proof", { peerId, standing: proof.standing(peerId) });
+    recomputeAndFire();
   });
 
-  // ── Host verification (peer challenges, host signs) ───────────────────
-  // Only engaged when a peer was given the host's expected pubkey via the
-  // invite link. Defeats a fellow secret-holder spoofing the host: the
-  // signature is over a fresh nonce, so it can't be replayed.
-  const [sendChal, recvChal] = room.makeAction("hv-chal"); // peer → host: { nonce }
-  const [sendResp, recvResp] = room.makeAction("hv-resp", true); // host → peer: sig bytes (top-level)
-  const challenges: Map<string, string> = new Map(); // peerId → nonce we sent them
-
+  // ── Host verification of earlier versions ─────────────────────────────
+  // A guest from before the proofs asks its host to sign a nonce, and stays
+  // read only without. It is answered; nothing here relies on it.
   if (role === "host") {
+    const [, recvChal] = room.makeAction("hv-chal"); // peer → host: { nonce }
+    const [sendResp] = room.makeAction("hv-resp", true); // host → peer: sig bytes (top-level)
     recvChal(async (msg, peerId) => {
       if (stopped || !msg || typeof msg !== "object") return;
       const nonce = (msg as { nonce?: unknown }).nonce;
@@ -537,43 +626,13 @@ export async function joinSession(opts: {
     });
   }
 
-  if (role === "peer" && expectHostPubkey) {
-    recvResp(async (sig, peerId) => {
-      if (stopped || !(sig instanceof Uint8Array)) return;
-      const nonce = challenges.get(peerId);
-      const m = members.get(peerId);
-      if (!nonce || !m || m.role !== "host") return;
-      if (m.pubkey !== expectHostPubkey) return;
-      const ok = await verifyRoomNonce(expectHostPubkey, roomId, nonce, sig as BufferSource);
-      if (ok) {
-        trace("verify-ok", { peerId });
-        verifiedHostName = m.screenName || "";
-        recomputeAndFire();
-      } else trace("verify-failed", { peerId });
-    });
-  }
-
-  // Challenge any host we learn about (called from the presence recv handler).
-  function maybeChallengeHost(peerId: string, m: Member | undefined) {
-    if (role !== "peer" || !expectHostPubkey) return;
-    if (!m || m.role !== "host" || challenges.has(peerId)) return;
-    const nonce = randomNonce();
-    challenges.set(peerId, nonce);
-    try {
-      own(sendChal({ nonce }, peerId), "challenge send");
-      trace("challenge-sent", { peerId });
-    } catch {}
-  }
-
   // A peer that never sees a host gives up 'connecting' → 'disconnected'.
   if (role === "peer") {
     connectTimer = setTimeout(() => {
       connectTimer = null;
       trace("connect-timer-fired", { status });
-      if (!stopped && status === "connecting") {
-        setStatus("disconnected");
-        fireStatus();
-      }
+      timeIsUp = true;
+      if (!stopped && status === "connecting") recomputeAndFire();
     }, CONNECT_TIMEOUT_MS);
   }
 

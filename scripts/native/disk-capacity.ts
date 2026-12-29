@@ -1,13 +1,5 @@
 import { statfs } from "node:fs/promises";
-
-export function availableDiskBytes(stats: {
-  readonly bavail: bigint;
-  readonly bsize: bigint;
-}): number {
-  const bytes = stats.bavail * stats.bsize;
-  if (bytes < 0n) throw new Error("Invalid filesystem capacity");
-  return Number(bytes > BigInt(Number.MAX_SAFE_INTEGER) ? BigInt(Number.MAX_SAFE_INTEGER) : bytes);
-}
+import { availableDiskBytes } from "../../sdk/platform/native/real-files.ts";
 
 /** Space available to this process on the filesystem holding the profile. */
 export async function nativeDiskCapacity(

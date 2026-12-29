@@ -19,13 +19,15 @@ import {
   siteLabel,
 } from "../../web.ts";
 import * as fabric from "../../yorenet/internal/fabric.ts";
+import { installPeerProof, PROOF_ACTION, PROOF_TAG } from "../../yorenet/internal/peer-proof.ts";
+import { FakeRoom, joinRooms } from "../../yorenet/internal/testing/fake-connections.ts";
 import * as signatures from "../post-signature.ts";
 import * as protocol from "../protocol.ts";
 import * as lobby from "./lobby.ts";
 
-type Recv = (payload: unknown, peerId: string) => unknown;
-/** room → action → its receiver */
-const rooms = new Map<string, Map<string, Recv>>();
+const rooms = new Map<string, FakeRoom>();
+/** Whose connection a peer id in file sharing's lobby is. */
+const holders = new Map<string, unknown>();
 /** What this computer sent: room, action, payload. */
 let sent: [string, string, unknown][] = [];
 const restore: { mockRestore(): void }[] = [];
@@ -41,17 +43,11 @@ beforeEach(async () => {
     spyOn(fabric, "getTrystero").mockReturnValue({
       selfId: "me",
       joinRoom: (_app: unknown, room: string) => {
-        const heard = new Map<string, Recv>();
-        rooms.set(room, heard);
-        return {
-          makeAction: (name: string) => [
-            (payload: unknown) => sent.push([room, name, payload]),
-            (fn: Recv) => heard.set(name, fn),
-          ],
-          onPeerJoin() {},
-          onPeerLeave() {},
-          leave() {},
-        };
+        const joined = new FakeRoom();
+        joined.deliver = (name, payload) => void sent.push([room, name, payload]);
+        rooms.set(room, joined);
+        if (room === neighborsProtocol.ROOM) holders.clear();
+        return Object.assign(joined, { leave() {} });
       },
     } as never),
   );
@@ -70,8 +66,27 @@ let ts = Date.now();
 /** A computer whose page has the peer id `peerId`. */
 function computer(peerId: string, keys = generateKeypair()) {
   const { nostrPubkey: pubkey, nostrPrivKey } = keys;
-  return {
+  /** Comes in under its peer id over a connection of its own, on which it can
+   *  prove its key. Whoever had that id is gone. */
+  const comeIn = () => {
+    const here = rooms.get(neighborsProtocol.ROOM);
+    if (!here || holders.get(peerId) === self) return;
+    if (holders.has(peerId)) here.leave(peerId);
+    holders.set(peerId, self);
+    const there = new FakeRoom();
+    installPeerProof(there, {
+      app: neighborsProtocol.APP_ID,
+      room: neighborsProtocol.ROOM,
+      key: () => Promise.resolve(pubkey),
+      sign: async (_key, text) =>
+        bytesToHex(await signBytes(nostrPrivKey, systemTranscript(PROOF_TAG, [text]))),
+    });
+    joinRooms(here, "me", there, peerId);
+  };
+  const self = {
     pubkey,
+    sign: async (tag: `yore-${string}-v${number}`, fields: (string | number)[]) =>
+      bytesToHex(await signBytes(nostrPrivKey, systemTranscript(tag, fields))),
     /** The same computer after a reload: its page has another id. */
     reloaded: (as: string) => computer(as, keys),
     /** The signed announcement in file sharing's lobby. One that comes over
@@ -85,19 +100,26 @@ function computer(peerId: string, keys = generateKeypair()) {
         ),
       );
       const before = neighbors.findByPeerId(from);
-      rooms.get(neighborsProtocol.ROOM)?.get(neighborsProtocol.ACT_HELLO)?.({ ...body, sig }, from);
+      if (from === peerId) comeIn();
+      rooms
+        .get(neighborsProtocol.ROOM)
+        ?.receive(neighborsProtocol.ACT_HELLO, { ...body, sig }, from);
       if (from !== peerId) await Bun.sleep(50);
       else while (neighbors.findByPeerId(from) === before) await Bun.sleep(1);
     },
   };
+  return self;
 }
 
 /** An announcement in the site lobby, as it has always been: anybody can send it. */
 function site(peerId: string, pubkey: string, hostname: string) {
-  rooms.get(protocol.ROOM)?.get(protocol.ACT_HELLO)?.(
-    { v: protocol.PROTOCOL_VERSION, hostname, pubkey, serving: true, ts: 1 },
-    peerId,
-  );
+  rooms
+    .get(protocol.ROOM)
+    ?.receive(
+      protocol.ACT_HELLO,
+      { v: protocol.PROTOCOL_VERSION, hostname, pubkey, serving: true, ts: 1 },
+      peerId,
+    );
 }
 
 test("a site is its computer's once that has signed for the same connection", async () => {
@@ -187,10 +209,43 @@ test("a site is asked in its key's own room only, whatever the list says", async
   } finally {
     sign.mockRestore();
   }
-  const asked = sent.filter(([, action]) => action !== protocol.ACT_HELLO);
+  const asked = sent.filter(
+    ([, action]) => action !== protocol.ACT_HELLO && action !== PROOF_ACTION,
+  );
   expect(asked).toEqual([]);
   expect(JSON.stringify(sent)).not.toContain("mine");
 }, 20_000);
+
+test("a computer is on the roster by its proof, not by what it says", async () => {
+  const friend = computer("f");
+  const other = computer("o");
+  await other.signed("OTHER-PC");
+  // It comes in and announces the friend's key, which the friend signed.
+  const here = rooms.get(neighborsProtocol.ROOM);
+  const body = {
+    v: neighborsProtocol.PROTOCOL_VERSION,
+    hostname: "FRIEND-PC",
+    pubkey: friend.pubkey,
+    peerId: "o",
+    ts: ++ts,
+  };
+  const sig = await friend.sign(neighborsProtocol.HELLO_TAG, helloFields(body));
+  here?.receive(neighborsProtocol.ACT_HELLO, { ...body, sig }, "o");
+  await Bun.sleep(50);
+  expect(neighbors.getRoster()).toEqual([]);
+  expect(neighbors.findPeerByPubkey(friend.pubkey)).toBeNull();
+  expect(neighbors.findByPeerId("o")).toBeNull();
+  // It is only listed, and the friend's name is still free.
+  await friend.signed("FRIEND-PC");
+  expect(neighbors.getRoster().map(({ hostname, peerId }) => [hostname, peerId])).toEqual([
+    ["FRIEND-PC", "f"],
+  ]);
+  expect(neighbors.getUnproven()).toEqual([]);
+  // A connection that is replaced has to be proven anew.
+  rooms.get(neighborsProtocol.ROOM)?.join("f", {});
+  expect(neighbors.getRoster()).toEqual([]);
+  expect(neighbors.findPeerByPubkey(friend.pubkey)).toBeNull();
+});
 
 test("a key is a key", () => {
   for (const pubkey of ["", "e", "E".repeat(64), "e".repeat(65), "../x", null])

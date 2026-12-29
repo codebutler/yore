@@ -1,0 +1,9 @@
+#%PAM-1.0
+# Unlocking Yore's lock screen (yore-pam-helper): as a login at the computer.
+auth include system-local-login
+account include system-local-login
+# The password unlocks the keyring too, where oo7 runs. The helper has said
+# that it was right before it opens this session, and passes over what comes
+# of it.
+-auth optional pam_oo7.so
+-session optional pam_oo7.so

@@ -111,7 +111,7 @@ the boot frames.
 
 | Switch | Effect |
 | --- | --- |
-| `localStorage["yore.skia.outputDamage"]="0"` / `YORE_SKIA_OUTPUT_DAMAGE=0` (native, bound by `scripts/native/desktop.ts`) | age 0 and full frames everywhere |
+| `localStorage["yore.skia.outputDamage"]="0"` / `YORE_SKIA_OUTPUT_DAMAGE=0` (native, bound by `scripts/native/desktop.ts`) | age 0 and full frames everywhere, and canvas pictures drawn whole |
 | `localStorage["yore.skia.opaqueRegions"]="0"` / `YORE_SKIA_OPAQUE_REGIONS=0` | roots are composed in full under the clip; no occlusion |
 | `YORE_METAL_OUTPUT_TEXTURE=0` | native draws straight into the drawable (age 0) |
 
@@ -123,7 +123,7 @@ All flags stay in the tree. Log prefix `[skia-output-damage]`; set the
 | Flag | What it does |
 | --- | --- |
 | `yore.skia.outputDamageDebug="1"` | tints each frame's damaged regions on the presented surface; `yoreOutputDamage.dump()` / `.frames()` list recent frames (age, damage, `fullBecause`, `verified`, `occlusion`) |
-| `yore.skia.outputDamageVerify="1"` | the pixel oracle: every clipped frame is compared with a full compose of the same state, through the same compose path, on the real surface. A mismatch warns, presents full and counts in `yoreOutputDamage` |
+| `yore.skia.outputDamageVerify="1"` | the pixel oracle: every clipped frame is compared with a full compose of the same state, through the same compose path, on the real surface. A mismatch warns, presents full and counts in `yoreOutputDamage`. A canvas picture drawn over in a part is compared with it drawn whole, and counts there too: the compose cannot see that fault. An edge pixel has room there (`pictureDelta`): CanvasKit covers the edge of a curve otherwise within a clip |
 | `yore.skia.outputDamageVerifyDetail="1"` | with verify, on a mismatch composes the roots one by one in full and under the clip and logs the first differing root |
 | `yore.skia.paintTraceDebug="1"` | the paint-outcome trace: `yoreSkiaPaint.dump()` / `.frames()` per root (`reused`, `repainted`, `recorded`, `held`, `direct:<reason>`, `blit:skipped occluded`) and every cause that asked for a frame |
 | `yore.skia.gpuTimerDebug="1"` | browser GPU timer: GL time of the page's CanvasKit context per frame, `yoreSkiaPerformance.gpu()`. It excludes the present copy and the browser's own compositing (Viz) |
@@ -208,10 +208,14 @@ within a display-list root; it is a separate optimization, not a missing fix.
 ### Conservative fallbacks
 
 A root whose extent cannot be proven still requests full damage. This covers
-some morph/direct-paint frames, menu slide-ins and live canvas content. Worker
-canvases and text/terminal carets may invalidate their whole window. Narrowing
-those producers is separate from compositor correctness. Animated full-screen
-wallpapers genuinely change the whole screen.
+some morph/direct-paint frames, menu slide-ins and mirrored windows. A root painted
+live because it shows a canvas reports the canvas alone when nothing else in it
+changed (`#liveChange`), and of the canvas the part that changed when that is known:
+a command stream's two pictures are compared (`drawing/picture-change.ts`), and a
+worker's lease may say (`SkiaWorkerSurfaceLease.changed`; the Linux compositor's
+does, from its client's damage). A video, a mirror, a running animation or motion,
+and a backdrop blur anywhere in the root make it whole. Other worker canvases
+report their whole box, and terminal carets may invalidate their whole window.
 
 Single-root canvas environments and the helper child's frame publisher retain
 full presents/copies. Every retained-output host reports whether its previous

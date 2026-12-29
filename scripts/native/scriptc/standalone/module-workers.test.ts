@@ -13,6 +13,8 @@ import {
   bundleBunModuleWorkers,
   packagedResourceRootLines,
   stageBundleAssets,
+  packageContents,
+  writeAppPackage,
 } from "./build-app.ts";
 import { moduleWorkerEntryName, packagedWorkers, readWorkerStarts } from "./module-workers.ts";
 import { repository } from "./build.ts";
@@ -55,6 +57,8 @@ test("a worker's program is read where it starts, through a const, a default or 
     '  o.make(new URL("./g-worker.ts", import.meta.url));',
     // Not a parameter: an ordinary call is no start.
     'load(new URL("./h.ts", import.meta.url));',
+    // A module a worker imports.
+    'const own = workerModule(new URL("./own.ts", import.meta.url));',
   ].join("\n");
   const reading = readWorkerStarts("apps/x/view.ts", source, "/repo");
   expect([...reading.programs].sort()).toEqual([
@@ -65,6 +69,7 @@ test("a worker's program is read where it starts, through a const, a default or 
     "apps/x/e-worker.ts",
     "apps/x/f-worker.ts",
     "apps/x/g-worker.ts",
+    "apps/x/own.ts",
     "apps/x/route-worker.ts",
   ]);
   // `start` hands its first parameter on to a worker: its callers name programs.
@@ -222,6 +227,23 @@ test("Atlas carries its route worker and the map data it reads", () => {
   expect(programs).toContain("apps/atlas/route-worker.ts");
   expect(files).toContain("apps/atlas/us.json");
   expect(files).toContain("apps/atlas/world.json");
+}, 60_000);
+
+test("Archiver carries both readers' workers and their modules", async () => {
+  const out = join(folder, "archiver");
+  await mkdir(out);
+  const written = await writeAppPackage("archiver", join(out, "package.ts"));
+  const { programs, files } = (await packageContents(written)).packaged;
+  expect(programs).toContain("vendor/libarchive/worker-bundle.js");
+  expect(programs).toContain("sdk/platform/vendors/stuffit/worker.ts");
+  expect(files).toContain("vendor/libarchive/libarchive.wasm");
+}, 60_000);
+
+test("a program that opens archives carries both readers' workers and their modules", () => {
+  const { programs, files } = packagedWorkers(["sdk/lib/archive.ts"]);
+  expect(programs).toContain("vendor/libarchive/worker-bundle.js");
+  expect(programs).toContain("sdk/platform/vendors/stuffit/worker.ts");
+  expect(files).toContain("vendor/libarchive/libarchive.wasm");
 }, 60_000);
 
 test("Viewer carries the PDFium worker its PDF binding starts, and PDFium's module", async () => {

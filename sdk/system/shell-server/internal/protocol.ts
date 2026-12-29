@@ -32,6 +32,16 @@ export function validRequestId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 64;
 }
 
+/** How large a terminal the other computer asks for may be, in cells. */
+const MAX_CELLS = 1000;
+
+/** A terminal's size as the other computer says it, or null for what is none. */
+export function terminalSize(cols: number, rows: number): { cols: number; rows: number } | null {
+  if (!(cols >= 1 && rows >= 1)) return null;
+  const cells = (value: number) => Math.min(Math.floor(value), MAX_CELLS);
+  return { cols: cells(cols), rows: cells(rows) };
+}
+
 export interface HelloPayload {
   v: number;
   hostname: string;

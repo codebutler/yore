@@ -14,8 +14,15 @@ import {
   dropletIdForEntry,
   isDropletEntry,
 } from "../system/scripting/internal/droplet-manifest.ts";
+import { runFileAction } from "../system/files/internal/file-actions.ts";
 import { openEntry } from "../system/files/internal/file-opener.ts";
-import { noteAppMade, noteScriptEdited } from "../system/scripting/internal/script-run.ts";
+import {
+  checkMayStart,
+  noteAppMade,
+  noteScriptEdited,
+  programDigest,
+  wasWrittenHere,
+} from "../system/scripting/internal/script-run.ts";
 import { bindTestStorage } from "../platform/storage-test-fixture.ts";
 import { required } from "../std/testing/required.ts";
 import { Console, Window, type ConsoleEntry } from "../gui/toolkit.ts";
@@ -73,6 +80,8 @@ let alerts: string[];
 let saved: Record<string, "always" | "never">;
 let questions: string[];
 let answer: unknown;
+/** The window each question is a sheet on. */
+let askedIn: unknown[];
 let quits: string[];
 let spies: Array<{ mockRestore(): void }> = [];
 let releases: Array<() => void> = [];
@@ -103,6 +112,7 @@ beforeEach(() => {
   modules = new Map();
   saved = {};
   questions = [];
+  askedIn = [];
   answer = "once";
   quits = [];
   runs = [];
@@ -110,6 +120,7 @@ beforeEach(() => {
   const byId = (id: string) => disk.find((r) => r.id === id);
   const fileSystem = {
     folder: (name: string) => `/Home/${name}`,
+    appDataFolder: (id: string) => `/Home/Library/${id}`,
     invalidate() {},
     mkdir: () => Promise.resolve(),
     readById: (id: string) => {
@@ -124,6 +135,7 @@ beforeEach(() => {
       Promise.resolve(disk.filter((r) => r.path.slice(0, r.path.lastIndexOf("/")) === dir)),
     readBlob: () => Promise.resolve(new Blob([OPENER])),
     pathFor: (id: string) => Promise.resolve(byId(id)?.path ?? null),
+    statById: (id: string) => Promise.resolve(byId(id) ?? null),
     write: (path: string, rec: Partial<Rec>) =>
       Promise.resolve(put(path, rec.body ?? "", { type: "wrench", ...rec })),
     writeById: (id: string, rec: Partial<Rec>) =>
@@ -155,7 +167,10 @@ beforeEach(() => {
       quits.push(id);
       modules.delete(id);
     }),
-    spyOn(apps, "getProc").mockReturnValue({ setInterval() {} } as never),
+    spyOn(apps, "getProc").mockReturnValue({
+      setInterval() {},
+      keepAlive: () => () => {},
+    } as never),
     spyOn(apps, "loadAppModule").mockImplementation(load as never),
     spyOn(apps, "openApp").mockImplementation((async (id: string) =>
       (await load(id)).show?.()) as never),
@@ -211,6 +226,7 @@ beforeEach(() => {
     spyOn(permissions, "askPermission").mockImplementation(
       (_title, lead, subject, tail, detail) => {
         questions.push(`${lead}${subject}${tail}\n${detail?.path ?? ""}`);
+        askedIn.push(detail?.parent ?? null);
         return Promise.resolve(answer);
       },
     ),
@@ -323,6 +339,61 @@ test("a script not written here is asked about, by name and place", async () => 
   }
 });
 
+test("the question is a sheet on the window the start came from", async () => {
+  const droplet = put(`${DROPLETS}/Sort.wren`, OPENER, { creator: "droplet:Sort" });
+  const made = put(`${DROPLETS}/Made.wrench`, PROJECT, {
+    creator: "droplet:Made",
+    type: "wrench",
+  });
+  const elsewhere = put("/Home/Downloads/Tidy.wren", OPENER);
+  put(FILE.path, "", { type: "text" });
+  stop = await restoreDroplets();
+  const folder = new Window({ frame: { name: "folder" } });
+  const appId = (entry: Rec) => required(dropletIdForEntry(entry), entry.path);
+  const open = (entry: Rec) => (parent: Window | null) =>
+    openEntry({ type: "app", appId: appId(entry), path: `/Apps/${entry.name}` }, parent);
+  const starts: Record<string, (parent: Window | null) => Promise<unknown>> = {
+    "a script opened": open(droplet),
+    "a made app opened": open(made),
+    "Run on a droplet": (parent) => runWrenEntry(droplet, parent),
+    "Run on another script": (parent) => runWrenEntry(elsewhere, parent),
+    "a file dropped on a droplet": (parent) => openPathsWithDroplet(droplet, [FILE.path], parent),
+    "a file dropped on a made app": (parent) => openPathsWithDroplet(made, [FILE.path], parent),
+    "a made app's file action": (parent) => runFileAction(appId(made), "go", FILE, parent),
+  };
+  answer = "never";
+  for (const [name, start] of Object.entries(starts)) {
+    askedIn = [];
+    for (const parent of [folder, null]) {
+      // Refused, so the same start asks again.
+      saved = {};
+      await start(parent).catch(() => {});
+    }
+    expect([name, ...askedIn]).toEqual([name, folder, null]);
+  }
+});
+
+test("a project that scripts changed names them in the question", async () => {
+  const program = { kind: "app", name: "Tidy", path: "/Home/Tidy.wrench", text: PROJECT } as const;
+  for (const changedBy of [["Helper"], ["Helper", "\u202eOther\n"], ["Helper", ""], [""]])
+    await checkMayStart({ ...program, changedBy });
+  expect(questions.map((asked) => asked.split("\n")[0])).toEqual([
+    "Allow Tidy to run? “Helper” changed it since you last saved it.",
+    "Allow Tidy to run? “Helper” and “Other” changed it since you last saved it.",
+    "Allow Tidy to run? “Helper” and a script changed it since you last saved it.",
+    "Allow Tidy to run? A script changed it since you last saved it.",
+  ]);
+});
+
+test("a library is asked about once, for every project that uses it", async () => {
+  answer = "always";
+  const library = { kind: "library", name: "Contacts", path: "/Home/Contacts.wrench" } as const;
+  await checkMayStart({ ...library, text: PROJECT });
+  await checkMayStart({ ...library, text: PROJECT });
+  expect(questions).toHaveLength(1);
+  expect(questions[0]).toStartWith("Allow Contacts to run?");
+});
+
 test("a script whose record holds no text is read from its file", async () => {
   const rec = put("/Backup/Tidy.wren", "");
   delete rec.body;
@@ -398,6 +469,48 @@ test("editing a stranger's script here does not make it yours", async () => {
   const script = put("/Home/Downloads/Theirs.wren", next);
   await noteScriptEdited(script.id, OPENER, next);
   await runWrenEntry(script);
+  expect(questions).toHaveLength(1);
+});
+
+test("a stranger's script stays theirs when it is emptied and put back", async () => {
+  const script = put("/Home/Downloads/Theirs.wren", OPENER);
+  await noteScriptEdited(script.id, OPENER, "");
+  await noteScriptEdited(script.id, "", OPENER);
+  await runWrenEntry(script);
+  expect(questions).toHaveLength(1);
+  // The user's own is emptied and written again as before.
+  const mine = put("/Home/Documents/Mine.wren", `${OPENER}\n// mine`);
+  await noteScriptEdited(mine.id, "", mine.body ?? "");
+  await noteScriptEdited(mine.id, mine.body ?? "", "");
+  await noteScriptEdited(mine.id, "", `${OPENER}\n// again`);
+  mine.body = `${OPENER}\n// again`;
+  await runWrenEntry(mine);
+  expect(questions).toHaveLength(1);
+});
+
+test("a Never stands above having written it here", async () => {
+  answer = "never";
+  const script = put("/Home/Downloads/Theirs.wren", OPENER);
+  const run = () =>
+    runWrenEntry(script).then(
+      () => "ran",
+      (error: unknown) => String(error),
+    );
+  await run();
+  // Typed or pasted into a file made here.
+  await noteScriptEdited("new", "", OPENER);
+  expect(await run()).toContain("Settings ▸ Security");
+  expect(await wasWrittenHere({ text: OPENER })).toBe(false);
+  // Nor is what comes of it the user's.
+  const next = `${OPENER}\n// two`;
+  await noteScriptEdited("new", OPENER, next);
+  expect(await wasWrittenHere({ text: next })).toBe(false);
+  // And one written here that got its Never later.
+  await noteScriptEdited("other", "", next);
+  await runWrenEntry(put("/Home/Documents/Two.wren", next));
+  saved[permissions.scriptRunKey(await programDigest(next), "Two")] = "never";
+  script.body = next;
+  expect(await run()).toContain("Settings ▸ Security");
   expect(questions).toHaveLength(1);
 });
 
@@ -538,6 +651,30 @@ test("a made wallpaper or saver and a terminal program are asked about too", asy
   expect(quits).toEqual(["droplet:Made"]);
 });
 
+test("a made saver is asked about before it covers the screen, and once is one start", async () => {
+  const may: boolean[] = [];
+  const start: Door = async (id) => {
+    const row = registry[id];
+    // Quietly first (the idle wait), then as it is picked, then quietly again.
+    for (const ask of [false, true, false]) may.push((await row?.mayStart?.(ask)) ?? true);
+    if (!may.at(-1)) return;
+    (await load(id)).start?.();
+    while (!runs.length && !quits.length) await Bun.sleep(1);
+    may.push((await row?.mayStart?.(false)) ?? true);
+  };
+  const made = { name: "Made.wrench", type: "wrench", body: PROJECT, app: { kind: "saver" } };
+  answer = false;
+  await through(start, made);
+  expect(may.splice(0)).toEqual([false, false, false]);
+  expect(questions).toHaveLength(1);
+  expect(runs).toEqual([]);
+  answer = "once";
+  await through(start, made);
+  expect(may.splice(0)).toEqual([false, true, true, false]);
+  expect(questions).toHaveLength(1);
+  expect(runs).toEqual([PROJECT]);
+});
+
 test("Run starts Wren scripts and nothing else", async () => {
   for (const [name, type] of [
     ["Tidy.wrench", "wren"],
@@ -556,6 +693,8 @@ test("Run starts Wren scripts and nothing else", async () => {
 
 test("an app made here runs without a question until something else writes it", async () => {
   const libraries = { "/Home/Library/L.wrench": "library" };
+  await noteScriptEdited("s", "", PROJECT);
+  await noteScriptEdited("l", "", "library");
   stop = await restoreDroplets();
   await makeApp({ sourceId: "s", name: "Made", body: PROJECT, libraries } as never);
   const rec = required(
@@ -573,10 +712,15 @@ test("an app made here runs without a question until something else writes it", 
   rec.libraries = { "/Home/Library/L.wrench": "another" };
   await launch();
   expect(questions).toHaveLength(1);
-  // Making it again is making it here.
-  await noteAppMade("s", PROJECT, rec.libraries);
+  // Making it again is making it here, once that library is the user's too.
+  const from = { text: PROJECT, imported: ["another"] };
+  await noteAppMade("s", PROJECT, rec.libraries, from);
   await launch();
-  expect(questions).toHaveLength(1);
+  expect(questions).toHaveLength(2);
+  await noteScriptEdited("l", "library", "another");
+  await noteAppMade("s", PROJECT, rec.libraries, from);
+  await launch();
+  expect(questions).toHaveLength(2);
   // And so is an edit of its own file in Wrench.
   const next = serializeProject({
     ...blankProject(),
@@ -585,16 +729,44 @@ test("an app made here runs without a question until something else writes it", 
   await noteScriptEdited(rec.id, PROJECT, next, rec.libraries);
   rec.body = next;
   await launch();
+  expect(questions).toHaveLength(2);
+});
+
+test("an app made from somebody else's project is asked about, until the user allows it", async () => {
+  stop = await restoreDroplets();
+  const make = () => makeApp({ sourceId: "s", name: "Made", body: PROJECT } as never);
+  const launch = async () => {
+    modules.clear();
+    await apps.openApp("droplet:Made");
+  };
+  await make();
+  await launch();
   expect(questions).toHaveLength(1);
+  // Always, and an app made of it again is the user's.
+  answer = "always";
+  await launch();
+  const next = serializeProject({
+    ...blankProject(),
+    project: { ...blankProject().project, name: "Two" },
+  });
+  await noteAppMade("s", next, {}, { text: PROJECT });
+  required(
+    disk.find((r) => r.name === "Made.wrench"),
+    "made",
+  ).body = next;
+  await launch();
+  expect(questions).toHaveLength(2);
 });
 
 test("a library somebody else wrote is not trusted for being used in an app made here", async () => {
   const theirs = OPENER;
   const libraries = { "/Home/Library/L.wrench": theirs };
+  await noteScriptEdited("s", "", PROJECT);
   stop = await restoreDroplets();
   await makeApp({ sourceId: "s", name: "Made", body: PROJECT, libraries } as never);
   await apps.openApp("droplet:Made");
-  expect(questions).toEqual([]);
+  expect(questions).toHaveLength(1);
+  questions.length = 0;
   // The library, started as a program.
   await runWrenEntry(put("/Home/Downloads/L.wren", theirs));
   expect(questions).toHaveLength(1);
@@ -603,18 +775,20 @@ test("a library somebody else wrote is not trusted for being used in an app made
     ...blankProject(),
     project: { ...blankProject().project, name: "Other" },
   });
-  const from: Array<Partial<Rec> & { name: string; body: string }> = [
-    { name: "Other.wrench", type: "wrench", body: other, libraries },
+  const from: Array<Partial<Rec> & { name: string; body: string; asked: number }> = [
+    { name: "Other.wrench", type: "wrench", body: other, libraries, asked: 1 },
     {
       name: "Moved.wrench",
       type: "wrench",
       body: PROJECT,
       libraries: { "/Home/Library/M.wrench": theirs },
+      asked: 1,
     },
-    { name: "Bare.wrench", type: "wrench", body: PROJECT },
+    // Without the library it is the text the user wrote, and nothing else.
+    { name: "Bare.wrench", type: "wrench", body: PROJECT, asked: 0 },
   ];
-  for (const fields of from) {
+  for (const { asked, ...fields } of from) {
     await through((id) => apps.openApp(id), fields);
-    expect({ name: fields.name, asked: questions.length }).toEqual({ name: fields.name, asked: 1 });
+    expect({ name: fields.name, asked: questions.length }).toEqual({ name: fields.name, asked });
   }
 });

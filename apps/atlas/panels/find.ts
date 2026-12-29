@@ -50,9 +50,6 @@ import type { PlacesClient } from "../places-source.ts";
 import type { BusinessesClient } from "../businesses-source.ts";
 import { streetSuggestions } from "./street-suggestions.ts";
 
-const HINT =
-  "Type a city, a highway, a place (a summit, an airport), a business, an address, or lat, lon.";
-
 export function buildFindPanel(ctx: AtlasContext): Widget {
   const query = ctx.findQuery;
   const selected = signal<string | null>(null);
@@ -305,7 +302,7 @@ export function buildFindPanel(ctx: AtlasContext): Widget {
 
   const countText = computed(() => {
     const r = result.get();
-    if (!query.get().trim()) return HINT;
+    if (!query.get().trim()) return "";
     if (r.loading) return "Loading places…";
     const total = r.found ? findTotal(r.found, address.get(), suggested.get()) : 0;
     if (

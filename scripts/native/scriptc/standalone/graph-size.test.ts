@@ -87,10 +87,15 @@ test("standalone Glyphs ships without the desktop", async () => {
 // the desktop, not that floor. Measured again at 800 on 2026-12-14 (the
 // desktop-leak test above still passing): ordinary growth since 2026-12-04,
 // the last of it Form folding into Window (#2814) and the native turn watch
-// (#2811). The bound moved to 850, keeping the same headroom.
-test("standalone Glyphs carries fewer than 850 files", async () => {
+// (#2811). The bound moved to 850, keeping the same headroom. Measured again
+// at 850 on 2026-12-23 (the leak test still passing; main had 832): native
+// canvas workers, screens and drives, and moving and renaming real files. The
+// bound moved to 900. Counted again the same day (about 895, the leak test
+// still passing): a file's versions, file servers, video, pointer lock and
+// the settings two desktops share. The bound moved to 950.
+test("standalone Glyphs carries fewer than 950 files", async () => {
   const { files } = await appGraph("glyphs", { bun: true });
-  expect(files.length).toBeLessThan(850);
+  expect(files.length).toBeLessThan(950);
 }, 60_000);
 
 // The Wrench form apps carry the Wren VM, the form runtime and the generated
@@ -99,16 +104,18 @@ test("standalone Glyphs carries fewer than 850 files", async () => {
 // Measured again on 2026-12-20 with Bun's entry, the desktop-leak tests
 // still passing: every app had grown to within 5 files of its bound since
 // 2026-12-04 (ordinary growth), and std/insets (the Padding and Margin
-// rows' value) added 4 more.
+// rows' value) added 4 more. Counted again on 2026-12-23, the desktop-leak
+// tests still passing: real files keep their versions (the ledger, its
+// packer and its database), and what Glyphs grew by.
 const FORM_APPS = [
-  // 1,199 files, 12.44 MB.
-  { id: "calc", bound: 1300 },
-  // 1,327 files, 12.82 MB.
-  { id: "tasks", bound: 1435 },
-  // 1,500 files, 13.99 MB.
-  { id: "telnet", bound: 1620 },
-  // 1,421 files, 13.43 MB.
-  { id: "porthole", bound: 1535 },
+  // About 1,305 files.
+  { id: "calc", bound: 1410 },
+  // About 1,450 files.
+  { id: "tasks", bound: 1565 },
+  // About 1,655 files.
+  { id: "telnet", bound: 1785 },
+  // About 1,545 files.
+  { id: "porthole", bound: 1665 },
 ] as const;
 
 for (const { id, bound } of FORM_APPS) {

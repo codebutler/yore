@@ -90,7 +90,7 @@ export function planMakeUserControl(
   if (!form) return { ok: false, reasons: ["That form is not in the project."] };
   const doc = form.doc;
   if (!CLASS_NAME_RE.test(name))
-    return { ok: false, reasons: [`"${name}" is not a class name (start it with a capital).`] };
+    return { ok: false, reasons: [`“${name}” can’t be a class name. Start it with a capital.`] };
   const taken = validateModuleName(project, "", name);
   if (taken) return { ok: false, reasons: [taken] };
 
@@ -110,7 +110,7 @@ export function planMakeUserControl(
   if (tops.some((c) => (parents.get(c.id) ?? null) !== container))
     return {
       ok: false,
-      reasons: ["Select controls that are in one container (or all on the form)."],
+      reasons: ["Select controls that are in the same container."],
     };
   const topIds = new Set(tops.map((c) => c.id));
   const moved = doc.controls.filter((c) => topIds.has(c.id) || inside(c.id, topIds));
@@ -196,7 +196,7 @@ export function planMakeUserControl(
     }
     if (outside.size)
       reasons.push(
-        `${m.name} uses ${[...outside].join(", ")}, which ${outside.size === 1 ? "stays" : "stay"} on ${doc.form.name}: it cannot move with the controls.`,
+        `${m.name} uses ${[...outside].join(", ")}, which ${outside.size === 1 ? "stays" : "stay"} on ${doc.form.name}.`,
       );
   }
 

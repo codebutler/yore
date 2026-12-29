@@ -4,10 +4,9 @@
 // flat list of leaf entries whose bytes are pulled on demand. Each runs its
 // wasm in a module worker.
 //
-// libarchive.js spawns a module worker (worker-bundle.js) that loads
-// libarchive.wasm — both resolve sibling-relative to the vendored
-// libarchive.mjs, so the default Archive.init() (no workerUrl) is correct
-// here and everything stays same-origin under COOP/COEP isolation.
+// libarchive's worker (worker-bundle.js), which loads the libarchive.wasm
+// beside it, is started here, by a name a packaged app's build can read: it
+// compiles in only the workers it finds so.
 
 import { YoreError } from "../../../std/errors.ts";
 import { promiseFrom } from "../../../std/promise.ts";
@@ -51,7 +50,7 @@ export interface Backend {
 
 /** What bytes that are no archive fail with, when their files are asked for. */
 export const notAnArchive = (): YoreError =>
-  new YoreError("This is not an archive that can be read.", "UNSUPPORTED");
+  new YoreError("This archive can’t be read.", "UNSUPPORTED");
 
 /** What reading an encrypted file fails with: no password yet, or a wrong one. */
 export const encryptedError = (wrongPassword: boolean, cause?: unknown): YoreError =>
@@ -71,11 +70,25 @@ function readError(error: unknown): unknown {
   return encryptedError(/incorrect/i.test(message), error);
 }
 
-let inited = false;
-function ensureInit() {
-  if (inited) return;
-  Archive.init();
-  inited = true;
+async function openLibarchive(blob: Blob): Promise<Backend> {
+  const worker = new Worker(
+    new URL("../../../../vendor/libarchive/worker-bundle.js", import.meta.url),
+    { type: "module" },
+  );
+  // libarchive.js only waits for the worker's answers: one that cannot start
+  // gives none.
+  const failed = new Promise<never>((_, reject) => {
+    worker.addEventListener("error", (event) => {
+      reject(new Error(`The archive reader stopped: ${event.message}`));
+    });
+  });
+  Archive.init({ getWorker: () => worker });
+  try {
+    return makeHandle(await Promise.race([Archive.open(blob), failed]), blob.size);
+  } catch (error) {
+    worker.terminate();
+    throw error;
+  }
 }
 
 // Normalize a libarchive lastModified value to epoch-milliseconds.
@@ -102,9 +115,7 @@ export async function openBackend(blob: Blob): Promise<Backend> {
   if (await isStuffit(blob)) {
     return makeStuffitHandle(await openStuffit(blob));
   }
-  ensureInit();
-  const archive = await Archive.open(blob);
-  return makeHandle(archive, blob.size);
+  return openLibarchive(blob);
 }
 
 type SitHandle = Awaited<ReturnType<typeof openStuffit>>;
@@ -260,8 +271,7 @@ function makeHandle(
       recognised = false;
     }
     if (!recognised) throw notAnArchive();
-    if (locked)
-      throw new YoreError("This archive is encrypted in a way that cannot be read.", "UNSUPPORTED");
+    if (locked) throw new YoreError("This archive’s encryption is not supported.", "UNSUPPORTED");
   }
 
   // Extract one listed entry's bytes (pulled on demand).

@@ -19,10 +19,16 @@ export interface TrayIconState {
   readonly label?: string;
   /** Pixelarticon class string used as the glyph. */
   readonly icon?: string | null;
+  /** Two or three letters instead of a glyph (a keyboard's layout, `DE`); it
+   * goes before everything else. */
+  readonly text?: string | null;
   /** A raster glyph instead of a pixelarticon — a guest program's own
    * notification icon (Wine's Shell_NotifyIcon). Drawn at the tray's glyph
    * size; `icon` is ignored while it is set. */
   readonly pixels?: CanvasPixels | null;
+  /** The URL of a picture whose shape is drawn in the tray's own colour, as a
+   * pixelarticon is; it goes before `pixels` and `icon`. */
+  readonly mask?: string | null;
   /** Semantic foreground tint for stateful system icons (e.g. YoreNet). */
   readonly color?: Color;
   readonly attention?: boolean;
@@ -31,6 +37,10 @@ export interface TrayIconState {
   readonly equalizer?: readonly number[];
   /** Opened by a right-click (and by a click, with no click handler). */
   readonly menu?: Menu | null;
+  /** Shown in a corner of the screen while a window covers the taskbar: the
+   *  desktop's own word that somebody sees or uses it. No program can ask for
+   *  it (it is not in the public `TrayIconSpec`). */
+  readonly inSight?: boolean;
 }
 
 /** A box on the screen, in pixels (value-only samples delivered to tray

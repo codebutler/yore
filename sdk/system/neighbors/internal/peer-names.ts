@@ -8,6 +8,7 @@
 // you see yourself.
 
 import { ZONE_SERVICE_LABELS } from "../../vnet/internal/proxy/dns.ts";
+import { UNSEEN } from "../../../std/shown-name.ts";
 
 export interface Peer {
   hostname: string;
@@ -22,7 +23,6 @@ const KEY_DIGITS = [4, 8, 16, FULL_DIGITS];
 /** The mark, and the characters that look like it. */
 const MARKS =
   /[·\u0387\u05c5\u0701\u119e\u1427\u16eb\u2022\u2024\u2027\u2219\u22c5\u25cf\u2981\u2e30\u2e31\u2e33\u30fb\ua78f\u{10101}\u{1091f}]/gu;
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 /** Numbers are addresses to some programs, and a key names a computer itself. */
 const ADDRESS_OR_KEY = /^(\d+|0x[0-9a-f]*|[0-9a-f]{32}|[0-9a-f]{64})$/i;
 const YORE_NAMES = new Set([...ZONE_SERVICE_LABELS, "localhost", "gateway", "internal", "yore"]);
@@ -74,12 +74,30 @@ export function safeComputerName(announced: string, pubkey: string): string {
   return name;
 }
 
+/** What a computer is shown as that has not proven the key it announces: always
+ *  with the start of that key, and it takes the name from nobody. */
+export function unprovenName(announced: string, pubkey: string): string {
+  const first = safeComputerName(announced, pubkey);
+  return withKey(nameInLabel(first, pubkey) ?? first, pubkey);
+}
+
 /** Whether `asked` names the computer shown as `label`: as shown, or as it calls
  *  itself (`my.mac` for `my-mac`, in an older link). */
 export function isNamed(label: string, asked: string): boolean {
   const name = label.toLowerCase();
   if (!name) return false;
   return name === asked.toLowerCase() || name === safeComputerName(asked, "").toLowerCase();
+}
+
+/** The computer of `known` that the one shown as `label` could be taken for: it
+ *  has the same name and another key. Null where there is none, and for one that
+ *  is known itself. */
+export function takenFor(label: string, pubkey: string, known: readonly Peer[]): Peer | null {
+  if (known.some((each) => each.pubkey === pubkey)) return null;
+  const bare = (name: string, key: string) =>
+    (nameInLabel(name, key) ?? safeComputerName(name, key)).toLowerCase();
+  const name = bare(label, pubkey);
+  return known.find((each) => each.hostname && bare(each.hostname, each.pubkey) === name) ?? null;
 }
 
 const MAX_HELD = 2000;
@@ -130,7 +148,7 @@ export class ComputerNames {
     let byPeer = 0;
     // In the order they were first held.
     for (const [other, held] of this.#holders) {
-      if (held.peerId !== peerId) continue;
+      if (held.peerId !== peerId || now - held.seen > LONG_GONE_MS) continue;
       byPeer++;
       if (held.pubkey === pubkey) oldest ??= other;
     }

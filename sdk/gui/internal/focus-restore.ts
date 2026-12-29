@@ -4,6 +4,7 @@
 // restores the same way.
 
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { WidgetNode } from "../widget-kernel.ts";
 import type { FocusOwner } from "./focus-scope.ts";
 import { inputRoutingScopeFor, type RootKeyRoute } from "./input-routing-scope.ts";
 
@@ -20,6 +21,14 @@ export function captureFocus(environment: UiEnvironment): FocusRestoreToken | nu
   const token: FocusRestoreToken = Object.freeze({ kind: "focus-restore" });
   owners.set(token, owner);
   return token;
+}
+
+/** Whether something outside `node` holds the focus. Nothing holding it is no. */
+export function focusOutside(environment: UiEnvironment, node: WidgetNode): boolean {
+  const owner = inputRoutingScopeFor(environment).focus.current();
+  if (!owner) return false;
+  const holds = (at: WidgetNode): boolean => at.id === owner.id || at.childNodes.some(holds);
+  return !holds(node);
 }
 
 /** Focus the captured widget again, when it is still mounted and focusable. */

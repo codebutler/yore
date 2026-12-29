@@ -1,3 +1,4 @@
+import { errorText } from "../../std/errors.ts";
 import { defined } from "../invariants.ts";
 // An opt-in, one-shot design picture for a placed UserControl. Each instance
 // owns a worker VM and paints into the paint surface on its own design
@@ -7,6 +8,8 @@ import { defined } from "../invariants.ts";
 // designing.
 
 import { Box, Text, dangerColor } from "../../gui/toolkit.ts";
+import { formatLocale } from "../../platform/format-locale.ts";
+import { hourChoice } from "../../system/time-format.ts";
 import type { WrenVM } from "../types.ts";
 import { wrapWidget } from "../generated/gui/toolkit/host.ts";
 import { wrenLiteral, wrenString } from "./wren-literal.ts";
@@ -14,6 +17,7 @@ import { eventMethodName } from "../bindings/emit-wren.ts";
 import { findClass, outline } from "./code-model.ts";
 import type { AnyControlInstance, ControlRegistry, PropValue } from "./controls/registry.ts";
 import { paintEventWire, paintSurfaceOf } from "./paint-surface.ts";
+import { createTestTime } from "./test-time.ts";
 import type { UserControlUnit } from "./controls/user-control.ts";
 import type { ProjectDoc } from "./project-model.ts";
 
@@ -79,6 +83,8 @@ export function paintControlPreview(
   image: Box,
   onError: (message: string) => void,
   types: ControlRegistry,
+  /** Whether this code may run; without a yes nothing is painted. */
+  mayRun: (code: readonly string[]) => Promise<boolean>,
 ): ControlPreviewHandle {
   const config = controlPreview(unit, {}, types);
   if (!config) return { stop() {}, update() {}, colorScheme() {} };
@@ -108,7 +114,7 @@ export function paintControlPreview(
   let booting = true;
   let canvasRef = "";
   let ready = false;
-  let errorText = "";
+  let shownError = "";
   let lastError = "";
   let errorPlace = "";
   const sourcePlace = (line: number) => {
@@ -122,8 +128,8 @@ export function paintControlPreview(
   let postError = "";
   let errorLayer: Box | null = null;
   const showError = (message: string) => {
-    if (isDisposed() || errorText) return;
-    errorText = message;
+    if (isDisposed() || shownError) return;
+    shownError = message;
     onError(`${unit.doc.form.name} preview: ${message}`);
     errorLayer = new Box()
       .absolute()
@@ -153,26 +159,35 @@ export function paintControlPreview(
   };
   void (async () => {
     try {
+      const code = [...project.modules.map((m) => m.code), unit.doc.code];
+      if (!(await mayRun(code))) {
+        terminate();
+        return;
+      }
       const { createVM } = await import("../index.ts");
       if (isDisposed()) return;
       const errors: string[] = [];
+      const time = createTestTime({ hours: hourChoice, locale: formatLocale }).binding;
       const made = await createVM({
         thread: "worker",
         stdlib: true,
         library: "class UserControl {}\nclass DesignContext { static isDesignMode { true } }",
         hosts: {
-          bindings: [],
+          bindings: [time],
           // The one generated host operation belongs to trusted bootstrap.
           // Before any user source runs, revoke it too. VM-local values and
-          // drawing remain available; no desktop member is ever granted.
+          // drawing remain available; no desktop member is ever granted. How
+          // the user reads the time is answered by a copy of the preview's own.
           refuseMember: (wire) =>
-            booting && wire === paintWire ? null : "is not available in a design preview",
+            (booting && wire === paintWire) || wire.startsWith(`${time.desc.wire}.`)
+              ? null
+              : "is not available in a design preview",
           onBindings: (bindings) => {
             const ref = bindings.ref(wrapWidget.wrap(canvas));
             canvasRef = `{"__ref": [${ref.__ref.map(wrenLiteral).join(", ")}]}`;
           },
           onEventError: (_id, error) => {
-            fail(String(error));
+            fail(errorText(error));
           },
           onBlockSettled: ({ failed, idle }) => {
             if (failed !== null || (idle && postError)) fail();
@@ -219,7 +234,7 @@ Refs_.get(${canvasRef}).${eventMethodName(event)} {|e|
       }
       // Modules may hold the same drawing helper the live UserControl uses.
       // No form, window, control event, or Load method is executed here.
-      const source = [...project.modules.map((m) => m.code), unit.doc.code].join("\n");
+      const source = code.join("\n");
       if ((await made.interpret(source)) !== 0 || postError) {
         fail(lastError ? errorMessage() : (errors[0] ?? "Wren could not compile"));
         return;
@@ -250,7 +265,7 @@ designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
       }
       access.refresh();
     } catch (error) {
-      showError(String(error));
+      showError(errorText(error));
       terminate();
     }
   })();
@@ -272,7 +287,7 @@ designPaint_ = Fn.new {|p, data| ${unit.doc.form.name}.designPaint(p, data) }`,
             else access.refresh();
           })
           .catch((error: unknown) => {
-            fail(String(error));
+            fail(errorText(error));
           });
     },
   };

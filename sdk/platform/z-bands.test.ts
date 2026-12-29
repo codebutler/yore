@@ -17,12 +17,13 @@ test("the bands stack in the documented order", () => {
     "vignette",
     "presentation",
     "curtain",
+    "question",
     "dialog",
     "saver",
-    "lock",
     "tooltip",
     "menu",
     "crash",
+    "lock",
   ] as const;
   expect(Object.keys(Z_LAYERS).sort()).toEqual([...order].sort());
   for (let i = 1; i < order.length; i++) {
@@ -54,7 +55,7 @@ test("no z-band number is re-declared outside the table", () => {
   ];
   for (const file of files) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
-    expect([file, /\b(?:100500|110000|100600|100700)\b/.test(source)]).toEqual([file, false]);
+    expect([file, /\b(?:100500|110000|100600|130000)\b/.test(source)]).toEqual([file, false]);
     expect([file, /(?:alwaysOnTop|windowBase|modal|sticky):\s*\d/.test(source)]).toEqual([
       file,
       false,

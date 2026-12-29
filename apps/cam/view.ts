@@ -6,6 +6,7 @@
 
 import {
   Box,
+  Button,
   Canvas,
   Command,
   Menu,
@@ -31,6 +32,8 @@ export interface CamViewOpts {
   onNoBackgroundToggle: () => unknown;
   onSnapshot: () => unknown;
   onDetail: (value: number) => void;
+  /** The user turns the camera on, where a link left it off. */
+  onStart: () => unknown;
 }
 
 export interface CamViewHandle {
@@ -42,6 +45,8 @@ export interface CamViewHandle {
    *  the classic driver's `overlay.style.display` + `overlayMsg.textContent`
    *  toggle, now pure toolkit window. */
   setOverlay(msg: string | null): void;
+  /** Shows or hides the button that turns the camera on. */
+  setOffer(on: boolean): void;
 }
 
 function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
@@ -130,6 +135,19 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .bindVisible(overlayShown)
     .child(new Text().bindText(overlayMsg));
 
+  // Cam opened by a link: the camera is off until the user turns it on.
+  const offered = signal(false);
+  const offer = new Box()
+    .absolute()
+    .inset(0)
+    .z(2)
+    .flexRow()
+    .items("center")
+    .justify("center")
+    .background(hex("#000"))
+    .bindVisible(offered)
+    .child(new Button("Turn On Camera").onClick(() => opts.onStart()));
+
   // The filtered picture: a fixed backing every filter is fitted into, scaled
   // to the stage (contain). grow so the window resize flows into it.
   const output = new Canvas()
@@ -148,7 +166,8 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .background(hex("#000"))
     .minH(0)
     .child(output)
-    .child(overlay);
+    .child(overlay)
+    .child(offer);
 
   const status = new Text().text("—");
   const statusbar = new StatusBar().child(status);
@@ -168,6 +187,9 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
       }
       overlayMsg.set(msg);
       overlayShown.set(true);
+    },
+    setOffer: (on) => {
+      offered.set(on);
     },
   };
 }

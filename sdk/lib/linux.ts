@@ -31,6 +31,7 @@ import {
 } from "../platform/vendors/wayland/compositor.ts";
 import { waylandWindowHost } from "./linux/internal/wayland-window-host.ts";
 import * as vfs from "../system/files.ts";
+import { notify } from "../system/notify.ts";
 import { mount as mountBackend } from "../system/files/internal/mount-table.ts";
 import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
@@ -39,7 +40,7 @@ import {
   checkImageAbi,
   ensureLinuxImage,
 } from "../system/packages/internal/linux-channel.ts";
-import { readLocalStorage } from "../platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
   selectLinuxService,
   type LinuxKernelService,
@@ -50,6 +51,7 @@ import type { LinuxEngineChoice, NixWasmMode } from "./linux/internal/mode.ts";
 import { lastGuestStatusLine } from "./linux/internal/boot-progress.ts";
 import { liveWriteSizes } from "../system/files/internal/open-write.ts";
 import { ninePVfs } from "../system/files/internal/ninep-vfs.ts";
+import { openReadSource } from "../system/files/internal/open-read-source.ts";
 import { getDevHook } from "../platform/dev-hooks.ts";
 import { acquireResourceLock, type ResourceLock } from "../system/locks.ts";
 import {
@@ -93,6 +95,13 @@ import {
   startNinePRootSession,
   type NinePRootSession,
 } from "./linux/internal/ninep-root-session.ts";
+import {
+  checkSystemOffered,
+  followFirstStart,
+  packagesGone,
+  prepareSystem,
+} from "./linux/internal/system-source.ts";
+import { LinuxStoppedError, unlessStopped } from "./linux/internal/stopped.ts";
 
 function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
   if (readLocalStorage(flag) === "1") console.log(prefix, payload);
@@ -175,6 +184,7 @@ export type LinuxBootProgress =
     }
   | { stage: "saving"; mode: LinuxEngineChoice; written?: number; total?: number }
   | { stage: "ready"; mode: LinuxEngineChoice }
+  | { stage: "stopped"; mode: LinuxEngineChoice }
   | { stage: "error"; mode: LinuxEngineChoice; message: string; fallbackOffered?: boolean };
 
 /**
@@ -198,6 +208,9 @@ export interface KernelServiceOptions {
   ctl?: CtlSeams;
   mode?: () => NixWasmMode;
   onBootProgress?: (progress: LinuxBootProgress) => void;
+  /** A new system does not come up. Answers whether to start it again; the
+   *  signal says that the question is over. */
+  onStartTrouble?: (message: string, closed: AbortSignal) => Promise<boolean>;
   /** 9P2000.L guest root over `appDataFolder("linux")` (#2562).
    *  Enabled by default; pass `false` or set `localStorage["yore.linux.ninepRoot"] = "0"`
    *  to fall back to the legacy state-disk path. */
@@ -205,6 +218,7 @@ export interface KernelServiceOptions {
   /** Optional dependency injection seams for headless unit tests. */
   _ensureLinuxImage?: typeof ensureLinuxImage;
   _bootNixSystem?: (opts: Parameters<typeof bootNixSystem>[0]) => Promise<NixSystemHandle>;
+  _fetch?: typeof fetch;
 }
 export function createKernelService(opts: KernelServiceOptions = {}) {
   let handle: NixSystemHandle | null = null;
@@ -227,6 +241,11 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   let guestFsStop: (() => void) | null = null;
   /** @type {Promise<NixSystemHandle> | null} */
   let bootPromise: Promise<NixSystemHandle> | null = null;
+  /** Ended by a shutdown, for the start that is under way then. */
+  let life = new AbortController();
+  /** What is not said: from a shutdown on that Linux is ready, and after it
+   *  nothing until the next start. Looks at the disk may still be under way. */
+  let unsaid: "ready" | "all" | null = null;
   /** @type {{ id: string, detach(): void } | null} active vnet tap port for the guest NIC */
   let netPort: { id: string; detach(): void } | null = null;
   // Wayland: the resolved Greenfield compositor, held so the virtio_wl bridge's
@@ -253,6 +272,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   let stateLock: ResourceLock | null = null;
   let activeMode: NixWasmMode | null = null;
   let ninepRootSession: NinePRootSession | null = null;
+  let stopFirstStart: (() => void) | null = null;
   let stateDiskBytes = DEFAULT_STATE_DISK_BYTES;
 
   function resolveNinePRoot(): LinuxNinePRootOption {
@@ -283,6 +303,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let flushing: Promise<void> = Promise.resolve();
   const reportBootProgress = (progress: LinuxBootProgress) => {
+    if (unsaid === "all" || unsaid === progress.stage) return;
     try {
       opts.onBootProgress?.(progress);
     } catch {}
@@ -318,6 +339,17 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
 
   function isBootExportPath(path: string) {
     return path.includes(`${linuxRoot()}/boot/`);
+  }
+
+  /** Says once for each published set which of its packages cannot be had. */
+  async function sayPackagesGone(cacheBaseUrl: string) {
+    const key = "yore.linux.packagesChecked";
+    if (readLocalStorage(key) === cacheBaseUrl) return;
+    const gone = await packagesGone(cacheBaseUrl, opts._fetch).catch(() => null);
+    if (!gone) return;
+    writeLocalStorage(key, cacheBaseUrl);
+    if (!gone.length) return;
+    notify(`No longer on the server: ${gone.join(", ")}`, { title: "Linux packages" });
   }
 
   async function reportInstallingProgress(mode: NixWasmMode) {
@@ -417,6 +449,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
 
   function ensureBooted() {
     if (bootPromise) return bootPromise;
+    const { signal: stopped } = life;
+    unsaid = null;
     // The guest mounts the real pc VFS over 9P; the /Ctl desktop-control bridge
     // is a SEPARATE channel over vsock (see the vsock hook below), not a synthetic
     // mount on this VFS anymore. So the engine gets the VFS unwrapped.
@@ -433,12 +467,13 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       reportBootProgress({ stage: "preparing", mode });
       const lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
-        throw new Error("Linux is already running in another tab — close it before starting here.");
+        throw new Error("Linux is running in another tab. Close it there first.");
       }
       stateLock = lock;
 
       const ninepRootCfg = resolveNinePRoot();
       let state = ninepRootCfg.enabled ? null : await loadLinuxState(undefined, mode);
+      stopped.throwIfAborted();
       // A preseeded installation pins the immutable image beneath its journal.
       // Resolve metadata first so channel updates never silently apply an old
       // writable delta to a different ext2 baseline.
@@ -446,7 +481,20 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       const requiredMinAbi = ninepRootCfg.enabled
         ? Math.max(ENGINE_ABI, NINEP_ROOT_MIN_ENGINE_ABI)
         : ENGINE_ABI;
-      const img = await ensureImage({ mode, pinnedSource: state?.base, minAbi: requiredMinAbi });
+      // A download goes on, and is there for the next start.
+      const img = await unlessStopped(stopped, () =>
+        ensureImage({
+          mode,
+          pinnedSource: state?.base,
+          minAbi: requiredMinAbi,
+          ...(ninepRootCfg.enabled
+            ? {
+                beforeDownload: (offer) =>
+                  checkSystemOffered(offer, mode, { ...ninepRootCfg, fetchImpl: opts._fetch }),
+              }
+            : {}),
+        }),
+      );
       const resolvedImageAbi = img.imageAbi ?? img.stateBaseline?.source.minEngine;
       if (resolvedImageAbi != null) {
         checkImageAbi(resolvedImageAbi, { minAbi: requiredMinAbi });
@@ -457,6 +505,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       let stateImage: Uint8Array | undefined;
       let bootCmdline: string | undefined;
       let ninepRootBoot: NinePRootBootOptions | undefined;
+      let firstStart = false;
 
       if (ninepRootCfg.enabled) {
         const startSession = ninepRootCfg.startSession ?? startNinePRootSession;
@@ -468,6 +517,10 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           trustedPublicKeys: ninepRootCfg.trustedPublicKeys,
         });
         const systemPath = ninepRootCfg.system ?? img.stateBaseline?.systemPath;
+        const session = ninepRootSession;
+        firstStart = await unlessStopped(stopped, () =>
+          prepareSystem(session, systemPath, nixCacheUrl, opts._fetch),
+        );
         bootCmdline = ninepRootSession.buildCmdline({
           user: ninepRootCfg.user,
           host: ninepRootCfg.host,
@@ -538,10 +591,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         }
         if (state.base) {
           if (!img.stateBaseline || img.stateBaseline.source.id !== state.base.id) {
-            throw new Error(
-              "The Linux system baseline is missing or does not match this installation. " +
-                "Restore the pinned image or use Reset Linux.",
-            );
+            throw new Error("This Linux system can’t start any more. Use Reset Linux.");
           }
         }
         const resolvedState = state;
@@ -566,6 +616,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
               }
             : undefined,
         );
+        stopped.throwIfAborted();
         await advertiseGuestBootDurability();
 
         // A published guest exports the shared compatibility handoff only after
@@ -641,6 +692,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         initramfsBytes: blobByteLength(initramfs),
       };
       const bootInstalled = ninepRootCfg.enabled ? true : Boolean(state?.installed);
+      stopped.throwIfAborted();
       reportBootProgress({ stage: "starting", mode, installed: bootInstalled });
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
@@ -675,11 +727,14 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         nixCacheBaseUrl: ninepRootCfg.enabled
           ? (ninepRootCfg.nixCacheBaseUrl ?? img.nixCacheBaseUrl ?? undefined)
           : (img.nixCacheBaseUrl ?? undefined),
-        vfs: ninePVfs(guestVfs),
+        vfs: ninePVfs({ openReadSource, ...guestVfs }, (text) => {
+          notify(text, { title: "Linux", timeout: 8000 });
+        }),
         onLog: (t) => {
           if (kernelDebug || getDevHook("__linuxWlDebug")) {
             console.debug("[linux-kernel]", t);
           }
+          if (bootAborted) return;
           if (typeof t === "string") rememberGuestStatus(t);
           if (!bootDone && typeof t === "string" && t.startsWith("[worker error]")) {
             rejectBoot(
@@ -720,6 +775,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         // the desktop.
         vsock: {
           onReady: (device) => {
+            if (bootAborted) return;
             if (opts.ctl) {
               try {
                 ctlVsockStop = serveCtlVsock(device, opts.ctl);
@@ -750,6 +806,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         // AudioContext/worklet only spin up on the first PCM the guest plays.
         snd: {
           onReady: (device) => {
+            if (bootAborted) return;
             try {
               guestAudio = createGuestAudioSink();
               device.setSink(guestAudio.sink);
@@ -770,7 +827,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       );
       let h: NixSystemHandle;
       try {
-        h = await Promise.race([booted, bootFailed]);
+        h = await unlessStopped(stopped, () => Promise.race([booted, bootFailed]));
       } catch (err) {
         bootAborted = true;
         throw err;
@@ -809,7 +866,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         // Best-effort: a vnet/tcpip init failure must degrade to "no guest
         // network", never reject bootPromise (which would look like a boot fail).
         try {
-          if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+          if (!vnet.isEnabled())
+            await unlessStopped(stopped, () => vnet.enable({ persist: false }));
           // Optional frame trace at the guest-NIC boundary (off unless
           // localStorage["yore.linux.netDebug"]="1"); see sdk/lib/linux/internal/net-debug.ts.
           // setLinkUp still targets the real device, so call it on h.net below.
@@ -818,6 +876,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           });
           h.net.setLinkUp(vnet.isEnabled());
         } catch (e) {
+          stopped.throwIfAborted();
           console.warn("[linux] vnet attach failed — guest will have no network:", e);
           h.net.setLinkUp(false);
         }
@@ -827,8 +886,22 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         // consent prompt and brings wan0 up (sdk/system/vnet/internal — on-demand dial, shared by
         // every guest). Nothing Linux-specific to do here.
       }
+      stopped.throwIfAborted();
       if (!ninepRootCfg.enabled) startDiskAutosave();
-      if (bootInstalled && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
+      if (firstStart && ninepRootSession) {
+        stopFirstStart = followFirstStart(ninepRootSession, {
+          onUp: () => {
+            reportBootProgress({ stage: "ready", mode });
+          },
+          onTrouble: async (message, closed) => {
+            const again = await opts.onStartTrouble?.(message, closed);
+            if (!again || closed.aborted) return;
+            await shutdown();
+            await ensureBooted();
+          },
+        });
+      } else if (bootInstalled && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
+      if (img.nixCacheBaseUrl) void sayPackagesGone(img.nixCacheBaseUrl);
       if (!bootInstalled || guestBootDirHidden) {
         try {
           const dec = new TextDecoder();
@@ -841,6 +914,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       return h;
     })();
     const guarded = attempt.catch(async (error: unknown) => {
+      // The shutdown that ended it waits for this, then clears up and says so.
+      if (stopped.aborted) throw new LinuxStoppedError();
       const mode = activeMode ?? opts.mode?.() ?? "mmu";
       reportBootProgress({
         stage: "error",
@@ -1185,8 +1260,15 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
    *  Tabs still attached to a console get a final "[Linux has shut down]"
    *  notice (hangup) — the windows are the Terminal app's, so they stay open. */
   async function shutdown({ releaseLock = true }: { releaseLock?: boolean } = {}) {
+    unsaid = "ready";
+    life.abort(new LinuxStoppedError());
+    life = new AbortController();
+    // A start that is under way ends at its next step, before anything it holds
+    // is given up here.
+    await bootPromise?.catch(() => undefined);
     stopDiskAutosave();
     const h = handle;
+    const stoppedMode = bootPromise ? (activeMode ?? opts.mode?.() ?? "mmu") : null;
     const usingNinePRoot = ninepRootSession != null;
     if (h && stateDiskInstalled && !usingNinePRoot) {
       try {
@@ -1237,6 +1319,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     guestBootDirHidden = false;
     hostBaselineMirror = null;
     bootExportExpected = null;
+    stopFirstStart?.();
+    stopFirstStart = null;
     handle?.kill();
     handle = null;
     try {
@@ -1252,6 +1336,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     activeMode = null;
     stateDiskInstalled = false;
     pendingDiskOverlays = [];
+    if (stoppedMode) reportBootProgress({ stage: "stopped", mode: stoppedMode });
+    unsaid = "all";
     if (activity) {
       activity = null;
       emitActivity();
@@ -1272,7 +1358,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     if (!lock) {
       lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
-        throw new Error("Linux is already running in another tab — close it before resetting.");
+        throw new Error("Linux is running in another tab. Close it there first.");
       }
       stateLock = lock;
     }
@@ -1332,7 +1418,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     if (!lock) {
       lock = await acquireResourceLock(LINUX_LOCK_NAME);
       if (!lock) {
-        throw new Error("Linux is already running in another tab — close it before rolling back.");
+        throw new Error("Linux is running in another tab. Close it there first.");
       }
       stateLock = lock;
     }

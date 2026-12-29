@@ -35,7 +35,8 @@ const MAGIC = [0x59, 0x4d, 0x44, 0x50]; // "YMDP"
 const VERSION = 1;
 const HEADER = 12;
 
-interface IndexRow {
+/** Where a file is in the payload, and what it is. */
+export interface IndexRow {
   readonly path: string;
   readonly kind: "preset" | "texture";
   readonly offset: number;
@@ -92,6 +93,22 @@ export function encodePresetPack(entries: readonly PackEntry[]): Uint8Array {
   return out;
 }
 
+/** A pack's index by itself: what is where in its payload. */
+export function decodePackIndex(json: Uint8Array): readonly IndexRow[] {
+  const rows: unknown = JSON.parse(new TextDecoder().decode(json));
+  if (!Array.isArray(rows) || !rows.every(isIndexRow)) throw new Error("invalid preset pack index");
+  return rows;
+}
+
+export function presetInfo({ path }: IndexRow): PresetInfo {
+  const slash = path.lastIndexOf("/");
+  const file = path.slice(slash + 1);
+  return {
+    name: file.endsWith(".milk") ? file.slice(0, -5) : file,
+    folder: slash < 0 ? "" : path.slice(0, slash),
+  };
+}
+
 /** Reads a buffer made by `encodePresetPack`; throws on a wrong magic, version or a truncated pack. */
 export function decodePresetPack(bytes: Uint8Array): PresetPack {
   if (bytes.length < HEADER || MAGIC.some((m, i) => bytes[i] !== m)) {
@@ -103,8 +120,7 @@ export function decodePresetPack(bytes: Uint8Array): PresetPack {
   const indexLength = view.getUint32(8, true);
   const base = HEADER + indexLength;
   if (base > bytes.length) throw new Error("preset pack index runs past the end");
-  const rows: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(HEADER, base)));
-  if (!Array.isArray(rows) || !rows.every(isIndexRow)) throw new Error("invalid preset pack index");
+  const rows = decodePackIndex(bytes.subarray(HEADER, base));
   const slice = (row: IndexRow): Uint8Array => {
     const start = base + row.offset;
     if (start + row.length > bytes.length) {
@@ -117,14 +133,7 @@ export function decodePresetPack(bytes: Uint8Array): PresetPack {
   const presetRows = rows.filter((r) => r.kind === "preset");
   const decoder = new TextDecoder();
   return {
-    presets: presetRows.map((r) => {
-      const slash = r.path.lastIndexOf("/");
-      const file = r.path.slice(slash + 1);
-      return {
-        name: file.endsWith(".milk") ? file.slice(0, -5) : file,
-        folder: slash < 0 ? "" : r.path.slice(0, slash),
-      };
-    }),
+    presets: presetRows.map(presetInfo),
     presetText(index) {
       const row = itemAt(presetRows, index);
       if (!row) throw new Error(`no preset at index ${String(index)}`);

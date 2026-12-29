@@ -1,7 +1,8 @@
 // Net-fs lobby. Joins the `yore-netfs` Trystero room, broadcasts our
 // a signed `hello` (hostname + pubkey bound to the transport peer id) on join
 // + heartbeat + peer-join, and
-// maintains the host roster.
+// maintains the host roster. On the roster is only who has also proven that key
+// on the connection it is here over (peer-proof.ts); getUnproven has the others.
 //
 // Independent from Buzz — same Trystero singleton, separate room.
 //
@@ -11,10 +12,16 @@
 import { noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import type { InstrumentedRoom as Room } from "../../yorenet/internal/fabric.ts";
+import {
+  installPeerProof,
+  type PeerProof,
+  type Standing,
+} from "../../yorenet/internal/peer-proof.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getIdentity, type NetFsIdentity } from "../identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
-import { ComputerNames } from "./peer-names.ts";
+import { chooseComputers } from "./one-of-a-key.ts";
+import { ComputerNames, unprovenName } from "./peer-names.ts";
 import { emit as busEmit } from "../../bus.ts";
 import {
   ROOM,
@@ -53,23 +60,36 @@ export interface LobbyActions {
 
 interface RosterEntry {
   peerId: string;
+  /** The name it is shown under. */
   hostname: string;
   pubkey: string;
   ts: number;
+}
+
+/** What a signed hello said, whoever passed it on. */
+interface Heard extends RosterEntry {
+  announced: string;
+}
+
+export interface UnprovenEntry {
+  hostname: string;
+  pubkey: string;
+  standing: Exclude<Standing, "waiting" | "proven">;
 }
 
 let room: Room | null = null;
 let actions: LobbyActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null; // installPresenceProtocol's handle ({ announce, stop })
+let proof: PeerProof | null = null;
 let _identity: NetFsIdentity | null = null;
 
 // Kept over stop(): a name stays its first holder's.
 const names = new ComputerNames();
-// peerId → { hostname, pubkey, peerId, ts }
-const roster = new Map<string, RosterEntry>();
-// pubkey → peerId (most-recent connection wins on multi-tab)
-const byPubkey = new Map<string, string>();
+// By peer id. What is asked of it goes through proven().
+const heard = new Map<string, Heard>();
+/** Which computer a key's was the last time (`getRoster`). */
+const chosenPeers = new Map<string, string>();
 const peerLeaveListeners = new Set<(peerId: string) => void>();
 
 export function onPeerLeave(fn: (peerId: string) => void) {
@@ -85,18 +105,99 @@ function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);
 }
 
-export function getRoster() {
-  return [...roster.values()];
+/** Those whose key is proven on the connection there is now. */
+function proven(): Heard[] {
+  const keys = proof?.keys();
+  return keys ? [...heard.values()].filter((rec) => keys.get(rec.peerId) === rec.pubkey) : [];
 }
 
-/** Who the connection `peerId` is, by its signed announcement. A page has one
- *  peer id in every room it joins, so other rooms may ask too. */
-export function findByPeerId(peerId: string) {
-  return roster.get(peerId) ?? null;
+/** The computer of each key. A key may be on several at once: a person who
+ *  brought their profile to another computer, or a page that was opened again
+ *  before the old one was gone. All that is asked of a key (its files, its
+ *  address) goes to one of them, and goes on to it: were it the one heard last,
+ *  each heartbeat would turn a neighbor's open folder into another computer's. */
+export function getRoster(): RosterEntry[] {
+  const chosen = chooseComputers(proven(), chosenPeers);
+  chosenPeers.clear();
+  for (const rec of chosen) chosenPeers.set(rec.pubkey, rec.peerId);
+  return chosen;
 }
 
-export function findPeerByPubkey(pubkey: string) {
-  return byPubkey.get(pubkey) || null;
+/** The key that the other end of `peerId`'s connection has proven to hold, or
+ *  null. A hello says a key, and that is less. */
+export function provenKey(peerId: string): string | null {
+  return proof?.keyOf(peerId) ?? null;
+}
+
+/** How many requests may wait for a proof at once, of one peer and of all; the
+ *  next ones go on as if from somebody unknown. */
+const SETTLING_OF_ONE = 4;
+const SETTLING = 32;
+/** Well before whoever asked gives up (REQ_TIMEOUT_MS): nothing is done after
+ *  they were told that it failed. */
+const SETTLE_MS = 5_000;
+const settling = new Map<string, number>();
+
+/** Waits for a proof that is on its way. A computer may know this one a moment
+ *  before it is known here, and its first request then comes too early. One
+ *  that never speaks of proofs is not waited for. False: whoever asked is gone,
+ *  and `peerId` may be another connection's by now. */
+export async function whenSettled(peerId: string): Promise<boolean> {
+  const asked = proof;
+  if (!asked) return false;
+  if (asked.standing(peerId) !== "waiting" || asked.verdict(peerId) === "old") return true;
+  const mine = settling.get(peerId) ?? 0;
+  let all = 0;
+  for (const count of settling.values()) all += count;
+  if (mine >= SETTLING_OF_ONE || all >= SETTLING) return true;
+  const link = asked.linkOf(peerId);
+  if (link === null) return false;
+  settling.set(peerId, mine + 1);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      asked.whenProven(peerId),
+      new Promise((resolve) => (timer = setTimeout(resolve, SETTLE_MS))),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    const left = (settling.get(peerId) ?? 1) - 1;
+    if (left > 0) settling.set(peerId, left);
+    else settling.delete(peerId);
+  }
+  return proof === asked && asked.linkOf(peerId) === link;
+}
+
+/** Who announced a key here and has not proven it, for a list only: nothing is
+ *  sent to them, and the key and the name are only what they say. */
+export function getUnproven(): UnprovenEntry[] {
+  const known = new Set(proven().map((rec) => rec.pubkey));
+  const out = new Map<string, UnprovenEntry>();
+  for (const { peerId, announced, pubkey } of heard.values()) {
+    if (known.has(pubkey) || out.has(pubkey)) continue;
+    const standing = proof?.standing(peerId) ?? "waiting";
+    if (standing === "waiting") continue;
+    out.set(pubkey, {
+      hostname: unprovenName(announced, pubkey),
+      pubkey,
+      standing: standing === "old" ? "old" : "failed",
+    });
+  }
+  return [...out.values()];
+}
+
+/** Who `peerId` is on this lobby's connection. Another room has connections of
+ *  its own, where somebody else may have the peer id: it takes the name from
+ *  here only when the peer has announced the very key there, and gives a right
+ *  only for a proof on its own connection. */
+export function findByPeerId(peerId: string): RosterEntry | null {
+  const rec = heard.get(peerId);
+  return rec && proof?.keyOf(peerId) === rec.pubkey ? rec : null;
+}
+
+/** The peer id of a key's computer (`getRoster`). */
+export function findPeerByPubkey(pubkey: string): string | null {
+  return getRoster().find((rec) => rec.pubkey === pubkey)?.peerId ?? null;
 }
 
 export function getActions() {
@@ -131,6 +232,18 @@ export async function start() {
     recvIp6: recvIp6,
   };
 
+  proof = installPeerProof(joined, {
+    app: APP_ID,
+    room: ROOM,
+    key: async () => (await getIdentity()).pubkey,
+  });
+  proof.onChange((peerId) => {
+    const rec = heard.get(peerId);
+    if (!rec) return;
+    giveName(rec);
+    notify();
+  });
+
   // Hello broadcast + heartbeat + on-join retries are all handled by
   // the shared presence protocol. We just supply the payload builder
   // and the recv handler.
@@ -155,9 +268,7 @@ export async function start() {
   joined.onPeerLeave((peerId) => {
     for (const fn of peerLeaveListeners) fn(peerId);
     peerEpochs.set(peerId, (peerEpochs.get(peerId) ?? 0) + 1);
-    const rec = roster.get(peerId);
-    roster.delete(peerId);
-    if (rec) refreshPubkeyOwner(rec.pubkey);
+    heard.delete(peerId);
     notify();
   });
 
@@ -181,6 +292,8 @@ export function stop() {
     presence.stop();
     presence = null;
   }
+  proof?.stop();
+  proof = null;
   if (staleSweepTimer) {
     clearInterval(staleSweepTimer);
     staleSweepTimer = null;
@@ -195,8 +308,8 @@ export function stop() {
   room = null;
   actions = null;
   _identity = null;
-  roster.clear();
-  byPubkey.clear();
+  heard.clear();
+  chosenPeers.clear();
   peerEpochs.clear();
   seen.clear();
   warnedSkew.clear();
@@ -210,35 +323,35 @@ async function handleHello(payload: unknown, peerId: string, epoch: number) {
   // but cheap to guard). Self is surfaced in /Neighbors via identity, not
   // the remote roster — see netFS.list + listingPeers().
   if (_identity && p.pubkey === _identity.pubkey) return;
-  const prev = roster.get(peerId);
-  const rec = {
+  const prev = heard.get(peerId);
+  const rec: Heard = {
     peerId,
-    hostname: names.label(p.hostname, p.pubkey, { peerId, own: _identity?.hostname }),
+    announced: p.hostname,
+    hostname: prev?.hostname ?? "",
     pubkey: p.pubkey,
     ts: Date.now(),
   };
-  roster.set(peerId, rec);
-  if (prev?.pubkey && prev.pubkey !== p.pubkey) refreshPubkeyOwner(prev.pubkey);
-  refreshPubkeyOwner(p.pubkey);
+  heard.set(peerId, rec);
+  giveName(rec);
+  // Its Yore may have started to answer, or its key may be another one now.
+  proof?.ask(peerId, p.pubkey);
   if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
 }
 
-function refreshPubkeyOwner(pubkey: string) {
-  let newest: RosterEntry | null = null;
-  for (const rec of roster.values()) {
-    if (rec.pubkey === pubkey && (!newest || rec.ts >= newest.ts)) newest = rec;
-  }
-  if (newest) byPubkey.set(pubkey, newest.peerId);
-  else byPubkey.delete(pubkey);
+/** Only a proven computer takes a name. */
+function giveName(rec: Heard): void {
+  rec.hostname =
+    proof?.keyOf(rec.peerId) === rec.pubkey
+      ? names.label(rec.announced, rec.pubkey, { peerId: rec.peerId, own: _identity?.hostname })
+      : unprovenName(rec.announced, rec.pubkey);
 }
 
 function sweepStale() {
   const now = Date.now();
   let changed = false;
-  for (const [peerId, rec] of Array.from(roster.entries())) {
+  for (const [peerId, rec] of Array.from(heard.entries())) {
     if (now - rec.ts > STALE_MS) {
-      roster.delete(peerId);
-      refreshPubkeyOwner(rec.pubkey);
+      heard.delete(peerId);
       changed = true;
     }
   }

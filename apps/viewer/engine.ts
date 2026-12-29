@@ -124,15 +124,15 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   pages.onLoadError((error) => {
     view.loadingVisible.set(false);
     if (error.reason === "password") showError("This document is password-protected.");
-    else if (error.message) showError(`Couldn't open this PDF — ${error.message}`);
+    else if (error.message) showError(`Couldn’t open this PDF: ${error.message}`);
     else showError("Couldn't open this PDF.");
   });
 
   pages.onPasswordRequest((request) => {
-    const msg = request.retry
-      ? "Incorrect password — try again:"
-      : "This document is password-protected. Enter its password:";
-    void promptDialog(msg, { parent: window, title: "Password required" }).then((pw) => {
+    void promptDialog(
+      request.retry ? "Wrong password. Try again:" : `Password for ${basename(path)}:`,
+      { parent: window, title: "Password", okLabel: "Open", password: true },
+    ).then((pw) => {
       if (pw == null) pages.cancelPassword();
       else pages.password(pw);
     });

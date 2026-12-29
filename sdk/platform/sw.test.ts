@@ -298,7 +298,7 @@ assert.equal(noContentRes.headers.get("Cross-Origin-Resource-Policy"), "cross-or
 `);
 });
 
-test("sw serves media in an origin of its own, with no scripts", async () => {
+test("sw serves media only to be read, shown or played, and never as a page", async () => {
   await runSwScript(`
 ${harnessPreamble()}
 fetchImpl = async () =>
@@ -308,14 +308,49 @@ const sha = "a".repeat(64);
 globalThis.caches = {
   open: async () => ({
     keys: async () => [new Request("https://yore.computer/media/" + sha)],
-    match: async () => stored,
+    match: async () => stored.clone(),
   }),
 };
 for (const path of ["media-proxy?url=https%3A%2F%2Fexample.com%2Fa", "media/" + sha]) {
   const res = await dispatchFetch(new Request("https://yore.computer/" + path)).promise;
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("Content-Security-Policy"), "sandbox");
+  assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
   assert.equal(await res.text(), "<p>page</p>");
+  let fetched = 0;
+  const upstream = fetchImpl;
+  fetchImpl = async () => {
+    fetched++;
+    return upstream();
+  };
+  for (const destination of ["document", "iframe", "frame", "fencedframe", "script", "worker",
+    "sharedworker", "serviceworker", "audioworklet", "paintworklet", "style", "font", "json",
+    "object", "embed", "xslt", "manifest", "report", "something-new"]) {
+    const request = new Request("https://yore.computer/" + path);
+    Object.defineProperty(request, "destination", { value: destination });
+    assert.equal((await dispatchFetch(request).promise).status, 403, destination);
+  }
+  assert.equal(fetched, 0);
+  fetchImpl = upstream;
+  for (const destination of ["", "image", "audio", "video", "track"]) {
+    const request = new Request("https://yore.computer/" + path);
+    Object.defineProperty(request, "destination", { value: destination });
+    assert.equal((await dispatchFetch(request).promise).status, 200, destination || "fetch");
+  }
 }
+`);
+});
+
+test("sw fetches what is elsewhere at one path only", async () => {
+  await runSwScript(`
+${harnessPreamble()}
+const went = [];
+fetchImpl = async (it) => {
+  went.push(typeof it === "string" ? it : it.url);
+  return new Response("x", { status: 200 });
+};
+for (const path of ["sdk/media-proxy", "xmedia-proxy"])
+  await dispatchFetch(new Request("https://yore.computer/" + path + "?url=https%3A%2F%2Fexample.com%2Fa"))?.promise;
+assert.ok(went.every((it) => it.startsWith("https://yore.computer/")), went.join(" "));
 `);
 });

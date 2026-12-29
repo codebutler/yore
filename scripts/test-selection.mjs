@@ -32,7 +32,6 @@ const FULL_SUITE_EXACT = new Set([
   "bun.lockb",
   "bunfig.toml",
   "jsconfig.json",
-  ".github/workflows/ci.yml",
   "scripts/test.mjs",
   "scripts/test-sharded.mjs",
   "scripts/test-selection.mjs",
@@ -163,8 +162,8 @@ const CONTRACT_RULES = [
     targets: ["scripts/lint-config.test.mjs"],
   },
   {
-    match: (f) => f === ".github/workflows/e2e.yml",
-    targets: ["scripts/e2e/check-guest-filter.test.js"],
+    match: (f) => f.startsWith(".github/workflows/"),
+    targets: ["scripts/workflows.test.mjs"],
   },
   {
     match: (f) =>
@@ -691,8 +690,10 @@ export function selectAffectedTests(
   };
 }
 
-/** @param {Record<string, string | undefined>} env */
-function readChangedFilesFromEnv(env) {
+/** The PR's changed files, as ci.yml recorded them; null outside a PR.
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ ok: true, files: string[] } | { ok: false, reason: string } | null} */
+export function readChangedFilesFromEnv(env) {
   const path = env.CI_CHANGED_FILES_PATH;
   if (!path) return null;
   try {
@@ -737,10 +738,10 @@ export function selectTestPlan(requestedArgs, env, options = {}) {
         mode: "full",
         flags,
         paths: requestedPaths,
-        reason: changedSpec.reason ?? "unavailable changed-files list",
+        reason: changedSpec.reason,
       };
     }
-    const result = selectAffectedTests(requestedPaths, changedSpec.files ?? [], root);
+    const result = selectAffectedTests(requestedPaths, changedSpec.files, root);
     if (result.full) {
       return {
         mode: "full",

@@ -16,6 +16,7 @@ import {
   accentColor as accent,
   buttonColor as bgButton,
   foregroundColor as fg,
+  warningColor as warning,
   windowColor as bgWindow,
   signal,
   type Signal,
@@ -387,7 +388,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
   const touch = isTouch();
   const membersOpen = signal(false);
 
-  function memberRow(m: { pubkey: string; screenName?: string }): Box {
+  function memberRow(m: { pubkey: string; screenName?: string; unproven?: string }): Box {
     const av = new Image().lazy().fill().pixelated().w(16).h(16);
     void ownRoomOperation(() =>
       store.identiconUri(m.pubkey, 16).then((uri) => {
@@ -407,12 +408,23 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
       // minW(0) + ellipsis: a long screen name must clip, not widen the row
       // past the pane and hand the list a horizontal scrollbar.
       .child(
-        new Text()
-          .style("inline")
+        new Box()
+          .flexCol()
           .grow()
           .minW(0)
-          .ellipsis()
-          .text(m.screenName || "(unknown)"),
+          .child(new Text().ellipsis().text(m.screenName || "(unknown)"))
+          .children(
+            m.unproven
+              ? [
+                  new Text()
+                    .size(11)
+                    .foreground(warning())
+                    .ellipsis()
+                    .text(m.unproven)
+                    .tooltip(`${m.unproven}. This computer may be somebody else’s.`),
+                ]
+              : [],
+          ),
       );
     if (touch) row.minH(40);
     if (isOp(m.pubkey)) {

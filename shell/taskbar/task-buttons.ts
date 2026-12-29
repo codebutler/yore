@@ -13,6 +13,7 @@ import {
   toggleMaximize,
 } from "../../sdk/system/windows.ts";
 import { APPS, appPath } from "../../sdk/system/apps.ts";
+import { appsLaunching } from "../../sdk/system/apps/internal/launching.ts";
 import { glyphForApp } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { attachPreview } from "./task-preview.ts";
@@ -38,6 +39,7 @@ export const taskButtonsDependencies = {
   canPreview,
   isVertical,
   taskbarEdge,
+  launching: appsLaunching,
   scheduleFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
 } satisfies Omit<
   TaskButtonsDependencies,

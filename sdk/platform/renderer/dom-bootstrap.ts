@@ -13,6 +13,8 @@ import { createBrowserCanvasKitLoader, type CanvasKitLoader } from "./dom/canvas
 import { desktopRoot } from "./dom/window.ts";
 import { createDomWindowRoot, type DomWindowComposition } from "./dom/desktop-window-root.ts";
 import { createDomDesktopCapture } from "./dom/desktop-capture.ts";
+import { domDesktopProbe } from "./dom/dom-renderer.ts";
+import type { DesktopProbe } from "../desktop-probe.ts";
 import { decodeDesktopPng } from "./dom/desktop-image.ts";
 
 /** Browser-owned rendering/input realization; shared runtime owns viewport policy binding. */
@@ -21,6 +23,7 @@ export function bootstrapDomUi(): {
   input: ReturnType<typeof createBrowserDesktopInput>;
   keyboard: BrowserKeyboardComposition;
   capture: ReturnType<typeof createDomDesktopCapture>;
+  probe: DesktopProbe;
   imageDecoder: { decode: typeof decodeDesktopPng };
   loadCanvasKit: CanvasKitLoader;
   scrollY(this: void): number;
@@ -81,6 +84,7 @@ export function bootstrapDomUi(): {
     input: createBrowserDesktopInput(document),
     keyboard: keyboardOwner,
     capture: createDomDesktopCapture(),
+    probe: { at: domDesktopProbe },
     imageDecoder: { decode: decodeDesktopPng },
     loadCanvasKit,
     scrollY: () => window.scrollY,

@@ -6,14 +6,14 @@ export type BootFallbackReason = UnsupportedJspiError | DebianImageUnavailableEr
 /** What to tell the user before offering nix-wasm. */
 export function bootFallbackMessage(reason: BootFallbackReason): string {
   if (reason instanceof UnsupportedJspiError)
-    return "This browser can't run the Debian engine (it needs WebAssembly JSPI: Chrome 137+, Firefox 153+, Safari 27+). Switch to nix-wasm?";
+    return "This browser can’t run Debian. Use nix-wasm instead?";
   const why =
     reason.reason === "unpublished"
-      ? "it hasn't been published yet"
+      ? "is not published yet"
       : reason.reason === "abi"
-        ? "the published image needs a newer Linux engine than this version of Yore has"
-        : "it can't be downloaded and no copy is saved on this computer";
-  return `The Debian system image isn't available right now: ${why}. Use nix-wasm until Linux quits?`;
+        ? "needs a newer version of Yore"
+        : "can’t be downloaded";
+  return `Debian ${why}. Use nix-wasm this time?`;
 }
 
 /**

@@ -140,6 +140,24 @@ describe("9P root worker client & runtime", () => {
     await client.dispose();
   });
 
+  test("a dispose lets the frames before it finish and refuses those after it", async () => {
+    const tree = createMemoryByteTree();
+    const meta = createMemoryMetaStore();
+    const { worker } = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
+    const client = createNinePRootClient({ createWorker: () => worker });
+    await client.init();
+    const version = (tag: number) =>
+      client.handle(encodeP9({ type: P9.Tversion, tag, msize: 262144, version: P9_DOTL_VERSION }));
+
+    const before = [version(1), version(2), version(3)];
+    const disposing = client.dispose();
+    const after = version(4).catch((error: unknown) => error);
+
+    for (const reply of await Promise.all(before)) expect(decodeP9(reply).type).toBe(P9.Rversion);
+    expect(await after).toBeInstanceOf(Error);
+    await disposing;
+  });
+
   test("rejects in-flight calls cleanly if the worker crashes", async () => {
     let release!: () => void;
     const stall = new Promise<void>((resolve) => {

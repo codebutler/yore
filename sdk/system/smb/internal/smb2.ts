@@ -7,6 +7,7 @@
 
 import {
   concatBytes,
+  constantTimeEqual,
   decodeUtf16Le,
   encodeUtf16Le,
   FILE_ATTR,
@@ -29,16 +30,27 @@ function filetimeToMs(ft: bigint): number {
 function writeU64Le(dv: DataView, offset: number, val: bigint): void {
   dv.setBigUint64(offset, val, true);
 }
-import { computeSmb2Signature, sha256 } from "./crypto.ts";
+import { computeSmb2Signature } from "./crypto.ts";
 import {
   buildNtlmChallenge,
+  checkNtlmAuthenticate,
   encodeSpnegoNegTokenResp,
   encodeSpnegoServerInit,
+  ntlmFirstSignature,
   OID_NTLMSSP,
   parseNtlmMessage,
   SPNEGO_STATE,
   unwrapSpnegoOrRawNtlm,
 } from "./ntlm.ts";
+import {
+  preauthNext,
+  PREAUTH_START,
+  sealedFor,
+  smb3Keys,
+  smb3Opener,
+  smb3Sealer,
+  SMB3_CIPHER_AES128_GCM,
+} from "./smb3-keys.ts";
 import { parseUncSharePath } from "./names.ts";
 import { handleSrvsvcPdu, STYPE, type RpcShareInfo } from "./rpc.ts";
 import {
@@ -143,6 +155,8 @@ export const SMB2_SHARE_TYPE = {
 export const SMB2_SHAREFLAG = {
   MANUAL_CACHING: 0x00000000,
   NO_CACHING: 0x00000030,
+  /** "The server requires encryption of remote file access messages on this share." */
+  ENCRYPT_DATA: 0x00008000,
 } as const;
 
 /** [MS-SMB2] Section 2.2.15 & 2.2.16 CLOSE Flags. */
@@ -190,11 +204,13 @@ export const FILE_INFO_CLASS = {
   NAMES: 0x0c,
   DISPOSITION: 0x0d,
   POSITION: 0x0e,
+  FULL_EA: 0x0f,
   MODE: 0x10,
   ALIGNMENT: 0x11,
   ALL: 0x12,
   ALLOCATION: 0x13,
   END_OF_FILE: 0x14,
+  ALTERNATE_NAME: 0x15,
   STREAM: 0x16,
   NETWORK_OPEN: 0x22,
   ATTRIBUTE_TAG: 0x23,
@@ -542,16 +558,25 @@ function encodeSingleDirEntry(infoClass: number, e: SmbFileStat, fileIndex: numb
   return out;
 }
 
-/** Decode a directory listing buffer returned by QUERY_DIRECTORY (used by SMB2 client). */
+/** A name on a disk has 255 letters at most. */
+const MAX_NAME_BYTES = 510;
+
+/** Decode a directory listing buffer returned by QUERY_DIRECTORY (used by SMB2
+ *  client). One that is damaged is an error: a part of it would look like the
+ *  whole. */
 export function parseDirectoryEntries(infoClass: number, buf: Uint8Array): SmbFileStat[] {
   const out: SmbFileStat[] = [];
-  let off = 0;
-  while (off + 12 <= buf.length) {
+  const damaged = () => new RangeError("The list of files is damaged");
+  if (!buf.length) return out;
+  for (let off = 0; ; ) {
+    if (off + 12 > buf.length) throw damaged();
     const dv = new DataView(buf.buffer, buf.byteOffset + off, buf.length - off);
     const nextOffset = dv.getUint32(0, true);
+    let end: number;
     if (infoClass === FILE_INFO_CLASS.NAMES) {
       const nameLen = dv.getUint32(8, true);
-      if (off + 12 + nameLen > buf.length) break;
+      end = 12 + nameLen;
+      if (nameLen > MAX_NAME_BYTES || off + end > buf.length) throw damaged();
       const name = decodeUtf16Le(buf.subarray(off + 12, off + 12 + nameLen));
       out.push({
         name,
@@ -575,14 +600,15 @@ export function parseDirectoryEntries(infoClass: number, buf: Uint8Array): SmbFi
         fixedSize = 104;
         idOff = 96;
       }
-      if (off + fixedSize > buf.length) break;
+      if (off + fixedSize > buf.length) throw damaged();
       const createdMs = filetimeToMs(dv.getBigUint64(8, true));
       const modifiedMs = filetimeToMs(dv.getBigUint64(24, true));
       const size = Number(dv.getBigUint64(40, true));
       const allocationSize = Number(dv.getBigUint64(48, true));
       const attributes = dv.getUint32(56, true);
       const nameLen = dv.getUint32(60, true);
-      if (off + fixedSize + nameLen > buf.length) break;
+      end = fixedSize + nameLen;
+      if (nameLen > MAX_NAME_BYTES || off + end > buf.length) throw damaged();
       const name = decodeUtf16Le(buf.subarray(off + fixedSize, off + fixedSize + nameLen));
       const indexNumber = idOff >= 0 ? dv.getBigUint64(idOff, true) : 0n;
       out.push({
@@ -596,11 +622,11 @@ export function parseDirectoryEntries(infoClass: number, buf: Uint8Array): SmbFi
         indexNumber,
       });
     }
-    if (nextOffset === 0) break;
-    if (off + nextOffset <= off) break;
+    if (nextOffset === 0) return out;
+    // The next one begins behind this one, never in it.
+    if (nextOffset < end) throw damaged();
     off += nextOffset;
   }
-  return out;
 }
 
 /** [MS-FSCC] §2.5.9 FileFsVolumeInformation. */
@@ -629,6 +655,17 @@ export function encodeFsSizeInfo(totalBytes: number, freeBytes: number): Uint8Ar
   dv.setUint32(16, sectorsPerUnit, true);
   dv.setUint32(20, bytesPerSector, true);
   return out;
+}
+
+/** What FileFsFullSizeInformation says, in bytes: `free` for this user. */
+export function parseFsFullSizeInfo(buf: Uint8Array): { total: number; free: number } | null {
+  if (buf.length < 32) return null;
+  const dv = new DataView(buf.buffer, buf.byteOffset, 32);
+  const unit = dv.getUint32(24, true) * dv.getUint32(28, true);
+  return {
+    total: Number(dv.getBigUint64(0, true)) * unit,
+    free: Number(dv.getBigUint64(8, true)) * unit,
+  };
 }
 
 /** [MS-FSCC] §2.5.4 FileFsFullSizeInformation (32 bytes). */
@@ -719,6 +756,8 @@ export function buildSmb2NegotiateRequest(opts: {
   readonly messageId: bigint;
   readonly clientGuid: Uint8Array;
   readonly dialects?: readonly number[];
+  /** Ways to seal messages that it knows (from 3.1.1 on). */
+  readonly ciphers?: readonly number[];
 }): Uint8Array {
   const dialects = opts.dialects ?? [
     SMB2_DIALECT.V202,
@@ -749,6 +788,10 @@ export function buildSmb2NegotiateRequest(opts: {
     preauthData.set(salt, 6);
     negCtxBlock = encodeNegotiateContext(SMB2_NEG_CTX.PREAUTH_INTEGRITY_CAPABILITIES, preauthData);
     negCtxCount = 1;
+    if (opts.ciphers) {
+      negCtxBlock = withCiphers(negCtxBlock, opts.ciphers);
+      negCtxCount = 2;
+    }
   }
 
   const body = new Uint8Array(36 + dialectBytesLen + paddingLen + negCtxBlock.length);
@@ -757,7 +800,9 @@ export function buildSmb2NegotiateRequest(opts: {
   dv.setUint16(2, dialects.length, true); // DialectCount
   dv.setUint16(4, SMB2_SECURITY_MODE.SIGNING_ENABLED, true);
   dv.setUint16(6, 0, true); // Reserved
-  dv.setUint32(8, SMB2_GLOBAL_CAP.LARGE_MTU, true);
+  // (Samba goes by this, whatever the contexts say.)
+  const canSeal = has311 && opts.ciphers ? SMB2_GLOBAL_CAP.ENCRYPTION : 0;
+  dv.setUint32(8, SMB2_GLOBAL_CAP.LARGE_MTU | canSeal, true);
   body.set(opts.clientGuid.subarray(0, 16), 12);
   if (has311) {
     dv.setUint32(28, negCtxOffset, true);
@@ -788,6 +833,20 @@ function encodeNegotiateContext(contextType: number, data: Uint8Array): Uint8Arr
   return out;
 }
 
+/** Negotiate contexts, and one more: ENCRYPTION_CAPABILITIES
+ *  ([MS-SMB2] §2.2.3.1.2). */
+function withCiphers(contexts: Uint8Array, ciphers: readonly number[]): Uint8Array {
+  const data = new Uint8Array(2 + ciphers.length * 2);
+  const dv = new DataView(data.buffer);
+  dv.setUint16(0, ciphers.length, true); // CipherCount
+  ciphers.forEach((cipher, i) => {
+    dv.setUint16(2 + i * 2, cipher, true);
+  });
+  const first = new Uint8Array(align8(contexts.length));
+  first.set(contexts);
+  return concatBytes(first, encodeNegotiateContext(SMB2_NEG_CTX.ENCRYPTION_CAPABILITIES, data));
+}
+
 export interface ParsedSmb2NegotiateResponse {
   readonly securityMode: number;
   readonly dialectRevision: number;
@@ -797,6 +856,8 @@ export interface ParsedSmb2NegotiateResponse {
   readonly maxReadSize: number;
   readonly maxWriteSize: number;
   readonly securityBuffer: Uint8Array;
+  /** The one way to seal messages the server chose, if it did (3.1.1). */
+  readonly ciphers: readonly number[];
 }
 
 /** Parse an SMB2 NEGOTIATE Response ([MS-SMB2] §2.2.4). */
@@ -819,7 +880,32 @@ export function parseSmb2NegotiateResponse(packet: Uint8Array): ParsedSmb2Negoti
     maxReadSize: dv.getUint32(32, true),
     maxWriteSize: dv.getUint32(36, true),
     securityBuffer: secBuf,
+    ciphers:
+      dv.getUint16(4, true) === SMB2_DIALECT.V311
+        ? ciphersIn(packet, dv.getUint32(60, true), dv.getUint16(6, true))
+        : [],
   };
+}
+
+/** What VALIDATE_NEGOTIATE_INFO says again of a NEGOTIATE request, as it was sent
+ *  ([MS-SMB2] §2.2.31.4): Capabilities, Guid, SecurityMode, DialectCount and
+ *  Dialects. */
+export function negotiateInfoAsked(request: Uint8Array): Uint8Array {
+  const body = request.subarray(SMB2_HEADER_SIZE);
+  const count = new DataView(body.buffer, body.byteOffset).getUint16(2, true);
+  return concatBytes(
+    body.subarray(8, 28),
+    body.subarray(4, 6),
+    body.subarray(2, 4),
+    body.subarray(36, 36 + count * 2),
+  );
+}
+
+/** The same of the server's answer (§2.2.32.6): Capabilities, Guid,
+ *  SecurityMode and Dialect. */
+export function negotiateInfoAnswered(answer: Uint8Array): Uint8Array {
+  const body = answer.subarray(SMB2_HEADER_SIZE);
+  return concatBytes(body.subarray(24, 28), body.subarray(8, 24), body.subarray(2, 6));
 }
 
 /** Build an SMB2 SESSION_SETUP Request ([MS-SMB2] §2.2.5). */
@@ -1214,6 +1300,27 @@ export function buildSmb2SetInfoRequest(opts: {
   return concatBytes(hdr, body);
 }
 
+/** Build an SMB2 FLUSH Request ([MS-SMB2] §2.2.17). */
+export function buildSmb2FlushRequest(opts: {
+  readonly messageId: bigint;
+  readonly sessionId: bigint;
+  readonly treeId: number;
+  readonly fileId: Smb2FileId;
+}): Uint8Array {
+  const body = new Uint8Array(24);
+  const dv = new DataView(body.buffer);
+  dv.setUint16(0, 24, true); // StructureSize
+  writeFileId(dv, 8, opts.fileId);
+  const hdr = encodeSmb2Header({
+    command: SMB2_CMD.FLUSH,
+    creditRequest: 1,
+    messageId: opts.messageId,
+    sessionId: opts.sessionId,
+    treeId: opts.treeId,
+  });
+  return concatBytes(hdr, body);
+}
+
 /** Build an SMB2 QUERY_INFO Request ([MS-SMB2] §2.2.37). */
 export function buildSmb2QueryInfoRequest(opts: {
   readonly messageId: bigint;
@@ -1324,6 +1431,8 @@ export interface SmbServerBackend {
     readonly desiredAccess: number;
     readonly createDisposition: number;
     readonly createOptions: number;
+    /** What others may do with it meanwhile; anything when it is not said. */
+    readonly shareAccess?: number;
   }): Promise<OpenHandleResult>;
 
   read(handleId: number, offset: number, length: number): Promise<Uint8Array>;
@@ -1342,8 +1451,28 @@ export interface SmbServerBackend {
     serverName: string | null,
     shareName: string,
   ): Promise<{ readonly totalBytes: number; readonly freeBytes: number }>;
+  /** Locks parts of a file for one that has it open, and lets go of them. */
+  lock?(handleId: number, parts: readonly SmbLock[]): Promise<void>;
+  /** Put what was written so far into the file; fails when that can't be done. */
+  flush(handleId: number): Promise<void>;
   closeHandle(handleId: number, abort?: boolean): Promise<SmbFileStat | null>;
   closeSession(ownerSession: string, abortWrites: boolean): Promise<void>;
+}
+
+/** One part of a file in a LOCK request. */
+export interface SmbLock {
+  readonly from: number;
+  readonly length: number;
+  readonly kind: "shared" | "exclusive" | "unlock";
+}
+
+/** Who may in, where not everybody is a guest. */
+export interface SmbDoor {
+  /** What is kept of the password of `user` (`ntPasswordHash`); null when there
+   *  is no such user. */
+  passwordOf(user: string): Uint8Array | null;
+  /** Somebody was refused: waits before they hear it. */
+  refused(): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1357,7 +1486,22 @@ interface Smb2Session {
   isGuest: boolean;
   isAnonymous: boolean;
   serverChallenge: Uint8Array;
-  signingKey: Uint8Array | null;
+  /** 3.1.1: the hash over all that was said to make the session. */
+  preauth: Uint8Array | null;
+  /** The first and second message of NTLM, and the list they came from. */
+  offered: { negotiate: Uint8Array; challenge: Uint8Array } | null;
+  mechList: Uint8Array | null;
+  /** Null for a guest, who has none. */
+  keys: SessionKeys | null;
+}
+
+interface SessionKeys {
+  readonly signing: Uint8Array;
+  /** Set when everything of the session is sealed. */
+  readonly sealed: {
+    open(message: Uint8Array): Promise<Uint8Array | null>;
+    seal(message: Uint8Array): Promise<Uint8Array>;
+  } | null;
 }
 
 interface Smb2Tree {
@@ -1380,10 +1524,29 @@ interface Smb2Open {
   readonly desiredAccess: number;
   deletePending: boolean;
   dirQueriedOnce: boolean;
+  /** Entries of a listing that did not fit into the last answer. */
+  dirLeft: readonly SmbFileStat[];
   pipeOutQueue: Uint8Array[];
 }
 
+/** How much one message reads or writes: of a guest, and of somebody known on a
+ *  connection that numbers large messages by their size. */
 const MAX_IO_SIZE = 65536;
+const LARGE_IO_SIZE = 1024 * 1024;
+/** How many messages a client may have under way. */
+const GUEST_CREDITS = 64;
+const CREDITS = 512;
+/** After this many wrong passwords the connection ends. */
+const MOST_REFUSALS = 5;
+/** How many who have not said a password yet one connection keeps in mind. */
+const MOST_PENDING = 4;
+/** What may be said before anybody is in. */
+const BEFORE_A_SESSION: ReadonlySet<number> = new Set([
+  SMB2_CMD.NEGOTIATE,
+  SMB2_CMD.SESSION_SETUP,
+  SMB2_CMD.ECHO,
+  SMB2_CMD.CANCEL,
+]);
 const SUPPORTED_DIALECTS = [
   SMB2_DIALECT.V311,
   SMB2_DIALECT.V302,
@@ -1392,13 +1555,20 @@ const SUPPORTED_DIALECTS = [
   SMB2_DIALECT.V202,
 ] as const;
 
+/** The newest of `offered` that is spoken here; 0 for none. */
+const bestDialect = (offered: ReadonlySet<number>): number =>
+  SUPPORTED_DIALECTS.find((dialect) => offered.has(dialect)) ?? 0;
+
+/** How many messages come as one. */
+const MOST_TOGETHER = 32;
+
 export class Smb2ServerConnection {
   readonly #backend: SmbServerBackend;
   readonly #connId: string;
   readonly #calledServerName: string | null;
 
   #dialect = 0;
-  #securityMode = SMB2_SECURITY_MODE.SIGNING_ENABLED;
+  #securityMode: number = SMB2_SECURITY_MODE.SIGNING_ENABLED;
   #capabilities = 0;
   #nextSessionId = 1n;
   #nextTreeId = 1;
@@ -1406,21 +1576,48 @@ export class Smb2ServerConnection {
   readonly #sessions = new Map<bigint, Smb2Session>();
   readonly #trees = new Map<number, Smb2Tree>();
   readonly #opens = new Map<bigint, Smb2Open>();
-  /** SMB 3.1.1 PreauthIntegrityHashValue (SHA-512 running transcript, 64 bytes). */
-  #preauthHash: Uint8Array | null = null;
+  /** Who may in; null where everybody is a guest. */
+  readonly #door: SmbDoor | null;
+  /** 3.1.1: the hash over how the connection began. */
+  #preauth: Uint8Array | null = null;
+  /** What the client said of itself then: capabilities, GUID, how it signs. */
+  #said: Uint8Array | null = null;
+  /** Sealing was agreed on: every session is sealed. */
+  #sealing = false;
+  #refusals = 0;
+  /** With a door: the numbers a message may have, each of them once, and the
+   *  next to be granted. A message heard a second time was not sent again by who
+   *  wrote it. */
+  readonly #numbers = new Set<bigint>([0n]);
+  #nextNumber = 1n;
+  /** Set once the connection must end after the answer. */
+  isOver = false;
 
   constructor(opts: {
     readonly backend: SmbServerBackend;
     readonly connId: string;
     readonly calledServerName?: string | null;
+    readonly door?: SmbDoor | null;
   }) {
     this.#backend = opts.backend;
+    this.#door = opts.door ?? null;
+    if (this.#door)
+      this.#securityMode = SMB2_SECURITY_MODE.SIGNING_ENABLED | SMB2_SECURITY_MODE.SIGNING_REQUIRED;
     this.#connId = opts.connId;
     this.#calledServerName = opts.calledServerName ?? null;
   }
 
   get dialect(): number {
     return this.#dialect;
+  }
+
+  /** Whether anybody has come in. */
+  get isIn(): boolean {
+    return Array.from(this.#sessions.values()).some(({ authenticated }) => authenticated);
+  }
+
+  get #maxIo(): number {
+    return this.#door && this.#dialect >= SMB2_DIALECT.V210 ? LARGE_IO_SIZE : MAX_IO_SIZE;
   }
 
   /**
@@ -1434,6 +1631,9 @@ export class Smb2ServerConnection {
     const has202 = dialects.includes("SMB 2.002");
     if (!hasWildcard && !has202) return null;
 
+    // It stands for message 0, and its answer grants the next.
+    if (!this.#take(0n, 1)) return null;
+    this.#grant(1);
     const chosen = hasWildcard ? SMB2_DIALECT.WILDCARD : SMB2_DIALECT.V202;
     this.#dialect = chosen;
     this.#capabilities = hasWildcard ? SMB2_GLOBAL_CAP.LARGE_MTU : 0;
@@ -1446,6 +1646,92 @@ export class Smb2ServerConnection {
     });
   }
 
+  /** Answers one message, sealed or not. */
+  async handleMessage(message: Uint8Array): Promise<Uint8Array | null> {
+    if (this.isOver) return null;
+    const sealedAs = sealedFor(message);
+    if (sealedAs === null) return this.#answer(message, null);
+    const sealed = this.#sessions.get(sealedAs)?.keys?.sealed;
+    const opened = await sealed?.open(message);
+    if (!sealed || !opened) {
+      this.isOver = true;
+      return null;
+    }
+    const answer = await this.#answer(opened, sealedAs);
+    return answer && sealed.seal(answer);
+  }
+
+  /** Why a request is not heard: it is not of a session, or somebody else may
+   *  have written it. Null when it is. */
+  async #refusal(
+    request: { readonly hdr: Smb2Header; readonly slice: Uint8Array },
+    sessionId: bigint,
+    sealedAs: bigint | null,
+  ): Promise<number | null> {
+    if (BEFORE_A_SESSION.has(request.hdr.command)) return null;
+    const session = this.#sessions.get(sessionId);
+    if (!session?.authenticated) return NTSTATUS.USER_SESSION_DELETED;
+    if (!session.keys) return null;
+    const isTheirs =
+      sealedAs !== null
+        ? sessionId === sealedAs
+        : !session.keys.sealed &&
+          (request.hdr.flags & SMB2_FLAG.SIGNED) !== 0 &&
+          constantTimeEqual(
+            await computeSmb2Signature(this.#dialect, session.keys.signing, request.slice),
+            request.slice.subarray(48, SMB2_HEADER_SIZE),
+          );
+    if (isTheirs) return null;
+    this.isOver = true;
+    return NTSTATUS.ACCESS_DENIED;
+  }
+
+  /** `isOver` as it is now, for who has looked at it before a wait. */
+  #hasEnded(): boolean {
+    return this.isOver;
+  }
+
+  /** Uses up the numbers of a message; false when one of them was used before,
+   *  or never granted. */
+  #take(first: bigint, count: number): boolean {
+    if (!this.#door) return true;
+    const numbers = Array.from({ length: count }, (_, i) => first + BigInt(i));
+    return (
+      numbers.every((number) => this.#numbers.has(number)) &&
+      numbers.every((number) => this.#numbers.delete(number))
+    );
+  }
+
+  #grant(count: number): void {
+    if (!this.#door) return;
+    for (let i = 0; i < count; i++) this.#numbers.add(this.#nextNumber++);
+  }
+
+  /** How many numbers a message takes: one for each 64 KiB it moves. */
+  #charge(hdr: Smb2Header): number {
+    return this.#dialect === SMB2_DIALECT.V202 ? 1 : Math.max(1, hdr.creditCharge);
+  }
+
+  /** What is wrong with a request's place among others. */
+  #misplaced({ hdr, slice }: { hdr: Smb2Header; slice: Uint8Array }, count: number): number | null {
+    if (!this.#door) return null;
+    // How a connection begins is said one at a time: the answer to a wrong
+    // password must be waited for.
+    if (count > 1 && (hdr.command === SMB2_CMD.SESSION_SETUP || hdr.command === SMB2_CMD.NEGOTIATE))
+      return NTSTATUS.INVALID_PARAMETER;
+    if (
+      (hdr.command === SMB2_CMD.READ || hdr.command === SMB2_CMD.WRITE) &&
+      slice.length >= SMB2_HEADER_SIZE + 8
+    ) {
+      const length = new DataView(slice.buffer, slice.byteOffset).getUint32(
+        SMB2_HEADER_SIZE + 4,
+        true,
+      );
+      if (length > this.#charge(hdr) * MAX_IO_SIZE) return NTSTATUS.INVALID_PARAMETER;
+    }
+    return null;
+  }
+
   /**
    * Process one SMB2 message (possibly a compounded chain via `NextCommand`).
    *
@@ -1454,7 +1740,7 @@ export class Smb2ServerConnection {
    * 0, the server MUST process the received request as a compounded series of
    * requests."
    */
-  async handleMessage(frame: Uint8Array): Promise<Uint8Array | null> {
+  async #answer(frame: Uint8Array, sealedAs: bigint | null): Promise<Uint8Array | null> {
     const requests: Array<{ hdr: Smb2Header; slice: Uint8Array }> = [];
     let offset = 0;
 
@@ -1468,8 +1754,12 @@ export class Smb2ServerConnection {
       offset = end;
     }
     if (requests.length === 0) return null;
+    if (requests.length > MOST_TOGETHER) {
+      this.isOver = true;
+      return null;
+    }
 
-    const responses: Uint8Array[] = [];
+    const responses: { packet: Uint8Array; signing: Uint8Array | null }[] = [];
     // [MS-SMB2] §3.3.5.2.7.2:
     // "For the first operation, the identifiers for FileId, SessionId, and
     // TreeId MUST be taken from the received operation. For every subsequent
@@ -1481,7 +1771,7 @@ export class Smb2ServerConnection {
     let compoundFileId: Smb2FileId | null = null;
     let prevFailedStatus: number | null = null;
 
-    for (let i = 0; i < requests.length; i++) {
+    for (let i = 0; i < requests.length && !this.isOver; i++) {
       const req = requests[i];
       if (!req) break;
       const isRelated = (req.hdr.flags & SMB2_FLAG.RELATED_OPERATIONS) !== 0;
@@ -1497,20 +1787,40 @@ export class Smb2ServerConnection {
         fileId: Smb2FileId | null;
       };
 
-      if (isRelated && i > 0 && prevFailedStatus !== null) {
+      // (One that logs off is answered with the key it had.)
+      const keysBefore = this.#sessions.get(effSessionId)?.keys;
+      const refused = await this.#refusal(req, effSessionId, sealedAs);
+      // (Refusing one can end the connection. One that cancels another has the
+      // number of that.)
+      if (
+        !this.#hasEnded() &&
+        req.hdr.command !== SMB2_CMD.CANCEL &&
+        !this.#take(req.hdr.messageId, this.#charge(req.hdr))
+      ) {
+        this.isOver = true;
+        break;
+      }
+      const failed =
+        refused ??
+        (isRelated && i > 0 ? prevFailedStatus : null) ??
+        this.#misplaced(req, requests.length);
+      const credits = this.#credits(req.hdr);
+      if (failed !== null && req.hdr.command === SMB2_CMD.CANCEL) continue;
+      if (failed !== null) {
         // [MS-SMB2] §3.3.5.2.7.2: propagate failure of previous related op.
         const errHdr = encodeSmb2Header({
           command: req.hdr.command,
-          status: prevFailedStatus,
-          creditResponse: Math.max(1, req.hdr.creditRequest),
-          flags: SMB2_FLAG.SERVER_TO_REDIR | SMB2_FLAG.RELATED_OPERATIONS,
+          status: failed,
+          creditResponse: credits,
+          flags:
+            SMB2_FLAG.SERVER_TO_REDIR | (isRelated && i > 0 ? SMB2_FLAG.RELATED_OPERATIONS : 0),
           messageId: req.hdr.messageId,
           sessionId: effSessionId,
           treeId: effTreeId,
         });
         res = {
           packet: concatBytes(errHdr, encodeSmb2ErrorBody()),
-          status: prevFailedStatus,
+          status: failed,
           sessionId: effSessionId,
           treeId: effTreeId,
           fileId: effFileId,
@@ -1521,6 +1831,7 @@ export class Smb2ServerConnection {
           sessionId: effSessionId,
           treeId: effTreeId,
           compoundFileId: effFileId,
+          credits,
         });
       }
 
@@ -1532,11 +1843,16 @@ export class Smb2ServerConnection {
           ? null
           : res.status;
 
-      if (res.packet) responses.push(res.packet);
+      if (!res.packet) continue;
+      // What makes a session is signed too, with the key that comes of it.
+      const signs =
+        sealedAs === null &&
+        ((req.hdr.flags & SMB2_FLAG.SIGNED) !== 0 || req.hdr.command === SMB2_CMD.SESSION_SETUP);
+      const keys = this.#sessions.get(res.sessionId)?.keys ?? keysBefore;
+      responses.push({ packet: res.packet, signing: (signs && keys?.signing) || null });
     }
 
     if (responses.length === 0) return null;
-    if (responses.length === 1) return responses[0] ?? null;
 
     // [MS-SMB2] §3.3.5.2.7.2:
     // "When all operations are complete, the responses SHOULD be compounded
@@ -1545,14 +1861,19 @@ export class Smb2ServerConnection {
     // Flags field of the SMB2 header of all responses except the first one."
     const aligned: Uint8Array[] = [];
     for (let i = 0; i < responses.length; i++) {
-      const pkt = responses[i];
-      if (!pkt) continue;
+      const response = responses[i];
+      if (!response) continue;
+      const { packet: pkt, signing } = response;
       const isLast = i === responses.length - 1;
       const paddedLen = isLast ? pkt.length : align8(pkt.length);
       const copy = new Uint8Array(paddedLen);
       copy.set(pkt, 0);
       const dv = new DataView(copy.buffer);
       if (!isLast) dv.setUint32(20, paddedLen, true); // NextCommand
+      if (signing) {
+        dv.setUint32(16, (dv.getUint32(16, true) | SMB2_FLAG.SIGNED) >>> 0, true);
+        copy.set(await computeSmb2Signature(this.#dialect, signing, copy), 48);
+      }
       aligned.push(copy);
     }
     return concatBytes(...aligned);
@@ -1573,6 +1894,17 @@ export class Smb2ServerConnection {
     this.#sessions.clear();
   }
 
+  /** How many messages more a client is granted with an answer. */
+  #credits(header: Smb2Header): number {
+    if (!this.#door)
+      return Math.max(1, header.creditCharge, Math.min(header.creditRequest, GUEST_CREDITS));
+    if (header.command === SMB2_CMD.CANCEL) return 0;
+    const wanted = header.command === SMB2_CMD.NEGOTIATE ? 1 : Math.max(1, header.creditRequest);
+    const granted = Math.min(wanted, CREDITS - this.#numbers.size);
+    this.#grant(granted);
+    return granted;
+  }
+
   async #dispatchSingle(
     hdr: Smb2Header,
     packet: Uint8Array,
@@ -1581,6 +1913,7 @@ export class Smb2ServerConnection {
       readonly sessionId: bigint;
       readonly treeId: number;
       readonly compoundFileId: Smb2FileId | null;
+      readonly credits: number;
     },
   ): Promise<{
     packet: Uint8Array | null;
@@ -1592,7 +1925,7 @@ export class Smb2ServerConnection {
     const body = packet.subarray(SMB2_HEADER_SIZE);
     const baseFlags =
       SMB2_FLAG.SERVER_TO_REDIR | (ctx.isRelated ? SMB2_FLAG.RELATED_OPERATIONS : 0);
-    const credits = Math.max(1, Math.min(hdr.creditRequest || 1, 64));
+    const { credits } = ctx;
 
     const makeReply = (
       status: number,
@@ -1614,34 +1947,13 @@ export class Smb2ServerConnection {
       return { packet: concatBytes(rHdr, respBody), status, sessionId, treeId, fileId };
     };
 
-    const signIfNeeded = async (result: {
-      packet: Uint8Array | null;
-      status: number;
-      sessionId: bigint;
-      treeId: number;
-      fileId: Smb2FileId | null;
-    }) => {
-      // Sign response if the request was signed and the session has a signing key.
-      const sess = this.#sessions.get(result.sessionId);
-      if (result.packet && (hdr.flags & SMB2_FLAG.SIGNED) !== 0 && sess?.signingKey) {
-        new DataView(result.packet.buffer, result.packet.byteOffset).setUint32(
-          16,
-          (baseFlags | SMB2_FLAG.SIGNED) >>> 0,
-          true,
-        );
-        const sig = await computeSmb2Signature(this.#dialect, sess.signingKey, result.packet);
-        result.packet.set(sig, 48);
-      }
-      return result;
-    };
-
     try {
       switch (hdr.command) {
         case SMB2_CMD.NEGOTIATE:
           return await this.#handleNegotiate(hdr, packet, body);
 
         case SMB2_CMD.SESSION_SETUP:
-          return this.#handleSessionSetup(hdr, packet, body, baseFlags, credits);
+          return await this.#handleSessionSetup(hdr, packet, body, baseFlags, credits);
 
         case SMB2_CMD.LOGOFF: {
           const sess = this.#sessions.get(ctx.sessionId);
@@ -1661,20 +1973,16 @@ export class Smb2ServerConnection {
           }
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
+          return makeReply(NTSTATUS.SUCCESS, resp);
         }
 
         case SMB2_CMD.TREE_CONNECT:
-          return await signIfNeeded(
-            await this.#handleTreeConnect(hdr, packet, body, ctx.sessionId, makeReply),
-          );
+          return await this.#handleTreeConnect(hdr, packet, body, ctx.sessionId, makeReply);
 
         case SMB2_CMD.TREE_DISCONNECT: {
           const tree = this.#trees.get(ctx.treeId);
           if (!tree || tree.sessionId !== ctx.sessionId) {
-            return await signIfNeeded(
-              makeReply(NTSTATUS.NETWORK_NAME_DELETED, encodeSmb2ErrorBody()),
-            );
+            return makeReply(NTSTATUS.NETWORK_NAME_DELETED, encodeSmb2ErrorBody());
           }
           for (const [fid, open] of this.#opens) {
             if (open.treeId !== tree.id) continue;
@@ -1686,61 +1994,60 @@ export class Smb2ServerConnection {
           this.#trees.delete(tree.id);
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
+          return makeReply(NTSTATUS.SUCCESS, resp);
         }
 
         case SMB2_CMD.CREATE:
-          return await signIfNeeded(
-            await this.#handleCreate(packet, body, ctx.sessionId, ctx.treeId, makeReply),
-          );
+          return await this.#handleCreate(packet, body, ctx.sessionId, ctx.treeId, makeReply);
 
         case SMB2_CMD.CLOSE:
-          return await signIfNeeded(await this.#handleClose(body, ctx.compoundFileId, makeReply));
+          return await this.#handleClose(body, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.FLUSH: {
+          // [MS-SMB2] 2.2.17: StructureSize 24, two reserved fields, FileId at 8.
+          if (body.length < 24) {
+            throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "truncated flush");
+          }
+          const open = this.#resolveOpen(
+            new DataView(body.buffer, body.byteOffset),
+            8,
+            ctx.compoundFileId,
+          );
+          if (open.hostHandleId !== null) await this.#backend.flush(open.hostHandleId);
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
+          return makeReply(NTSTATUS.SUCCESS, resp);
         }
 
         case SMB2_CMD.READ:
-          return await signIfNeeded(await this.#handleRead(body, ctx.compoundFileId, makeReply));
+          return await this.#handleRead(body, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.WRITE:
-          return await signIfNeeded(
-            await this.#handleWrite(packet, body, ctx.compoundFileId, makeReply),
-          );
+          return await this.#handleWrite(packet, body, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.IOCTL:
-          return await signIfNeeded(
-            await this.#handleIoctl(packet, body, ctx.treeId, ctx.compoundFileId, makeReply),
-          );
+          return await this.#handleIoctl(packet, body, ctx.treeId, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.QUERY_DIRECTORY:
-          return await signIfNeeded(
-            await this.#handleQueryDirectory(packet, body, ctx.compoundFileId, makeReply),
-          );
+          return await this.#handleQueryDirectory(packet, body, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.QUERY_INFO:
-          return await signIfNeeded(
-            await this.#handleQueryInfo(body, ctx.treeId, ctx.compoundFileId, makeReply),
-          );
+          return await this.#handleQueryInfo(body, ctx.treeId, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.SET_INFO:
-          return await signIfNeeded(
-            await this.#handleSetInfo(packet, body, ctx.compoundFileId, makeReply),
-          );
+          return await this.#handleSetInfo(packet, body, ctx.compoundFileId, makeReply);
 
         case SMB2_CMD.ECHO: {
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
+          return makeReply(NTSTATUS.SUCCESS, resp);
         }
 
         case SMB2_CMD.LOCK: {
+          await this.#lock(body, ctx.compoundFileId);
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
+          return makeReply(NTSTATUS.SUCCESS, resp);
         }
 
         case SMB2_CMD.CANCEL:
@@ -1754,14 +2061,14 @@ export class Smb2ServerConnection {
           };
 
         case SMB2_CMD.CHANGE_NOTIFY:
-          return await signIfNeeded(makeReply(NTSTATUS.NOT_SUPPORTED, encodeSmb2ErrorBody()));
+          return makeReply(NTSTATUS.NOT_SUPPORTED, encodeSmb2ErrorBody());
 
         default:
-          return await signIfNeeded(makeReply(NTSTATUS.NOT_SUPPORTED, encodeSmb2ErrorBody()));
+          return makeReply(NTSTATUS.NOT_SUPPORTED, encodeSmb2ErrorBody());
       }
     } catch (err) {
       const status = err instanceof SmbStatusError ? err.status : NTSTATUS.UNSUCCESSFUL;
-      return await signIfNeeded(makeReply(status, encodeSmb2ErrorBody()));
+      return makeReply(status, encodeSmb2ErrorBody());
     }
   }
 
@@ -1783,7 +2090,12 @@ export class Smb2ServerConnection {
     if (body.length < 36) {
       throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "truncated negotiate");
     }
-    const dv = new DataView(body.buffer, body.byteOffset);
+    // How a connection speaks is not changed under who is in already.
+    if (this.#sessions.size) {
+      this.isOver = true;
+      throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "negotiated already");
+    }
+    const dv = new DataView(body.buffer, body.byteOffset, body.byteLength);
     const dialectCount = dv.getUint16(2, true);
     if (dialectCount === 0 || 36 + dialectCount * 2 > body.length) {
       throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "invalid dialect count");
@@ -1793,19 +2105,21 @@ export class Smb2ServerConnection {
       offered.add(dv.getUint16(36 + i * 2, true));
     }
 
-    let chosen = 0;
-    for (const d of SUPPORTED_DIALECTS) {
-      if (offered.has(d)) {
-        chosen = d;
-        break;
-      }
-    }
+    const chosen = bestDialect(offered);
     if (chosen === 0) {
       throw new SmbStatusError(NTSTATUS.NOT_SUPPORTED, "no common SMB2 dialect");
     }
 
     this.#dialect = chosen;
+    this.#said = concatBytes(body.subarray(8, 28), body.subarray(4, 6));
     this.#capabilities = chosen >= SMB2_DIALECT.V210 ? SMB2_GLOBAL_CAP.LARGE_MTU : 0;
+
+    this.#sealing =
+      this.#door !== null &&
+      chosen === SMB2_DIALECT.V311 &&
+      ciphersIn(packet, dv.getUint32(28, true), dv.getUint16(32, true)).includes(
+        SMB3_CIPHER_AES128_GCM,
+      );
 
     const resp = this.#buildNegotiateResponse({
       messageId: hdr.messageId,
@@ -1814,11 +2128,10 @@ export class Smb2ServerConnection {
       includePreauthContext: chosen === SMB2_DIALECT.V311,
     });
 
-    if (chosen === SMB2_DIALECT.V311) {
-      // Track transcript for informational completeness (Guest sessions do not sign).
-      const init = new Uint8Array(32);
-      this.#preauthHash = await sha256(concatBytes(init, packet, resp));
-    }
+    this.#preauth =
+      chosen === SMB2_DIALECT.V311
+        ? await preauthNext(await preauthNext(PREAUTH_START, packet), resp)
+        : null;
     return { packet: resp, status: NTSTATUS.SUCCESS, sessionId: 0n, treeId: 0, fileId: null };
   }
 
@@ -1849,6 +2162,10 @@ export class Smb2ServerConnection {
       data.set(salt, 6);
       ctxBytes = encodeNegotiateContext(SMB2_NEG_CTX.PREAUTH_INTEGRITY_CAPABILITIES, data);
       ctxCount = 1;
+      if (this.#sealing) {
+        ctxBytes = withCiphers(ctxBytes, [SMB3_CIPHER_AES128_GCM]);
+        ctxCount = 2;
+      }
     }
 
     const body = new Uint8Array(64 + secBuf.length + padLen + ctxBytes.length);
@@ -1859,9 +2176,9 @@ export class Smb2ServerConnection {
     dv.setUint16(6, ctxCount, true); // NegotiateContextCount / Reserved
     body.set(this.#backend.serverGuid.subarray(0, 16), 8);
     dv.setUint32(24, opts.capabilities, true);
-    dv.setUint32(28, MAX_IO_SIZE, true); // MaxTransactSize
-    dv.setUint32(32, MAX_IO_SIZE, true); // MaxReadSize
-    dv.setUint32(36, MAX_IO_SIZE, true); // MaxWriteSize
+    dv.setUint32(28, this.#maxIo, true); // MaxTransactSize
+    dv.setUint32(32, this.#maxIo, true); // MaxReadSize
+    dv.setUint32(36, this.#maxIo, true); // MaxWriteSize
     writeU64Le(dv, 40, msToFiletime(Date.now())); // SystemTime
     writeU64Le(dv, 48, 0n); // ServerStartTime
     dv.setUint16(56, secOff, true);
@@ -1881,23 +2198,24 @@ export class Smb2ServerConnection {
   }
 
   /**
-   * [MS-SMB2] Section 3.3.5.5 Receiving an SMB2 SESSION_SETUP Request:
-   * Accepts SPNEGO-wrapped or raw NTLMSSP Type 1 -> Type 2 (MORE_PROCESSING_REQUIRED)
-   * -> Type 3 -> SUCCESS with SMB2_SESSION_FLAG_IS_GUEST (or IS_NULL for anonymous).
+   * [MS-SMB2] Section 3.3.5.5 Receiving an SMB2 SESSION_SETUP Request: NTLM's
+   * three messages, in SPNEGO or not. With a door the third must prove that the
+   * client knows a user's password; without one whoever comes is a guest.
    */
-  #handleSessionSetup(
+  async #handleSessionSetup(
     hdr: Smb2Header,
     packet: Uint8Array,
     body: Uint8Array,
     baseFlags: number,
     credits: number,
-  ): {
+  ): Promise<{
     packet: Uint8Array;
     status: number;
     sessionId: bigint;
     treeId: number;
     fileId: Smb2FileId | null;
-  } {
+  }> {
+    if (this.isOver) throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "refused too often");
     if (body.length < 24) {
       throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "truncated session setup");
     }
@@ -1911,88 +2229,142 @@ export class Smb2ServerConnection {
 
     let session = hdr.sessionId !== 0n ? this.#sessions.get(hdr.sessionId) : undefined;
     if (!session) {
+      const pending = Array.from(this.#sessions.values()).filter((each) => !each.authenticated);
+      if (this.#door && pending.length >= MOST_PENDING)
+        throw new SmbStatusError(NTSTATUS.INSUFFICIENT_RESOURCES, "too many begin at once");
       const id = this.#nextSessionId++;
-      const challenge = new Uint8Array(8);
-      crypto.getRandomValues(challenge);
       session = {
         id,
         key: `${this.#connId}:${String(id)}`,
         authenticated: false,
         isGuest: true,
         isAnonymous: false,
-        serverChallenge: challenge,
-        signingKey: null,
+        serverChallenge: new Uint8Array(8),
+        preauth: this.#preauth,
+        offered: null,
+        mechList: null,
+        keys: null,
       };
       this.#sessions.set(id, session);
     }
+    const made = session;
+    if (made.preauth) made.preauth = await preauthNext(made.preauth, packet);
 
     const unwrapped = unwrapSpnegoOrRawNtlm(secToken);
     const ntlmMsg = unwrapped.ntlm ? parseNtlmMessage(unwrapped.ntlm) : null;
+    if (unwrapped.mechList) made.mechList = unwrapped.mechList;
 
-    if (ntlmMsg && ntlmMsg.type === 1) {
+    const reply = (status: number, sessionFlags: number, token: Uint8Array) => ({
+      packet: concatBytes(
+        encodeSmb2Header({
+          command: SMB2_CMD.SESSION_SETUP,
+          status,
+          creditResponse: credits,
+          flags: baseFlags,
+          messageId: hdr.messageId,
+          sessionId: made.id,
+        }),
+        encodeSessionSetupRespBody(sessionFlags, token),
+      ),
+      status,
+      sessionId: made.id,
+      treeId: 0,
+      fileId: null,
+    });
+    /** Asks for the next message. */
+    const more = async (responseToken?: Uint8Array) => {
+      const answer = reply(
+        NTSTATUS.MORE_PROCESSING_REQUIRED,
+        0,
+        unwrapped.wrappedInSpnego || !responseToken
+          ? encodeSpnegoNegTokenResp({
+              negState: SPNEGO_STATE.ACCEPT_INCOMPLETE,
+              supportedMech: OID_NTLMSSP,
+              responseToken,
+            })
+          : responseToken,
+      );
+      if (made.preauth) made.preauth = await preauthNext(made.preauth, answer.packet);
+      return answer;
+    };
+
+    if (unwrapped.ntlm && ntlmMsg?.type === 1) {
+      made.serverChallenge = crypto.getRandomValues(new Uint8Array(8));
       const challenge = buildNtlmChallenge({
         serverName: this.#calledServerName ?? this.#backend.serverName,
         domainName: this.#backend.workgroup,
-        serverChallenge: session.serverChallenge,
+        serverChallenge: made.serverChallenge,
         clientFlags: ntlmMsg.flags,
         timestamp: msToFiletime(Date.now()),
+        keyExchange: this.#door !== null,
       });
-      const outToken = unwrapped.wrappedInSpnego
-        ? encodeSpnegoNegTokenResp({
-            negState: SPNEGO_STATE.ACCEPT_INCOMPLETE,
-            supportedMech: OID_NTLMSSP,
-            responseToken: challenge,
-          })
-        : challenge;
-      const respBody = encodeSessionSetupRespBody(0, outToken);
-      const rHdr = encodeSmb2Header({
-        command: SMB2_CMD.SESSION_SETUP,
-        status: NTSTATUS.MORE_PROCESSING_REQUIRED,
-        creditResponse: credits,
-        flags: baseFlags,
-        messageId: hdr.messageId,
-        sessionId: session.id,
-      });
-      return {
-        packet: concatBytes(rHdr, respBody),
-        status: NTSTATUS.MORE_PROCESSING_REQUIRED,
-        sessionId: session.id,
-        treeId: 0,
-        fileId: null,
-      };
+      made.offered = { negotiate: unwrapped.ntlm.slice(), challenge };
+      return more(challenge);
+    }
+
+    const accepted = (mechListMic?: Uint8Array) =>
+      unwrapped.wrappedInSpnego
+        ? encodeSpnegoNegTokenResp({ negState: SPNEGO_STATE.ACCEPT_COMPLETED, mechListMic })
+        : new Uint8Array(0);
+
+    if (this.#door) {
+      // It began with another mechanism than NTLM: that is all we speak.
+      if (!unwrapped.ntlm && unwrapped.mechList) return more();
+      const offered = made.offered;
+      made.offered = null;
+      const ntHash = ntlmMsg?.type === 3 ? this.#door.passwordOf(ntlmMsg.user) : null;
+      const sessionKey =
+        offered && ntHash && unwrapped.ntlm
+          ? checkNtlmAuthenticate({
+              ...offered,
+              authenticate: unwrapped.ntlm,
+              serverChallenge: made.serverChallenge,
+              ntHash,
+            })
+          : null;
+      const sign = (side: "client" | "server") =>
+        sessionKey && ntlmMsg && made.mechList
+          ? ntlmFirstSignature(side, sessionKey, ntlmMsg.flags, made.mechList)
+          : null;
+      const { mechListMic } = unwrapped;
+      const theirs = mechListMic && sign("client");
+      if (!sessionKey || (mechListMic && (!theirs || !constantTimeEqual(theirs, mechListMic)))) {
+        this.#sessions.delete(made.id);
+        if (++this.#refusals >= MOST_REFUSALS) this.isOver = true;
+        await this.#door.refused();
+        return reply(NTSTATUS.LOGON_FAILURE, 0, new Uint8Array(0));
+      }
+      // Who says again who they are goes on with the keys they have.
+      if (!made.keys) {
+        const keys = await smb3Keys(this.#dialect, sessionKey, made.preauth ?? PREAUTH_START);
+        made.keys = {
+          signing: keys.signing,
+          sealed: this.#sealing
+            ? { open: smb3Opener(keys.fromClient), seal: smb3Sealer(keys.fromServer, made.id) }
+            : null,
+        };
+      }
+      made.preauth = null;
+      made.authenticated = true;
+      made.isGuest = false;
+      return reply(
+        NTSTATUS.SUCCESS,
+        this.#sealing ? SMB2_SESSION_FLAG.ENCRYPT_DATA : 0,
+        accepted((mechListMic && sign("server")) ?? undefined),
+      );
     }
 
     // Type 3 (or empty/direct guest setup): accept as guest/anonymous.
     // Note: Guest/Anonymous sessions do not require SMB signing per [MS-SMB2] §3.3.5.5.3.
     const isAnon = ntlmMsg?.type === 3 ? ntlmMsg.isAnonymous : secToken.length === 0;
-    session.authenticated = true;
-    session.isAnonymous = isAnon;
-    session.isGuest = !isAnon;
-    // Only derive signing key if a non-empty encrypted session key was explicitly established;
-    // for guest sessions, signingKey stays null per [MS-SMB2] §3.3.5.5.3.
-    session.signingKey = null;
-    void this.#preauthHash;
-
-    const sessionFlags = isAnon ? SMB2_SESSION_FLAG.IS_NULL : SMB2_SESSION_FLAG.IS_GUEST;
-    const outToken = unwrapped.wrappedInSpnego
-      ? encodeSpnegoNegTokenResp({ negState: SPNEGO_STATE.ACCEPT_COMPLETED })
-      : new Uint8Array(0);
-    const respBody = encodeSessionSetupRespBody(sessionFlags, outToken);
-    const rHdr = encodeSmb2Header({
-      command: SMB2_CMD.SESSION_SETUP,
-      status: NTSTATUS.SUCCESS,
-      creditResponse: credits,
-      flags: baseFlags,
-      messageId: hdr.messageId,
-      sessionId: session.id,
-    });
-    return {
-      packet: concatBytes(rHdr, respBody),
-      status: NTSTATUS.SUCCESS,
-      sessionId: session.id,
-      treeId: 0,
-      fileId: null,
-    };
+    made.authenticated = true;
+    made.isAnonymous = isAnon;
+    made.isGuest = !isAnon;
+    return reply(
+      NTSTATUS.SUCCESS,
+      isAnon ? SMB2_SESSION_FLAG.IS_NULL : SMB2_SESSION_FLAG.IS_GUEST,
+      accepted(),
+    );
   }
 
   async #handleTreeConnect(
@@ -2099,6 +2471,7 @@ export class Smb2ServerConnection {
     }
     const dv = new DataView(body.buffer, body.byteOffset);
     const desiredAccess = dv.getUint32(24, true);
+    const shareAccess = dv.getUint32(32, true);
     const createDisposition = dv.getUint32(36, true);
     const createOptions = dv.getUint32(40, true);
     const nameOff = dv.getUint16(44, true);
@@ -2126,6 +2499,7 @@ export class Smb2ServerConnection {
         desiredAccess,
         deletePending: false,
         dirQueriedOnce: false,
+        dirLeft: [],
         pipeOutQueue: [],
       });
       const resp = encodeCreateResponseBody({
@@ -2153,6 +2527,7 @@ export class Smb2ServerConnection {
       desiredAccess,
       createDisposition,
       createOptions,
+      shareAccess,
     });
 
     const idNum = this.#nextFileId++;
@@ -2168,6 +2543,7 @@ export class Smb2ServerConnection {
       desiredAccess,
       deletePending: (createOptions & CREATE_OPT.DELETE_ON_CLOSE) !== 0,
       dirQueriedOnce: false,
+      dirLeft: [],
       pipeOutQueue: [],
     });
 
@@ -2187,6 +2563,28 @@ export class Smb2ServerConnection {
       throw new SmbStatusError(NTSTATUS.FILE_CLOSED, "unknown FileId");
     }
     return open;
+  }
+
+  /** [MS-SMB2] §2.2.26: parts of 24 bytes each, all for one open file. Who asks
+   *  to wait for a lock hears that it is taken: nothing here waits. */
+  async #lock(body: Uint8Array, compoundFileId: Smb2FileId | null): Promise<void> {
+    if (!this.#backend.lock) return;
+    const dv = new DataView(body.buffer, body.byteOffset, body.byteLength);
+    const count = body.length < 48 ? 0 : dv.getUint16(2, true);
+    if (!count || 24 + count * 24 > body.length)
+      throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "bad lock request");
+    const open = this.#resolveOpen(dv, 8, compoundFileId);
+    if (open.hostHandleId === null) return;
+    const parts = Array.from({ length: count }, (_, i): SmbLock => {
+      const at = 24 + i * 24;
+      const flags = dv.getUint32(at + 16, true);
+      return {
+        from: Number(dv.getBigUint64(at, true)),
+        length: Number(dv.getBigUint64(at + 8, true)),
+        kind: flags & 4 ? "unlock" : flags & 2 ? "exclusive" : "shared",
+      };
+    });
+    await this.#backend.lock(open.hostHandleId, parts);
   }
 
   async #handleClose(
@@ -2248,7 +2646,7 @@ export class Smb2ServerConnection {
   ) {
     if (body.length < 48) throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "truncated read");
     const dv = new DataView(body.buffer, body.byteOffset);
-    const length = dv.getUint32(4, true);
+    const length = Math.min(dv.getUint32(4, true), this.#maxIo);
     const offset = Number(dv.getBigUint64(8, true));
     const open = this.#resolveOpen(dv, 16, compoundFileId);
 
@@ -2390,6 +2788,22 @@ export class Smb2ServerConnection {
     if (ctlCode === FSCTL.VALIDATE_NEGOTIATE_INFO) {
       // [MS-SMB2] §2.2.32.6 VALIDATE_NEGOTIATE_INFO Response (24 bytes):
       // Capabilities (4), Guid (16), SecurityMode (2), Dialect (2).
+      // §3.3.5.15.12: the client says again, signed, what it offered at first. If
+      // that is not what came here, somebody in between changed it.
+      const again = new DataView(input.buffer, input.byteOffset, input.length);
+      const count = input.length >= 24 ? again.getUint16(22, true) : 0;
+      const offered = new Set<number>();
+      for (let i = 0; i < count && 26 + i * 2 <= input.length; i++)
+        offered.add(again.getUint16(24 + i * 2, true));
+      const said = this.#said;
+      if (
+        !said ||
+        bestDialect(offered) !== this.#dialect ||
+        !said.every((byte, i) => byte === input[i])
+      ) {
+        this.isOver = true;
+        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "not how it began");
+      }
       const out = new Uint8Array(24);
       const odv = new DataView(out.buffer);
       odv.setUint32(0, this.#capabilities, true);
@@ -2443,7 +2857,7 @@ export class Smb2ServerConnection {
     }
     const nameOff = dv.getUint16(24, true);
     const nameLen = dv.getUint16(26, true);
-    const maxOut = Math.min(dv.getUint32(28, true), MAX_IO_SIZE);
+    const maxOut = Math.min(dv.getUint32(28, true), this.#maxIo);
     const pattern =
       nameLen > 0 && nameOff + nameLen <= packet.length
         ? decodeUtf16Le(packet.subarray(nameOff, nameOff + nameLen))
@@ -2453,10 +2867,10 @@ export class Smb2ServerConnection {
       (flags & (SMB2_QUERY_DIR_FLAG.RESTART_SCANS | SMB2_QUERY_DIR_FLAG.REOPEN)) !== 0;
     const single = (flags & SMB2_QUERY_DIR_FLAG.RETURN_SINGLE_ENTRY) !== 0;
 
-    const entries = await this.#backend.queryDirectory(open.hostHandleId, pattern, {
-      restart,
-      single,
-    });
+    if (restart) open.dirLeft = [];
+    const entries = open.dirLeft.length
+      ? open.dirLeft
+      : await this.#backend.queryDirectory(open.hostHandleId, pattern, { restart, single });
     if (entries.length === 0) {
       const status =
         !open.dirQueriedOnce || restart ? NTSTATUS.NO_SUCH_FILE : NTSTATUS.NO_MORE_FILES;
@@ -2465,7 +2879,9 @@ export class Smb2ServerConnection {
     }
     open.dirQueriedOnce = true;
 
-    const { buffer } = encodeDirectoryEntries(infoClass, entries, maxOut);
+    const shown = single ? entries.slice(0, 1) : entries;
+    const { buffer, count } = encodeDirectoryEntries(infoClass, shown, maxOut);
+    open.dirLeft = entries.slice(count);
     if (buffer.length === 0) {
       return makeReply(NTSTATUS.INFO_LENGTH_MISMATCH, encodeSmb2ErrorBody());
     }
@@ -2602,6 +3018,12 @@ export class Smb2ServerConnection {
       }
       case FILE_INFO_CLASS.STREAM:
         return encodeFileStreamInfo(stat);
+      case FILE_INFO_CLASS.ALTERNATE_NAME:
+        // Samba's client goes on without a short name only after this answer.
+        throw new SmbStatusError(NTSTATUS.NOT_SUPPORTED, "no file has a short name");
+      case FILE_INFO_CLASS.FULL_EA:
+        // Linux asks for them at every `ls -l`; another answer is an error there.
+        throw new SmbStatusError(NTSTATUS.NO_EAS_ON_FILE, "no file has extended attributes");
       default:
         throw new SmbStatusError(
           NTSTATUS.INVALID_INFO_CLASS,
@@ -2697,6 +3119,8 @@ export class Smb2ServerConnection {
         await this.#backend.rename(open.hostHandleId, target, replace);
         break;
       }
+      case FILE_INFO_CLASS.FULL_EA:
+        throw new SmbStatusError(NTSTATUS.EAS_NOT_SUPPORTED, "extended attributes are not kept");
       default:
         throw new SmbStatusError(
           NTSTATUS.INVALID_INFO_CLASS,
@@ -2708,6 +3132,22 @@ export class Smb2ServerConnection {
     new DataView(resp.buffer).setUint16(0, 2, true); // StructureSize = 2 ([MS-SMB2] §2.2.40)
     return makeReply(NTSTATUS.SUCCESS, resp);
   }
+}
+
+/** The ciphers one side names ([MS-SMB2] §2.2.3.1.2) in its `count` negotiate
+ *  contexts, the first of which is at `at`. */
+function ciphersIn(packet: Uint8Array, at: number, count: number): number[] {
+  const whole = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+  for (let left = count; left > 0 && at + 8 <= packet.length; left--) {
+    const length = whole.getUint16(at + 2, true);
+    if (at + 8 + length > packet.length) break;
+    if (whole.getUint16(at, true) === SMB2_NEG_CTX.ENCRYPTION_CAPABILITIES && length >= 2) {
+      const named = Math.min(whole.getUint16(at + 8, true), (length - 2) >> 1);
+      return Array.from({ length: named }, (_, i) => whole.getUint16(at + 10 + i * 2, true));
+    }
+    at += align8(8 + length);
+  }
+  return [];
 }
 
 function encodeSessionSetupRespBody(sessionFlags: number, secBuf: Uint8Array): Uint8Array {

@@ -11,6 +11,7 @@ import {
   statById,
   folder,
 } from "../../sdk/system/files.ts";
+import type { TextHit, TextIndexState } from "../../sdk/system/files/contents.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { folderPolicyForPath } from "../../sdk/system/files/policy.ts";
 
@@ -28,8 +29,16 @@ export function parentOf(path: string): string {
 
 export function pathLabel(path: string): string {
   if (path === "/") return "Yore Computer";
+  // (Its folder on a disk is called `files`, or `.Trash`.)
+  if (path === folder("trash")) return "Trash";
   const i = path.lastIndexOf("/");
   return i < 0 ? path : path.slice(i + 1) || "/";
+}
+
+/** Nothing while the folder is not listed: not that it is empty. */
+export function itemCount(entries: readonly unknown[] | null): string {
+  if (!entries) return "";
+  return `${String(entries.length)} ${entries.length === 1 ? "item" : "items"}`;
 }
 
 // ── Icon size ────────────────────────────────────────────────────────────
@@ -64,6 +73,15 @@ export function saveIconSize(px: number): void {
   storage.setNumber(ICON_SIZE_KEY, px);
 }
 
+/** Where the folder `id` is shown: the Trash in its own place, whatever link
+ *  led there, so that what is in it is known to be in the Trash. */
+export async function shownPath(path: string, id: string): Promise<string> {
+  const trash = folder("trash");
+  if (path === trash) return path;
+  const stat = await vfsStat(trash).catch(() => null);
+  return stat?.id === id ? trash : path;
+}
+
 // ── Navigation (per window) ──────────────────────────────────────────────
 // History tracks inode ids (survives renames); current path is derived.
 
@@ -89,6 +107,17 @@ export interface NavHooks {
   /** Called after the current id/path changes (navigate/back/forward/up) —
    *  `changed` is false for a same-id replace-only refresh (view toggle). */
   onNavigate: (path: string, id: string, changed: boolean) => void;
+  /** The folder of the user's last move takes its time to answer (its path, or
+   *  "" where only its id is known); null once it did, or is not there. */
+  onWait?: (path: string | null) => void;
+}
+
+/** How long a folder may take to answer before the window says so. */
+const WAIT_MS = 1000;
+
+async function folderAt(path: string): Promise<{ id: string; path: string } | null> {
+  const id = (await vfsStat(path))?.id;
+  return id == null ? null : { id, path: await shownPath(path, id) };
 }
 
 export function createNav(
@@ -108,11 +137,27 @@ export function createNav(
   let curId = startId;
   let curPath = startPath;
 
+  // The user's last move is the one that counts: a folder that is slow to
+  // answer does not open over where they went meanwhile.
+  let moves = 0;
+  /** What `asked` answers for `move`; null when the user moved on. */
+  async function arrive<T>(move: number, path: string, asked: Promise<T | null>) {
+    const waiting = setTimeout(() => {
+      if (move === moves) hooks.onWait?.(path);
+    }, WAIT_MS);
+    const answer = await asked.catch(() => null);
+    clearTimeout(waiting);
+    if (move !== moves) return null;
+    hooks.onWait?.(null);
+    return answer;
+  }
+
   async function navigate(path: string, opts: { replace?: boolean; fromBack?: boolean } = {}) {
-    const p = normalizePath(path);
-    const stat = await vfsStat(p).catch(() => null);
-    if (!stat || stat.id == null) return;
-    const id: string = stat.id;
+    const asked = normalizePath(path);
+    const move = opts.replace ? moves : ++moves;
+    const found = await arrive(move, asked, folderAt(asked));
+    if (!found) return;
+    const { id, path: p } = found;
     const changed = id !== curId;
     if (opts.replace) {
       history[index] = id;
@@ -125,25 +170,24 @@ export function createNav(
     curPath = p;
     hooks.onNavigate(p, id, changed);
   }
-  async function goBack() {
-    if (index <= 0) return;
-    index -= 1;
+  async function goTo(at: number) {
+    index = at;
     const id = historyIdAt(index);
-    const p = await pathFor(id);
+    const p = await arrive(
+      ++moves,
+      "",
+      pathFor(id).then((path) => path && shownPath(path, id)),
+    );
     if (!p) return;
     curId = id;
     curPath = p;
     hooks.onNavigate(p, id, true);
   }
+  async function goBack() {
+    if (index > 0) await goTo(index - 1);
+  }
   async function goForward() {
-    if (index >= history.length - 1) return;
-    index += 1;
-    const id = historyIdAt(index);
-    const p = await pathFor(id);
-    if (!p) return;
-    curId = id;
-    curPath = p;
-    hooks.onNavigate(p, id, true);
+    if (index < history.length - 1) await goTo(index + 1);
   }
   async function goUp() {
     if (!curPath || curPath === "/") return;
@@ -194,6 +238,8 @@ export async function recoverPath(
 // file picker, so it lives in shell/file-manager/places-tree.ts. Re-exported here so Filer's
 // view/window keep importing it from the store.
 export {
+  connectServer,
+  connectsServers,
   createTreeStore,
   HOST_SLOT_ID,
   isHostSlotId,
@@ -220,8 +266,51 @@ function shouldSkipChild(path: string, rootPath: string): boolean {
   return false;
 }
 
+const LOOK_INSIDE_KEY = "yore.filer.findInside";
+/** Whether Find looks inside files, too (every Filer window shares it). */
+export const loadLookInside = (): boolean => storage.getBool(LOOK_INSIDE_KEY, false);
+export const saveLookInside = (on: boolean): void => {
+  storage.setBool(LOOK_INSIDE_KEY, on);
+};
+
+/** The files that were found by what is in them, as Find's matches; those that
+ *  are not there any more are left out. */
+export async function insideMatches(hits: readonly TextHit[]): Promise<FindEntry[]> {
+  const entries = await Promise.all(
+    hits.map(async ({ path, around }): Promise<FindEntry | null> => {
+      const entry = (await vfsStat(path).catch(() => null)) as FindEntry | null;
+      return entry && { ...entry, path, around };
+    }),
+  );
+  return entries.filter((entry) => entry !== null);
+}
+
+/** Those whose name matches, then those that only hold it. */
+export function joinMatches(
+  names: readonly FindEntry[],
+  inside: readonly FindEntry[],
+): FindEntry[] {
+  const held = new Map(inside.map((entry) => [entry.path, entry]));
+  const all = names.map((entry) => {
+    const around = held.get(entry.path)?.around;
+    held.delete(entry.path);
+    return around ? { ...entry, around } : entry;
+  });
+  return [...all, ...held.values()];
+}
+
+/** What Find says while not every file was looked into yet. */
+export function insideNote(state: Pick<TextIndexState, "left" | "waits">): string {
+  if (state.waits === "stuck") return "Can’t look inside new files right now";
+  if (!state.left) return "";
+  const why = { "": "", battery: ", when plugged in", busy: ", when the computer is less busy" };
+  return `${state.left.toLocaleString("en")} ${state.left === 1 ? "file" : "files"} still to read${why[state.waits]}`;
+}
+
 export interface FindEntry {
   path: string;
+  /** What is in it around the words that were looked for. */
+  around?: string;
   type: string;
   name?: string;
   label?: string;
@@ -238,6 +327,9 @@ export interface FindRow {
   /** The enclosing folder, relative to the searched folder (whose own name
    *  stands for a match directly inside it). */
   readonly location: string;
+  /** What is in it around the words that were looked for; "" for a match by
+   *  its name alone. */
+  readonly around: string;
   readonly entry: FindEntry;
 }
 
@@ -255,6 +347,7 @@ export function findRows(hits: readonly FindEntry[], root: string, query: string
       name,
       match: at < 0 ? null : [at, at + needle.length],
       location: inside || pathLabel(root),
+      around: entry.around ?? "",
       entry,
     };
   });
@@ -320,7 +413,8 @@ export async function walkFind(
         hits.push(e);
         batchSinceReport++;
       }
-      if (e.type === "folder" && e.path && !shouldSkipChild(e.path, rootPath)) {
+      // (Not through a link, which may lead back up.)
+      if (e.type === "folder" && !e.linkTarget && e.path && !shouldSkipChild(e.path, rootPath)) {
         queue.push(e.path);
         depths.set(e.path, depth + 1);
       }

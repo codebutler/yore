@@ -35,13 +35,14 @@ function duplexFromBytes(reqBytes: Uint8Array) {
 describe("proxy-http", () => {
   test("parses GET with query and Host", async () => {
     const raw = new TextEncoder().encode(
-      "GET /blog?x=1 HTTP/1.1\r\nHost: alice-a1b2c3d4e5f6789012345678abcdef01.yore.internal\r\n\r\n",
+      "GET /blog?x=2&flag&x=1 HTTP/1.1\r\nHost: alice-a1b2c3d4e5f6789012345678abcdef01.yore.internal\r\n\r\n",
     );
     const { readable } = duplexFromBytes(raw);
     const req = await readHttpRequest(readable);
     expect(req.method).toBe("GET");
     expect(req.path).toBe("/blog");
-    expect(req.query).toEqual({ x: "1" });
+    expect(req.query).toEqual({ x: "1", flag: "" });
+    expect(req.search).toBe("x=2&flag&x=1");
     expect(req.headers.host).toContain("alice-");
   });
 

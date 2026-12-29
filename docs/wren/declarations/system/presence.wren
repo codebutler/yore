@@ -46,6 +46,10 @@ class Presence {
   // The roster entry for `pubkey`, or null when they are not online.
   static getByPubkey(pubkey as String) as RosterEntry or Null
 
+  // Waits until the computer `pubkey` is at has proven to be theirs (true),
+  // or has not in time (false).
+  static whenProven(pubkey as String) as Bool
+
   // The first roster entry that comes from `peerId`, or null.
   static getRecord(peerId as String) as RosterEntry or Null
 
@@ -139,6 +143,13 @@ class RosterEntry {
 
   // The peer id their messages come from.
   peerId as String
+
+  // Whether the computer they are at has proven to be theirs.
+  proven as Bool
+
+  // What to say of one that has not: "Needs a newer Yore", "Unverified", or
+  // "" (it has, or still may).
+  unproven as String
 }
 
 // What a change of Presence.buddies carries.

@@ -1,5 +1,6 @@
 // View a Wavefront OBJ as an ordinary document. MeshView owns its worker,
 // orbit gesture and rendering; Viewer only loads the file and supplies chrome.
+import { errorText } from "../../sdk/std/errors.ts";
 import {
   Box,
   EmptyState,
@@ -48,12 +49,12 @@ export function mountObjViewer(window: Window) {
         mesh.hidden(false);
         error.hidden();
         status.set(
-          `${path.slice(path.lastIndexOf("/") + 1)} · ${bytes.length.toLocaleString()} bytes · Drag to orbit`,
+          `${path.slice(path.lastIndexOf("/") + 1)} · ${bytes.length.toLocaleString()} bytes`,
         );
       } catch (failure) {
         if (seq !== loadSeq) return;
         mesh.hidden();
-        error.text(`Couldn't open this OBJ — ${String(failure)}`).hidden(false);
+        error.text(`Couldn't open this OBJ — ${errorText(failure)}`).hidden(false);
         status.set("Couldn't open model");
       }
     },

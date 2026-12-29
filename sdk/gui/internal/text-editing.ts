@@ -60,6 +60,9 @@ import { EditorSearch } from "./editor-search.ts";
 import { expressionAt } from "../../platform/renderer/code-editor-expression.ts";
 
 type EditingConstraints = {
+  /** Text not to be read, as a password: none of it can be copied, and nothing
+   *  brings back what was there before. */
+  secret?: boolean;
   singleLine?: boolean;
   maxLength?: number;
   code?: boolean;
@@ -449,9 +452,15 @@ export class TextEditingSession {
     this.#buffer.select([{ anchor, focus }]);
     this.#preferredColumn = null;
   }
-  #replace(text: string, label: string, typing = false): void {
-    this.#buffer.replace(text, this.#label ?? label, typing && !this.#label && !this.#preedit);
+  /** The name of a change the program makes: the one it gave (once), or `label`.
+   *  What the user does has a name of its own. */
+  #named(label: string): string {
+    const given = this.#label;
     this.#label = null;
+    return given ?? label;
+  }
+  #replace(text: string, label: string, typing = false): void {
+    this.#buffer.replace(text, label, typing && !this.#preedit);
     this.#preedit = null;
     this.#preferredColumn = null;
   }
@@ -804,6 +813,8 @@ export class TextEditingSession {
     }
     const executionChanged =
       this.#constraints.codeState?.executionLine !== constraints.codeState?.executionLine;
+    // Also of one that is shown from now on: what it was is no less secret.
+    if (constraints.secret || this.#constraints.secret) this.#buffer.clearHistory();
     this.#constraints = constraints;
     this.#annotations.update(this.#document, constraints.codeState);
     this.#folds.update(this.#document, constraints.codeState?.foldRanges);
@@ -1153,7 +1164,10 @@ export class TextEditingSession {
         this.#autoClosers.clear();
         this.#dragAnchor = null;
         this.#dragBase = [];
-        this.#buffer.edit([{ from: 0, to: this.#document.length, text: replacement.text }], "Edit");
+        this.#buffer.edit(
+          [{ from: 0, to: this.#document.length, text: replacement.text }],
+          this.#named("Edit"),
+        );
         if (replacement.undo === "reset") {
           this.#buffer.clearHistory();
           this.#collaboration?.clearHistory();
@@ -1178,10 +1192,10 @@ export class TextEditingSession {
         userEdit = false;
         break;
       case "copy":
-        result = { type: "string", value: this.#selectedText() };
+        result = { type: "string", value: constraints.secret ? "" : this.#selectedText() };
         break;
       case "cut":
-        if (!readOnly && !this.#preedit) this.#replace("", "Cut");
+        if (!readOnly && !this.#preedit && !constraints.secret) this.#replace("", "Cut");
         break;
       case "text":
         if (!readOnly) {
@@ -1255,6 +1269,17 @@ export class TextEditingSession {
           this.#dragAnchor = null;
           this.#dragBase = [];
           this.#dragRectangle = false;
+          break;
+        }
+        if (input.phase === "context") {
+          const at = input.offset;
+          const inside = this.#buffer.selections.some(
+            ({ anchor, focus }) =>
+              anchor !== focus && at >= Math.min(anchor, focus) && at <= Math.max(anchor, focus),
+          );
+          if (inside) break;
+          this.#preedit = null;
+          this.#buffer.select([{ anchor: at, focus: at }], 0, "pointer");
           break;
         }
         if (input.phase === "move" && this.#dragAnchor === null) {
@@ -1331,7 +1356,7 @@ export class TextEditingSession {
         if (chord) {
           if (chord === "paste") clipboard = readOnly ? null : { action: "paste" };
           else if (chord === "copy" || !readOnly) {
-            const text = this.#selectedText();
+            const text = constraints.secret ? "" : this.#selectedText();
             clipboard = text ? { action: chord, text } : null;
           }
           break;
@@ -2285,18 +2310,17 @@ export class TextEditingSession {
         this.#dragBase = [];
         this.#buffer.edit(
           [{ from: 0, to: this.#document.length, text: action.document }],
-          this.#label ?? "Edit",
+          this.#named("Edit"),
         );
-        this.#label = null;
         break;
       case "replace-all":
         if (!readOnly) {
           this.#select(0, this.#document.length);
-          this.#replace(action.text, "Replace");
+          this.#replace(action.text, this.#named("Replace"));
         }
         break;
       case "insert-at-cursor":
-        if (!readOnly) this.#replace(action.text, "Insert");
+        if (!readOnly) this.#replace(action.text, this.#named("Insert"));
         break;
       case "type-text":
         if (!readOnly) this.#replace(action.text, "Typing", true);
@@ -2307,7 +2331,7 @@ export class TextEditingSession {
           const end = this.#document.length;
           const prefix = end && !this.#document.endsWith("\n") ? "\n" : "";
           this.#select(end);
-          this.#replace(prefix + action.text + "\n", "Insert");
+          this.#replace(prefix + action.text + "\n", this.#named("Insert"));
           this.#select(end + prefix.length + (action.cursorOffset ?? action.text.length));
         }
         break;
@@ -2315,7 +2339,7 @@ export class TextEditingSession {
         if (!readOnly) {
           const prefix = this.#document ? "\n" : "";
           this.#select(this.#document.length);
-          this.#replace(prefix + action.text, "Insert");
+          this.#replace(prefix + action.text, this.#named("Insert"));
         }
         break;
       case "apply-edits":

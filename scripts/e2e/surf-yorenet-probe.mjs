@@ -20,13 +20,15 @@ const sampleSchema = z.looseObject({
   fonts: z.array(z.string()),
   script: z.string().nullable(),
 });
-const requestSchema = z.looseObject({ kind: z.string(), ok: z.boolean() });
+const requestSchema = z.looseObject({ kind: z.string(), ok: z.boolean(), peer: z.string() });
 // Published YoreNet documents in Surf’s Gecko browser. agent-browser only.
 // node scripts/e2e/surf-yorenet-probe.mjs BASE POINTER_JSON OUT_DIR
-// YORE_PROBE_PEERS=1 uses a second browser as publisher and real relay discovery.
+// YORE_PROBE_PEERS=1 uses a second browser as publisher, over
+// real WebRTC and a relay of this script's own on this computer.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
+import { startLocalRelay } from "./lib/local-relay.mjs";
 const [
   base = "http://127.0.0.1:8845",
   pointerPath = "docs/gecko/candidate-19cd322.json",
@@ -41,12 +43,15 @@ const session = `${scope.stdout.trim()}-${String(process.pid)}`;
 const peerMode = process.env.YORE_PROBE_PEERS === "1";
 const traceMode = process.env.GECKO_PROBE_CHROME_TRACE;
 const publisher = peerMode ? `${session}-publisher` : session;
+const relay = peerMode ? await startLocalRelay() : null;
+// The same on every call: agent-browser starts another browser for new ones.
+const launch = relay ? ["--args", `--mute-audio,${relay.browserArgs}`] : [];
 mkdirSync(output, { recursive: true });
 /** @type {Record<string,unknown>&{session:string,tracing:string|boolean,checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],samples:Partial<Record<string,z.infer<typeof sampleSchema>>>,clicks?:unknown[],peers?:{publisher:z.infer<typeof identitySchema>,reader:z.infer<typeof identitySchema>,topology:string,requests?:z.infer<typeof requestSchema>[],connections?:unknown}}} */
 const report = { session, tracing: traceMode || false, checks: [], errors: [], samples: {} };
 /** @param {string[]} args @param {string} [input] @param {string} [target] */
 function cmd(args, input, target = session) {
-  const r = spawnSync(cli, ["--session", target, ...args], {
+  const r = spawnSync(cli, ["--session", target, ...launch, ...args], {
     input,
     encoding: "utf8",
     timeout: 180000,
@@ -145,7 +150,7 @@ function click(selector) {
 }
 const inspect = `(()=>{const styles=selector=>{const e=document.querySelector(selector),s=getComputedStyle(e),r=e.getBoundingClientRect();return {font:s.fontFamily.replaceAll('"',''),fontSize:s.fontSize,color:s.color,background:s.backgroundColor,padding:s.padding,x:r.x,y:r.y,width:r.width,height:r.height};};return {h1:styles('h1'),body:styles('body'),input:styles('input'),fonts:Array.from(document.fonts).filter(f=>f.status==='loaded').map(f=>f.family.replaceAll('"','')),script:document.documentElement.dataset.clientScript||null};})()`;
 try {
-  const flags = `saver=0&welcome=0${peerMode ? "" : "&mocknet=1"}`;
+  const flags = `saver=0&welcome=0&${relay ? relay.flags : "mocknet=1"}`;
   if (peerMode) cmd(["open", `${base}/?user=YorePublisher&${flags}`], undefined, publisher);
   cmd(["open", `${base}/?user=YoreNetProbe&${flags}`]);
   cmd(["set", "viewport", "1280", "900"]);
@@ -184,7 +189,7 @@ try {
     report.peers = {
       publisher: identity,
       reader: readerIdentity,
-      topology: "independent browser processes on one host; real signaling and WebRTC",
+      topology: "independent browser processes on one host; a relay of their own and real WebRTC",
     };
   }
   const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
@@ -486,12 +491,12 @@ try {
     peers.requests = z
       .array(requestSchema)
       .parse(publish("import('/sdk/system/web/request-log.ts').then(m=>m.getLog())"));
-    // Page RPC probes arrive with the reader key. Gecko uses the publisher’s
-    // HTTP gateway, which serves its own files through the self RPC path.
+    // Gecko asks through the reader's own gateway, so every request reaches
+    // the publisher over YoreNet, as the reader's.
     for (const kind of ["get", "head", "post"])
       check(
         `publisher served ${kind} requests`,
-        peers.requests.some((r) => r.kind === kind && r.ok),
+        peers.requests.some((r) => r.kind === kind && r.ok && r.peer !== "self"),
       );
     peers.connections = ev("import('/sdk/system/yorenet.ts').then(n=>n.getConnections())");
   }

@@ -170,7 +170,9 @@ is there — `state` is `"loading"` until then, and nothing can be added or
 removed — and the last writer of a record wins. Undo stays this program's
 own steps. A Store may `persist` and `share` both: the host keeps the file,
 and a session it hosts starts with the file's records (in either order —
-`persist` then `share`, or `share` then `persist`). Returns the Store.
+`persist` then `share`, or `share` then `persist`). A Store that joins
+somebody else's session leaves its own file as it is: what is changed there
+is kept by the host. Returns the Store.
 
 ### ids
 

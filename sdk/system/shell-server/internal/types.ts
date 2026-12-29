@@ -5,14 +5,19 @@
 /** A local ash (or future) shell session — byte duplex + winsize + teardown. */
 export interface ShellSession {
   write(bytes: Uint8Array): void;
-  onData(cb: (bytes: Uint8Array) => void): void;
+  /** A promise `cb` answers with settles once the bytes are on their way: a
+   *  shell that writes faster than that may wait for it. */
+  onData(cb: (bytes: Uint8Array) => unknown): void;
+  /** The shell ended by itself. (Yore's own never does.) */
+  onExit?(cb: () => void): void;
   resize(cols: number, rows: number): void;
   kill(): void;
 }
 
 /** Peer / transport side — same shape as `connSurface()` from js/vnet/services. */
 export interface ByteSurface {
-  write(bytes: Uint8Array): void;
+  /** May answer with a promise that settles once the bytes are on their way. */
+  write(bytes: Uint8Array): unknown;
   onData(cb: (bytes: Uint8Array) => void): void;
   onClose(cb: () => void): void;
   close(): void;

@@ -7,6 +7,11 @@ interface DesktopCaptureGeometry {
   readonly height: number;
   readonly logicalWidth: number;
   readonly logicalHeight: number;
+  /** Where the desktop itself says what it changed: this picture's
+   *  number, and the parts that differ from picture `last`; null when
+   *  that is not known. Everything else is as it was. */
+  readonly revision?: number;
+  readonly changedSince?: (last: number) => readonly DesktopCapturePart[] | null;
 }
 
 /** Transferable browser bitmap, described without a DOM dependency in the
@@ -15,6 +20,14 @@ export interface DesktopCaptureBitmap {
   readonly width: number;
   readonly height: number;
   close(): void;
+}
+
+/** A part of a picture, in its pixels. */
+export interface DesktopCapturePart {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 export type DesktopCaptureFrame = DesktopCaptureGeometry &

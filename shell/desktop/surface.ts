@@ -91,6 +91,8 @@ export function desktopIconSurface(
   let failedPicturePath: string | null = null;
   let pictureVersion = 0;
   let selected = new Set<string>();
+  /** The icon that was given another name last: the id it had, and has then. */
+  let renamed: { readonly from: string; readonly to: string } | null = null;
   let hasFocus = false;
   let disposed = false;
   const isDisposed = () => disposed;
@@ -301,7 +303,7 @@ export function desktopIconSurface(
     },
     onExternalDropError: (error) =>
       notify(
-        `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
       ),
     onExternalDrop: options.onExternalDrop,
   });
@@ -351,7 +353,12 @@ export function desktopIconSurface(
     if (disposed) return;
     lastUncaughtDrop = null;
     endDrag();
-    selected = new Set([...selected].filter((id) => nextModels.some((model) => model.id === id)));
+    const ids = new Set(nextModels.map(({ id }) => id));
+    if (renamed && ids.has(renamed.to) && !ids.has(renamed.from)) {
+      if (selected.has(renamed.from)) selected.add(renamed.to);
+      renamed = null;
+    }
+    selected = new Set([...selected].filter((id) => ids.has(id)));
     models.clear();
     for (const view of views.values()) {
       root.remove(view.root);
@@ -372,6 +379,7 @@ export function desktopIconSurface(
       }).inheritForeground();
       const label = new IconGridLabel(model.name)
         .maxW(88)
+        .wordBreak("break-word")
         .textAlign("center")
         .textShadow(shadow(lightInk), 1, 1, lightInk ? 1 : 0.6);
       const tile = new Box("desktop-icon")
@@ -425,7 +433,7 @@ export function desktopIconSurface(
           prepareExport: model.prepareExport,
           onExportError: (error) =>
             notify(
-              `Couldn’t export selection: ${error instanceof Error ? error.message : String(error)}`,
+              `Couldn’t drag out these files: ${error instanceof Error ? error.message : String(error)}`,
             ),
           paths: () =>
             model.srcPath
@@ -460,8 +468,10 @@ export function desktopIconSurface(
       }
       if (model.folderDropPath || model.onDrop) {
         widgetKernel(tile).fileDropTarget({
+          into: model.folderDropPath ?? model.id,
           accepts: (paths) =>
-            paths.length > 0 && !(model.folderDropPath && paths.includes(model.id)),
+            // Not itself, moved by less than its own width.
+            paths.length > 0 && !paths.includes(model.id),
           dropEffect: model.onDrop ? "copy" : "move",
           onOver: () => {
             hideDropSlots();
@@ -474,7 +484,7 @@ export function desktopIconSurface(
           },
           onExternalDropError: (error) =>
             notify(
-              `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+              `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
             ),
           onExternalDrop: model.onExternalDrop
             ? (files) => {
@@ -586,9 +596,19 @@ export function desktopIconSurface(
     hasFocus: () => hasFocus,
     handleKey,
     dispose,
-    beginRename: (id: string, onCommit: (value: string) => void | Promise<void>) => {
+    beginRename: (
+      id: string,
+      onCommit: (value: string) => void | Promise<void>,
+      folder: boolean,
+      idOf: (name: string) => string,
+    ) => {
       const label = views.get(id)?.label;
-      if (label && !disposed) void commitIconGridLabelRename(label, onCommit, label.rect().width);
+      const commit = (name: string) => {
+        renamed = { from: id, to: idOf(name) };
+        return onCommit(name);
+      };
+      if (label && !disposed)
+        void commitIconGridLabelRename(label, commit, { width: label.rect().width, folder });
     },
     install() {
       if (disposed || installed) return () => {};

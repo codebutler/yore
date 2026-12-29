@@ -44,6 +44,7 @@ import type { TestChatHub } from "../test-chat.ts";
 import type { TestSessionHub } from "../test-session.ts";
 import type { TestShelf } from "../test-shelf.ts";
 import type { TestSharing } from "../test-sharing.ts";
+import type { TimeReader } from "../../../system/time-format/internal/clock-text.ts";
 import type { WindowDocument } from "../../../gui/internal/document.ts";
 import type { PrintOptions, Window } from "../../../gui/toolkit.ts";
 import { type AnyControlInstance, type PropValue } from "../controls/registry.ts";
@@ -366,6 +367,8 @@ export interface ProgramHostOptions extends TestRunOptions {
    *  unanswered dialogs and unknown URLs given their defaults). When given,
    *  those seeds are ignored: the caller seeded the fakes. */
   readonly fakes?: Fakes;
+  /** `FakeOptions.timeReader`, for the fakes made here. */
+  readonly timeReader?: TimeReader;
   /** The VM's thread: "worker" by default when `stepInto`, `debug` or a
    *  watchdog is given (they need it), else "main". */
   readonly thread?: "main" | "worker";
@@ -650,6 +653,7 @@ export async function startProgramHost(
       shelf: opts.shelf,
       sharing: opts.sharing,
       screenName: opts.screenName,
+      timeReader: opts.timeReader,
       apps: opts.apps,
       strictDialogs: false,
       strictHttp: false,

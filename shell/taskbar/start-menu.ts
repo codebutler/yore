@@ -12,6 +12,7 @@ import { glyphForEntry } from "../../sdk/system/icons.ts";
 import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { lockScreen } from "../../sdk/system/screensaver.ts";
 import { showLogOffDialog } from "../boot-session.ts";
+import { computerActions } from "../../sdk/platform/session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
 import { isAppInputCaptured, onGlobalKeys } from "../../sdk/platform/input.ts";
 import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
@@ -24,8 +25,22 @@ import { isNarrowViewport } from "./responsive.ts";
 import { notifyMenuItemHover } from "../../sdk/gui/internal/menu-engine.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
-import type { StartMenuDependencies, createStartMenu } from "./start-menu-instance.ts";
+import type {
+  StartMenuDependencies,
+  StartMenuItem,
+  createStartMenu,
+} from "./start-menu-instance.ts";
 export const TOPIC_START_MENU_OPENED = "yore.startmenu.opened";
+let platformItems: (() => Promise<StartMenuItem[]>) | null = null;
+/** Puts a platform's own programs and places at the top of the Start menu, in
+ *  place of Yore's volumes; read each time it opens. Returns the release. */
+export function provideStartMenuItems(items: () => Promise<StartMenuItem[]>): () => void {
+  if (platformItems) throw new Error("The Start menu's items are already provided");
+  platformItems = items;
+  return () => {
+    if (platformItems === items) platformItems = null;
+  };
+}
 export const startMenuDependencies = {
   desktopEnvironment,
   get appsById() {
@@ -41,6 +56,7 @@ export const startMenuDependencies = {
   openEntry,
   lockScreen,
   showLogOffDialog,
+  canShutDown: () => computerActions().includes("shutdown"),
   openRunDialog,
   onMetaTap: (callback) => busOn(TOPIC_META_TAP, callback),
   onOpened: () => {
@@ -57,6 +73,7 @@ export const startMenuDependencies = {
   controlBounds,
   scheduleFrame: (callback) => desktopEnvironment().services.scheduler.frame(callback),
   onStartMenuCloseRequest,
+  platformItems: () => platformItems?.() ?? null,
 } satisfies Omit<
   StartMenuDependencies,
   "isQlPinned" | "pinToQuickLaunch" | "unpinFromQuickLaunch" | "findPinByTarget"

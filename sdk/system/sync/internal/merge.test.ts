@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { decideMerge, gcTombstones, mergeClocks, clockLte } from "./merge.ts";
-import { PROTOCOL_VERSION, TOMBSTONE_TTL_MS, type SyncEntry } from "./protocol.ts";
-import { conflictName, sanitizeRelPath, relFromRoot, joinRoot } from "./paths.ts";
+import {
+  clockLte,
+  decideMerge,
+  gcTombstones,
+  hastyDeletion,
+  localVersion,
+  manyDeleted,
+  mergeClocks,
+  relate,
+  succeed,
+  winsName,
+} from "./merge.ts";
+import { PAST_MAX, PROTOCOL_VERSION, TOMBSTONE_TTL_MS, type SyncEntry } from "./protocol.ts";
+import { conflictName, isOwnName, sanitizeRelPath, relFromRoot, joinRoot } from "./paths.ts";
 import { buildSyncJoinUrl, mintInvite, parseSyncJoinParams } from "../invite.ts";
 import { parseJoinParams, roomIdForSecret } from "../../../net/yorelink/invite.ts";
 import { ChunkAssembler, verifyAssembled } from "./transfer.ts";
@@ -30,140 +41,197 @@ describe("folder-sync paths", () => {
     expect(joinRoot("/Home/Sync/Doc", "a/b.txt")).toBe("/Home/Sync/Doc/a/b.txt");
   });
 
-  test("conflictName keeps extension", () => {
-    const n = conflictName("notes.txt", "alice", new Date("2026-07-25T00:00:00Z"));
-    expect(n).toBe("notes (conflicted copy from alice 2026-07-25).txt");
+  test("the other version is named after the computer it was made on", () => {
+    expect(conflictName("Letter.txt", "Laptop")).toBe("Letter (from Laptop).txt");
+    expect(conflictName("Makefile", "a/b:c")).toBe("Makefile (from a_b_c)");
+    expect(conflictName(".profile", "")).toBe(".profile (from peer)");
+    expect(conflictName("Letter.txt", "Laptop", 2)).toBe("Letter (from Laptop 2).txt");
+    // The number is there however long the computer's name is.
+    const long = "L".repeat(60);
+    expect(conflictName("a", long, 2)).not.toBe(conflictName("a", long, 3));
+  });
+
+  test("a file Yore is just writing is not one of the user's", () => {
+    expect(isOwnName("Trip/.yore-write-12-1-plan.txt")).toBe(true);
+    expect(isOwnName(".syncignore")).toBe(false);
+  });
+});
+
+/** Nothing is known of what the other one had. */
+const unsure = false;
+const file = (hash: string, mtime = 1) => entry({ path: "a.txt", hash, mtime });
+const gone = (last: SyncEntry): SyncEntry => ({ ...last, deleted: true, deletedAt: 9 });
+/** What a Yore that does not count versions tells of the same. */
+function plain({ rev: _, past: __, ...rest }: SyncEntry): SyncEntry {
+  return rest;
+}
+
+describe("which version is newer", () => {
+  const first = succeed(null, file("h1"));
+  const second = succeed(first, file("h2", 2));
+  const third = succeed(second, file("h3", 3));
+
+  test("the one that took the other's place, however long ago", () => {
+    expect(relate(first, second, unsure)).toBe("newer");
+    expect(relate(first, third, unsure)).toBe("newer");
+    expect(relate(third, first, unsure)).toBe("older");
+    expect(relate(second, { ...second, peer: "bob", seq: 9 }, unsure)).toBe("same");
+  });
+
+  test("neither, when both took the place of the same one", () => {
+    expect(relate(second, succeed(first, file("other", 9)), unsure)).toBe("apart");
+  });
+
+  test("a file changed back to what it was is newer than what lies between", () => {
+    const back = succeed(second, file("h1", 3));
+    expect(relate(second, back, unsure)).toBe("newer");
+    expect(relate(back, second, unsure)).toBe("older");
+    expect(relate(back, first, unsure)).toBe("same");
+  });
+
+  test("a deletion covers the version it deleted, and no other", () => {
+    const deleted = succeed(second, gone(second));
+    expect(relate(second, deleted, unsure)).toBe("newer");
+    expect(relate(first, deleted, unsure)).toBe("newer");
+    expect(relate(third, deleted, unsure)).toBe("apart");
+    expect(relate(deleted, first, unsure)).toBe("older");
+    expect(relate(deleted, succeed(deleted, file("h1", 9)), unsure)).toBe("newer");
+  });
+
+  test("past names the last versions only, never its own", () => {
+    let at = first;
+    for (let n = 0; n < PAST_MAX + 5; n++) at = succeed(at, file(`n${String(n)}`, n));
+    expect(at.past).toHaveLength(PAST_MAX);
+    expect(at.past).not.toContain(at.hash);
+    expect(at.rev).toBe(PAST_MAX + 6);
+  });
+
+  test("an older Yore is behind with a version we replaced", () => {
+    expect(relate(second, plain(first), true)).toBe("older");
+    expect(relate(succeed(second, gone(second)), plain(second), unsure)).toBe("older");
+  });
+
+  test("an older Yore's change to a file it had from us is newer", () => {
+    const edit = file("edited", 5);
+    expect(relate(second, edit, true)).toBe("newer");
+    expect(relate(second, edit, false)).toBe("apart");
+  });
+
+  test("an older Yore's deletion of another version is not ours", () => {
+    expect(relate(second, gone(plain(second)), unsure)).toBe("newer");
+    expect(relate(second, gone(file("unknown", 9)), true)).toBe("apart");
+  });
+
+  test("an older Yore deletes again what was taken back, once it had that", () => {
+    const deleted = plain({ ...gone(second), mtime: 5 });
+    const back = succeed(deleted, file("h2", 6));
+    expect(relate(back, deleted, true)).toBe("older");
+    const again = { ...deleted, mtime: 7 };
+    expect(relate(back, again, true)).toBe("newer");
+    expect(relate(back, again, false)).toBe("older");
   });
 });
 
 describe("folder-sync merge", () => {
-  test("download when local missing", () => {
-    const remote = entry({ path: "a.txt", hash: "h1" });
-    expect(
-      decideMerge({
-        synced: null,
-        diskHash: null,
-        diskType: null,
-        remote,
-        peerHostname: "bob",
-      }).op,
-    ).toBe("download");
+  const first = succeed(null, file("h1"));
+  const second = succeed(first, file("h2", 2));
+  const op = (ours: SyncEntry | null, remote: SyncEntry, roles = {}) =>
+    decideMerge({ ours, remote, hadOurs: unsure, ...roles });
+
+  test("takes what is new and newer, and nothing it has", () => {
+    expect(op(null, first)).toEqual({ op: "download" });
+    expect(op(null, gone(first))).toEqual({ op: "noop" });
+    expect(op(first, first)).toEqual({ op: "noop", adopt: true });
+    expect(op(first, second)).toEqual({ op: "download" });
+    expect(op(second, first)).toEqual({ op: "offer" });
+    expect(op(second, succeed(second, gone(second)))).toEqual({ op: "delete-local" });
   });
 
-  test("noop when hashes match", () => {
-    const remote = entry({ path: "a.txt", hash: "h1" });
-    expect(
-      decideMerge({
-        synced: remote,
-        diskHash: "h1",
-        diskType: "file",
-        remote,
-        peerHostname: "bob",
-      }).op,
-    ).toBe("noop");
+  test("two that each replaced the other's went apart, unless one is later", () => {
+    const one = { ...file("one"), rev: 3, past: ["two"] };
+    const two = { ...file("two"), rev: 3, past: ["one"] };
+    expect([relate(one, two, unsure), relate(two, one, unsure)]).toEqual(["apart", "apart"]);
+    const later = { ...two, rev: 4 };
+    expect([relate(one, later, unsure), relate(later, one, unsure)]).toEqual(["newer", "older"]);
   });
 
-  test("download when local unchanged and remote newer", () => {
-    const synced = entry({ path: "a.txt", hash: "h1", seq: 1 });
-    const remote = entry({ path: "a.txt", hash: "h2", seq: 2, peer: "bob" });
-    expect(
-      decideMerge({
-        synced,
-        diskHash: "h1",
-        diskType: "file",
-        remote,
-        peerHostname: "bob",
-      }).op,
-    ).toBe("download");
+  test("both stay when both changed, and both sides agree which has the name", () => {
+    const other = succeed(first, file("other", 3));
+    expect(op(second, other)).toEqual({ op: "conflict", remoteWins: true });
+    expect(op(other, second)).toEqual({ op: "conflict", remoteWins: false });
+    const tie = succeed(first, file("h9", 2));
+    expect(op(second, tie)).toEqual({ op: "conflict", remoteWins: true });
+    expect(op(tie, second)).toEqual({ op: "conflict", remoteWins: false });
+    expect(winsName(entry({ path: "a", hash: "", type: "folder" }), file("z", 99))).toBe(true);
   });
 
-  test("conflict when both changed", () => {
-    const synced = entry({ path: "a.txt", hash: "h0", seq: 1 });
-    const remote = entry({ path: "a.txt", hash: "h2", seq: 2, peer: "bob" });
-    const d = decideMerge({
-      synced,
-      diskHash: "h1",
-      diskType: "file",
-      remote,
-      peerHostname: "bob",
+  test("a change wins against a deletion, from either side", () => {
+    const deleted = succeed(first, gone(first));
+    expect(op(second, deleted)).toEqual({ op: "keep" });
+    expect(op(deleted, second)).toEqual({ op: "download" });
+  });
+
+  test("a file and a folder of one name are never versions of each other", () => {
+    const folder = entry({ path: "a.txt", hash: "", type: "folder" });
+    const wasFile = { ...folder, rev: 9, past: ["h1"] };
+    expect(op(first, gone(wasFile))).toEqual({ op: "keep" });
+    expect(op(folder, { ...gone(second), rev: 9, past: ["folder"] })).toEqual({ op: "keep" });
+    expect(op(first, wasFile)).toEqual({ op: "conflict", remoteWins: true });
+    expect(op(folder, { ...second, rev: 9, past: ["folder"] })).toEqual({
+      op: "conflict",
+      remoteWins: false,
     });
-    expect(d.op).toBe("conflict");
-    if (d.op === "conflict") expect(d.conflictBasename).toContain("conflicted copy from bob");
   });
 
-  test("delete-local when remote tombstone and local clean", () => {
-    const synced = entry({ path: "a.txt", hash: "h1" });
-    const remote = entry({ path: "a.txt", hash: "h1", deleted: true, seq: 2 });
-    expect(
-      decideMerge({
-        synced,
-        diskHash: "h1",
-        diskType: "file",
-        remote,
-        peerHostname: "bob",
-      }).op,
-    ).toBe("delete-local");
+  test("a read-only computer mirrors and tells nothing", () => {
+    const other = succeed(first, file("other", 1));
+    expect(op(first, second, { remoteRole: "read-only" })).toEqual({ op: "noop" });
+    const reader = { localRole: "read-only" };
+    expect(op(first, second, reader)).toEqual({ op: "download" });
+    expect(op(second, first, reader)).toEqual({ op: "noop" });
+    expect(op(second, other, reader)).toEqual({ op: "conflict", remoteWins: true });
+    expect(op(second, succeed(first, gone(first)), reader)).toEqual({ op: "noop" });
   });
 
-  test("offer when we have local edits peer lacks", () => {
-    const synced = entry({ path: "a.txt", hash: "h1" });
-    const remote = entry({ path: "a.txt", hash: "h1", peer: "bob" });
-    expect(
-      decideMerge({
-        synced,
-        diskHash: "h2",
-        diskType: "file",
-        remote,
-        peerHostname: "bob",
-      }).op,
-    ).toBe("offer");
+  test("the disk makes the version", () => {
+    const at = (hash: string) => ({ at: "there", type: "file", hash, size: 1, mtime: 5 }) as const;
+    expect(localVersion("a.txt", null, at("h1"), "me", 9)).toMatchObject({ rev: 1, past: [] });
+    expect(localVersion("a.txt", first, at("h1"), "me", 9)).toBe(first);
+    expect(localVersion("a.txt", first, at("h2"), "me", 9)).toMatchObject({
+      hash: "h2",
+      peer: "me",
+      rev: 2,
+      past: ["h1"],
+    });
+    expect(localVersion("a.txt", null, { at: "gone" }, "me", 9)).toBeNull();
+    expect(localVersion("a.txt", first, { at: "gone" }, "me", 9)).toMatchObject({
+      deleted: true,
+      deletedAt: 9,
+      hash: "h1",
+      rev: 2,
+      past: ["h1"],
+    });
+  });
+
+  test("many deletions: all, or half of the folder and twenty", () => {
+    const limits = { many: 20, part: 0.5 };
+    expect(manyDeleted(0, 0, limits)).toBe(false);
+    expect(manyDeleted(1, 1, limits)).toBe(true);
+    expect(manyDeleted(19, 20, limits)).toBe(false);
+    expect(manyDeleted(20, 40, limits)).toBe(true);
+    expect(manyDeleted(20, 41, limits)).toBe(false);
+  });
+
+  test("only a deletion that names what it deleted was asked about", () => {
+    expect(hastyDeletion(succeed(first, gone(first)))).toBe(false);
+    expect(hastyDeletion(gone(first))).toBe(true);
+    expect(hastyDeletion(first)).toBe(false);
   });
 
   test("mergeClocks / clockLte", () => {
     expect(mergeClocks({ a: 1 }, { a: 2, b: 1 })).toEqual({ a: 2, b: 1 });
     expect(clockLte({ a: 1 }, { a: 2 })).toBe(true);
     expect(clockLte({ a: 3 }, { a: 2 })).toBe(false);
-  });
-
-  test("read-only role enforcement in decideMerge", () => {
-    const synced = entry({ path: "a.txt", hash: "h1" });
-    const remoteNew = entry({ path: "a.txt", hash: "h2", peer: "bob", seq: 2 });
-
-    // Remote read-only peer mutations are always ignored.
-    expect(
-      decideMerge({
-        synced,
-        diskHash: "h1",
-        diskType: "file",
-        remote: remoteNew,
-        peerHostname: "viewer",
-        remoteRole: "read-only",
-      }).op,
-    ).toBe("noop");
-
-    // Local read-only peer never offers local edits back to remote peers.
-    expect(
-      decideMerge({
-        synced,
-        diskHash: "local-edit",
-        diskType: "file",
-        remote: entry({ path: "a.txt", hash: "h1", peer: "bob" }),
-        peerHostname: "bob",
-        localRole: "read-only",
-      }).op,
-    ).toBe("noop");
-
-    // Local read-only peer still downloads remote updates when clean.
-    expect(
-      decideMerge({
-        synced,
-        diskHash: "h1",
-        diskType: "file",
-        remote: remoteNew,
-        peerHostname: "bob",
-        localRole: "read-only",
-      }).op,
-    ).toBe("download");
   });
 });
 
@@ -387,27 +455,5 @@ describe("folder-sync tombstone GC", () => {
     });
     expect(res.removed).toEqual(["expired.txt", "legacy-expired.txt"]);
     expect(Object.keys(res.synced)).toEqual(["fresh.txt"]);
-  });
-
-  test("preserves protectedPaths even when acked and past TTL", () => {
-    const synced: Record<string, SyncEntry> = {
-      "protected.txt": entry({
-        path: "protected.txt",
-        hash: "h1",
-        peer: "alice",
-        seq: 2,
-        deleted: true,
-        deletedAt: NOW - TOMBSTONE_TTL_MS - 10_000,
-      }),
-    };
-    const res = gcTombstones({
-      synced,
-      peerClocks: { bob: { alice: 10 } },
-      selfPubkey: "alice",
-      now: NOW,
-      protectedPaths: new Set(["protected.txt"]),
-    });
-    expect(res.removed).toEqual([]);
-    expect(res.synced["protected.txt"]?.deleted).toBe(true);
   });
 });

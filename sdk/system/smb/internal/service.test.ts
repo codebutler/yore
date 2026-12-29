@@ -2,7 +2,7 @@
 // SmbPeerGateway virtual server routing (read-only YoreNet peers in Network
 // Neighborhood).
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import type { FileEntry, WriteRecord } from "../../files.ts";
 import { NTSTATUS } from "./types.ts";
 import {
@@ -16,6 +16,7 @@ import { SmbStatusError, type ShareVfs } from "./shares.ts";
 import { connectSmbClient, type SmbByteStream } from "./smb-client.ts";
 import { createDirectSmbEngine } from "./worker-client.ts";
 import { SmbPeerGateway } from "./peer-gateway.ts";
+import { UNTAKEN_LIMIT_MS } from "./outgoing-answers.ts";
 import {
   SmbService,
   type SmbLanHooks,
@@ -76,6 +77,7 @@ function makeFakeLan(initial: SmbLanState) {
   const listeners = new Set<() => void>();
   const tcpHandlers = new Map<number, (conn: SmbTcpConn) => void>();
   const udpHandlers = new Map<number, (d: SmbUdpDatagram) => void | Promise<void>>();
+  const reading: string[] = [];
   const broadcasts: Array<{ host: string; port: number; data: Uint8Array }> = [];
 
   const hooks: SmbLanHooks = {
@@ -108,7 +110,8 @@ function makeFakeLan(initial: SmbLanState) {
     },
   };
 
-  const dialTcp = (port: number): SmbByteStream => {
+  /** `takes` false is a visitor who takes nothing of what is sent. */
+  const dialTcp = (port: number, takes = true): SmbByteStream => {
     const handler = tcpHandlers.get(port);
     if (!handler) throw new Error(`port ${String(port)} not listening`);
     let srvOnData: ((b: Uint8Array) => void) | null = null;
@@ -132,15 +135,20 @@ function makeFakeLan(initial: SmbLanState) {
       onData: (cb) => {
         srvOnData = cb;
       },
-      write: (b) => {
+      write: (b, taken) => {
+        if (!takes) return;
         queueMicrotask(() => {
           client.onData?.(b);
+          taken?.();
         });
       },
       onClose: (cb) => {
         srvOnClose = cb;
       },
+      pause: () => void reading.push("paused"),
+      resume: () => void reading.push("goes on"),
       close: () => {
+        srvOnClose?.();
         queueMicrotask(() => {
           client.onClose?.(false);
         });
@@ -155,6 +163,8 @@ function makeFakeLan(initial: SmbLanState) {
     tcpHandlers,
     udpHandlers,
     broadcasts,
+    /** What was done with the connections because too much waited. */
+    reading,
     dialTcp,
     setState(next: SmbLanState) {
       state = next;
@@ -280,7 +290,7 @@ describe("SmbService & SmbPeerGateway", () => {
     // Writes to YoreNet peer shares MUST be refused with MEDIA_WRITE_PROTECTED
     let writeStatus = 0;
     try {
-      await docs.writeAll("Hack.txt", enc.encode("nope"));
+      await docs.openWriter("Hack.txt", "new");
     } catch (err) {
       if (err instanceof SmbStatusError) writeStatus = err.status;
     }
@@ -288,6 +298,14 @@ describe("SmbService & SmbPeerGateway", () => {
 
     await docs.disconnect();
     await peerClient.close();
+
+    // A client that asks faster than it is answered has to wait.
+    const flood = lan.dialTcp(445);
+    // The smallest messages there are, as many as may wait and one more.
+    flood.send(new Uint8Array(1024 * 1024 + 8));
+    while (lan.reading.length < 2) await new Promise((r) => setTimeout(r));
+    expect(lan.reading).toEqual(["paused", "goes on"]);
+    flood.close();
 
     // Turning File Sharing off stops server cleanly
     sharingState = { ...sharingState, on: false };
@@ -301,4 +319,103 @@ describe("SmbService & SmbPeerGateway", () => {
     expect(NBNS_TYPE.NB).toBe(0x0020);
     await service.dispose();
   });
+
+  test("an announcement that is ready after the server stopped is not sent", async () => {
+    const lan = makeFakeLan({ enabled: true, guests: 1, ip: "10.0.2.1" });
+    const asked = Promise.withResolvers<undefined>();
+    const ready = Promise.withResolvers<readonly Uint8Array[]>();
+    const service = new SmbService({
+      lan: lan.hooks,
+      sharing: {
+        state: () => ({ on: true, folders: ["/Shared"], home: "/Home", name: "Yore-Box" }),
+        onChange: () => () => {},
+      },
+      vfs: makeMockVfs(),
+      spawnEngine: (backend) =>
+        Promise.resolve({
+          ...createDirectSmbEngine(backend),
+          buildAnnouncements: () => {
+            asked.resolve(undefined);
+            return ready.promise;
+          },
+        }),
+      setStatus: () => {},
+      announceIntervalMs: 60_000,
+    });
+    service.start();
+    await asked.promise;
+    await service.dispose();
+    // An error here has no caller to go to: it would fail the run.
+    ready.resolve([new Uint8Array([1]), new Uint8Array([2])]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(lan.broadcasts).toEqual([]);
+  });
+});
+
+/** Lets all that is under way come to rest, with the clock standing still. */
+function rest(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+}
+
+test("a visitor who is gone while reading is paused is let go", async () => {
+  const lan = makeFakeLan({
+    enabled: true,
+    guests: 1,
+    ip: "10.0.2.1",
+    broadcastIp: "10.0.2.255",
+  });
+  const ended: { connId: string; abortWrites: boolean }[] = [];
+  const service = new SmbService({
+    lan: lan.hooks,
+    sharing: {
+      state: () => ({ on: true, folders: ["/Shared"], home: "/Home", name: "Yore-Box" }),
+      onChange: () => () => {},
+    },
+    vfs: makeMockVfs(),
+    spawnEngine: (backend) => {
+      const engine = createDirectSmbEngine(backend);
+      return Promise.resolve({
+        ...engine,
+        closeConn(connId, abortWrites) {
+          ended.push({ connId, abortWrites });
+          engine.closeConn(connId, abortWrites);
+        },
+      });
+    },
+    setStatus: () => {},
+    announceIntervalMs: 60_000,
+  });
+  service.start();
+  while (service.status.state !== "serving") await new Promise((r) => setTimeout(r));
+
+  jest.useFakeTimers();
+  try {
+    const gone = lan.dialTcp(139, false);
+    // Each asks for a name that is none, and is told so in five bytes: far more
+    // of them than are answered while nobody takes the answers.
+    const asks = new Uint8Array(4 * 1024 * 1024);
+    for (let i = 0; i < asks.length; i += 4) asks[i] = 0x81;
+    gone.send(asks);
+    await rest();
+    expect(lan.reading).toEqual(["paused"]);
+
+    jest.advanceTimersByTime(UNTAKEN_LIMIT_MS - 1);
+    expect(service.status.clients).toHaveLength(1);
+    expect(ended).toEqual([]);
+
+    const [client] = service.status.clients;
+    jest.advanceTimersByTime(1);
+    expect(service.status.clients).toEqual([]);
+    expect(ended).toEqual([{ connId: client?.id ?? "", abortWrites: true }]);
+  } finally {
+    jest.useRealTimers();
+  }
+  await service.dispose();
 });

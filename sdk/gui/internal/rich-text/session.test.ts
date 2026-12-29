@@ -452,10 +452,24 @@ test("remote tree admission preserves equivalent history and resets it on a real
 });
 
 test("explicit structural revision adopts a different tree with equal HTML", () => {
-  const owner = new RichEditingSession("<p>ab</p>", options);
+  const owner = new RichEditingSession("", options);
+  // The same text in two nodes, as before and after a removed line break.
+  const { root } = parseRichHtml("<p>a<br>b</p>", options.policy);
+  const paragraph = requiredFixtureValue(root.childNodes[0], "paragraph");
+  apply(owner, {
+    type: "load-tree",
+    root: {
+      ...root,
+      childNodes: [
+        { ...paragraph, childNodes: paragraph.childNodes.filter((node) => node.nodeType === 3) },
+      ],
+    },
+  });
+  apply(owner, { type: "select", selection: { anchor: 0, focus: 0 } });
   apply(owner, { type: "insert-text", text: "X" });
   apply(owner, { type: "select", selection: { anchor: 2, focus: 1 } });
   const before = owner.snapshot();
+  expect(before.document.undo).toHaveLength(1);
   const joined = parseRichHtml(before.document.current.html, options.policy).root;
   expect(joined).not.toEqual(before.document.current.root);
   expect(apply(owner, { type: "receive-tree", root: joined }, true).document).toBe(before.document);
@@ -558,7 +572,7 @@ test("initial empty paragraph caret keeps typing and composition inside its auth
     ["<P></P>", "<p>X</p>"],
     ["<p><b></b></p>", "<p><b>X</b></p>"],
     ["<p></p><p>next</p>", "<p>X</p><p>next</p>"],
-    ["<p><!--note--></p><p>next</p>", "<p>X<!--note--></p><p>next</p>"],
+    ["<p><!--note--></p><p>next</p>", "<p>X</p><p>next</p>"],
   ]) {
     for (const composition of [false, true]) {
       const owner = new RichEditingSession(source, options);
@@ -845,4 +859,54 @@ test("a Paste command with a range pastes exactly as the paste key does", () => 
   // A range other than the selection lands there.
   const elsewhere = paste({ from: 0, to: 5 }, 11, 11);
   expect(elsewhere.document.current.html).toBe(paste(undefined, 0, 5).document.current.html);
+});
+
+test("typed letters go into the text the caret is in, one undo step each", () => {
+  const owner = new RichEditingSession("<p>ab<b>cd</b></p>", options);
+  const paragraph = () =>
+    requiredFixtureValue(owner.snapshot().document.current.root.childNodes[0], "paragraph");
+  const texts = () =>
+    paragraph().childNodes.map((node) => node.data ?? node.childNodes.map((child) => child.data));
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 1 } });
+  for (const text of ["x", "👩🏽‍💻", "y"]) owner.input({ type: "insert-text", text });
+  expect(texts()).toEqual(["ax👩🏽‍💻yb", ["cd"]]);
+  const end = 3 + "👩🏽‍💻".length;
+  const point = { path: [0, 0], offset: end };
+  const typed = owner.snapshot().document;
+  expect(typed.current.selection).toEqual({ anchor: end, focus: end });
+  expect(typed.current.treeSelection).toEqual({ anchor: point, focus: point });
+  expect(typed.undo.map((entry) => entry.label)).toEqual(["Typing", "Typing", "Typing"]);
+
+  // Between two looks the text before the caret takes the letter.
+  apply(owner, { type: "select", selection: { anchor: end + 1, focus: end + 1 } });
+  owner.input({ type: "insert-text", text: "z" });
+  expect(texts()).toEqual(["ax👩🏽‍💻ybz", ["cd"]]);
+  owner.input({ type: "undo" });
+  owner.input({ type: "undo" });
+  expect(texts()).toEqual(["ax👩🏽‍💻b", ["cd"]]);
+  expect(owner.input({ type: "redo" }).document.current.html).toBe("<p>ax👩🏽‍💻yb<b>cd</b></p>");
+
+  // Typing over a selection inside one text leaves one text.
+  apply(owner, { type: "select", selection: { anchor: 2, focus: end } });
+  owner.input({ type: "insert-text", text: "-" });
+  expect(texts()).toEqual(["ax-b", ["cd"]]);
+  expect(owner.snapshot().state.selection).toEqual({ anchor: 3, focus: 3 });
+});
+
+test("a composition inside a text marks its own letters, and leaves one text", () => {
+  const owner = new RichEditingSession("<p>ab</p>", options);
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 1 } });
+  const preedit = owner.input({ type: "preedit", text: "日本", start: 1, length: 1 });
+  expect(preedit.state.composing).toEqual({ start: 1, end: 3 });
+  expect(preedit.state.selection).toEqual({ anchor: 2, focus: 3 });
+  expect(preedit.presentation.treeSelection).toEqual({
+    anchor: { path: [0, 0], offset: 2 },
+    focus: { path: [0, 0], offset: 3 },
+  });
+  const committed = owner.input({ type: "commit-composition", text: "日本語" });
+  expect(
+    committed.document.current.root.childNodes[0]?.childNodes.map((node) => node.data),
+  ).toEqual(["a日本語b"]);
+  expect(committed.state.selection).toEqual({ anchor: 4, focus: 4 });
+  expect(committed.document.undo).toHaveLength(1);
 });

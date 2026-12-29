@@ -124,7 +124,7 @@ export function createTestNetwork(): {
       const accept = listeners.get(port);
       // As the stack says it: the code is what a program reads it by.
       if (!accept?.length)
-        throw Object.assign(new Error(`vnet: connection refused at ${host}:${String(port)}`), {
+        throw Object.assign(new Error(`connection refused by ${host}:${String(port)}`), {
           code: "ECONNREFUSED",
         });
       const client = end();

@@ -1,10 +1,12 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
+import { bunRealFileOperations } from "../../../platform/native/real-files.ts";
+import { createRealFileSystem } from "./real-file-system.ts";
 import { applicationVfs } from "./vfs-instance.ts";
 import { bindFileSystem } from "./files-binding.ts";
 import {
@@ -214,5 +216,31 @@ test("directory preparation retains its filesystem and shutdown waits for descen
     release();
     await owner.dispose();
     await rm(root, { recursive: true });
+  }
+});
+
+test("a folder with a link in it is not exported: the link may lead back to the folder", async () => {
+  const home = await mkdtemp(join(tmpdir(), "yore-link-export-"));
+  const release = bindFileSystem(
+    createRealFileSystem({
+      ops: { ...bunRealFileOperations(), homeDirectory: () => home },
+      appDataRoot: join(home, ".data"),
+      closed: { yore: [] },
+    }),
+  );
+  const close = beginFileExports();
+  try {
+    await mkdir(join(home, "Desktop"));
+    await writeFile(join(home, "Desktop/note.txt"), "note");
+    await symlink(home, join(home, "Desktop/Home"));
+    const refused = { refused: ALIAS_EXPORT_REFUSAL };
+    expect(await prepareFileDragSnapshot([join(home, "Desktop")])).toEqual(refused);
+    expect(await prepareFileDragSnapshot([join(home, "Desktop/Home")])).toEqual(refused);
+    const note = acceptedSnapshot(await prepareFileDragSnapshot([join(home, "Desktop/note.txt")]));
+    expect(note.download.name).toBe("note.txt");
+  } finally {
+    await close();
+    release();
+    await rm(home, { recursive: true, force: true });
   }
 });

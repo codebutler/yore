@@ -2,14 +2,17 @@
 //
 // Each serving host joins a deterministic per-pubkey Trystero room whose topic
 // is a truncated SHA-256 of its 64-hex pubkey. Clients dialing a pubkey join
-// the same room, verify the host's signed hello (proving control of the pubkey
-// bound to its transport peerId), and exchange webReq/webResp directly — no
-// shared lobby required.
+// the same room, ask who is there to prove that pubkey on the connection itself
+// (peer-proof.ts), and exchange webReq/webResp directly with whoever does — no
+// shared lobby required. A visitor proves nothing and stays unnamed. The host's
+// signed hello is what older visitors go by; here it only tells an older host
+// from a stranger.
 
 import { bytesToHex } from "../../../std/hex.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
 import { noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
+import { installPeerProof, PROOF_TAG, type PeerProof } from "../../yorenet/internal/peer-proof.ts";
 import {
   ACT_HELLO,
   ACT_REQ,
@@ -136,6 +139,7 @@ export interface RendezvousRoom {
   ];
   onPeerJoin(fn: (peerId: string) => void): void;
   onPeerLeave(fn: (peerId: string) => void): void;
+  getPeers(): Record<string, unknown>;
   leave(): void;
 }
 
@@ -153,6 +157,9 @@ export interface RendezvousDeps {
   defaultTimeoutMs?: number;
 }
 
+/** Hears an answer, and the key the computer that gave it has proven. */
+export type ResponseListener = (payload: unknown, pubkey: string) => void;
+
 export interface VerifiedRendezvousTarget {
   peerId: string;
   actions: NetWebActions;
@@ -163,9 +170,10 @@ interface DialedRoomState {
   room: RendezvousRoom;
   actions: NetWebActions;
   sendHello: (payload: unknown, target?: PeerTarget) => unknown;
-  verifiedPeerId: string | null;
+  proof: PeerProof;
+  /** Who said by a signed hello to be the key's computer. */
+  announced: Set<string>;
   seen: Map<string, number>;
-  peerEpochs: Map<string, number>;
   lastUsed: number;
   waiters: Set<(target: VerifiedRendezvousTarget | null) => void>;
   idleTimer: ReturnType<typeof setTimeout> | null;
@@ -190,15 +198,26 @@ export function createRendezvousManager(deps: RendezvousDeps) {
   const idleEvictMs = deps.idleEvictMs ?? RENDEZVOUS_IDLE_EVICT_MS;
   const defaultTimeoutMs = deps.defaultTimeoutMs ?? RENDEZVOUS_DIAL_TIMEOUT_MS;
 
+  const proofIn = (room: RendezvousRoom, topic: string, key?: string): PeerProof =>
+    installPeerProof(room, {
+      app: APP_ID,
+      room: topic,
+      ...(key ? { key: () => Promise.resolve(key) } : {}),
+      sign: (signer, text) => cryptoImpl.sign(signer, PROOF_TAG, [text]),
+      verify: (signer, text, sig) => cryptoImpl.verify(signer, PROOF_TAG, [text], sig),
+    });
+  /** The peer that has proven the key of the room, as of now. */
+  const provenPeer = (entry: DialedRoomState): string | null => {
+    for (const [peerId, key] of entry.proof.keys()) if (key === entry.pubkey) return peerId;
+    return null;
+  };
+
   let hostRoom: RendezvousRoom | null = null;
+  let hostProof: PeerProof | null = null;
   let hostPubkey: string | null = null;
 
   const dialed = new Map<string, DialedRoomState>();
-  const responseListeners = new Set<(payload: unknown) => void>();
-
-  function emitResponse(payload: unknown): void {
-    for (const fn of responseListeners) fn(payload);
-  }
+  const responseListeners = new Set<ResponseListener>();
 
   function closeDialed(pubkey: string): void {
     const entry = dialed.get(pubkey);
@@ -211,6 +230,7 @@ export function createRendezvousManager(deps: RendezvousDeps) {
     }
     for (const waiter of entry.waiters) waiter(null);
     entry.waiters.clear();
+    entry.proof.stop();
     try {
       entry.room.leave();
     } catch {
@@ -262,6 +282,7 @@ export function createRendezvousManager(deps: RendezvousDeps) {
     const joined = transport.joinRoom({ appId: APP_ID }, topic);
     hostRoom = joined;
     hostPubkey = key;
+    hostProof = proofIn(joined, topic, key);
 
     const [sendReq, recvReq] = joined.makeAction<WebReqPayload>(ACT_REQ);
     const [sendResp, recvResp] = joined.makeAction<WebRespPayload>(ACT_RESP);
@@ -312,6 +333,8 @@ export function createRendezvousManager(deps: RendezvousDeps) {
   }
 
   function stopHost(): void {
+    hostProof?.stop();
+    hostProof = null;
     if (hostRoom) {
       try {
         hostRoom.leave();
@@ -326,9 +349,21 @@ export function createRendezvousManager(deps: RendezvousDeps) {
   function getVerifiedPeer(pubkey: string): VerifiedRendezvousTarget | null {
     const key = (pubkey || "").trim().toLowerCase();
     const entry = dialed.get(key);
-    if (!entry || entry.closed || !entry.verifiedPeerId) return null;
+    if (!entry || entry.closed) return null;
+    const peerId = provenPeer(entry);
+    if (!peerId) return null;
     touchDialed(entry);
-    return { peerId: entry.verifiedPeerId, actions: entry.actions };
+    return { peerId, actions: entry.actions };
+  }
+
+  /** Why nobody in the key's room can be asked, when somebody there says to be
+   *  the key's computer: its Yore is older than proofs, or its proof failed. */
+  function whyNotProven(pubkey: string): "old" | "failed" | null {
+    const entry = dialed.get((pubkey || "").trim().toLowerCase());
+    let why: "old" | "failed" | null = null;
+    for (const peerId of entry?.announced ?? [])
+      if (why !== "failed") why = entry?.proof.verdict(peerId) ?? null;
+    return why;
   }
 
   async function dial(
@@ -338,11 +373,9 @@ export function createRendezvousManager(deps: RendezvousDeps) {
     const key = (pubkey || "").trim().toLowerCase();
     if (!PUBKEY_RE.test(key)) return null;
 
+    const known = getVerifiedPeer(key);
+    if (known) return known;
     const existing = dialed.get(key);
-    if (existing && !existing.closed && existing.verifiedPeerId) {
-      touchDialed(existing);
-      return { peerId: existing.verifiedPeerId, actions: existing.actions };
-    }
 
     const transport = deps.getTransport();
     if (!transport) return null;
@@ -373,9 +406,9 @@ export function createRendezvousManager(deps: RendezvousDeps) {
           room: joined,
           actions,
           sendHello,
-          verifiedPeerId: null,
+          proof: proofIn(joined, topic),
+          announced: new Set(),
           seen: new Map(),
-          peerEpochs: new Map(),
           lastUsed: nowFn(),
           waiters: new Set(),
           idleTimer: null,
@@ -384,24 +417,27 @@ export function createRendezvousManager(deps: RendezvousDeps) {
         dialed.set(key, state);
         entry = state;
 
-        recvResp((payload) => {
+        recvResp((payload, peerId) => {
           noteActivity("rx");
-          emitResponse(payload);
+          if (typeof peerId === "string" && state.proof.keyOf(peerId) === key)
+            for (const fn of responseListeners) fn(payload, key);
+        });
+        state.proof.onChange(() => {
+          const peerId = state.closed ? null : provenPeer(state);
+          if (!peerId) return;
+          touchDialed(state);
+          for (const waiter of state.waiters) waiter({ peerId, actions: state.actions });
+          state.waiters.clear();
         });
 
         recvHello((payload, peerId) => {
           if (typeof peerId !== "string" || state.closed) return;
           noteActivity("rx");
-          const epoch = state.peerEpochs.get(peerId) ?? 0;
           void verifyRendezvousHello(payload, peerId, key, state.seen, nowFn(), cryptoImpl).then(
             (verified) => {
-              if (!verified || state.closed) return;
-              if ((state.peerEpochs.get(peerId) ?? 0) !== epoch) return;
-              state.verifiedPeerId = peerId;
-              touchDialed(state);
-              const resolved: VerifiedRendezvousTarget = { peerId, actions: state.actions };
-              for (const waiter of state.waiters) waiter(resolved);
-              state.waiters.clear();
+              if (!verified || state.closed || !(peerId in joined.getPeers())) return;
+              state.announced.add(peerId);
+              state.proof.ask(peerId, key);
             },
           );
         });
@@ -417,18 +453,16 @@ export function createRendezvousManager(deps: RendezvousDeps) {
         });
 
         joined.onPeerLeave((peerId) => {
-          state.peerEpochs.set(peerId, (state.peerEpochs.get(peerId) ?? 0) + 1);
-          if (state.verifiedPeerId === peerId) {
-            state.verifiedPeerId = null;
-          }
+          state.announced.delete(peerId);
         });
       }
     }
 
     touchDialed(entry);
-    if (entry.verifiedPeerId) {
-      return { peerId: entry.verifiedPeerId, actions: entry.actions };
-    }
+    const proven = getVerifiedPeer(key);
+    if (proven) return proven;
+    // Whoever is still there may answer by now.
+    for (const peerId of entry.announced) entry.proof.ask(peerId, key);
 
     const timeoutMs = opts.timeoutMs ?? defaultTimeoutMs;
     const activeEntry = entry;
@@ -448,7 +482,7 @@ export function createRendezvousManager(deps: RendezvousDeps) {
     });
   }
 
-  function onResponse(fn: (payload: unknown) => void): () => void {
+  function onResponse(fn: ResponseListener): () => void {
     responseListeners.add(fn);
     return () => {
       responseListeners.delete(fn);
@@ -474,6 +508,7 @@ export function createRendezvousManager(deps: RendezvousDeps) {
     startHost,
     stopHost,
     getVerifiedPeer,
+    whyNotProven,
     dial,
     onResponse,
     stopClients,
@@ -513,6 +548,10 @@ export function getVerifiedRendezvousPeer(pubkey: string): VerifiedRendezvousTar
   return liveManager.getVerifiedPeer(pubkey);
 }
 
+export function whyNotProven(pubkey: string): "old" | "failed" | null {
+  return liveManager.whyNotProven(pubkey);
+}
+
 export function dialRendezvous(
   pubkey: string,
   opts?: { timeoutMs?: number },
@@ -520,7 +559,7 @@ export function dialRendezvous(
   return liveManager.dial(pubkey, opts);
 }
 
-export function onRendezvousResponse(fn: (payload: unknown) => void): () => void {
+export function onRendezvousResponse(fn: ResponseListener): () => void {
   return liveManager.onResponse(fn);
 }
 

@@ -15,6 +15,7 @@ import {
   Menu,
   Box,
   Button,
+  Color,
   DataTable,
   type DataTableColumn,
   EmptyState,
@@ -26,6 +27,7 @@ import {
   foregroundColor as fg,
   inputColor as input,
   rgbColor as rgb,
+  run,
   transparentColor as transparent,
   windowColor as bgWindow,
   Style,
@@ -40,6 +42,7 @@ import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";
 import { folder } from "../../sdk/system/files.ts";
+import { timeText } from "../../sdk/system/time-format.ts";
 
 const TABS = [
   { value: "search", label: "Search" },
@@ -56,6 +59,14 @@ const KIND_OPTIONS = [
   { value: "video", label: "Video" },
   { value: "doc", label: "Document" },
 ];
+
+/** A user's name, and what to say of one who has not proven to be theirs. */
+function userName(name: string, unproven: string): Text {
+  if (!unproven) return new Text(name).style("inline");
+  return new Text(name, run(` (${unproven})`).color(Color.warning))
+    .style("inline")
+    .tooltip("This computer may be somebody else’s.");
+}
 
 export interface WireViewOpts {
   store: WireStore;
@@ -158,7 +169,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     );
 
   function userCell(r: SearchRow): Text {
-    const span = new Text(r.user).style("inline").tooltip("Right-click for actions");
+    const span = userName(r.user, r.unproven).tooltip("Right-click for actions");
     span.onRightClick(({ x, y }) => {
       openPeerMenu(x, y, r.userPubkey, r.user, r.path);
     });
@@ -244,7 +255,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .flexCol()
     .child(resultsTable);
   resultsArea.child(
-    new EmptyState("No results yet. Try a search.", { overlay: true }).bindVisible(
+    new EmptyState("No results", { overlay: true }).bindVisible(
       computed(() => store.resultCount() === 0),
     ),
   );
@@ -305,7 +316,6 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .style("inline")
               .grow()
               .cursor("pointer")
-              .tooltip("Click to run this search")
               .onClick(() => {
                 queryText.set(w.query);
                 searchInput.value(w.query);
@@ -420,7 +430,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
               .background(c.online ? rgb(51, 187, 51) : fg(0.3))
               .tooltip(c.online ? "Online" : "Offline"),
           );
-          row.child(new Text(c.name).style("inline").grow().foreground(fg()));
+          row.child(userName(c.name, c.unproven).grow().foreground(fg()));
           row.child(
             new Text(c.online ? `${String(c.libCount)} files` : "offline")
               .style("inline")
@@ -448,9 +458,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
 
   const hotListBody = new Box().relative().grow().minH(0).flexCol().child(hotListRows);
   hotListBody.child(
-    new EmptyState(
-      "No contacts yet. Right-click a peer in search results to add them.",
-    ).bindVisible(computed(() => store.contacts().length === 0)),
+    new EmptyState("No contacts").bindVisible(computed(() => store.contacts().length === 0)),
   );
 
   const hotListPane = pane("hotlist")
@@ -479,15 +487,16 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const removeRootButton = (path: string) =>
     smallBtn("Remove", async () => {
       if (store.rootCount() <= 1) {
-        await alertDialog("You must share at least one folder.", {
+        await alertDialog("Wire needs a shared folder. Add another one first.", {
           parent: cx.window,
           title: "Wire",
         });
         return;
       }
-      const ok = await confirmDialog(`Remove ${path} from your shared folders?`, {
+      const ok = await confirmDialog(`Stop sharing ${path}?`, {
         parent: cx.window,
-        title: "Stop sharing?",
+        title: "Stop Sharing",
+        okLabel: "Stop Sharing",
       });
       if (ok) store.removeShareRoot(path);
     });
@@ -516,7 +525,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     });
     if (!path) return;
     if (!path.startsWith(folder("home") + "/")) {
-      await alertDialog("Shared folders must live in your home folder.", {
+      await alertDialog("Choose a folder in your home folder.", {
         parent: cx.window,
         title: "Wire",
       });
@@ -577,7 +586,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .bindText(
           computed(() => {
             const s = store.libraryStats();
-            const when = s.lastScan ? new Date(s.lastScan).toLocaleTimeString() : "never";
+            const when = s.lastScan ? timeText(s.lastScan, { seconds: true }) : "never";
             return `Last scan: ${when}${s.scanning ? " · scanning…" : ""}`;
           }),
         ),
@@ -609,8 +618,8 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   // =========================================================================
   function transferColumns(peerHeader: string): DataTableColumn[] {
     return [
-      { id: "name", header: "File", sortable: true, width: 200 },
-      { id: "peer", header: peerHeader, sortable: true, width: 110 },
+      { id: "name", header: "File", sortable: true, width: 190 },
+      { id: "peer", header: peerHeader, sortable: true, width: 170 },
       { id: "prog", header: "Progress", sortable: false, width: 100 },
       { id: "speed", header: "Speed", sortable: true, width: 80, align: "right" },
       { id: "status", header: "Status", sortable: true, width: 90 },
@@ -623,13 +632,13 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
       id: r.reqId,
       cells: [
         r.name,
-        r.peerScreenName,
+        userName(r.peerScreenName, r.unproven),
         new Progress()
           .wFull()
           .h(8)
           .value(r.fraction * 100),
         fmtSpeed(r.speedBps),
-        statusLabel(r.status, r.queuePos, r.errorCode),
+        statusLabel(r.status, r.queuePos, r.errorCode, r.checkedBy),
         transferActions(r, direction),
       ],
       sortKeys: [r.name, r.peerScreenName, r.fraction],
@@ -645,7 +654,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         }),
       );
     }
-    if (r.status === "transferring" || r.status === "queued") {
+    if (r.status === "proving" || r.status === "transferring" || r.status === "queued") {
       wrap.child(
         smallBtn("Cancel", () => {
           if (direction === "upload") store.cancelUpload(r.reqId);
@@ -792,11 +801,7 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         .padY(4)
         .border(accent(0.3))
         .size(14)
-        .child(
-          new Text("Public room. Everyone running Wire can read what you type here.").style(
-            "inline",
-          ),
-        ),
+        .child(new Text("Everyone who runs Wire can read this.").style("inline")),
     )
     .child(
       new Box().grow().minH(0).flexRow().items("stretch").gap(6).child(scrollback).child(members),

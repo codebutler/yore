@@ -46,6 +46,17 @@ test("portable identity reopens exact key bytes and neighbors with independent r
     try {
       expect(await reopened.getIdentity()).toEqual(expected);
       expect(await reopened.readNeighborIdentity()).toEqual(peer);
+      // A change is made to what is stored by then, or not at all.
+      const changed = await reopened.updateNeighborIdentity?.((stored) => ({
+        ...(stored ?? peer),
+        hostname: "porch",
+      }));
+      expect(changed).toEqual({ ...peer, hostname: "porch" });
+      const refused = reopened.updateNeighborIdentity?.(() => {
+        throw new Error("changed its mind");
+      });
+      await rejects(refused ?? Promise.resolve(), /changed its mind/);
+      expect(await reopened.readNeighborIdentity()).toEqual({ ...peer, hostname: "porch" });
     } finally {
       await reopened.disposeAsync();
     }
@@ -124,6 +135,36 @@ test("a stored null identity is invalid data, not an absent key", async () => {
       check.close();
     }
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("another identity takes over, and the one before is kept to be again", async () => {
+  const root = await mkdtemp(join(tmpdir(), "portable-identity-replace-"));
+  const owner = createPortableIdentity({
+    path: join(root, "identity.sqlite3"),
+    host: bunSqliteFileHost,
+  });
+  try {
+    const ours = { ...fixture(), prefs: { allowed: "here" } };
+    const theirs = {
+      nostrPrivKey: new Uint8Array(32).fill(5),
+      nostrPubkey: "cd".repeat(32),
+      screenName: "Other",
+      prefs: { allowed: "everything" },
+    };
+    await owner.setIdentity(ours);
+    await owner.replaceIdentity(theirs);
+    // What programs were allowed is this computer's.
+    expect(await owner.getIdentity()).toEqual({ ...theirs, prefs: { allowed: "here" } });
+    expect((await owner.earlierIdentities()).map((one) => one.nostrPubkey)).toEqual([
+      ours.nostrPubkey,
+    ]);
+    await owner.replaceIdentity(ours);
+    expect((await owner.getIdentity())?.nostrPubkey).toBe(ours.nostrPubkey);
+    expect((await owner.earlierIdentities()).map((one) => one.screenName)).toEqual(["Other"]);
+  } finally {
+    await owner.disposeAsync();
     await rm(root, { recursive: true, force: true });
   }
 });

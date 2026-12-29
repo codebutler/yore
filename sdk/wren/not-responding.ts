@@ -36,6 +36,7 @@ export function notRespondingSheet(opts: {
           title: opts.title,
           okLabel: "End",
           cancelLabel: "Wait",
+          defaultButton: "cancel",
           signal: withdraw.signal,
         },
       );

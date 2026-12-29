@@ -74,6 +74,7 @@ function mount(document: string, wrap: boolean) {
     editor,
     sibling,
     tree,
+    renderer,
     draw: () => renderer.draw(tree),
     dispose() {
       mounted.dispose();
@@ -198,6 +199,40 @@ test("placement notifications skip hidden editors and incomplete ancestor layout
     expect(chrome).toHaveLength(count);
   } finally {
     host.tree.layout.has = has;
+    host.dispose();
+  }
+});
+
+test("a right press moves the caret to the pressed place, and leaves a selection it is inside", () => {
+  const host = mount("one two\nthree four", false);
+  const at = (line: number, col: number) => {
+    host.editor.setSelection({ line, col });
+    host.draw();
+    return requireFixture(host.editor.caretBounds(), "expected caret bounds");
+  };
+  const press = (box: { left: number; top: number; bottom: number }) =>
+    host.renderer.pointer(host.tree, {
+      type: "down",
+      x: box.left + 1,
+      y: (box.top + box.bottom) / 2,
+      pointerId: 1,
+      button: 2,
+      buttons: 2,
+      pointerType: "mouse",
+    });
+  try {
+    const four = at(2, 7);
+    at(1, 1);
+    press(four);
+    expect(host.editor.selectionRange()).toEqual({
+      from: { line: 2, col: 7 },
+      to: { line: 2, col: 7 },
+    });
+    host.tree.editor(host.editor.id).apply({ type: "select", anchor: 8, focus: 18 });
+    const selected = host.editor.selectionRange();
+    press(four);
+    expect(host.editor.selectionRange()).toEqual(selected);
+  } finally {
     host.dispose();
   }
 });

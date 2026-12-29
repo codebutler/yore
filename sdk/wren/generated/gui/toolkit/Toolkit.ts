@@ -30,6 +30,7 @@ export const Toolkit = defineService("Toolkit", {
               t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ScreenBounds"),
             ),
             dismissOnEscape: t.optional(t.bool),
+            keyboard: t.optional(t.enum(["popover", "opener"])),
             content: t.handle(Widget),
             placement: t.optional(
               t.enum([

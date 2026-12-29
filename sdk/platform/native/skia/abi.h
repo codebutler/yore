@@ -14,8 +14,10 @@
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkShader.h"
+#include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkTypeface.h"
+#include "include/docs/SkPDFDocument.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
 #include "modules/skparagraph/include/ParagraphBuilder.h"
 #include "modules/skparagraph/include/TypefaceFontProvider.h"
@@ -25,6 +27,10 @@
 #include <limits>
 #include <memory>
 #include <pthread.h>
+#ifndef __APPLE__
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -37,7 +43,12 @@ inline void require(bool ok, const char *message) {
     throw std::runtime_error(message);
 }
 inline void mainThread() {
-  require(pthread_main_np() != 0, "Skia/SDL handle requires OS main thread");
+#ifdef __APPLE__
+  const bool main = pthread_main_np() != 0;
+#else
+  const bool main = syscall(SYS_gettid) == getpid();
+#endif
+  require(main, "Skia/SDL handle requires OS main thread");
 }
 template <class R, class F> R boundary(R failed, F fn) noexcept {
   try {
@@ -147,6 +158,8 @@ struct Surface : Object {
 // SkPictureRecorder owns that SkCanvas and invalidates it at finish, so each
 // recording canvas handle carries the generation it was begun in.
 struct Recorder : Object {
+  // For a PDF: its paragraphs carry their characters (ys_recorder_keep_text).
+  bool keepsText = false;
   SkPictureRecorder recorder;
   SkCanvas *active = nullptr;
   uint64_t generation = 0;
@@ -158,18 +171,33 @@ struct Recorder : Object {
 struct Picture : Object {
   sk_sp<SkPicture> picture;
 };
-// A canvas over a surface (owner) or an open recording (recorder).
+// A PDF being written: text as text in subset fonts, shapes as shapes. A
+// page's canvas is valid until the page ends, by generation as a recording's.
+struct PdfFile : Object {
+  SkDynamicMemoryWStream stream; // outlives the document, which writes to it
+  sk_sp<SkDocument> document;
+  SkCanvas *active = nullptr;
+  uint64_t generation = 0;
+};
+// A canvas over a surface (owner), an open recording (recorder) or an open
+// page (pdf).
 struct Canvas : Object {
   std::shared_ptr<Surface> owner;
   std::shared_ptr<Recorder> recorder;
+  std::shared_ptr<PdfFile> pdf;
   uint64_t generation = 0;
   SkCanvas *target() const {
     if (owner)
       return owner->canvas();
+    if (pdf) {
+      require(pdf->active && pdf->generation == generation, "page finished");
+      return pdf->active;
+    }
     require(recorder && recorder->active && recorder->generation == generation,
             "recording finished");
     return recorder->active;
   }
+  bool keepsText() const { return pdf || (recorder && recorder->keepsText); }
 };
 struct Paint : Object {
   SkPaint paint;
@@ -580,6 +608,13 @@ YORE_EXPORT uint32_t ys_host_clipboard_read_html(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_clipboard_write_rich(uint32_t h, const uint8_t *text,
                                              size_t n, const uint8_t *html,
                                              size_t m) YORE_NOEXCEPT;
+/* NUL-terminated text, with a password manager's hint that nobody keeps it. */
+YORE_EXPORT int ys_host_clipboard_write_secret(uint32_t h, const uint8_t *text,
+                                               size_t n) YORE_NOEXCEPT;
+/* Takes that text off the clipboard, unless something else was copied since. */
+YORE_EXPORT int ys_host_clipboard_forget_secret(uint32_t h) YORE_NOEXCEPT;
+/* 1 while the clipboard's content, whoever copied it, has that hint. */
+YORE_EXPORT int ys_host_clipboard_holds_secret(uint32_t h) YORE_NOEXCEPT;
 
 /* out: window number, left, top (screen points), title byte length; the
    OS window's title goes to `title` when it fits. */
@@ -630,6 +665,10 @@ YORE_EXPORT int ys_host_text_input(uint32_t h, int enabled, const double *rect, 
 
 YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json, size_t count) YORE_NOEXCEPT;
+/* Whether anything reads the window's tree: 0 while nothing does, else a
+   number that is another one each time a reader begins, who has seen none of
+   it. Where the system does not say (macOS) it is 1. */
+YORE_EXPORT int ys_host_accessibility_wanted(uint32_t h) YORE_NOEXCEPT;
 typedef int (*YoreAccessibleFrame)(double root, double widget, double *out);
 YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) YORE_NOEXCEPT;
 typedef int (*YoreTextGeometry)(double kind, double token, double revision, double first, double second, double *result);
@@ -652,6 +691,14 @@ YORE_EXPORT uint32_t ys_recorder_create(void) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_recorder_begin(uint32_t h, const float *bounds,
                                        size_t n) YORE_NOEXCEPT;
 YORE_EXPORT uint32_t ys_recorder_finish(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_recorder_keep_text(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_pdf_create(const char *title) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_pdf_page(uint32_t h, float width,
+                                 float height) YORE_NOEXCEPT;
+YORE_EXPORT int ys_pdf_link(uint32_t h, const float *bounds, size_t n,
+                            const char *url) YORE_NOEXCEPT;
+YORE_EXPORT int ys_pdf_end_page(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT uint32_t ys_pdf_finish(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT double ys_picture_bytes(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_canvas_picture(uint32_t h, uint32_t picture) YORE_NOEXCEPT;
 /* The canvas's total matrix, 9 floats row-major (CanvasKit's getTotalMatrix). */

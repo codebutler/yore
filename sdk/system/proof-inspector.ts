@@ -48,11 +48,7 @@ export async function inspectProof(proof: SignedProof | string): Promise<void> {
   body.child(new Text("Signed payload").weight(700));
   body.child(editor);
   body.child(
-    new Text(
-      result.valid
-        ? "A valid signature proves control of this key, not a screen name or delivery."
-        : "Verification failed. Treat this payload as untrusted.",
-    ),
+    new Text(result.valid ? "It proves the key, not the name." : "Do not trust this text."),
   );
   await customDialog({
     title: "Signature Inspector",

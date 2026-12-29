@@ -17,7 +17,7 @@ export const Bus = defineService("Bus", {
       t.handle(Subscription),
       "Calls handler with each event's payload on topic, until cancelled.",
       {
-        docs: 'Aborts with `UNKNOWN_TOPIC` for an internal `yore.*` topic no app\ndeclares.\n\n```wren\nimport "system/scripting/bus" for Bus\nvar s = Bus.on("vfs.itemAdded") {|e| System.print("added " + e["path"]) }\ns.cancel()\nSystem.print(s.active) //> false\n```',
+        docs: 'Aborts with `UNKNOWN_TOPIC` for an internal `yore.*` topic no app\ndeclares, and with `NOT_AVAILABLE` for the `vfs.*` topics where Yore runs\non a computer\'s own files (`Files.watch` follows a folder there).\n\n```wren\nimport "system/scripting/bus" for Bus\nvar s = Bus.on("vfs.itemAdded") {|e| System.print("added " + e["path"]) }\ns.cancel()\nSystem.print(s.active) //> false\n```',
       },
     ),
     onAny: method(

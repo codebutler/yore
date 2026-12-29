@@ -43,9 +43,11 @@ import {
   pageOrigin,
   pageSearch,
 } from "../../../../platform/lifecycle.ts";
+import type { KeyInput } from "../../../../platform/keyboard.ts";
 import type { UiEnvironment, UiMount } from "../../../../platform/ui-environment.ts";
 import type { WidgetId } from "../../../../platform/renderer/types.ts";
 import { shortcutPlatform, shortcutsInBrowserTab } from "../../../../gui/shortcuts.ts";
+import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
 import { mountedEnvironmentOf } from "../../../../gui/environment.ts";
 import {
   APP_WORKER_DEBUG,
@@ -62,6 +64,7 @@ import {
   type WorkerMessage,
   type WorkerScreensaverState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
+import { registerWidgetSource } from "../../../../gui/internal/widget-path.ts";
 import { createShadowNode, ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import {
@@ -74,9 +77,13 @@ import {
 import { moduleWorkersBootThroughBlob } from "../../../../platform/module-worker-boot.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
-import { windowEffects } from "../../../../platform/renderer/window-effects.ts";
-import { isMobile, isTouch } from "../../../environment.ts";
+import { windowEffectsAvailable } from "../../../../platform/renderer/window-effects.ts";
+import { desktopEnvironment, isMobile, isTouch } from "../../../environment.ts";
 import { messageDialog } from "../../../dialog.ts";
+import {
+  desktopWindowSystem,
+  hasDesktopWindowSystem,
+} from "../../../windows/internal/desktop-window-binding.ts";
 import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
 import { getConfig as getScreensaverConfig } from "../../../screensaver/internal/policy.ts";
 import { screensaverActive } from "../../../screensaver/internal/active.ts";
@@ -99,6 +106,7 @@ import {
 } from "./frame-patch-mailbox.ts";
 import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
 import { namedFolderTable } from "./worker-folders.ts";
+import { noteStranger } from "../../../program/internal/calling.ts";
 import { mainTellHandler } from "../../../scripting/internal/tell-transport.ts";
 import {
   createWorkerServiceHandlers,
@@ -110,6 +118,10 @@ import {
 
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
 export const APP_WORKER_BUDGET_MS = 5000;
+
+/** How long an open menu may leave a key unanswered before the desktop closes
+ *  it: until then every key is the menu's, and nothing else can be typed. */
+const MENU_ANSWER_MS = 1000;
 
 /** How many latency samples each history keeps (a bounded instrument). */
 export const SAMPLE_HISTORY = 512;
@@ -165,6 +177,10 @@ export interface AppWorkerOptions {
   /** The worker died or faulted; the registry kills the app. */
   readonly onDeath: (error: Error) => void;
   readonly budgetMs?: number;
+  /** How long an open menu waits for the worker's answer to a key or an
+   *  outside press before the desktop closes it. For half as long after that
+   *  the keys are still the menu's. */
+  readonly menuAnswerMs?: number;
   /** What a stall shows; the default is the Wait / Quit App sheet. */
   readonly onNotResponding?: (control: { quit(): void; wait(): void }) => void;
   readonly onResponding?: () => void;
@@ -315,6 +331,7 @@ export function spawnAppWorker(
 ): AppWorkerHandle {
   const { app, context } = options;
   const budget = options.budgetMs ?? APP_WORKER_BUDGET_MS;
+  const menuAnswer = options.menuAnswerMs ?? MENU_ANSWER_MS;
   const debug = readLocalStorage(APP_WORKER_DEBUG) === "1";
   const traceEnabled = readLocalStorage(APP_WORKER_TRACE_DEBUG) === "1";
   const mailboxDebug = readLocalStorage("yore.apps.frameMailboxDebug") === "1";
@@ -401,7 +418,154 @@ export function spawnAppWorker(
     "End",
   ];
   let keyboardGrabDispose: (() => void) | null = null;
-  let keyboardGrabKeys = new Set<string>(DEFAULT_GRAB_KEYS);
+  let keyboardGrabKeys: ReadonlySet<string> | "all" = new Set(DEFAULT_GRAB_KEYS);
+  /** The window whose menu has every key: the menu goes when it stops being
+   *  the active one. */
+  let menuWindow: Window | null = null;
+  /** Keys and outside presses handed to the worker's overlays and not
+   *  answered yet: when each was sent, oldest first. */
+  const unanswered = new Map<number, number>();
+  let menuTimer: ReturnType<typeof setTimeout> | null = null;
+  const releaseGrab = (): void => {
+    keyboardGrabDispose?.();
+    keyboardGrabDispose = null;
+    keyboardGrabKeys = new Set(DEFAULT_GRAB_KEYS);
+    menuWindow = null;
+    if (menuTimer) clearTimeout(menuTimer);
+    menuTimer = null;
+  };
+  const disposeOverlay = (ref: WindowRef): void => {
+    const shadow = shadows.get(ref);
+    shadows.delete(ref);
+    shadow?.dispose();
+    const mount = overlayMounts.get(ref);
+    overlayMounts.delete(ref);
+    try {
+      mount?.dispose();
+    } catch {
+      /* Overlay mount may already be disposed. */
+    }
+  };
+  let releaseLateKeys: (() => void) | null = null;
+  /** A menu closed by itself: what the user presses in the next moment was
+   *  meant for it, and must not reach the text of the window behind it. Only
+   *  while that window is in front: typing in another is free at once. */
+  const keepLateKeys = (win: Window | null): void => {
+    releaseLateKeys?.();
+    const env = resolveDesktopEnv();
+    if (!win?.isActive() || !shadowsByWindow.has(win) || !env || env.disposed) return;
+    const release = env.services.keyboard.push("worker-menu-closed", () => win.isActive(), {
+      keys: "all",
+    });
+    const timer = setTimeout(() => releaseLateKeys?.(), menuAnswer / 2);
+    releaseLateKeys = () => {
+      releaseLateKeys = null;
+      clearTimeout(timer);
+      release();
+    };
+  };
+  /** Closes the worker's menus from this side, whether or not it is
+   *  answering. What it still says about them names overlays that are gone;
+   *  `close-menus` has it close its own once it runs again. */
+  const closeMenus = (why: string): void => {
+    if (!keyboardGrabDispose || keyboardGrabKeys !== "all") return;
+    dbg("menu closed by the desktop", why);
+    releaseGrab();
+    // What the worker answers from here on is about a menu that is gone.
+    unanswered.clear();
+    for (const ref of Array.from(overlayMounts.keys())) {
+      const root = shadows.get(ref)?.rootNode;
+      if (root && widgetKernel(root).state.semantics.role === "menu") disposeOverlay(ref);
+    }
+    post({ kind: "close-menus" });
+  };
+  /** The window the user is in: one of this app's, or else the desktop's. */
+  const activeNow = (): Window | null => {
+    for (const win of shadowsByWindow.keys()) if (win.isActive()) return win;
+    return hasDesktopWindowSystem() ? desktopWindowSystem().activeWindow() : null;
+  };
+  const watchFront = (win: Window): void => {
+    win.onActiveChange((active) => {
+      if (active) return;
+      releaseLateKeys?.();
+      if (win === menuWindow) closeMenus("another window");
+    });
+  };
+  /** Closes the menu once its oldest unanswered key or press is too old. */
+  const watchMenu = (wait?: number): void => {
+    const oldest = unanswered.values().next().value;
+    if (menuTimer || oldest === undefined || !keyboardGrabDispose || keyboardGrabKeys !== "all")
+      return;
+    const due = wait === undefined ? oldest + menuAnswer : wallMs() + wait;
+    menuTimer = setTimeout(
+      () => {
+        menuTimer = null;
+        const sent = unanswered.values().next().value;
+        if (sent === undefined) return;
+        // This thread was busy itself: the answer may be waiting behind it.
+        if (wallMs() - due > menuAnswer / 10) watchMenu(menuAnswer / 10);
+        else if (wallMs() - sent >= menuAnswer) {
+          const win = menuWindow ?? activeNow();
+          closeMenus("no answer");
+          keepLateKeys(win);
+        } else watchMenu();
+      },
+      Math.max(0, due - wallMs()),
+    );
+  };
+  const awaitAnswer = (sequence: number): void => {
+    unanswered.set(sequence, wallMs());
+    watchMenu();
+  };
+  /** A key for the worker's open overlay; false leaves it to the others. */
+  const overlayKey = (sample: KeyInput): boolean => {
+    const everyKey = keyboardGrabKeys === "all";
+    // A menu does nothing on a release: it may come as late as it likes.
+    const press = sample.kind === "down";
+    const oldest = unanswered.values().next().value;
+    if (!everyKey && !(keyboardGrabKeys as ReadonlySet<string>).has(sample.key)) return false;
+    if (everyKey) {
+      const active = activeNow();
+      if (active && active !== menuWindow) {
+        // After this key: a claim let go while it is asked would end the key's
+        // way to the others.
+        queueMicrotask(() => {
+          closeMenus("another window");
+        });
+        return false;
+      }
+    } else {
+      // A worker that does not answer keeps no key from the others.
+      if (oldest !== undefined && wallMs() - oldest >= menuAnswer) return false;
+    }
+    post(
+      {
+        kind: "keyboard-event",
+        // Too late, a key would act on a menu this side has closed. Every key
+        // that waits has the first one's limit: none runs without those
+        // before it.
+        ...(everyKey && press ? { until: (oldest ?? wallMs()) + menuAnswer * 0.75 } : {}),
+        sample: {
+          key: sample.key,
+          code: sample.code,
+          keyCode: sample.keyCode,
+          location: sample.location,
+          repeat: sample.repeat,
+          composing: sample.composing,
+          kind: sample.kind,
+          ctrl: sample.ctrl,
+          meta: sample.meta,
+          alt: sample.alt,
+          shift: sample.shift,
+          inText: sample.inText,
+          inLocalControl: sample.inLocalControl,
+          inMultilineText: sample.inMultilineText,
+        },
+      },
+      press ? awaitAnswer : undefined,
+    );
+    return true;
+  };
   let nextSyncRetryId = 0;
   const syncRetries = new Map<
     number,
@@ -476,8 +640,9 @@ export function spawnAppWorker(
     });
   };
   const releaseOverlaysAndGrabs = (): void => {
-    keyboardGrabDispose?.();
-    keyboardGrabDispose = null;
+    releaseGrab();
+    releaseLateKeys?.();
+    unanswered.clear();
     viewportUnsub?.();
     viewportUnsub = null;
     preferencesUnsub?.();
@@ -550,6 +715,12 @@ export function spawnAppWorker(
     const full = { ...message, seq: next } as MainMessage;
     if (full.kind === "events" || full.kind === "window-key")
       sentEvents.set(next, { sent: wallMs(), window: full.window });
+    if (
+      full.kind === "events" &&
+      keyboardGrabKeys === "all" &&
+      full.events.some(({ event }) => event.type === "outside-press")
+    )
+      awaitAnswer(next);
     try {
       worker.postMessage(full);
     } catch (error) {
@@ -598,6 +769,28 @@ export function spawnAppWorker(
         } else pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
       });
     });
+
+  // Main holds stand-ins for this app's widgets, so what a widget is called
+  // is asked of the worker (`widget-path.ts`).
+  const forgetWidgetSource = registerWidgetSource((id) => {
+    for (const [windowId, shadow] of shadows) {
+      const workerId = shadow.workerIdForMain(id);
+      if (workerId === undefined) continue;
+      return new Promise((resolve, reject) => {
+        if (!worker) {
+          resolve(null);
+          return;
+        }
+        post({ kind: "describe-widget", window: windowId, id: workerId }, (sequence) => {
+          pending.set(sequence, {
+            resolve: resolve as (value: unknown) => void,
+            reject,
+          });
+        });
+      });
+    }
+    return null;
+  });
 
   let nextRpcAbortId = 0;
   const wrenServiceRpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> => {
@@ -1017,11 +1210,11 @@ export function spawnAppWorker(
     try {
       const cfg = getScreensaverConfig();
       return {
-        config: { timeoutSec: cfg.timeoutSec, enabled: { ...cfg.enabled } },
+        config: { timeoutSec: cfg.timeoutSec, enabled: { ...cfg.enabled }, locks: cfg.locks },
         active: screensaverActive.get(),
       };
     } catch {
-      return { config: { timeoutSec: 120, enabled: {} }, active: false };
+      return { config: { timeoutSec: 120, enabled: {}, locks: true }, active: false };
     }
   };
 
@@ -1100,6 +1293,7 @@ export function spawnAppWorker(
           });
           shadows.set(ref, shadow);
           shadowsByWindow.set(win, shadow);
+          watchFront(win);
           win.own(() => {
             frameDrainOwners.get(ref)?.();
             frameDrainOwners.delete(ref);
@@ -1463,16 +1657,20 @@ export function spawnAppWorker(
       case "call":
         void callService(message.service, message.method, message.args).then(
           (result) => post({ kind: "reply", to: message.seq, result: sanitizeCloneable(result) }),
-          (error: unknown) =>
+          (error: unknown) => {
+            const failure = error as { message?: unknown; code?: unknown } | null | undefined;
             post({
               kind: "reply",
               to: message.seq,
-              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
-            }),
+              error: String(failure?.message ?? error),
+              ...(typeof failure?.code === "string" ? { errorCode: failure.code } : {}),
+            });
+          },
         );
         return;
       case "ack": {
         if (message.flushMs !== undefined) sample(stats.workerFlushes, message.flushMs);
+        if (unanswered.delete(message.handled) && message.late) keepLateKeys(activeNow());
         const sent = sentEvents.get(message.handled);
         if (sent !== undefined) {
           sentEvents.delete(message.handled);
@@ -1516,51 +1714,32 @@ export function spawnAppWorker(
         return;
       }
       case "overlay-dispose": {
-        const shadow = shadows.get(message.overlay);
-        shadows.delete(message.overlay);
-        shadow?.dispose();
-        const mount = overlayMounts.get(message.overlay);
-        overlayMounts.delete(message.overlay);
-        try {
-          mount?.dispose();
-        } catch {
-          /* Overlay mount may already be disposed. */
-        }
+        disposeOverlay(message.overlay);
         return;
       }
       case "keyboard-grab": {
-        if (message.active) {
-          keyboardGrabKeys = new Set(message.keys ?? DEFAULT_GRAB_KEYS);
-          if (keyboardGrabDispose) return;
-          const env = resolveDesktopEnv();
-          if (!env || env.disposed) return;
-          keyboardGrabDispose = env.services.keyboard.push("worker-overlay", (sample) => {
-            if (!keyboardGrabKeys.has(sample.key)) return false;
-            post({
-              kind: "keyboard-event",
-              sample: {
-                key: sample.key,
-                code: sample.code,
-                keyCode: sample.keyCode,
-                location: sample.location,
-                repeat: sample.repeat,
-                composing: sample.composing,
-                kind: sample.kind,
-                ctrl: sample.ctrl,
-                meta: sample.meta,
-                alt: sample.alt,
-                shift: sample.shift,
-                inText: sample.inText,
-                inLocalControl: sample.inLocalControl,
-                inMultilineText: sample.inMultilineText,
-              },
-            });
-            return true;
-          });
-        } else {
-          keyboardGrabDispose?.();
-          keyboardGrabDispose = null;
-          keyboardGrabKeys = new Set(DEFAULT_GRAB_KEYS);
+        if (!message.active) {
+          releaseGrab();
+          return;
+        }
+        const keys = message.keys === "all" ? "all" : new Set(message.keys ?? DEFAULT_GRAB_KEYS);
+        const env = resolveDesktopEnv();
+        if (!env || env.disposed) {
+          keyboardGrabKeys = keys;
+          return;
+        }
+        releaseGrab();
+        releaseLateKeys?.();
+        keyboardGrabKeys = keys;
+        keyboardGrabDispose = env.services.keyboard.push(
+          "worker-overlay",
+          overlayKey,
+          keys === "all" ? { keys } : {},
+        );
+        if (keys === "all") {
+          menuWindow = activeNow();
+          // The user went to another app's window before the menu came.
+          if (menuWindow && !shadowsByWindow.has(menuWindow)) closeMenus("not in front");
         }
         return;
       }
@@ -1599,6 +1778,9 @@ export function spawnAppWorker(
             busPropertySubs.delete(message.topic);
           }
         }
+        return;
+      case "stranger":
+        noteStranger();
         return;
       case "sync-vfs-bool": {
         let value = false;
@@ -1769,6 +1951,7 @@ export function spawnAppWorker(
     serviceHandlers.dispose();
     orderedMessages.clear();
     stopProbe();
+    forgetWidgetSource();
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
     for (const waiting of pendingDocCallbacks.values()) waiting.reject(error);
@@ -1893,6 +2076,7 @@ export function spawnAppWorker(
       });
       shadows.set(ref, shadow);
       shadowsByWindow.set(win, shadow);
+      watchFront(win);
       ownFrameDrain(ref, win);
       win.own(() => {
         frameDrainOwners.get(ref)?.();
@@ -1924,6 +2108,7 @@ export function spawnAppWorker(
       orderedMessages.clear();
       stats.alive = false;
       stopProbe();
+      forgetWidgetSource();
       death = new Error(`${app}'s worker was terminated`);
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();
@@ -2010,6 +2195,9 @@ export function spawnAppWorker(
           pushRoomEvent: (roomId, event, peerId) => {
             if (worker) post({ kind: "room-event", roomId, event, peerId });
           },
+          pushRoomProof: (roomId, peerId, proof) => {
+            if (worker) post({ kind: "room-proof", roomId, peerId, proof });
+          },
           pushRoomMessage: (roomId, channel, binary, from, data, meta) => {
             if (worker) post({ kind: "room-message", roomId, channel, binary, from, data, meta });
           },
@@ -2033,7 +2221,13 @@ export function spawnAppWorker(
           automated: safePage(isAutomatedBrowser, false),
           colorScheme: prefs?.colorScheme ?? "light",
           reducedMotion: prefs?.reducedMotion ?? false,
-          effectsAvailable: windowEffects().hostsEnabled(),
+          effectsAvailable: windowEffectsAvailable(),
+          // An app asks as it opens its first file, when no window of its own
+          // has said yet which desktop it is on.
+          longLines: safePage(
+            () => (initEnv ?? desktopEnvironment()).services.longLines ?? "whole",
+            "whole",
+          ),
           viewport,
           workArea: resolvedWorkArea(),
           appsCatalog,

@@ -1,12 +1,14 @@
 // Headless mutations for Sync settings, over the public Sync service.
 
 import {
+  answer,
   createShare,
   devices,
   invite,
   joinFromDevice,
   joinShare,
   leaveShare,
+  moveShare,
   setShareOfflineRelay,
   setSharePaused,
   shares,
@@ -32,8 +34,8 @@ export async function addShare(name: string, localRoot?: string): Promise<SyncSh
   return createShare(name, localRoot ? { localRoot } : {});
 }
 
-export async function joinWithLink(link: string): Promise<SyncShare> {
-  return joinShare(link);
+export async function joinWithLink(link: string, localRoot?: string): Promise<SyncShare> {
+  return joinShare(link, localRoot ? { localRoot } : {});
 }
 
 export async function syncDeviceFolder(
@@ -44,12 +46,38 @@ export async function syncDeviceFolder(
   return joinFromDevice(deviceId, roomId, localRoot ? { localRoot } : {});
 }
 
+/** Why a folder could not be shared or joined: the failures the user can do
+ *  something about, by code. */
+const REASONS: Readonly<Record<string, string>> = {
+  EEXIST: "This folder is in another synced folder, or has one in it.",
+  EACCES: "This folder can’t be synced.",
+  HOLDS_APP_DATA: "It holds the data of your apps. Choose a folder in it.",
+  EROFS: "This folder is read-only.",
+  ENOSPC: "Not enough disk space.",
+};
+
+/** `what` went wrong, followed by why when that is known. */
+export function failureText(what: string, error: unknown): string {
+  const code = error instanceof Error && "code" in error ? String(error.code) : "";
+  const reason = Object.hasOwn(REASONS, code) ? REASONS[code] : undefined;
+  return reason ? `${what} ${reason}` : what;
+}
+
 export async function removeShare(id: string): Promise<void> {
   return leaveShare(id);
 }
 
 export async function pauseShare(id: string, paused: boolean): Promise<void> {
   return setSharePaused(id, paused);
+}
+
+/** Says what the user answered to what the share asks. */
+export async function answerShare(share: SyncShare, answerId: string): Promise<void> {
+  if (share.question) await answer(share.id, share.question.id, answerId);
+}
+
+export async function putShareIn(id: string, folder: string): Promise<void> {
+  return moveShare(id, folder);
 }
 
 export async function toggleOfflineRelay(id: string, enabled: boolean): Promise<void> {

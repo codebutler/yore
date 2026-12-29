@@ -2,6 +2,7 @@
 // sharing settings, the VFS and the station worker. Loaded lazily by
 // startAppleTalk() (sdk/system/appletalk.ts) — never at boot.
 
+import { onPageHide } from "../../../platform/lifecycle.ts";
 import { on as busOn } from "../../bus.ts";
 import { notify } from "../../notify.ts";
 import * as files from "../../files.ts";
@@ -46,6 +47,7 @@ const vfs: VolumeVfs = {
   beginSession: (path) => files.beginSession(path, { app: "appletalk" }),
   quotaShortfall: (bytes) => files.storageQuotaShortfall(bytes),
   pathFor: (id) => files.pathFor(id),
+  keepOld: async (id) => (await files.checkpointById(id)) !== null,
   async freeBytes() {
     // The browser's storage estimate, less the headroom
     // files.storageQuotaShortfall keeps, so the space a Mac is told of is
@@ -139,7 +141,8 @@ export async function wireAppleTalk(
     desktopDb,
     spawn: (handlers) => createStationClient(handlers),
     setStatus,
-    notify: (text) => notify(text, { title: "AppleShare", timeout: 8000 }),
+    notify: (text, title) =>
+      notify(text, title ? { title, timeout: 0 } : { title: "AppleShare", timeout: 8000 }),
   });
   // The client role: classic Macs in Filer ▸ Neighbors. Registered here,
   // when the service first starts (a guest attached), so a desktop that
@@ -178,5 +181,8 @@ export async function wireAppleTalk(
     (op, payload) => service.debugRequest(op, payload),
   );
   service.start();
+  // The page may go before the files are due. What a browser still stores
+  // then is up to it.
+  onPageHide(() => void service.stored());
   return service;
 }

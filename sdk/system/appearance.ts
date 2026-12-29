@@ -40,8 +40,14 @@ import {
   type CloseEffect,
   type OpenEffect,
 } from "./appearance/internal/window-effects.ts";
-import { windowEffects } from "../platform/renderer/window-effects.ts";
-import { desktopPictureProp } from "./appearance/internal/desktop-picture.ts";
+import { windowEffectsAvailable } from "../platform/renderer/window-effects.ts";
+import {
+  desktopPictureProp,
+  setDarkDesktopPicture as showDarkDesktopPicture,
+  setDesktopPicture as showDesktopPicture,
+  type DesktopPictureFit,
+} from "./appearance/internal/desktop-picture.ts";
+import { checkMayOpen } from "./files/internal/files-binding.ts";
 import { BUNDLED_PICTURES, bundledPicturePath } from "./appearance/internal/bundled-pictures.ts";
 
 export { cursorColorForPubkey } from "./appearance/internal/cursor-colors.ts";
@@ -68,8 +74,6 @@ export { snapEnabled, setSnapEnabled } from "./windows/internal/window-snap-pref
 export {
   clearDarkDesktopPicture,
   clearDesktopPicture,
-  setDarkDesktopPicture,
-  setDesktopPicture,
   setDesktopPictureFit,
 } from "./appearance/internal/desktop-picture.ts";
 export type { DesktopPicture, DesktopPictureFit } from "./appearance/internal/desktop-picture.ts";
@@ -81,6 +85,28 @@ export type { DesktopPicture, DesktopPictureFit } from "./appearance/internal/de
  * dark mode. Desktop toys draw over it, and a see-through toy shows it.
  */
 export const desktopPicture = desktopPictureProp;
+
+/**
+ * Covers the desktop with the picture file at `path`, fitted as `fit` (else as the last picture was).
+ *
+ * A dark-mode picture already set stays. The desktop reads the file, so a
+ * program that may not open it itself cannot set it either.
+ */
+export async function setDesktopPicture(path: string, fit?: DesktopPictureFit): Promise<void> {
+  if (path) await checkMayOpen(path);
+  showDesktopPicture(path, fit);
+}
+
+/**
+ * Shows the picture file at `path` on the desktop while the desktop is in dark mode.
+ *
+ * With no picture set yet, it becomes the picture for both modes. The desktop
+ * reads the file, so a program that may not open it itself cannot set it either.
+ */
+export async function setDarkDesktopPicture(path: string): Promise<void> {
+  if (path) await checkMayOpen(path);
+  showDarkDesktopPicture(path);
+}
 
 /** A picture that ships with the desktop, under `/System/Pictures`. */
 export interface DesktopPictureChoice {
@@ -134,5 +160,5 @@ export function openEffects(): OpenEffect[] {
 
 /** Whether the window effects can play on this desktop (they need windows drawn as textures). */
 export function effectsAvailable(): boolean {
-  return windowEffects().hostsEnabled();
+  return windowEffectsAvailable();
 }

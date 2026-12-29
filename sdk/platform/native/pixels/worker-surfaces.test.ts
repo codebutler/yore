@@ -22,8 +22,12 @@ describe("native pixel worker surfaces", () => {
   test("a plain WebGL request is refused, naming the missing worker WebGL", () => {
     const surfaces = createNativePixelWorkerSurfaces(kit);
     try {
-      expect(() => surfaces.open(32, 16, "webgl", () => {})).toThrow(/no worker WebGL/);
-      expect(() => surfaces.open(32, 16, "webgl2", () => {})).toThrow(/no worker WebGL/);
+      expect(() => surfaces.open(32, 16, "webgl", () => {})).toThrow(
+        "WebGL, which is not available",
+      );
+      expect(() => surfaces.open(32, 16, "webgl2", () => {})).toThrow(
+        "WebGL, which is not available",
+      );
     } finally {
       surfaces.dispose();
     }

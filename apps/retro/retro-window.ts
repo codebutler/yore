@@ -289,12 +289,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
       grid.tileWidget(entry.path)?.p(0).w("100%").items("stretch");
     });
     if (!entries.length) {
-      grid.tile(
-        new Text("No games found in Home/Games. Use Open ROM… to choose one.").foreground(
-          hex("#c8c8c8"),
-        ),
-        { id: "empty" },
-      );
+      grid.tile(new Text("No games").foreground(hex("#c8c8c8")), { id: "empty" });
     }
   }
   const gamesWatch = watch(folder("games"), () => {
@@ -368,7 +363,10 @@ export function createRetroDriver(view: RetroView): RetroDriver {
     } else {
       const sys = systemDefinition(game.system);
       if (!sys) throw new Error("Retro running system is unavailable");
-      const bits = [displayRomName(game.name), `${sys.label} (${sys.core})`];
+      const bits = [
+        displayRomName(game.name),
+        session ? `${sys.label} (${session.core})` : sys.label,
+      ];
       if (game.paused) bits.push("Paused");
       if (game.muted) bits.push("Muted");
       view.handle.setStatus(bits.join(" — "));
@@ -470,6 +468,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
         core: definition.core,
         rom: new Uint8Array(buf),
         fileName: romFilename(entry),
+        parent: parentWindow,
         signal: controller.signal,
         onFailure: (message) => {
           if (!isCurrent() || game !== thisGame) return;
@@ -477,7 +476,11 @@ export function createRetroDriver(view: RetroView): RetroDriver {
         },
       });
       if (controller.signal.aborted || !isCurrent() || game !== thisGame) {
-        disposeSession(running);
+        if (running) disposeSession(running);
+        return;
+      }
+      if (!running) {
+        commands.games.run();
         return;
       }
       starting = null;
@@ -568,7 +571,7 @@ export function createRetroDriver(view: RetroView): RetroDriver {
         Object.values(SYSTEMS)
           .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
           .join("\n") +
-        "\n\nPowered by EmulatorJS + libretro cores (vendored).",
+        "\n\nPowered by libretro's cores: in a browser as EmulatorJS builds them, on Linux the system's own.",
       { parent: parentWindow, title: "About Retro" },
     );
   });

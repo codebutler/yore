@@ -9,13 +9,17 @@ export type {
   WriteCtx,
 } from "./file-records.ts";
 import type {
+  HistoryUsage,
   UserRecord,
   VersionRow,
   VersionListRow,
   SessionInfo,
   WriteCtx,
+  SeenPlace,
   SessionParticipant,
 } from "./file-records.ts";
+import type { Leftover } from "./leftovers.ts";
+import type { VersionSize } from "./history-usage.ts";
 import type { LedgerStore, sweepSessions } from "./version-ledger.ts";
 import type { RecordVersionState, SessionRow } from "./versions-policy.ts";
 
@@ -33,6 +37,8 @@ export interface UserFsReadTransaction {
   listChildren(parentId: string): Promise<UserRecord[]>;
   getVersion(vid: number): Promise<VersionRow | null>;
   listVersions(recordId: string): Promise<VersionRow[]>;
+  /** Every version, by what it is stored as. */
+  versionSizes(): Promise<VersionSize[]>;
 }
 
 export interface UserFsWriteTransaction extends UserFsReadTransaction {
@@ -53,6 +59,10 @@ export interface UserFsWriteTransaction extends UserFsReadTransaction {
  */
 export interface UserFsStorage {
   readonly name: string;
+  /** `deleteRecord` of a folder deletes what is in it as well, with its versions
+   *  and sessions, as removing a folder of a disk does. Otherwise a record is
+   *  deleted alone, and the inode engine deletes those below it. */
+  readonly deletesTrees?: boolean;
   /** Storage may materialize packed snapshots after closing its read transaction. */
   readVersion?(vid: number): Promise<VersionRow | null>;
   /** Host observations only; session recovery decisions live in the inode engine. */
@@ -68,6 +78,9 @@ export interface UserFsStorage {
 export interface UserFsBackend {
   readonly name: string;
   readonly rootId: string;
+  /** The Blobs of a record it returns name what it has stored: written again,
+   *  they are not stored again. */
+  readonly keepsParts?: boolean;
   init(): Promise<void>;
   dispose(): Promise<void>;
   purgePhantomRootChildren(): Promise<void>;
@@ -87,7 +100,14 @@ export interface UserFsBackend {
     ctx?: WriteCtx,
   ): Promise<UserRecord & { path: string | null }>;
   remove(subPath: string): Promise<void>;
-  move(srcSubPath: string, dstSubPath: string): Promise<UserRecord & { path: string | null }>;
+  /** Rejects with EEXIST where another record is at `dstSubPath`, unless
+   *  `overwrite` says to replace it, and with EBUSY where the one that moves is
+   *  not `was`, as that was seen. */
+  move(
+    srcSubPath: string,
+    dstSubPath: string,
+    options?: { readonly overwrite?: boolean; readonly was?: SeenPlace },
+  ): Promise<UserRecord & { path: string | null }>;
   statById(id: string): Promise<(UserRecord & { path: string | null }) | null>;
   readById(id: string): Promise<UserRecord & { path: string | null }>;
   writeById(
@@ -102,6 +122,7 @@ export interface UserFsBackend {
   ): Promise<UserRecord & { path: string | null }>;
   removeById(id: string): Promise<void>;
   pathFor(id: string): Promise<string | null>;
+  /** As `move`: another record that has the name is replaced only on request. */
   renameById(
     id: string,
     options?: { parentId?: string | null; name?: string; overwrite?: boolean },
@@ -109,6 +130,19 @@ export interface UserFsBackend {
   listVersionsById(id: string): Promise<VersionListRow[]>;
   readVersionById(id: string, vid: number): Promise<VersionRow | null>;
   deleteVersionById(id: string, vid: number): Promise<void>;
+  clearVersionsById(id: string): Promise<void>;
+  /** The ids of the records it had versions of. */
+  clearAllVersions(): Promise<readonly string[]>;
+  /** (Each file's path in this filesystem.) */
+  historyUsage(): Promise<HistoryUsage>;
+  /** What belongs to no folder any more (leftovers.ts), or null where there can
+   *  be nothing of the kind. */
+  leftovers(): Promise<readonly Leftover[] | null>;
+  /** Puts what is left over, by its ids, into the folder at `subPath`. Those that
+   *  are not left over (any more) stay where they are. */
+  adoptLeftovers(ids: readonly string[], subPath: string): Promise<void>;
+  /** Deletes what is left over, by its ids, for good, and nothing else. */
+  deleteLeftovers(ids: readonly string[]): Promise<void>;
   restoreVersionById(
     id: string,
     vid: number,

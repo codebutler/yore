@@ -1,0 +1,159 @@
+// The shared folders for old Macs, whose own file sharing is AppleShare over
+// AppleTalk: a station of Yore's own on the machines' network, with a port there
+// as a small Mac has (Machines ▸ Basilisk II).
+//
+// It is in the app that runs the Macs, in a thread of its own, from the first
+// one that comes until the last one goes, while the folders are shared with
+// machines. So it takes no service and no rights, and no computer but these
+// Macs can reach it.
+import { watchFile } from "../../../sdk/platform/native/linux/folder-sharing.ts";
+import type { XdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
+import type { MachineHost } from "../../../sdk/platform/machine-host.ts";
+import type { RenameNew } from "../../../sdk/platform/native/real-file-move.ts";
+import { createStationClient } from "../../../sdk/system/appletalk/internal/client.ts";
+import {
+  AppleTalkService,
+  type ServiceDeps,
+} from "../../../sdk/system/appletalk/internal/service.ts";
+import { NOTHING_SHARED, readDescription, type SharedFolder } from "./description.ts";
+import { putBackKept } from "./kept-files.ts";
+import { macFiles } from "./mac-files.ts";
+import { realFolder } from "./within.ts";
+
+export interface OldMacsOptions {
+  /** What is shared, and with whom (description.ts). */
+  readonly file: string;
+  readonly renameNew: RenameNew | null;
+  readonly trash: XdgTrash;
+  notify(text: string): void;
+  /** Tests bring their own. */
+  readonly spawn?: ServiceDeps["spawn"];
+}
+
+/** `host`, with the shared folders in the Chooser of each Mac plugged in. */
+export function withOldMacs(
+  host: MachineHost,
+  options: OldMacsOptions,
+): { readonly host: MachineHost; end(): Promise<void> } {
+  const plugged = new Set<string>();
+  const changed = new Set<() => void>();
+  const tell = () => {
+    for (const hear of changed) hear();
+  };
+  const follow = (hear: () => void) => {
+    changed.add(hear);
+    return () => changed.delete(hear);
+  };
+
+  let said = NOTHING_SHARED;
+  let folders: readonly SharedFolder[] = [];
+  /** A station that never had a folder to give need not be there. */
+  let wasOn = false;
+  const read = () => {
+    said = readDescription(options.file);
+    folders = said.machines ? said.folders.map(realFolder).filter((each) => each !== null) : [];
+    wasOn ||= folders.length > 0;
+  };
+
+  let ended = false;
+  let running: { readonly service: AppleTalkService; unwatch(): void } | null = null;
+  function start(): void {
+    if (running) return;
+    read();
+    const unwatch = watchFile(options.file, () => {
+      read();
+      tell();
+    });
+    const service = new AppleTalkService({
+      lan: {
+        state: () => ({ enabled: wasOn, guests: plugged.size, ports: [...plugged] }),
+        onChange: follow,
+        async attach({ readable, writable }, address) {
+          const writer = writable.getWriter();
+          const wire = await host.plug("appleshare", address, (frame) => {
+            writer.write(frame).catch(() => {});
+          });
+          const ended = new AbortController();
+          readable
+            .pipeTo(
+              new WritableStream({
+                write(frame) {
+                  wire.send(frame);
+                },
+              }),
+              { signal: ended.signal },
+            )
+            .catch(() => {});
+          return {
+            detach() {
+              ended.abort();
+              wire.unplug();
+            },
+          };
+        },
+      },
+      sharing: {
+        state: () => ({
+          on: said.machines,
+          folders: folders.map(({ path }) => path),
+          home: "",
+          name: said.computer,
+        }),
+        onChange: follow,
+      },
+      vfs: macFiles({
+        shares: () => folders,
+        renameNew: options.renameNew,
+        trash: options.trash,
+        notify: (text) => {
+          options.notify(text);
+        },
+      }),
+      spawn: options.spawn ?? createStationClient,
+      setStatus: () => {},
+      notify: (text) => {
+        options.notify(text);
+      },
+      // The network goes with the last machine.
+      stationLingerMs: 0,
+    });
+    running = { service, unwatch };
+    // First what a save left that a power cut ended: no Mac may write yet.
+    putBackKept(folders, options)
+      .catch((error: unknown) => {
+        console.warn("[old-macs] looking for what was kept:", error);
+      })
+      .finally(() => {
+        if (!ended) service.start();
+      });
+  }
+
+  return {
+    host: {
+      ...host,
+      async plug(id, address, heard) {
+        const wire = await host.plug(id, address, heard);
+        plugged.add(id);
+        start();
+        tell();
+        return {
+          send: (frame) => {
+            wire.send(frame);
+          },
+          unplug() {
+            wire.unplug();
+            if (plugged.delete(id)) tell();
+          },
+        };
+      },
+      async stored() {
+        await running?.service.stored();
+      },
+    },
+    async end() {
+      ended = true;
+      running?.unwatch();
+      await running?.service.dispose();
+    },
+  };
+}

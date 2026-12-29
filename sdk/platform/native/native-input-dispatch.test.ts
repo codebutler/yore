@@ -5,11 +5,13 @@
 
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../keyboard.ts";
+import { UiKeyboard } from "../ui-keyboard.ts";
 import type { SkiaPointerSample, SkiaWheelSample } from "../renderer/skia-renderer-core.ts";
 import type { EditingInput } from "../renderer/editing-contract.ts";
 import {
   coalesceNativeWheels,
   dispatchNativeInput,
+  type NativeInputKeyboard,
   type NativeInputWindow,
 } from "./native-input-dispatch.ts";
 
@@ -23,7 +25,11 @@ function record(kind: number, fields: Record<number, number> = {}, text = "") {
   return { values, text };
 }
 
-function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
+function recording(
+  hitPopup: (x: number, y: number) => boolean = () => false,
+  ownKeyboard: NativeInputKeyboard | null = null,
+  editor: { composing: boolean; sendsBoth?: true } = { composing: false },
+) {
   const calls: Array<[string, unknown, unknown?]> = [];
   const keys: KeyInput[] = [];
   const captures: boolean[] = [];
@@ -32,13 +38,17 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
     pointer: (tree: string, sample: SkiaPointerSample) => calls.push(["pointer", tree, sample]),
     wheel: (tree: string, sample: SkiaWheelSample) => calls.push(["wheel", tree, sample]),
     textInput: (input: EditingInput) => calls.push(["text", input]),
-    editingTarget: () => ({ composing: false, multiline: true }),
+    editingTarget: () => ({ multiline: true, ...editor }),
     observeHostBlur: (tree: string) => {
       calls.push(["blur", tree]);
     },
+    observeHostFocus: (tree: string) => {
+      calls.push(["focus", tree]);
+    },
   };
-  const keyboard = {
+  const keyboard: NativeInputKeyboard = ownKeyboard ?? {
     dispatch: (event: KeyInput) => keys.push(event),
+    admitsText: () => true,
     captureCancellation: () => ({
       finish() {
         cancellations++;
@@ -59,12 +69,35 @@ function recording(hitPopup: (x: number, y: number) => boolean = () => false) {
     calls,
     keys,
     captures,
+    renderer,
+    keyboard,
     window,
     cancellations: () => cancellations,
     send: (event: ReturnType<typeof record>) =>
       dispatchNativeInput(renderer, keyboard, window, event),
   };
 }
+
+test("a mouse's other buttons keep their own numbers", () => {
+  const r = recording();
+  for (const button of [4, 5, 9]) {
+    r.send(record(3, { 2: 5, 3: 5, 4: button }));
+    r.send(record(4, { 2: 5, 3: 5, 4: button }));
+  }
+  expect(
+    r.calls.map(([, , sample]) => {
+      const { type, button, buttons } = sample as SkiaPointerSample;
+      return [type, button, buttons];
+    }),
+  ).toEqual([
+    ["down", 3, 8],
+    ["up", 3, 0],
+    ["down", 4, 16],
+    ["up", 4, 0],
+    ["down", 8, 0],
+    ["up", 8, 0],
+  ]);
+});
 
 test("motion, a press and its release: hit tree, capture, buttons and modifiers", () => {
   const r = recording((x) => x > 100);
@@ -193,7 +226,7 @@ test("text, and an IME edit whose offsets count code points", () => {
   ]);
 });
 
-test("focus lost cancels the pointer and key captures and blurs every root", () => {
+test("focus lost cancels the pointer and key captures and blurs every root, until it is back", () => {
   const r = recording();
   r.send(record(3, { 2: 5, 3: 5, 4: 1 }));
   r.calls.length = 0;
@@ -208,7 +241,11 @@ test("focus lost cancels the pointer and key captures and blurs every root", () 
   expect(r.cancellations()).toBe(1);
   r.calls.length = 0;
   r.send(record(11));
-  expect(r.calls).toEqual([["text", { type: "focus", focused: true }]]);
+  expect(r.calls).toEqual([
+    ["text", { type: "focus", focused: true }],
+    ["focus", "window"],
+    ["focus", "popup"],
+  ]);
 });
 
 test("a record that is not input is left alone", () => {
@@ -270,4 +307,123 @@ test("single-root window routes pointer and wheel straight to root without redun
     ["pointer", "window"],
     ["wheel", "window"],
   ]);
+});
+
+/** The C key (keycode 99, scancode 6), and the text it types. */
+const keyC = (kind: 6 | 7, repeat = 0) => record(kind, { 6: 99, 7: 6, 9: repeat });
+const typed = (r: ReturnType<typeof recording>) =>
+  r.calls.flatMap(([name, input]) => (name === "text" ? [input] : []));
+
+test("a key an open menu takes types nothing, and its text comes back once the menu is gone", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  const close = keyboard.push("context-menu", (event) => event.kind === "down", { keys: "all" });
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  expect(typed(r)).toEqual([]);
+
+  // An input method's text comes with no key of its own.
+  r.send(record(9, { 13: 0, 14: 1 }, "か"));
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([]);
+
+  close();
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  expect(typed(r)).toEqual([{ type: "text", text: "c" }]);
+});
+
+test("a key that closes the menu types nothing, held down or not", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  const close = keyboard.push(
+    "context-menu",
+    (event) => {
+      if (event.kind === "down") close();
+      return true;
+    },
+    { keys: "all" },
+  );
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(6, 1));
+  r.send(record(8, {}, "c"));
+  expect(typed(r)).toEqual([]);
+  r.send(keyC(7));
+  r.send(record(8, {}, "é"));
+  expect(typed(r)).toEqual([{ type: "text", text: "é" }]);
+});
+
+test("a widget's own handler that takes a key takes its text, unless the widget wants both", () => {
+  for (const sendsBoth of [undefined, true] as const) {
+    const keyboard = new UiKeyboard();
+    const r = recording(undefined, keyboard, { composing: false, ...(sendsBoth && { sendsBoth }) });
+    keyboard.push("semantic-widget-input", () => true, { tier: "semantic" });
+    r.send(keyC(6));
+    r.send(record(8, {}, "c"));
+    expect(typed(r)).toEqual(sendsBoth ? [{ type: "text", text: "c" }] : []);
+    r.send(keyC(7));
+
+    // A menu over such a canvas still has every key.
+    keyboard.push("context-menu", () => true, { keys: "all" });
+    r.calls.length = 0;
+    r.send(keyC(6));
+    r.send(record(8, {}, "c"));
+    expect(typed(r)).toEqual([]);
+  }
+});
+
+test("a handler that keeps the text leaves it to the focused widget", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard, { composing: false, sendsBoth: true });
+  keyboard.push("remote-desktop", () => true, { keepsText: true });
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  expect(typed(r)).toEqual([{ type: "text", text: "c" }]);
+});
+
+test("a mode over an open menu types into its own field", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard);
+  keyboard.push("context-menu", () => true, { keys: "all" });
+  let takes = false;
+  const leave = keyboard.push("mode", () => takes, { tier: "first", exclusive: true });
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  // An input method's text comes with no key of its own.
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([
+    { type: "text", text: "c" },
+    { type: "text", text: "か" },
+  ]);
+
+  r.calls.length = 0;
+  takes = true;
+  r.send(keyC(6));
+  r.send(record(8, {}, "c"));
+  r.send(keyC(7));
+  leave();
+  // The menu has the keys again.
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([]);
+});
+
+test("a composition a menu opens over is ended, not left open", () => {
+  const keyboard = new UiKeyboard();
+  const r = recording(undefined, keyboard, { composing: true });
+  keyboard.push("context-menu", () => true, { keys: "all" });
+  r.send(record(8, {}, "か"));
+  expect(typed(r)).toEqual([{ type: "preedit", text: "", start: 0, length: 0 }]);
+});
+
+test("a mouse held in place says how far it went; one that is not is where it is", () => {
+  const r = recording();
+  const motion = record(2, { 2: 20, 3: 30, 6: -4, 7: 9 });
+  r.send(motion);
+  r.send(record(3, { 2: 20, 3: 30, 4: 1, 6: 7 }));
+  expect(r.calls.some(([, , sample]) => Object.hasOwn(sample as object, "movementX"))).toBe(false);
+  dispatchNativeInput(r.renderer, r.keyboard, { ...r.window, relative: true }, motion);
+  expect(r.calls.at(-1)?.[2]).toMatchObject({ x: 20, y: 30, movementX: -4, movementY: 9 });
 });

@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildGuestExe } from "./lib/mingw.mjs";
+import { startAndAnswer } from "./lib/emulated.mjs";
 
 /** @param {string} n @param {string} d @returns {string} */
 const arg = (n, d) => {
@@ -145,7 +146,7 @@ const hostProbe = await page.evaluate(
         ...(await import("/sdk/system/vnet.ts")),
         ...(await import("/sdk/system/vnet/internal/services.ts")),
       };
-      const sock = await sockets.hostConnect("example.com", 80);
+      const sock = await sockets.hostConnect("example.com", 80, "emulated");
       return await new Promise((resolve) => {
         let got = "";
         sock.onData = (d) => {
@@ -202,11 +203,13 @@ await page.evaluate(
 );
 
 console.log("[e2e] wine.openExe httpget.exe…");
-await page.evaluate(async () => {
-  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
-  const wine = await loadWineApp();
-  await wine.openExe("/Home/Programs/httpget.exe");
-});
+await startAndAnswer(page, () =>
+  page.evaluate(async () => {
+    const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+    const wine = await loadWineApp();
+    await wine.openExe("/Home/Programs/httpget.exe");
+  }),
+);
 
 // The guest fetches before it opens its window, so the transcript is the
 // signal; the window only has to exist (its canvas is renderer-private).

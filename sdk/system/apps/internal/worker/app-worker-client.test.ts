@@ -19,6 +19,7 @@ import type { OwnedHostWorker } from "../../../../platform/host-worker.ts";
 import type { MainMessage, WorkerMessage } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { WidgetEvent, WidgetId } from "../../../../platform/renderer/types.ts";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
+import { describeWidget } from "../../../../gui/internal/widget-path.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import {
@@ -267,6 +268,10 @@ test("Tips runs in a worker: its window, its buttons, its checkbox and its Close
       find(win, (n) => n.kind === "text" && (n.state.content.text?.length ?? 0) > 40),
       'Missing test fixture: find(win, (n) => n.kind === "text" && (n.state.content.text?.length ?? 0) > 40)',
     );
+    // The page has a stand-in; the worker knows the widget's class.
+    const steps = await describeWidget(next);
+    expect(steps.at(-1)).toMatchObject({ type: "Button", label: "Next Tip" });
+    expect(steps.some((step) => step.type === "Window")).toBe(true);
     const before = tip.state.content.text;
     desktop.renderer.emit(press(next.id));
     await until(() => tip.state.content.text !== before);

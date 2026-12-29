@@ -32,6 +32,12 @@ export interface ProgramSpec {
    *  native app: never asked before it acts as the user or tells another
    *  app (`checkProgramMay`, `Apps.tell`). */
   readonly shipped?: boolean;
+  /** What it runs, for the question about the network
+   *  (scripting/internal/program-network.ts). Absent: not known. */
+  source?(this: void): ProgramSource;
+  /** An app of its own on the user's computer, built with the project in it: no
+   *  file of the desktop's, and nobody here to ask about the network. */
+  readonly packaged?: boolean;
   /** End it now: its embedder stops it (its VM is disposed). */
   end(): void;
   /** Read a file beside the program's project by its relative name (a
@@ -45,6 +51,22 @@ export interface ProgramSpec {
   /** The terminal it runs in (system/terminal.ts), when it runs as a
    *  command. Absent: it has none. */
   readonly terminal?: ProgramTerminal;
+}
+
+/** The text a program runs. */
+export interface ProgramSource {
+  /** The script, or the project. */
+  readonly text: string;
+  /** The libraries it brings, by path. */
+  readonly libraries?: Readonly<Record<string, string>>;
+  /** The texts of the libraries it reads from files of their own. */
+  readonly imported?: readonly string[];
+  /** Whether the text was written here as this run started (`wasWrittenHere`):
+   *  an editor says so, whose file moves on while the program runs. */
+  readonly own?: Promise<boolean>;
+  /** The user is editing it (a run in Scribe or Wrench): what they answer is
+   *  kept by its name and folder, since the text is another one next time. */
+  readonly edited?: boolean;
 }
 
 /** A program's terminal, as its embedder attaches it: what `Terminal.args`,
@@ -137,6 +159,20 @@ export function makeProgram(spec: ProgramSpec): Program {
 /** What the embedder said about `program`. */
 export function programSpec(program: Program): ProgramSpec {
   return read(program).spec;
+}
+
+/** Whether `program` is the desktop's own code or came with it: not asked, and
+ *  not kept from what only Yore's programs open. */
+export function cameWithYore(program: Program): boolean {
+  const { trusted, shipped } = read(program).spec;
+  return trusted === true || shipped === true;
+}
+
+/** Whether the user answers for the program's use of the network: not for the
+ *  desktop's own, what comes with it, or an app built to run alone. */
+export function answersAboutNetwork(program: Program): boolean {
+  const { trusted, shipped, packaged } = read(program).spec;
+  return !trusted && !shipped && !packaged;
 }
 
 /** Hand the program one launch: its listeners for that kind hear it now,

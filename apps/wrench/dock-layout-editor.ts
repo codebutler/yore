@@ -5,7 +5,7 @@
 // close one, drag a divider — and OK stores the arrangement as text. The
 // draft stays in the dialog; the form store records OK as one undo step.
 
-import { Box, Button, Text, foregroundColor, type Window } from "../../sdk/gui/toolkit.ts";
+import { Box, Button, Spacer, Text, foregroundColor, type Window } from "../../sdk/gui/toolkit.ts";
 import { StatusBar } from "../../sdk/gui/bars.ts";
 import { DockLayout, dockCenter, dockLayout } from "../../sdk/gui/tools.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
@@ -52,7 +52,7 @@ export async function editDockLayout(
   const opened = dock.layoutText();
   let text = opened;
   dock.onLayoutChange(() => (text = dock.layoutText()));
-  const reset = new Button("Reset").tooltip("Use the default arrangement").onClick(() => {
+  const reset = new Button("Reset").onClick(() => {
     dock.defaultLayout(dockLayout(dockCenter())).reset();
     resetText = text = dock.layoutText();
   });
@@ -60,11 +60,7 @@ export async function editDockLayout(
     .flexRow()
     .items("center")
     .gap(8)
-    .children([
-      new Text("Drag a panel's header to dock it; use its pushpin to auto-hide it.").grow(),
-      reset,
-      dock.panelsButton(),
-    ]);
+    .children([new Spacer(), reset, dock.panelsButton()]);
   const body = new Box()
     .flexCol()
     .grow()

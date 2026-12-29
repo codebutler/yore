@@ -417,6 +417,7 @@ test("the palette's File page is the doc commands, each once", async () => {
 });
 
 test("a share that starts while the window stays active refuses Revert", async () => {
+  unbind = bindStorageHost(host);
   const { win, cfg, dispose } = fixture("/Home/Documents/Text/notes.txt");
   try {
     let sharing = false;
@@ -507,6 +508,7 @@ test("a real file keeps no versions: Revert to and Name This Version… are off"
   const vfs = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(path)), homeDirectory: () => root },
     appDataRoot: join(root, "support"),
+    closed: { yore: [] },
   });
   const id = requireFixture((await vfs.stat(path))?.id, "documents-commands.test.ts: real id");
   const env = recordingEnvironment(800);

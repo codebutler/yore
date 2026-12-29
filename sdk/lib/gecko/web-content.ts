@@ -157,7 +157,6 @@ export async function startGeckoWebContent(
       );
     },
     postMessage(message) {
-      // As the DOM, which posts only to a same-origin page.
       if (bridged(current.sandbox)) void gecko.evaluate(postScript(message));
     },
     park(value) {

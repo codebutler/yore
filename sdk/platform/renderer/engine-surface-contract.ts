@@ -12,13 +12,14 @@ export interface EngineFile {
 
 /**
  * Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`),
- * the web (`http`) or something else (`unknown`).
+ * the web (`http`), something else, shown as it is (`other`: about:, blob:),
+ * or a place the engine cannot name yet (`unknown`).
  *
  * @wren-value
  */
 export type EngineSurfaceLocation =
   | {
-      /** What kind of place it is: "yore", "file", "http" or "unknown". */
+      /** What kind of place it is: "yore", "file", "http", "other" or "unknown". */
       readonly kind: "yore";
       /** The address as the desktop writes it. */
       readonly url: string;
@@ -31,6 +32,7 @@ export type EngineSurfaceLocation =
     }
   | { readonly kind: "file"; readonly url: string; readonly path: string }
   | { readonly kind: "http"; readonly url: string }
+  | { readonly kind: "other"; readonly url: string }
   | { readonly kind: "unknown"; readonly url: string };
 
 /** How the engine got to a location: the same page, a redirect, a navigation, or the address it was given. */
@@ -39,6 +41,9 @@ export type EngineSurfaceLocationChange = "same" | "redirect" | "navigate" | "se
 /** Launch values interpreted by the registered engine session. */
 export interface EngineSurfaceLoad {
   readonly url: string;
+  /** The page another surface's page opened (`onNewWindow`), to show here
+   *  instead of loading the address again. */
+  readonly opened?: number;
   readonly pubkey?: string | null;
   readonly zone?: string;
   readonly arguments?: readonly string[];

@@ -1,6 +1,17 @@
-// The thumbnail engine's geometry, kept pure so it is tested headless: how a
+// The thumbnail engines' geometry and colours, kept pure so it is tested headless: how a
 // picture fits its square, where a film strip's sprocket holes go, and how a
 // text page's lines are greeked into bars.
+
+/** The paper, ink and frame are the picture's own colours, not the theme's:
+ *  a page is white whichever mode the desktop is in. */
+export const THUMBNAIL_COLORS = {
+  frame: "rgba(128, 128, 128, 0.75)",
+  paper: "#ffffff",
+  ink: "rgba(0, 0, 0, 0.42)",
+  heading: "rgba(0, 0, 0, 0.7)",
+  film: "#1a1a1a",
+  sprocket: "rgba(255, 255, 255, 0.85)",
+} as const;
 
 /** The size of a `width`×`height` picture fitted inside a `size` square,
  *  aspect kept, at least 1×1. */
@@ -33,6 +44,14 @@ export interface Bar {
 
 /** Characters a greeked line holds at full width. */
 export const GREEK_COLUMNS = 48;
+
+/** Lines a greeked page has room for, at any size. */
+export const GREEK_LINES = 48;
+
+/** The opening lines of a text, as a greeked page shows them. */
+export function openingLines(text: string): string[] {
+  return text.split(/\r?\n/, GREEK_LINES);
+}
 
 /** The text lines of a `width`×`height` page as bars: one per line,
  *  wrapped at `GREEK_COLUMNS`, as long as the line's text, a blank line a

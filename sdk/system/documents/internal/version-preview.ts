@@ -1,6 +1,7 @@
 // One version's preview — an image, a line diff against the current content,
 // or a note — shared by the History panel (./document-history.ts) and the
 // Version History dialog (shell/file-manager/version-history.ts).
+import { blobToDataUrl } from "../../../platform/blob.ts";
 import { readById, readVersionById } from "../../files.ts";
 import { collapseContext, diffLines } from "../../../std/diff.ts";
 import { Box } from "../../../gui/internal/widgets/box.ts";
@@ -36,9 +37,12 @@ export function documentVersionPair(
   }
 }
 
-function isImageBody(snapshot: { type?: string; body?: string } | null | undefined) {
-  if (snapshot?.type === "image") return true;
-  return typeof snapshot?.body === "string" && snapshot.body.startsWith("data:image/");
+/** The picture a version is, as a data URL: a painting has one for its body,
+ *  and a picture file its bytes. */
+async function pictureOf(snapshot: { type?: string; body?: unknown; blob?: unknown }) {
+  const { type, body, blob } = snapshot;
+  if (typeof body === "string" && (type === "image" || body.startsWith("data:image/"))) return body;
+  return blob instanceof Blob && blob.type.startsWith("image/") ? blobToDataUrl(blob) : null;
 }
 
 // A dim 13px note line — reproduces `.yore-vh-note` (fg(.6), 2px 0 4px pad).
@@ -54,17 +58,17 @@ function renderDiff(panel: Box, versionBody: string, currentBody: string) {
   const lines = diffLines(versionBody, currentBody);
   const diff = lines && collapseContext(lines);
   if (!diff) {
-    panel.child(note("Too large to diff — showing this version's content."));
+    panel.child(note("Too large to compare"));
     panel.child(
       new Text(versionBody).style("codeBlock").maxH(160).scrollY().size(14).lineHeight(1.25).m(0),
     );
     return;
   }
   if (!diff.some((l) => l && (l.kind === "del" || l.kind === "add"))) {
-    panel.child(note("Same content as the current file."));
+    panel.child(note("No changes"));
     return;
   }
-  panel.child(note("Changes since this version — − this version, + current"));
+  panel.child(note("− This version, + Current file"));
   const box = new Box().maxH(160).scrollY().size(14).lineHeight(1.25);
   for (const line of diff) {
     if (!line) continue;
@@ -102,7 +106,8 @@ export async function fillVersionPreview(panel: Box, entryId: string, vid: numbe
     panel.child(new Text().text("This version is gone."));
     return;
   }
-  if (isImageBody(snapshot)) {
+  const picture = await pictureOf(snapshot);
+  if (picture !== null) {
     const img = new Image()
       .lazy()
       .pixelated()
@@ -118,7 +123,7 @@ export async function fillVersionPreview(panel: Box, entryId: string, vid: numbe
     // set `display: block` to collapse the panel to the image's own height.
     img.block();
     img.alt("Version preview");
-    img.source(snapshot.body as string);
+    img.source(picture);
     panel.child(img);
     return;
   }
@@ -131,7 +136,7 @@ export async function fillVersionPreview(panel: Box, entryId: string, vid: numbe
     if (snapshot.type === "page") {
       const pair = documentVersionPair("page", snapshot.body, currentBody);
       if (!pair) {
-        panel.child(note("Preview unavailable for this Page version."));
+        panel.child(note("No preview"));
         return;
       }
       renderDiff(panel, pair[0], pair[1]);
@@ -140,7 +145,7 @@ export async function fillVersionPreview(panel: Box, entryId: string, vid: numbe
     renderDiff(panel, snapshot.body, currentBody);
     return;
   }
-  panel.child(note("No preview for this file type."));
+  panel.child(note("No preview"));
 }
 
 /** One version's preview — an image, a line diff against the current

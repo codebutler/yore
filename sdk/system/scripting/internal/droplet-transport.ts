@@ -1,6 +1,8 @@
 // Optional worker-side transport for sdk/wren/droplets.ts (#2703).
 // Lives in sdk/system so app workers can bind it without importing sdk/wren.
 
+import type { ProgramSource } from "../../program/internal/program.ts";
+
 export interface DropletWorkerTransport {
   saveAsDroplet(inode: string): Promise<string>;
   noteScriptEdited(
@@ -13,7 +15,9 @@ export interface DropletWorkerTransport {
     id: string,
     project: string,
     libraries: Readonly<Record<string, string>>,
+    from: ProgramSource,
   ): Promise<void>;
+  wasWrittenHere(source: ProgramSource): Promise<boolean>;
 }
 
 let transport: DropletWorkerTransport | null = null;

@@ -40,6 +40,9 @@ export async function runIosPackagedAppOn(
       storage,
       bunRealFileOperations(platform.inodePath, {
         attributes: platform.attributes,
+        renameNew: platform.renameNew ?? null,
+        exchange: platform.exchange ?? null,
+        within: platform.within ?? null,
         openHeld: platform.openHeld,
       }),
       identity,
@@ -61,7 +64,7 @@ export async function runIosPackagedAppOn(
               native,
               platform.layout,
               assetReader(platform),
-              { appDataRoot, records: files },
+              { appDataRoot, closed: { yore: [] }, records: files },
               bindings,
               {
                 set(size) {

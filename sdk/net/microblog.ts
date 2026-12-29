@@ -41,6 +41,7 @@ import type { Program } from "../system/program/internal/program.ts";
 import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 import { programDatabase } from "../system/database.ts";
 import { appDataFolder, mkdir, readBlob, stat, write } from "../system/files.ts";
+import { createReadUrl } from "../system/files/read-url.ts";
 import { publicIdentity, setScreenName } from "../system/identity.ts";
 import {
   blossomUpload,
@@ -347,12 +348,10 @@ function desktopCore() {
       const { blob, ...media } = await prepareMedia(await readBlob(path));
       return { ...media, bytes: new Uint8Array(await blob.arrayBuffer()) };
     },
-    display: (media) =>
+    display: async (media) =>
       typeof media === "string"
         ? resolveMediaDisplayUrl(media)
-        : Promise.resolve(
-            URL.createObjectURL(new Blob([media.bytes.slice()], { type: media.mime })),
-          ),
+        : (await createReadUrl(new Blob([media.bytes.slice()], { type: media.mime }))).url,
     release: (url) => {
       if (url.startsWith("blob:")) URL.revokeObjectURL(url);
     },

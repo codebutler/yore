@@ -5,6 +5,8 @@
  * @wren-service
  */
 import { Widget, Window } from "../gui/toolkit.ts";
+import { currentWebAccess } from "../gui/internal/web-access.ts";
+import { UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import { acquireRemoteDesktopDirectory } from "./remote-desktop-directory.ts";
 import { parseRemoteDesktopAddress, type RemoteDesktopAddress } from "./remote-desktop-address.ts";
 import { RemoteDesktopSurface } from "./remote-desktop-surface.ts";
@@ -14,13 +16,14 @@ export function resolveRemoteDesktopAddress(value: string): RemoteDesktopAddress
   return parseRemoteDesktopAddress(value);
 }
 
-/** A verified host advertisement formatted for a picker list. */
+/** A host advertisement formatted for a picker list. */
 export interface RemoteDesktopHostItem {
-  /** The verified public key used to connect to this desktop. */
+  /** The public key used to connect to this desktop. */
   readonly key: string;
   /** The host's advertised display name. */
   readonly name: string;
-  /** A short key hint shown alongside the display name. */
+  /** A short key hint shown alongside the display name, or why this desktop
+   *  cannot be used: it needs a newer Yore, or did not prove its key. */
   readonly detail: string;
 }
 
@@ -29,6 +32,8 @@ export class RemoteDesktopDiscovery {
   #release: (() => void) | null = null;
   #stopHosts: (() => void) | null = null;
   #closed = false;
+  // Whether the program that made it may use the network; null: it may.
+  readonly #access = currentWebAccess();
   #hosts: readonly RemoteDesktopHostItem[] = [];
   readonly #handlers = new Set<(hosts: readonly RemoteDesktopHostItem[]) => void>();
 
@@ -38,8 +43,11 @@ export class RemoteDesktopDiscovery {
 
   /** Begins watching advertisements; a viewer may outlive this picker. */
   async start(): Promise<void> {
-    if (this.#closed || this.#release) return;
     const isClosed = () => this.#closed;
+    const isStarted = () => this.#release !== null;
+    if (isClosed() || isStarted()) return;
+    await this.#access?.check();
+    if (isClosed() || isStarted()) return;
     const lease = await acquireRemoteDesktopDirectory();
     const { directory } = lease;
     const release = lease.release.bind(lease);
@@ -52,7 +60,7 @@ export class RemoteDesktopDiscovery {
       this.#hosts = hosts.map((host) => ({
         key: host.pubkey,
         name: host.name,
-        detail: `${host.pubkey.slice(0, 12)}…`,
+        detail: host.unproven ? UNPROVEN[host.unproven].label : `${host.pubkey.slice(0, 12)}…`,
       }));
       for (const handler of this.#handlers) handler(this.#hosts);
     });
@@ -95,6 +103,8 @@ class ViewerPane extends Widget {
 export class RemoteDesktopViewer {
   readonly #root: ViewerPane;
   #address: string | null = null;
+  // Whether the program that made it may use the network; null: it may.
+  readonly #access = currentWebAccess();
   #surface: RemoteDesktopSurface | null = null;
   #status = "Waiting for a desktop address…";
   readonly #statusHandlers = new Set<(text: string) => void>();
@@ -120,15 +130,30 @@ export class RemoteDesktopViewer {
     return null;
   }
 
+  #say(text: string): void {
+    this.#status = text;
+    for (const handler of this.#statusHandlers) handler(text);
+  }
+
   #mountSurface(): void {
     if (this.#surface || !this.#address) return;
     const address = parseRemoteDesktopAddress(this.#address);
     const owner = this.#ownerWindow();
     if (!address || !owner) return;
+    if (this.#access && !this.#access.granted) {
+      this.#access.check().then(
+        () => {
+          this.#mountSurface();
+        },
+        () => {
+          this.#say("This program may not use the network.");
+        },
+      );
+      return;
+    }
     this.#surface = new RemoteDesktopSurface(owner, address.key, address.invite)
       .onStatus((text) => {
-        this.#status = text;
-        for (const handler of this.#statusHandlers) handler(text);
+        this.#say(text);
       })
       .onClose((reason) => {
         for (const handler of this.#closeHandlers) handler(reason);
@@ -220,7 +245,7 @@ export class RemoteDesktopViewer {
     return this;
   }
 
-  /** Reports the local Escape route or a revoked control grant. */
+  /** Reports that control has ended, whichever side ended it. */
   onControlLost(handler: () => void): this {
     this.#controlLostHandlers.add(handler);
     return this;

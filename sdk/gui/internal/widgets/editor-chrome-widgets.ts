@@ -148,6 +148,7 @@ export class EditorChromeWidgets {
     top = false,
     escape = true,
     withinEditor = true,
+    keyboard: "popover" | "opener" = "opener",
   ): Popover {
     let boundary: EditorChrome["space"] | undefined;
     if (withinEditor) {
@@ -162,6 +163,7 @@ export class EditorChromeWidgets {
       placement: top ? "top-start" : "bottom-start",
       dismissOnEscape: escape,
       band: "menu",
+      keyboard,
       trigger: this.owner,
     });
     return popup.openOverlay(widgetKernel(this.owner).requireEnvironment());
@@ -262,11 +264,13 @@ export class EditorChromeWidgets {
             search(key.shift ? "previous" : "next");
             return { type: "consume" };
           });
-        this.#search = this.#popup(body, bottom, true).onDismiss((reason) => {
-          this.#search = null;
-          if (reason !== "close") this.#send({ type: "search", input: { action: "close" } });
-          if (reason === "escape") this.owner.focus();
-        });
+        this.#search = this.#popup(body, bottom, true, true, true, "popover").onDismiss(
+          (reason) => {
+            this.#search = null;
+            if (reason !== "close") this.#send({ type: "search", input: { action: "close" } });
+            if (reason === "escape") this.owner.focus();
+          },
+        );
       }
       const query = this.#query;
       const replacement = this.#replacement;
@@ -325,7 +329,7 @@ export class EditorChromeWidgets {
           }
           return undefined;
         });
-        this.#line = this.#popup(body, bottom, true).onDismiss((reason) => {
+        this.#line = this.#popup(body, bottom, true, true, true, "popover").onDismiss((reason) => {
           this.#line = null;
           if (reason !== "close") this.#send({ type: "go-to-line", action: "close", revision });
           if (reason === "escape") this.owner.focus();

@@ -44,6 +44,20 @@ signature or contract does. Each tag points at the PRs' commits replayed on
 a newer upstream, so it stays reachable whatever happens to the fork's
 `main`.
 
+## The Linux pin
+
+Yore on Linux runs on a build of its own, `build-linux.sh`, made in the Linux
+build container:
+
+| | |
+|---|---|
+| Fork branch | `aot-allow-executable-memory-on-eb769f9e47` → `75599d4d38df3b6bd3d3feba7fc453dcae49cf70` (`BUN_REF` in `build-linux.sh`) |
+| Upstream base | `eb769f9e47`, upstream `main` of 2026-12-22 (1.5.1 in development) |
+| What it adds | `--aot-allow-executable-memory`, the commits of an open upstream pull request, cherry-picked. Drop the fork here when a release has the flag |
+
+It has no idle-wait hook, which only AppKit's loop uses. The macOS pin moves
+on its own.
+
 ## The single-file template
 
 `scripts/native/bun-single-file/build-template.sh` relinks a release build of

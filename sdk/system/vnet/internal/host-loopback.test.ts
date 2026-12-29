@@ -3,7 +3,7 @@ import { loadTcpipTestModule, type TcpipTestModule, type NetworkStack } from "./
 // A default route is an ordinary /0 entry and must not disturb connected or
 // loopback routes.
 import { test, expect, describe, beforeAll } from "bun:test";
-import { registerService, attachAll, detachAll } from "./services.ts";
+import { registerService, attachAll, detachAll, trackOpener } from "./services.ts";
 import { WAN_ROUTER_IP } from "../wan/config.ts";
 
 let createStack: TcpipTestModule["createStack"];
@@ -13,6 +13,7 @@ beforeAll(async () => {
 
 async function connectTimed(stack: NetworkStack, host: string, port: number, ms = 2500) {
   const p = stack.tcp.connect({ host, port });
+  trackOpener(stack, "program", p);
   const timed = await Promise.race([
     p.then((d) => ({ ok: true as const, d })),
     new Promise<{ ok: false }>((r) => {
@@ -62,6 +63,7 @@ describe("host loopback and gateway with an ordinary default route", () => {
     let hits = 0;
     const svc = registerService({
       port: 2323,
+      service: "program",
       label: "probe",
       onConnection(conn) {
         hits++;
@@ -111,6 +113,7 @@ describe("host loopback and gateway with an ordinary default route", () => {
     let hits = 0;
     const svc = registerService({
       port: 2324,
+      service: "program",
       label: "probe-nowan",
       onConnection(conn) {
         hits++;

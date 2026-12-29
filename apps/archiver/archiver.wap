@@ -561,7 +561,7 @@ windows:
         tabIndex: 33
         parent: c_noPreview
         props:
-          text: No preview for this file.
+          text: No preview
           widthSizing: hug
       - id: c_noPreviewSize
         type: Text
@@ -791,7 +791,7 @@ windows:
           }
           // An archive that would not open leaves no empty window behind.
           if (error != ArchiveFile.noPassword) {
-            Dialog.alert("Can't open \"%(archiveName.value)\" — it may be corrupt or an unsupported format.", {"title": "Archiver"})
+            Dialog.alert("Can't open \"%(archiveName.value)\" — it may be damaged, or not an archive.", {"title": "Archiver"})
           }
           this.close()
         }
@@ -800,7 +800,7 @@ windows:
         list_() as String or Null {
           var reader = _reader
           if (reader == null) return null
-          return ArchiveFile.unlocked(reader) { tree.set(ArchiveTree.new(reader.entries())) }
+          return ArchiveFile.unlocked(reader, archiveName.value) { tree.set(ArchiveTree.new(reader.entries())) }
         }
 
         // The pictures the files carry (a Mac file's, a Windows program's)
@@ -928,7 +928,7 @@ windows:
           var kind = ArchivePreview.kindOf(name, item["size"])
           var next = {"kind": kind, "name": name, "size": item["size"], "url": "", "text": ""}
           notice.set("Reading %(name)…")
-          var error = ArchiveFile.unlocked(reader) {
+          var error = ArchiveFile.unlocked(reader, archiveName.value) {
             if (kind == "text") {
               next["text"] = reader.read(item["path"])
             } else if (kind == "pdf") {
@@ -955,8 +955,8 @@ windows:
         }
         // A PDF can have a password of its own.
         pagesLocked(e as PdfPasswordRequest(of PdfPages)) {
-          var title = ArchivePreview.name(shown.value)
-          var password = Dialog.prompt(e.retry ? "Wrong password. Try again:" : "This PDF is password-protected. Enter password:", {"title": title, "okLabel": "Unlock", "trim": false})
+          var text = e.retry ? "Wrong password. Try again:" : "Password for %(ArchivePreview.name(shown.value)):"
+          var password = Dialog.prompt(text, {"title": "Password", "okLabel": "Open", "password": true})
           if (password == null) {
             pages.cancelPassword()
           } else {
@@ -994,7 +994,7 @@ windows:
             return
           }
           var line = ""
-          error = ArchiveFile.unlocked(reader) {
+          error = ArchiveFile.unlocked(reader, archiveName.value) {
             var done = reader.extract(root, {"paths": picked == null ? null : [picked["path"]]}) {|progress|
               notice.set("Extracting… %(progress.done)/%(progress.total)")
             }
@@ -1242,7 +1242,7 @@ modules:
           return shown != null && shown["kind"] == kind ? shown["url"] : null
         }
         static advice(shown as ArchiveShown or Null) as String {
-          return shown == null ? "" : "%(ArchiveText.size(shown["size"])) — use Extract to save it."
+          return shown == null ? "" : ArchiveText.size(shown["size"])
         }
         // A list of the film shown, or of none: the player is made only for a
         // film, since not every desktop can show one.
@@ -1276,22 +1276,23 @@ modules:
         }
         // Runs work on an archive. When it needs the password, the user is
         // asked until one fits (then work runs again) or they give up.
-        static unlocked(reader as ArchiveReader, work as Fn()) as String or Null {
+        static unlocked(reader as ArchiveReader, name as String, work as Fn()) as String or Null {
           while (true) {
             var fiber = Fiber.new { work.call() }
             fiber.try()
             if (fiber.error == null) return null
             var error = fiber.error.toString
             if (!error.startsWith("ENCRYPTED")) return reason_(error)
-            if (!unlock_(reader)) return noPassword
+            if (!unlock_(reader, name)) return noPassword
           }
         }
-        static unlock_(reader as ArchiveReader) as Bool {
+        static unlock_(reader as ArchiveReader, name as String) as Bool {
+          var text = "Password for %(name):"
           while (true) {
-            var password = Dialog.prompt("This archive is password-protected. Enter password:", {"title": "Encrypted archive", "okLabel": "Unlock", "trim": false})
+            var password = Dialog.prompt(text, {"title": "Password", "okLabel": "Unlock", "password": true})
             if (password == null) return false
             if (attempt { reader.unlock(password) } == null) return true
-            Dialog.alert("Wrong password — try again.", {"title": "Encrypted archive"})
+            text = "Wrong password. Try again:"
           }
         }
         // An error's message without the code before it ("EROFS: …").
@@ -1311,16 +1312,16 @@ modules:
           attempt { opened = Archive.openFile(path) }
           var reader = opened
           if (reader == null) {
-            say.call("Can't open \"%(name)\" — it may be corrupt or an unsupported format.")
+            say.call("Can't open \"%(name)\" — it may be damaged, or not an archive.")
             return
           }
           var count = 0
-          var error = unlocked(reader) { count = reader.entries().count }
+          var error = unlocked(reader, name) { count = reader.entries().count }
           if (error == null && count == 0) {
             say.call("\"%(name)\" is empty — nothing to extract.")
           } else if (error == null) {
             var result as ArchiveExtraction or Null = null
-            error = unlocked(reader) { result = beside_(reader, path, name) }
+            error = unlocked(reader, name) { result = beside_(reader, path, name) }
             var done = result
             if (error != null && error != noPassword) say.call("Can't extract \"%(name)\" — %(error)")
             if (done != null && !done.cancelled && done.failed > 0 && done.extracted == 0) say.call("Couldn't extract \"%(name)\".")
@@ -1539,17 +1540,16 @@ tests:
         it.should("ask for the password until it fits") {
           var form = Trip.openPacked("List view")
           Fake.archives.lock(Trip.path, "secret")
-          Fake.dialogs.answer("Enter password", "guess")
-          Fake.dialogs.answer("Enter password", "secret")
+          Fake.dialogs.answer("Password for trip.zip:", "guess")
+          Fake.dialogs.answer("Wrong password. Try again:", "secret")
           form.select("listView", "Readme.txt")
           form.run("view")
-          Expect.value(Fake.dialogs.shown.contains("Wrong password — try again.")).toEqual(true)
           Expect.value(form["words"].value).toEqual("hello")
         }
         it.should("show nothing when the password is not given") {
           var form = Trip.openPacked("List view")
           Fake.archives.lock(Trip.path, "secret")
-          Fake.dialogs.answer("Enter password", null)
+          Fake.dialogs.answer("Password for trip.zip:", null)
           form.select("listView", "Readme.txt")
           form.run("view")
           Expect.value(form["preview"].visible).toEqual(false)

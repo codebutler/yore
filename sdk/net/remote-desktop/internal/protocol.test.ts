@@ -20,11 +20,13 @@ import {
   parseClientCaps,
   parseClipboardMessage,
   parseDecision,
+  parseDismiss,
   parseDisplayResizeRequest,
   parseDisplayResizeResult,
   parseFrameMeta,
   parseHello,
   parseHostCaps,
+  parseHostWaits,
   parsePointerLockMessage,
   parseRequest,
   parseRequestCancel,
@@ -70,6 +72,12 @@ test("remote input rejects malformed values before renderer admission", () => {
     ),
   ).toEqual(base);
   expect(parseRemoteInput({ ...base, frame: 0 }, base.sid)).toBeNull();
+  const text = (type: "text" | "preedit", value: string) =>
+    parseRemoteInput({ ...base, type, sample: { text: value, start: 0, length: 0 } }, base.sid)
+      ?.sample;
+  // A NUL ends a string of the system's; it is no text.
+  expect(text("text", "a\0b\u001b\n\té")).toEqual({ text: "ab\n\té" });
+  expect([text("text", "\0"), text("preedit", "a\0")]).toEqual([undefined, undefined]);
   expect(
     parseRemoteInput({ ...base, sample: { ...base.sample, x: Infinity } }, base.sid),
   ).toBeNull();
@@ -552,4 +560,18 @@ test("Phase 7 capability, clipboard, resize, pointer-lock, audio, and video fram
   expect(parseAudioFrameMeta({ ...audio, sampleRate: 4000 }, sid)).toBeNull();
   expect(parseAudioFrameMeta({ ...audio, frames: MAX_AUDIO_FRAMES + 1 }, sid)).toBeNull();
   expect(parseAudioFrameMeta({ ...audio, format: "opus" }, sid)).toBeNull();
+});
+
+test("what a host waits for, and the viewer's cancel, are read or refused whole", () => {
+  const waits = { v: VERSION, sid: "s", waits: true, question: 3, refused: false };
+  expect(parseHostWaits(waits, "s")).toEqual({ waits: true, question: 3, refused: false });
+  expect(parseHostWaits({ ...waits, question: null }, "s")?.question).toBeNull();
+  expect(parseHostWaits(waits, "other")).toBeNull();
+  expect(parseHostWaits({ ...waits, question: 0 }, "s")).toBeNull();
+  expect(parseHostWaits({ ...waits, waits: "yes" }, "s")).toBeNull();
+  expect(parseDismiss({ v: VERSION, sid: "s", lease: 1, question: 3 }, "s")).toEqual({
+    lease: 1,
+    question: 3,
+  });
+  expect(parseDismiss({ v: VERSION, sid: "s", lease: 0, question: 3 }, "s")).toBeNull();
 });

@@ -33,7 +33,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
-import { openApp } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { stat as vfsStat } from "../../sdk/system/files.ts";
@@ -63,6 +63,7 @@ import { KIND_INFO, KIND_GET, KIND_POST } from "../../sdk/system/web/protocol.ts
 import { buildFileNodes, loadKvRows } from "./server-store.ts";
 import { serviceHeader } from "./sharing-view.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -177,12 +178,12 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   function toggleServing(on: boolean): void {
     setServingEnabled(on);
-    notify(on ? "Serving on — peers can reach your site." : "Serving off.");
+    notify(on ? "Everybody on YoreNet can visit your site now." : "Your site is switched off.");
   }
 
   function visitSite(): void {
     void getWebIdentity()
-      .then((id: { pubkey: string }) => openApp("surf", { url: "yore://" + id.pubkey + "/" }))
+      .then((id: { pubkey: string }) => Surf.openWindow({ url: "yore://" + id.pubkey + "/" }))
       .catch((e: unknown) => console.warn("[settings-yorenet] visit failed:", e));
   }
 
@@ -332,7 +333,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
       versions.length === 0
         ? [new Menu("No history").enabled(false)]
         : versions.map((v) =>
-            new Menu(`${new Date(v.ts).toLocaleString()} — ${String(v.value)}`).onClick(
+            new Menu(`${dateTimeText(v.ts)} — ${String(v.value)}`).onClick(
               () => void kvRestore(k, v.value),
             ),
           ),
@@ -400,10 +401,6 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   function storePanel(): Widget {
     return panel(
-      banner(
-        ["Live data. Visitors interact with this — edits here are visible immediately."],
-        true,
-      ),
       new Box()
         .flexRow()
         .gap(6)
@@ -411,8 +408,10 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(
           new Button().icon("trash", "Clear all").onClick(async () => {
             if (
-              await confirmDialog("Clear the entire live store? Visitors lose all data.", {
+              await confirmDialog("Delete everything visitors have stored on your site?", {
                 parent: cx.window,
+                title: "Clear Live KV",
+                okLabel: "Delete",
               })
             ) {
               await kvClear();
@@ -425,7 +424,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(
           bindWidget(() => {
             const rows = kvRows.get();
-            if (!rows || rows.length === 0) return emptyNote("Store is empty.");
+            if (!rows || rows.length === 0) return emptyNote("Empty");
             return kvTable(rows);
           }),
         ),
@@ -435,14 +434,14 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   // ── Files panel ─────────────────────────────────────────────────────
   function filesPanel(): Widget {
     return panel(
-      banner(["Files served at ", codeChip(publicRoot()), ". Read-only here — publish from Spin."]),
+      banner([codeChip(publicRoot())]),
       new Box()
         .flexRow()
         .gap(6)
         .child(new Button().icon("reload", "Refresh").onClick(() => void refreshFiles())),
       bindWidget(() => {
         const nodes = fileNodes.get();
-        if (!nodes) return emptyNote("Nothing published yet.");
+        if (!nodes) return emptyNote("Nothing published");
         return new Tree().grow().minH(0).nodes(nodes).expanded(treeBranchIds(nodes));
       })
         .flexCol()
@@ -510,11 +509,6 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
 
   function logPanel(): Widget {
     return panel(
-      banner([
-        "Every ",
-        codeChip("webReq"),
-        " the host answered — newest first. In-memory only, cleared on reload.",
-      ]),
       new Box()
         .flexRow()
         .gap(6)
@@ -536,7 +530,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
         .child(
           bindWidget(() => {
             const rows = logRows.get();
-            if (rows.length === 0) return emptyNote("No requests served yet.");
+            if (rows.length === 0) return emptyNote("No requests");
             return logTable(rows);
           }),
         ),
@@ -547,7 +541,6 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   const header = serviceHeader({
     icon: "globe",
     name: "Web Site",
-    desc: "Peers browse your site in Surf; edit its pages in Spin.",
     on: serving,
     tooltip: "Serving",
     checkboxLabel: "Serving",

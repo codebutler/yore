@@ -223,7 +223,7 @@ function flashView(cx: ViewCx): FlashViewControls {
         .h(32)
         .bindHidden(computed(() => store.mode.get() !== "error")),
       new Text().bindText(store.message).size(14).textAlign("center"),
-      new Button("Back to Catalog").tooltip("Cancel and return to games").onClick(backToCatalog),
+      new Button("Back to Catalog").onClick(backToCatalog),
     ]);
   const backButton = new Button("Catalog")
     .absolute()

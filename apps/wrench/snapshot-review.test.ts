@@ -35,7 +35,7 @@ test("the run's store is the project's snapshots/ resources, read live", async (
   await snapshots.write("other", new Uint8Array([3]));
   store.running.set(false);
   store.readOnly.set(true);
-  expect(snapshots.write("third", new Uint8Array([4]))).rejects.toThrow("read only");
+  expect(snapshots.write("third", new Uint8Array([4]))).rejects.toThrow("read-only");
   await Promise.resolve();
 });
 
@@ -90,7 +90,7 @@ test("Accept stores a different picture and passes the row; Reject of a new one 
       ).status;
     // A read-only peer cannot: nothing changes.
     store.readOnly.set(true);
-    expect(review.accept(two, "board")).toContain("read only");
+    expect(review.accept(two, "board")).toContain("read-only");
     expect(status(two)).toBe("fail");
     store.readOnly.set(false);
     expect(review.accept(two, "board")).toBeNull();

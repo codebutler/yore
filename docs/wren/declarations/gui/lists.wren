@@ -160,15 +160,13 @@ class ColumnBrowser is Widget {
   columnWidth=(value as Num)
 
   // Sets the stack of columns, left to right (null: none). A column whose id
-  // stays where it was keeps its rows and scroll; it is filled again only
-  // when its items or error change (new icons alone are drawn in place). A
-  // new last column scrolls into view.
+  // stays where it was keeps its scroll, and the rows of the entries that did
+  // not change. A new last column scrolls into view.
   columns as List(of ColumnBrowserColumn)
 
   // Sets the stack of columns, left to right (null: none). A column whose id
-  // stays where it was keeps its rows and scroll; it is filled again only
-  // when its items or error change (new icons alone are drawn in place). A
-  // new last column scrolls into view.
+  // stays where it was keeps its scroll, and the rows of the entries that did
+  // not change. A new last column scrolls into view.
   columns=(value as List(of ColumnBrowserColumn) or Null or Signal(of List(of ColumnBrowserColumn) or Null) or Computed(of List(of ColumnBrowserColumn) or Null) or (Fn() as List(of ColumnBrowserColumn) or Null))
 
   // Marks the chosen entries (highlighted, like the open branches).
@@ -206,15 +204,13 @@ class ColumnBrowser is Widget {
   getColumnWidth() as Num
 
   // Sets the stack of columns, left to right (null: none). A column whose id
-  // stays where it was keeps its rows and scroll; it is filled again only
-  // when its items or error change (new icons alone are drawn in place). A
-  // new last column scrolls into view.
+  // stays where it was keeps its scroll, and the rows of the entries that did
+  // not change. A new last column scrolls into view.
   columns() as ColumnBrowser
 
   // Sets the stack of columns, left to right (null: none). A column whose id
-  // stays where it was keeps its rows and scroll; it is filled again only
-  // when its items or error change (new icons alone are drawn in place). A
-  // new last column scrolls into view.
+  // stays where it was keeps its scroll, and the rows of the entries that did
+  // not change. A new last column scrolls into view.
   columns(value as List(of ColumnBrowserColumn)) as ColumnBrowser
 
   // Follows a signal of the stack of columns (see `columns`).
@@ -284,6 +280,8 @@ class ColumnBrowser is Widget {
   // Fills each row as the program's own: the browser hands it the row
   // (`e.row`) and the entry it shows. The browser draws the chevron, the
   // highlight and the muted dimming; without a handler a row shows its label.
+  // An entry that `columns` gives again as the same object keeps its row;
+  // another object with its id has the row filled again.
   onRowNeeded(fn as Fn(ColumnBrowserRowRequest))
 
   // The user pressed an entry (`e.clickCount` 2 for a double-click).

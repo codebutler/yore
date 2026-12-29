@@ -28,6 +28,8 @@ import { themePalette } from "../theme-palette.ts";
 import { WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
 import {
   bindOpaqueRegionsSwitch,
+  outputDamageTotals,
+  pictureDelta,
   resetOutputDamageDebug,
   setOutputDamageDebug,
 } from "./output-damage-debug.ts";
@@ -40,6 +42,9 @@ import {
 import type { SkiaImage } from "./skia-api.ts";
 import type { EffectMeshResource, SkiaEffectMeshBackend } from "./skia-effect-mesh.ts";
 import type { Rect } from "./types.ts";
+import type { CanvasChange } from "../drawing/picture-change.ts";
+import { canvasModes } from "../../gui/internal/widgets/canvas.ts";
+import type { PaintSpec } from "../drawing/surfaces.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -547,6 +552,181 @@ test("empty damage presents nothing and still delivers worker frames", async () 
   } finally {
     d.surface.flush = flush;
   }
+});
+
+/** A worker's frame: black, with a white square 20 wide at `x`, 30. */
+function squareAt(x: number, width: number, height: number): SkiaImage {
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    const at = i / 4;
+    const [across, down] = [at % width, Math.floor(at / width)];
+    data.fill(across >= x && across < x + 20 && down >= 30 && down < 50 ? 255 : 0, i, i + 3);
+    data[i + 3] = 255;
+  }
+  const info = {
+    width,
+    height,
+    alphaType: kit.AlphaType.Unpremul,
+    colorType: kit.ColorType.RGBA_8888,
+    colorSpace: kit.ColorSpace.SRGB,
+  };
+  return requireFixture(kit.MakeImage(info, data, width * 4), "a worker's frame");
+}
+
+for (const scale of [1, 1.5])
+  test(`a square that moves in a worker's canvas costs the square (scale ${String(scale)})`, async () => {
+    const [width, height] = [Math.round(400 * scale), Math.round(300 * scale)];
+    let next: SkiaImage | null = null;
+    let change: CanvasChange | null = null;
+    const host: SkiaWorkerSurfaces = {
+      open: () => ({
+        transfer: { type: "canvas-worker-transfer", width, height, displayPaced: true },
+        take() {
+          const image = next;
+          next = null;
+          return image;
+        },
+        changed: () => change,
+        close: () => {},
+      }),
+    };
+    const d = desk(400, 300, scale, { workerSurfaces: host });
+    d.window(30, 20, "Under");
+    const canvas = new Canvas().backing(width, height).pixelated().w(400).h(300).opaque();
+    const layer = new Box()
+      .w(400)
+      .h(300)
+      .background(Color.rgb(0, 0, 0))
+      .child(canvas);
+    const saver = d.box(layer, 0, 0);
+    let shown = 0;
+    onCanvasWorkerFrameDue(canvas, () => void shown++);
+    transferCanvasToWorker(canvas, width, height);
+    const move = (x: number, told: CanvasChange | null) => {
+      next = squareAt(x, width, height);
+      change = told;
+      commitCanvasWorkerFrame(canvas);
+      saver.mounted.flush();
+    };
+    move(40, null);
+    await d.settle();
+    for (let x = 40; x < 40 + 37 * 4; x += 37) {
+      const box = { left: x, top: 30, right: x + 37 + 20, bottom: 50 };
+      const before = shown;
+      move(x + 37, { width, height, boxes: [box] });
+      const { damage } = d.check();
+      expect(area(rectsOf(damage))).toBeLessThan((width * height) / 20);
+      expect(covers(rectsOf(damage), { ...box, width: 57, height: 20 })).toBe(true);
+      await Promise.resolve();
+      expect(shown).toBeGreaterThan(before);
+    }
+    // One whose program does not say what changed is drawn whole.
+    const whole = ({ damage }: ReturnType<typeof d.check>) =>
+      damage.kind === "full" || area(damage.rects) > width * height * 0.9;
+    move(10, null);
+    expect(whole(d.check())).toBe(true);
+    // Something else changed as well: all of it is looked at again.
+    layer.background(Color.rgb(20, 0, 0));
+    move(20, { width, height, boxes: [{ left: 10, top: 30, right: 40, bottom: 50 }] });
+    expect(whole(d.check())).toBe(true);
+  });
+
+test("a caret that blinks beside a canvas that draws every frame is shown", async () => {
+  const d = desk(400, 300);
+  const canvas = new Canvas().backing(100, 40).w(100).h(40);
+  const field = new Box()
+    .w(100)
+    .h(30)
+    .background(Color.rgb(200, 200, 200));
+  const body = new Box().flow("column").gap(20).items("start").children([canvas, field]);
+  const { tree } = d.window(30, 20, "Form", body);
+  const mode = canvasModes(canvas);
+  mode.beginDrawing(100, 40);
+  const draw = (frame: number) => {
+    mode.drawingPicture({
+      frame,
+      size: { width: 100, height: 40, density: 1 },
+      appearance: { colorScheme: "light", palette: themePalette("light") },
+      picture: [{ op: "clear", args: [frame % 2 ? "#101020" : "#201010"] }],
+    });
+    mode.workerFrameCommitted();
+  };
+  draw(1);
+  await d.settle();
+  // It is painted live by now, and only its canvas is shown again.
+  for (let frame = 2; frame < 8; frame++) {
+    draw(frame);
+    d.age1();
+  }
+  draw(8);
+  expect(covers(rectsOf(d.age1().damage), tree.rect(field.id))).toBe(false);
+  // What an editor does when its caret, selection or text changes.
+  draw(9);
+  tree.invalidateNode(field.id);
+  expect(covers(rectsOf(d.check().damage), tree.rect(field.id))).toBe(true);
+});
+
+test("a picture drawn over in its changed part is what it is when drawn whole", async () => {
+  const paint: PaintSpec = {
+    color: "#ffffff",
+    alpha: 0.5,
+    mode: "fill",
+    strokeWidth: 1,
+    cap: "butt",
+    join: "miter",
+    miter: 4,
+    antialias: true,
+    blend: "sourceOver",
+    shader: null,
+    pathEffect: null,
+    maskFilter: null,
+    imageFilter: { kind: "shadow", dx: 2, dy: 3, sigma: 4, color: "#ff8800", only: false },
+  };
+  const picture = (frame: number, x: number) => ({
+    frame,
+    size: { width: 400, height: 300, density: 1 },
+    appearance: { colorScheme: "light" as const, palette: themePalette("light") },
+    picture: [
+      { op: "clear" as const, args: ["#101020"] as [string] },
+      {
+        op: "drawCircle" as const,
+        args: [150, 120, 60, paint] as [number, number, number, PaintSpec],
+      },
+      {
+        op: "drawRect" as const,
+        args: [x, 100.4, 40, 30, paint] as [number, number, number, number, PaintSpec],
+      },
+      {
+        op: "drawCircle" as const,
+        args: [200, 130, 25, paint] as [number, number, number, PaintSpec],
+      },
+    ],
+  });
+  const play = async (xs: readonly number[], first: number) => {
+    const d = desk(400, 300);
+    const canvas = new Canvas().backing(400, 300).w(400).h(300);
+    const { mounted } = d.box(new Box().w(400).h(300).child(canvas), 0, 0);
+    const mode = canvasModes(canvas);
+    mode.beginDrawing(400, 300);
+    let smallest = Infinity;
+    for (const [i, x] of xs.entries()) {
+      mode.drawingPicture(picture(first + i, x));
+      mode.workerFrameCommitted();
+      mounted.flush();
+      if (i === 0) await d.settle();
+      else smallest = Math.min(smallest, area(rectsOf(d.check().damage)));
+    }
+    return { shown: pixels(d.surface), smallest };
+  };
+  // The oracle shows that same picture twice: this one looks at the picture.
+  setOutputDamageDebug({ verify: true });
+  const moved = await play([90, 110.5, 131, 170.3], 1);
+  expect(outputDamageTotals().verified).toBeGreaterThanOrEqual(3);
+  expect(outputDamageTotals().mismatches).toBe(0);
+  const whole = await play([170.3], 9);
+  // What the oracle allows: a clip cuts the circles, and rounds the shadows.
+  expect(pictureDelta(moved.shown, whole.shown, 400)).toBeLessThanOrEqual(2);
+  expect(moved.smallest).toBeLessThan((400 * 300) / 4);
 });
 
 test("tint rects are repainted away on the next frame", async () => {
@@ -1237,6 +1417,59 @@ test("a flip, a close fade, a reveal and a morph compose bounded frames that mat
   expect(close.bounded).toBeGreaterThan(4);
   expect(effects.animating).toBe(false);
   d.check();
+});
+
+test("a window that an effect's end hides beside its own leaves nothing behind", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  const palette = d.window(380, 220, "Palette");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  d.full();
+  effects.flip(
+    [a.tree.scene.rootId],
+    { left: 300, top: 400, width: 60, height: 20 },
+    "minimize",
+    () => {
+      a.tree.visible = false;
+      palette.tree.visible = false;
+    },
+  );
+  const flip = verifiedFrames(d, 12, () => (now += 40));
+  expect(palette.tree.visible).toBe(false);
+  expect(flip.mismatches).toEqual([]);
+  expect(flip.bounded).toBeGreaterThan(4);
+  d.check();
+});
+
+test("a window on its way to another size reports the sizes it passes through, in order", async () => {
+  const d = desk(640, 420);
+  const a = d.window(30, 20, "A");
+  await d.settle();
+  let now = 0;
+  const effects = drawnEffects(d, () => now);
+  const widths: number[] = [];
+  a.root.onResize((sample) => {
+    if (sample.id === a.root.id) widths.push(sample.width);
+  });
+  d.full();
+  await d.settle();
+  const before = widths.at(-1) ?? 0;
+  widths.length = 0;
+  void effects.morphResize(a.tree.scene.rootId, () =>
+    a.root.setGeometry({ width: 500, height: 300 }),
+  );
+  for (let frame = 0; frame < 12; frame++) {
+    d.full();
+    await Promise.resolve();
+    now += 30;
+  }
+  expect(widths.length).toBeGreaterThan(4);
+  // Never its destination first.
+  expect(widths[0]).toBeLessThan(before + 50);
+  expect(widths).toEqual([...widths].sort((x, y) => x - y));
+  expect(effects.animating).toBe(false);
 });
 
 test("a sheet that slides its parent composes bounded frames that match", async () => {

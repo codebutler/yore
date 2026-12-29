@@ -488,6 +488,23 @@ test("bookmarks follow insertions and undo, navigate with wraparound, and clear 
   });
 });
 
+test("a document the program replaces is a step under the name it gave", () => {
+  const session = new TextEditingSession("now");
+  const command = (action: CodeEditorAction) =>
+    session.apply({ input: { type: "command", action } }, false, { code: true });
+  const steps = () => {
+    const { result } = command({ type: "read-history" });
+    return result?.type === "history" ? result.value.undo.map(({ label }) => label) : null;
+  };
+  command({ type: "label-next-edit", label: "Restore Draft 1" });
+  command({ type: "type-text", text: "!" }); // the user goes on meanwhile
+  session.synchronize("draft 1");
+  expect(steps()).toEqual(["Typing", "Restore Draft 1"]);
+  session.synchronize("something else"); // the name was for one step
+  expect(steps()).toEqual(["Typing", "Restore Draft 1", "Edit"]);
+  session.dispose();
+});
+
 test("scripting insertion commands preserve browser newline semantics", () => {
   const a = driver("first\n");
   expect(
@@ -573,6 +590,34 @@ test("word and line pointer selections extend by their original unit in both dir
     { anchor: 15, focus: 19 },
   ]);
   expect(apply({ type: "text", text: "X" }).document).toBe("one X three\r\nX line\nlast");
+  session.dispose();
+});
+
+test("a right press moves the caret there, unless it is inside the selection", () => {
+  const { session, apply } = driver("one two three");
+  const press = (offset: number) =>
+    apply({ type: "pointer", phase: "context", offset, extend: false, add: false }).selections;
+  const select = (anchor: number, focus: number) =>
+    apply({ type: "select-ranges", ranges: [{ anchor, focus }], primary: 0 });
+  expect(press(5)).toEqual([{ anchor: 5, focus: 5 }]);
+  select(7, 4);
+  for (const inside of [4, 5, 7]) expect(press(inside)).toEqual([{ anchor: 7, focus: 4 }]);
+  expect(press(9)).toEqual([{ anchor: 9, focus: 9 }]);
+  // It starts no drag.
+  expect(
+    apply({ type: "pointer", phase: "move", offset: 2, extend: false, add: false }).handled,
+  ).toBe(false);
+  // Several carets become the one that was pressed.
+  apply({
+    type: "select-ranges",
+    ranges: [
+      { anchor: 0, focus: 0 },
+      { anchor: 4, focus: 7 },
+    ],
+    primary: 0,
+  });
+  expect(press(5)).toHaveLength(2);
+  expect(press(0)).toEqual([{ anchor: 0, focus: 0 }]);
   session.dispose();
 });
 

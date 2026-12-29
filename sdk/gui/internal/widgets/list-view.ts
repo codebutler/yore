@@ -6,7 +6,7 @@
 // for on request).
 
 import { Style } from "../style.ts";
-import { run } from "../../styled-text.ts";
+import { type Run, run } from "../../styled-text.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import {
   effect,
@@ -78,7 +78,10 @@ export let makePaletteList: (fill: (request: ListViewRowRequest) => void) => Lis
  *  view are built (below it every row is, laid out in flow). */
 export const AUTO_VIRTUAL_ROWS = 400;
 
-function labelRuns(label: string, marks: readonly number[]): { text: string; marked: boolean }[] {
+/** A label as one line of text, its marked characters bold in the accent.
+ *  Runs of one text, never a Text each: a Text of its own drops the space a
+ *  piece starts or ends with. */
+export function markedLabel(label: string, marks: readonly number[]): (string | Run)[] {
   const set = new Set(marks);
   const runs: { text: string; marked: boolean }[] = [];
   for (let i = 0; i < label.length; i++) {
@@ -87,7 +90,7 @@ function labelRuns(label: string, marks: readonly number[]): { text: string; mar
     if (last && last.marked === marked) last.text += label.charAt(i);
     else runs.push({ text: label.charAt(i), marked });
   }
-  return runs;
+  return runs.map((part) => (part.marked ? run(part.text).bold().color(accentColor()) : part.text));
 }
 
 /** The most of a row's width its detail may take (the label keeps the rest). */
@@ -119,11 +122,7 @@ class ItemRow extends ListViewRow {
         if (next.marks?.length) {
           // localStorage["yore.list.markedLabelDebug"]="1" traces fuzzy label updates.
           flagLog("yore.list.markedLabelDebug", "list-marked-label", next.label, next.marks);
-          this.#label.text(
-            labelRuns(next.label, next.marks).map((part) =>
-              part.marked ? run(part.text).bold().color(accentColor()) : part.text,
-            ),
-          );
+          this.#label.text(markedLabel(next.label, next.marks));
         } else {
           this.#label.text(next.label);
         }

@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=computer.yore.Updates
+Exec=/usr/bin/yore-updates
+User=root
+SystemdService=yore-updates.service

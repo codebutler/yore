@@ -4118,13 +4118,34 @@ export class Widget extends WidgetNode {
     return this.onResizeEvent((sample) => (sample.id === this.id ? handler(sample) : undefined));
   }
 
-  /** Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves. */
+  /** Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when
+   *  it leaves, or is taken out of the window (a long list's row scrolled far away). */
   observeVisibility(root: Widget, marginPx: number, onShow: () => void, onHide: () => void): this {
-    this.onVisibilityEvent((event) => {
-      if (event.visible) onShow();
+    let shown = false;
+    const show = (visible: boolean) => {
+      shown = visible;
+      if (visible) onShow();
       else onHide();
+    };
+    this.onVisibilityEvent((event) => {
+      show(event.visible);
+    });
+    (this.#takenOut ??= []).push(() => {
+      if (shown) show(false);
     });
     return this.interactions({ visibility: { root: root.id, marginPx } });
+  }
+
+  /** Run once the widget is out of the window, unless it is moved or gone. */
+  #takenOut: (() => void)[] | null = null;
+
+  override _publishLifecycle(): void {
+    super._publishLifecycle();
+    const takenOut = this.#takenOut;
+    if (this.lifecycle !== "detached" || !takenOut) return;
+    queueMicrotask(() => {
+      if (this.lifecycle === "detached") for (const run of takenOut) run();
+    });
   }
 
   /** Something is being dragged over the widget, or was dropped on it. */

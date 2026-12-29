@@ -11,12 +11,15 @@ const peerSchema = z.looseObject({
 const rawSchema = z.looseObject({ status: z.string(), page: z.boolean(), publisher: z.boolean() });
 // Real YoreNet HTTP through Surf's installed Gecko socket bridge.
 // node scripts/e2e/surf-ipv6-probe.mjs BASE POINTER_JSON OUT_DIR
-// YORE_PROBE_PEERS=1 publishes in a separate browser with real WebRTC transport.
-// YORE_PROBE_PREFLIGHT=1 uses normal connectivity probes; default mocknet only
-// bypasses preflight. HTTP responses are never mocked.
+// YORE_PROBE_PEERS=1 publishes in a separate browser with real WebRTC transport
+// and a relay of this script's own on this computer.
+// YORE_PROBE_PREFLIGHT=1 uses normal connectivity probes and so the PUBLIC
+// YoreNet, where others see these desktops; without it nothing leaves this
+// computer. HTTP responses are never mocked.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { startLocalRelay } from "./lib/local-relay.mjs";
 
 const [base, pointerPath, output] = process.argv.slice(2);
 if (!base || !pointerPath || !output)
@@ -31,13 +34,16 @@ const reader = `${scope.stdout.trim()}-${String(process.pid)}`;
 const peerMode = process.env.YORE_PROBE_PEERS === "1";
 const preflight = process.env.YORE_PROBE_PREFLIGHT === "1";
 const publisher = peerMode ? `${reader}-publisher` : reader;
+const relay = peerMode && !preflight ? await startLocalRelay() : null;
+// The same on every call: agent-browser starts another browser for new ones.
+const launch = relay ? ["--args", `--mute-audio,${relay.browserArgs}`] : [];
 const pointer = geckoPointerSchema.parse(JSON.parse(readFileSync(pointerPath, "utf8")));
 /** @type {Record<string,unknown>&{image:z.infer<typeof geckoPointerSchema>["image"],peerMode:boolean,preflight:boolean,checks:{name:string,ok:boolean,detail?:unknown}[],errors:string[],raw?:z.infer<typeof rawSchema>}} */
 const report = { image: pointer.image, peerMode, preflight, checks: [], errors: [] };
 mkdirSync(output, { recursive: true });
 /** @param {string} target @param {string[]} args @param {string} [input] */
 function cmd(target, args, input) {
-  const result = spawnSync(cli, ["--session", target, ...args], {
+  const result = spawnSync(cli, ["--session", target, ...launch, ...args], {
     input,
     encoding: "utf8",
     timeout: 70000,
@@ -121,7 +127,7 @@ try {
     cmd(target, [
       "--pin-tab",
       "open",
-      `${base}/?user=${target}&saver=0&welcome=0${preflight ? "" : "&mocknet=1"}`,
+      `${base}/?user=${target}&saver=0&welcome=0${preflight ? "" : `&${relay ? relay.flags : "mocknet=1"}`}`,
     ]);
     await until(() =>
       ev(
@@ -203,7 +209,7 @@ try {
     ev(
       reader,
       `(async()=>{
-    const socket=await(await import('/sdk/system/vnet.ts')).hostConnect(${JSON.stringify(peer.ipv6)},80);
+    const socket=await(await import('/sdk/system/vnet.ts')).hostConnect(${JSON.stringify(peer.ipv6)},80,"browser");
     return await new Promise((resolve,reject)=>{
       let text='';const timer=setTimeout(()=>{socket.close();reject(Error('HTTP timeout'))},10000);
       socket.onData=bytes=>text+=new TextDecoder().decode(bytes);

@@ -70,16 +70,6 @@ const DOOM_FRAME_H = 480;
 
 type DoomMode = "sp" | "host" | "join";
 
-// One lobby match row (net.js is checkJs:false — typed at the seam).
-interface LobbyMatch {
-  matchId: string;
-  hostPeerId?: string;
-  hostPubkey?: string;
-  label?: string;
-  currentPlayers?: number | null;
-  maxPlayers?: number | null;
-}
-
 export interface DoomDriver {
   /** Re-show: reveal the mode picker (no-op if an engine is already booted). */
   showPicker(): void;
@@ -119,7 +109,15 @@ export function createDoomDriver(
   let engineCanvas: DoomInputCanvas | null = null;
   let engineSession: DoomSession | null = null;
   let engineBoot: AbortController | null = null;
-  const engineError = new Text("").absolute().inset(0).z(1).p(24).display("none");
+  // Over the last picture, where one is left.
+  const engineError = new Text("")
+    .absolute()
+    .inset(0)
+    .z(1)
+    .p(24)
+    .background(hex("#000"))
+    .foreground(hex("#f4f4f4"))
+    .display("none");
   stage.child(engineError);
 
   let stageSize = { width: DOOM_FRAME_W, height: DOOM_FRAME_H };
@@ -286,8 +284,8 @@ export function createDoomDriver(
 
   // Dev hooks — useful for devtools testing without going through the UI.
   setDevHook("doomHost", (matchId?: string) => hostMatch(matchId));
-  setDevHook("doomJoin", (matchId: string, routerPubkey?: string) =>
-    joinMatch(matchId, routerPubkey),
+  setDevHook("doomJoin", (matchId: string, routerPubkey?: string, hostPeerId?: string) =>
+    joinMatch(matchId, routerPubkey, hostPeerId),
   );
 
   function setModesState(modesState: string): void {
@@ -305,9 +303,9 @@ export function createDoomDriver(
     modesPlaceholder.display("flex");
   }
 
-  async function onJoinPick(matchId: string, hostPubkey: string | null): Promise<void> {
+  async function onJoinPick(match: net.ListedMatch): Promise<void> {
     stopJoinScan();
-    await joinMatch(matchId, hostPubkey);
+    await joinMatch(match.matchId, match.hostPubkey, match.hostPeerId);
   }
 
   // ── Netplay entry points ────────────────────────────────────────────────
@@ -338,17 +336,21 @@ export function createDoomDriver(
     return m;
   }
 
-  function joinMatch(matchId: string, routerPubkey?: string | null): Promise<unknown> {
+  function joinMatch(...match: Parameters<typeof join>): Promise<unknown> {
     if (!isLive()) return Promise.resolve(null);
-    return returned(join(matchId, routerPubkey));
+    return returned(join(...match));
   }
-  async function join(matchId: string, routerPubkey?: string | null): Promise<unknown> {
+  async function join(
+    matchId: string,
+    routerPubkey?: string | null,
+    hostPeerId?: string | null,
+  ): Promise<unknown> {
     if (bootStarted) {
       console.warn("[doom] joinMatch: engine already booted as", bootMode);
       return null;
     }
     if (!matchId) throw new Error("joinMatch: matchId required");
-    const m = await net.joinMatch(matchId, routerPubkey);
+    const m = await net.joinMatch(matchId, routerPubkey, hostPeerId);
     if (!isLive()) return m;
     startEngine("join");
     return m;
@@ -424,9 +426,9 @@ export function createDoomDriver(
 
     status.text("Connecting…").foreground(hex("#eee")).opacity(0.7);
 
-    let lobbyState: { matches: Map<string, LobbyMatch> } | null;
+    let lobbyState: Pick<Awaited<ReturnType<typeof net.joinLobby>>, "listed">;
     try {
-      lobbyState = (await net.joinLobby()) as { matches: Map<string, LobbyMatch> } | null;
+      lobbyState = await net.joinLobby();
     } catch (err) {
       if (!isCurrent()) return;
       const e = err as { code?: string; message?: string } | null;
@@ -448,8 +450,8 @@ export function createDoomDriver(
     };
     const tick = () => {
       if (!alive || !isCurrent() || stage.lifecycle !== "mounted") return;
-      const entries = lobbyState ? [...lobbyState.matches.values()] : [];
-      const key = entries.map((m) => m.matchId + ":" + String(m.hostPeerId)).join("|");
+      const entries = lobbyState.listed();
+      const key = entries.map((m) => [m.matchId, m.hostPeerId, m.unproven].join(":")).join("|");
       if (key !== lastKey) {
         lastKey = key;
         renderMatches(entries);
@@ -467,7 +469,7 @@ export function createDoomDriver(
     }
   }
 
-  function renderMatches(entries: LobbyMatch[]): void {
+  function renderMatches(entries: net.ListedMatch[]): void {
     for (const row of matchRows) row.dispose();
     matchRows = [];
     matches.clearChildren();
@@ -485,19 +487,19 @@ export function createDoomDriver(
       return;
     }
     for (const m of entries) {
-      let text = m.label || "match " + m.matchId;
+      let text = m.label;
       if (m.currentPlayers != null) {
         text +=
           "  (" + String(m.currentPlayers) + (m.maxPlayers ? "/" + String(m.maxPlayers) : "") + ")";
       }
-      const row = new Box()
-        .text(text)
-        .padY(4)
-        .padX(8)
-        .cursor("pointer")
-        .align("left")
-        .hover(new Style().background(rgb(216, 59, 44, 0.25)))
-        .onClick(() => onJoinPick(m.matchId, m.hostPubkey ?? null));
+      if (m.unproven) text += "  " + m.unproven;
+      const row = new Box().text(text).padY(4).padX(8).align("left");
+      if (m.unproven) row.opacity(0.5).cursor("default").tooltip("The host is unverified.");
+      else
+        row
+          .cursor("pointer")
+          .hover(new Style().background(rgb(216, 59, 44, 0.25)))
+          .onClick(() => onJoinPick(m));
       matchRows.push(row);
       matches.child(row);
     }

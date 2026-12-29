@@ -163,7 +163,7 @@ function unbase64(text: unknown, exactSize?: number): Uint8Array<ArrayBuffer> {
 
 function passphraseBytes(passphrase: string): Uint8Array<ArrayBuffer> {
   if (typeof passphrase !== "string" || passphrase.length < 16 || passphrase.length > 1024)
-    throw new TypeError("Use a unique identity transfer passphrase of 16 to 1024 characters");
+    throw new TypeError("Use a passphrase of 16 to 1024 characters");
   return new TextEncoder().encode(passphrase);
 }
 

@@ -134,7 +134,7 @@ log("sdl", sdlArchive, statSync(sdlArchive).size);
 const native = join(repository, "sdk/platform/native/skia");
 const rustCrate = join(repository, "sdk/platform/native/yore-native");
 const sources = ["bindings.cc", "svg.cc"].map((name) => join(native, name));
-const headers = ["abi.h", "macos-peers.h"].map((name) => join(native, name));
+const headers = ["abi.h", "macos-peers.h", "pixel-letters.h"].map((name) => join(native, name));
 const rustInputs = [
   "Cargo.toml",
   "Cargo.lock",
@@ -150,6 +150,7 @@ const rustInputs = [
   "src/macos/accessibility_tree.rs",
   "src/skia/mod.rs",
   "src/skia/sdl.rs",
+  "src/skia/sdl_clipboard.rs",
   "src/skia/gpu_time.rs",
   "src/skia/camera.rs",
   "src/skia/paragraph_jobs.rs",

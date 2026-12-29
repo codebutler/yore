@@ -25,6 +25,8 @@ export interface MemoryVfs extends VolumeVfs {
   /** Every write and patch: [path, session]. */
   readonly writes: [string, string | undefined][];
   readonly sessions: { path: string; ended: boolean }[];
+  /** The contents that were kept before others took their place. */
+  readonly kept: string[];
   bytes(path: string): Promise<Uint8Array>;
 }
 
@@ -33,7 +35,7 @@ const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 export function memoryVfs(
   files: Record<string, string | Uint8Array | null>,
-  opts: { readOnly?: readonly string[] } = {},
+  opts: { readOnly?: readonly string[]; noHistory?: boolean } = {},
 ): MemoryVfs {
   const records = new Map<string, MemoryRecord>();
   let nextId = 1;
@@ -70,6 +72,7 @@ export function memoryVfs(
   }
   const writes: [string, string | undefined][] = [];
   const sessions: { path: string; ended: boolean }[] = [];
+  const kept: string[] = [];
   const entry = (path: string, r: MemoryRecord): FileEntry => ({
     ...r,
     path,
@@ -85,6 +88,13 @@ export function memoryVfs(
     records,
     writes,
     sessions,
+    kept,
+    async keepOld(id) {
+      if (opts.noHistory) return false;
+      const path = await this.pathFor(id);
+      if (path) kept.push(new TextDecoder().decode(await this.bytes(path)));
+      return path !== null;
+    },
     async bytes(path) {
       return new Uint8Array(await (await this.readBlob(path)).arrayBuffer());
     },
@@ -134,7 +144,11 @@ export function memoryVfs(
     patch(path, fields: FileRecord, o) {
       return fixturePromise(() => {
         const r = need(path);
-        const next: MemoryRecord = { ...r, ...(fields as Record<string, unknown>) };
+        const next: MemoryRecord = {
+          ...r,
+          ...(fields as Record<string, unknown>),
+          modifiedAt: now + writes.length + 1,
+        };
         for (const [k, v] of Object.entries(fields))
           if (v === null) Reflect.deleteProperty(next, k);
         records.set(path, next);

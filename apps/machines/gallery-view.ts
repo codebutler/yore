@@ -23,6 +23,7 @@ import {
 import { signal, computed, effect, type Signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
+import { machineHost } from "../../sdk/lib/emulator/machines.ts";
 import type { Profile } from "./view.ts";
 
 // One gallery tile = one operating system. `engines` are the backend ids that
@@ -161,8 +162,27 @@ function galleryView(window: Window, opts: GalleryViewOpts): GalleryViewControls
     .borderTop(fg(0.15));
   foot.children([engineGroup, actions]);
 
+  // A disk from somebody else is the user's own choice: what it gets is said
+  // before the machine is made. (Where the computer runs the machines itself, they
+  // reach no more than the folders shared with them.)
+  const note = machineHost()
+    ? []
+    : [
+        new Text("A machine can read and change the files in your home folder.")
+          .size(13)
+          .lineHeight(1.3)
+          .opacity(0.7)
+          .flexNone()
+          .padX(10)
+          .padY(6)
+          .borderTop(fg(0.15)),
+      ];
+
   const root = window;
-  root.fill().minH(0).children([head, grid, foot]);
+  root
+    .fill()
+    .minH(0)
+    .children([head, grid, ...note, foot]);
 
   return { root, selected, query, engine };
 }

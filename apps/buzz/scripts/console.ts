@@ -18,6 +18,7 @@ let consoleView: ConsoleViewHandle | null = null;
 let consoleMount: Promise<void> | null = null;
 let scriptCount = 0;
 let errorCount = 0;
+let waitingCount = 0;
 let stdoutCount = 0;
 let autoShownThisSession = false;
 type ScriptVM = {
@@ -32,13 +33,18 @@ let scriptVMs: ReadonlyMap<string, ScriptVM> = new Map();
 // failed to load has no VM, but its errors still need a row to be read from.
 const scriptOrder: string[] = [];
 const scriptErrors = new Map<string, number>();
+/** The scripts that compute and do not answer, each with what ends that. */
+const hungScripts = new Map<string, () => void>();
+/** Those the Console has been opened for: once each, until a reload. */
+const shownHung = new Set<string>();
 let selectedScript: string | null = null;
 let inspectorTimer: ReturnType<typeof setInterval> | null = null;
-let inspectorPending = false;
+let inspecting: ScriptVM | null = null;
 let replEpoch = 0;
 let replBuffer = "";
 let replCounter = 0;
-let replQueue: Promise<void> = Promise.resolve();
+/** Each script's lines run in order; none waits for another script's. */
+const replQueues = new Map<string, Promise<void>>();
 let promptSource = "";
 const language = createWrenLanguageService({
   library: () => wrenLibrary().get(),
@@ -101,11 +107,15 @@ function timeStr() {
     .join(":");
 }
 
-function statsText(): string {
+export function statsText(): string {
   const scripts = `${String(scriptCount)} script${scriptCount === 1 ? "" : "s"} loaded`;
   const errors =
     errorCount > 0 ? ` · ${String(errorCount)} error${errorCount === 1 ? "" : "s"}` : "";
-  return scripts + errors;
+  const waiting =
+    waitingCount > 0
+      ? ` · ${String(waitingCount)} script${waitingCount === 1 ? " is" : "s are"} waiting`
+      : "";
+  return scripts + waiting + errors;
 }
 
 function renderStats() {
@@ -123,7 +133,7 @@ function appendLine(script: string, text: string, kind: ConsoleEntryKind) {
 function stopRepl(): void {
   replEpoch++;
   replBuffer = "";
-  replQueue = Promise.resolve();
+  replQueues.clear();
 }
 
 async function refreshInspector(): Promise<void> {
@@ -132,14 +142,18 @@ async function refreshInspector(): Promise<void> {
   if (!view) return;
   const script = name ? scriptVMs.get(name) : undefined;
   const inspect = script?.vm.inspectGlobals;
-  if (!inspect) {
+  if (!script || !inspect) {
     view.handle.setInspector(
       !name ? "No VM selected." : script ? "VM unavailable." : "Not loaded.",
     );
     return;
   }
-  if (inspectorPending) return;
-  inspectorPending = true;
+  if (name && hungScripts.has(name)) {
+    view.handle.setInspector("Not responding.");
+    return;
+  }
+  if (inspecting === script) return;
+  inspecting = script;
   try {
     const globals = await inspect();
     if (view === consoleView && name === selectedScript) view.handle.setInspector(globals);
@@ -147,7 +161,7 @@ async function refreshInspector(): Promise<void> {
     if (view === consoleView && name === selectedScript)
       view.handle.setInspector("VM unavailable.");
   } finally {
-    inspectorPending = false;
+    if (inspecting === script) inspecting = null;
   }
 }
 
@@ -193,7 +207,11 @@ function submitRepl(line: string): void {
   consoleView?.handle.continuation(false);
   if (!source.trim()) return;
   const epoch = replEpoch;
-  replQueue = replQueue.then(() => runRepl(source, name, epoch));
+  const before = replQueues.get(name) ?? Promise.resolve();
+  replQueues.set(
+    name,
+    before.then(() => runRepl(source, name, epoch)),
+  );
 }
 
 /** The registry calls this after load/reload so the picker lists live VMs. */
@@ -240,7 +258,8 @@ async function ensureConsole(): Promise<void> {
         width: 820,
         height: 400,
       },
-      (chrome) => buildConsoleView(chrome, submitRepl, selectScript),
+      (chrome) =>
+        buildConsoleView(chrome, submitRepl, selectScript, (name) => hungScripts.get(name)?.()),
     );
     if (!value) throw new Error("Buzz Console view did not mount");
     consoleWin = win;
@@ -259,6 +278,7 @@ async function ensureConsole(): Promise<void> {
     renderTranscript();
     value.handle.setStats(statsText());
     renderScripts();
+    value.handle.setNotResponding([...hungScripts.keys()]);
     updateCompletion();
     void refreshInspector();
     inspectorTimer = setInterval(() => void refreshInspector(), 1000);
@@ -291,6 +311,19 @@ export function append(scriptName: string, line: string, isError = false) {
   renderStats();
 }
 
+/** A script does not respond, and what ends the code it runs; null once it
+ *  does again, or is gone. The Console opens on it, the first time. */
+export function noteNotResponding(name: string, end: (() => void) | null) {
+  if (end) hungScripts.set(name, end);
+  else if (!hungScripts.delete(name)) return;
+  consoleView?.handle.setNotResponding([...hungScripts.keys()]);
+  if (!end || shownHung.has(name)) return;
+  shownHung.add(name);
+  selectScript(name);
+  showConsole().catch(() => {});
+  updateTray("buzz", { attention: true });
+}
+
 export function noteLoaded() {
   scriptCount++;
   renderStats();
@@ -301,11 +334,19 @@ export function noteUnloaded() {
   renderStats();
 }
 
+/** A script the user has not allowed to run yet. */
+export function noteWaiting() {
+  waitingCount++;
+  renderStats();
+}
+
 export function resetForReload() {
   scriptCount = 0;
+  waitingCount = 0;
   errorCount = 0;
   scriptOrder.length = 0;
   scriptErrors.clear();
+  shownHung.clear();
   renderScripts();
   renderStats();
 }

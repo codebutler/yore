@@ -190,7 +190,7 @@ export function createComparison(deps: ComparisonDeps): Comparison {
       })()
         .catch((err: unknown) => {
           if (gen !== generation) return;
-          problem.set(`Compare failed: ${err instanceof Error ? err.message : String(err)}`);
+          problem.set(`Couldn’t compare: ${err instanceof Error ? err.message : String(err)}`);
         })
         .finally(() => {
           if (gen === generation) busy.set(false);

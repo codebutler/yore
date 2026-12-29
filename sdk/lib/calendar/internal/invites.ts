@@ -10,6 +10,7 @@ import {
   updateEvent,
   createEvent,
   deleteEvent,
+  reloadEvents,
   type CalendarEventRecord,
   type Attendee,
 } from "./store.ts";
@@ -160,6 +161,7 @@ export async function sendCounter(
   );
 }
 export async function acceptCounter(payload: CounterPayload, from: string): Promise<void> {
+  await reloadEvents();
   const event = getEvent(payload.eventId);
   const me = await publicIdentity();
   const decision = decide(event, { kind: COUNTER_KIND, payload }, { from, me: me.pubkey });
@@ -176,7 +178,10 @@ export async function respondToInvite(
   status: "accepted" | "declined",
   me: InviteIdentity,
   from: string,
+  /** The name the user knows the sender by, not the letter's own word. */
+  fromName = "",
 ): Promise<void> {
+  await reloadEvents();
   const existing = getEvent(payload.eventId);
   const decision = decide(existing, { kind: INVITE_KIND, payload }, { from, me: me.pubkey });
   if (decision.action === "ignore") {
@@ -184,21 +189,6 @@ export async function respondToInvite(
     throw new Error("Invitation sender does not match organizer");
   }
   const organizer = payload.organizer?.pubkey;
-  if (organizer && /^[0-9a-f]{64}$/i.test(organizer)) {
-    await deliver(
-      RSVP_KIND,
-      organizer,
-      payload.eventId,
-      payload.sequence,
-      "RE: " + (payload.title || ""),
-      {
-        eventId: payload.eventId,
-        sequence: payload.sequence,
-        status,
-        respondent: { pubkey: me.pubkey, name: me.screenName || "" },
-      },
-    );
-  }
   if (status === "accepted") {
     const shared = {
       title: payload.title,
@@ -214,7 +204,7 @@ export async function respondToInvite(
       meeting: payload.meeting || null,
       sequence: payload.sequence,
       organizer: organizer || "",
-      organizerName: payload.organizer?.name || "",
+      organizerName: fromName,
     };
     const attendees = [{ pubkey: me.pubkey, name: me.screenName || "", rsvp: "accepted" }];
     if (existing) {
@@ -240,22 +230,45 @@ export async function respondToInvite(
           showTitleToBuddies: existing.showTitleToBuddies,
         });
     } else await createEvent({ id: payload.eventId, ...shared, attendees });
-    await reconcileInbox(payload.eventId);
   } else if (existing && existing.organizer !== me.pubkey) {
     await deleteEvent(existing.id);
   }
+  // The answer goes out once the calendar says the same.
+  if (organizer && /^[0-9a-f]{64}$/i.test(organizer)) {
+    await deliver(
+      RSVP_KIND,
+      organizer,
+      payload.eventId,
+      payload.sequence,
+      "RE: " + (payload.title || ""),
+      {
+        eventId: payload.eventId,
+        sequence: payload.sequence,
+        status,
+        respondent: { pubkey: me.pubkey, name: me.screenName || "" },
+      },
+    );
+  }
+  if (status === "accepted") await reconcileInbox(payload.eventId);
 }
 export async function respondToHeldEvent(
   event: CalendarEventRecord,
   status: "accepted" | "declined",
 ): Promise<void> {
   const me = await publicIdentity();
-  await respondToInvite(buildEventPayload(event), status, me, event.organizer || "");
+  await respondToInvite(
+    buildEventPayload(event),
+    status,
+    me,
+    event.organizer || "",
+    event.organizerName,
+  );
 }
 
 let queue: Promise<unknown> = Promise.resolve();
 function enqueue(item: MailItem): Promise<unknown> {
   queue = queue
+    .then(reloadEvents)
     .then(() => ingest(item))
     .catch((error: unknown) => console.error("[calendar] Inbox ingest failed:", error));
   return queue;
@@ -319,7 +332,7 @@ async function ingest(item: MailItem): Promise<void> {
           id: event.id,
           sequence: message.payload.sequence,
           organizer: event.organizer,
-          organizerName: message.payload.organizer?.name || event.organizerName,
+          organizerName: env.fromName || event.organizerName,
           attendees: event.attendees,
           privateNote: event.privateNote,
           showTitleToBuddies: event.showTitleToBuddies,
@@ -344,6 +357,7 @@ export function installInviteListener(): () => void {
   // Serialize the Inbox replay and live deliveries. Otherwise two async VFS
   // writes can both decide against the same old revision and land out of order.
   queue = queue
+    .then(reloadEvents)
     .then(() => listMail("Inbox"))
     .then(async (items) => {
       for (const item of selectInboxReplay(items).reverse()) await ingest(item);

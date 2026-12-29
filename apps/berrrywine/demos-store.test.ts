@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { bindVfsFolders } from "../../sdk/system/testing/internal/folders.ts";
 import { WINE_DEMOS, type WineDemo } from "./catalog.ts";
 import { withLocalExtraFiles } from "./catalog-local.ts";
 import {
+  demoDir,
   demoMounts,
   demoSetup,
   fetchAssetBlob,
+  isCatalogFolder,
+  isCatalogProgram,
   moveLegacyFolder,
   planFiles,
   type LegacyFolderFs,
@@ -195,5 +199,27 @@ describe("the desktop's extra files", () => {
       globalThis.fetch = realFetch;
     }
     expect(asked).toEqual(["https://app.example/x.dll"]);
+  });
+});
+
+describe("a program of the catalog", () => {
+  const [abc, x] = ["a".repeat(64), "b".repeat(64)];
+
+  test("is one in its own folder, with all code there as it came", async () => {
+    const release = bindVfsFolders();
+    try {
+      const [demo, other] = [WINE_DEMOS[0], WINE_DEMOS[1]];
+      if (!demo || !other) throw new Error("no catalog");
+      const known = { [demo.id]: [abc], [other.id]: ["0".repeat(64)] };
+      expect(await isCatalogProgram(demoDir(demo), [abc], known)).toBe(true);
+      expect(await isCatalogProgram(demoDir(demo), [abc, x], known)).toBe(false);
+      expect(await isCatalogProgram(demoDir(other), [abc], known)).toBe(false);
+      expect(await isCatalogProgram("/Home/Desktop", [abc], known)).toBe(false);
+      expect(isCatalogFolder(demoDir(demo))).toBe(true);
+      expect(isCatalogFolder(`${demoDir(demo)}/Sub`)).toBe(true);
+      expect(isCatalogFolder(`${demoDir(demo)} 2`)).toBe(false);
+    } finally {
+      release();
+    }
   });
 });

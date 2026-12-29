@@ -6,13 +6,21 @@ export interface PagePeerSnapshot {
   readonly treeBody: string;
 }
 
+/** What this side sends: the tree where it can be written. */
+export interface PageCheckpoint {
+  readonly html: string;
+  readonly treeBody?: string;
+}
+
 // Structural slice of PageEntry (apps/page/driver.ts) this binding
 // needs — kept local (not imported) so this module doesn't reach into the
 // app's DOM-adjacent types.
 export interface PageShareEntry {
+  /** A binding begins: the document is shared anew. */
+  collabStarted?: () => void;
   collabRead: () => string;
   collabCheckpoint: () => Promise<string>;
-  collabCheckpointDocument?: () => Promise<PagePeerSnapshot>;
+  collabCheckpointDocument?: () => Promise<PageCheckpoint>;
   collabWrite: (html: string) => void | Promise<void>;
   collabWriteTree?: (snapshot: PagePeerSnapshot) => void | Promise<void>;
   collabWriteStructuralTree?: (snapshot: PagePeerSnapshot) => void | Promise<void>;
@@ -28,8 +36,9 @@ export function createPageBinding(
   // Existing peers ignore this sibling root. Its HTML key lets a future reader
   // reject a tree made stale by an old peer's HTML edit.
   const treeChannel = ydoc.getMap<PagePeerSnapshot>("page-tree-v1");
-  const capture = (): Promise<{ readonly html: string; readonly treeBody?: string }> =>
+  const capture = (): Promise<PageCheckpoint> =>
     entry.collabCheckpointDocument?.() ?? entry.collabCheckpoint().then((html) => ({ html }));
+  entry.collabStarted?.();
   let lastSnapshot = entry.collabRead();
   let pendingRemote = 0;
   let remoteTail: Promise<void> = Promise.resolve();
@@ -89,7 +98,7 @@ export function createPageBinding(
       }
       const revision = remoteRevision;
       // Capture at admission, not when an earlier publication finishes.
-      let snapshot: Promise<{ readonly html: string; readonly treeBody?: string }>;
+      let snapshot: Promise<PageCheckpoint>;
       try {
         snapshot = capture();
       } catch (error) {

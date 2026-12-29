@@ -210,6 +210,42 @@
       "returns": "u32"
     },
     {
+      "name": "sc_ys_recorder_keep_text",
+      "symbol": "ys_recorder_keep_text",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_pdf_create",
+      "symbol": "ysc_ys_pdf_create",
+      "params": ["string"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_pdf_page",
+      "symbol": "ys_pdf_page",
+      "params": ["u32", "f32", "f32"],
+      "returns": "u32"
+    },
+    {
+      "name": "sc_ys_pdf_link",
+      "symbol": "ysc_ys_pdf_link",
+      "params": ["u32", "mutable-bytes", "string"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_pdf_end_page",
+      "symbol": "ys_pdf_end_page",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_pdf_finish",
+      "symbol": "ys_pdf_finish",
+      "params": ["u32"],
+      "returns": "u32"
+    },
+    {
       "name": "sc_ys_picture_bytes",
       "symbol": "ys_picture_bytes",
       "params": ["u32"],
@@ -903,6 +939,12 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_host_accessibility_wanted",
+      "symbol": "ys_host_accessibility_wanted",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_host_text_input_active",
       "symbol": "ys_host_text_input_active",
       "params": ["u32"],
@@ -969,6 +1011,24 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_host_clipboard_write_secret",
+      "symbol": "ys_host_clipboard_write_secret",
+      "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_forget_secret",
+      "symbol": "ys_host_clipboard_forget_secret",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_clipboard_holds_secret",
+      "symbol": "ys_host_clipboard_holds_secret",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_host_file_export",
       "symbol": "ys_host_file_export",
       "params": ["u32", "mutable-bytes", "mutable-bytes"],
@@ -978,6 +1038,12 @@
       "name": "sc_ys_host_files_export",
       "symbol": "ys_host_files_export",
       "params": ["u32", "mutable-bytes", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_host_files_drag",
+      "symbol": "ys_host_files_drag",
+      "params": ["u32", "mutable-bytes"],
       "returns": "i32"
     },
     {

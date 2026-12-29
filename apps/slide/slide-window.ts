@@ -1,3 +1,5 @@
+import { documentSaves, holdsDocument } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import { promiseFrom } from "../../sdk/std/promise.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Slide's app policy.  The stage is a public Slide widget: this module owns
@@ -131,6 +133,8 @@ export interface SlideDriver {
    *  undo call this before replacing the stack, so the editor's commit cannot
    *  land on the version being restored. */
   abandonTextEdit(): void;
+  /** The stack was read from `file` and shows it. */
+  loaded(file: (FileBase & { readonly body?: unknown }) | null): void;
   newCard(): void;
   newBackground(): void;
   duplicateCard(): void;
@@ -191,10 +195,6 @@ function applyRuns(target: SlideObj, edit: SlideTextEdit): void {
   }));
   if (edit.runs.some((run) => run.bold || run.italic || run.underline)) target.rich = rich;
   else delete target.rich;
-}
-
-function recordBody(stack: SlideStack) {
-  return { type: "slide", creator: "slide", body: serializeStack(stack) };
 }
 
 /** Card-label menu. Navigation stays available to a read-only peer. Assigning
@@ -410,17 +410,27 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     entry.saveTimer = setTimeout(() => void flushSave(), SAVE_DEBOUNCE_MS);
   }
 
+  const saves = documentSaves(entry.win, (body, to) => {
+    if (!entry.id) throw new TypeError("Slide document has no file id");
+    return writeById(entry.id, { type: "slide", creator: "slide", body }, to);
+  });
+
+  function loaded(file: (FileBase & { readonly body?: unknown }) | null): void {
+    if (!entry.stack) return;
+    const content = serializeStack(entry.stack);
+    if (entry.id && !entry.isPeer && (!file || !holdsDocument(file))) saves.unreadable(content);
+    else saves.loaded(file, content);
+  }
+
   function flushSave(): Promise<unknown> | undefined {
     if (entry.saveTimer) {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
     if (!entry.id || !entry.stack || !entry.path || !isWritablePath(entry.path)) return;
-    return writeById(entry.id, recordBody(entry.stack), { window: entry.win }).catch(
-      (error: unknown) => {
-        console.error("[slide] save failed:", error);
-      },
-    );
+    return saves.save(serializeStack(entry.stack)).catch((error: unknown) => {
+      console.error("[slide] save failed:", error);
+    });
   }
 
   // `label` names the history step this change records (the History panel).
@@ -816,6 +826,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (entry.stack.cards.length <= 1) return;
     return confirmDialog(`Delete card ${String(entry.stack.current + 1)}?`, {
       parent: entry.win,
+      title: "Delete Card",
+      okLabel: "Delete",
     }).then((ok) => {
       if (!ok || !canAuthor()) return;
       commitBeforeCardChange();
@@ -977,7 +989,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         label: `Card ${String(i + 1)}`,
       })),
       { value: "url", label: "Open URL…" },
-      { value: "file", label: "Open file…" },
+      { value: "file", label: "Show file…" },
       { value: "script", label: "Run script…" },
     ])
       .value(draft.linkKey)
@@ -1243,6 +1255,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         go: (index: number) => {
           gotoCard(index, false);
         },
+        parent: () => entry.win,
         count: stack.cards.length,
         current: () => stack.current,
       });
@@ -1305,12 +1318,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   }
 
   const ready = (async () => {
-    let body = "";
-    if (!entry.isPeer && entry.id) {
-      const record = await readById(entry.id).catch(() => null);
-      body = typeof record?.body === "string" ? record.body : "";
-    }
-    entry.stack = parseStack(body);
+    const record = !entry.isPeer && entry.id ? await readById(entry.id).catch(() => null) : null;
+    entry.stack = parseStack(typeof record?.body === "string" ? record.body : "");
+    loaded(record);
     entry.history = createHistory({
       snapshot: () => {
         const stack = entry.stack;
@@ -1423,6 +1433,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     updateStatusLabel,
     scheduleSave,
     flushSave,
+    loaded,
     abandonTextEdit,
     newCard,
     newBackground,

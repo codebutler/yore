@@ -23,7 +23,10 @@ export type { SmbClientInfo, SmbState, SmbStatus } from "./smb/internal/service.
 /** The SMB file server's state: off, starting, serving, error, or unavailable. */
 export const smbStatus: BusProperty<SmbStatus> = property<SmbStatus>("yore.smb.status", SMB_OFF);
 
-let started: Promise<{ readonly filesBeingWritten: number }> | null = null;
+let started: Promise<{
+  readonly filesBeingWritten: number;
+  stored(): Promise<void>;
+}> | null = null;
 
 /**
  * Starts following the virtual LAN and sharing settings, serving SMB whenever
@@ -53,7 +56,18 @@ export async function confirmSmbWritesStop(action: string): Promise<boolean> {
   const { confirmDialog } = await import("./dialog.ts");
   const what = writing === 1 ? "a file" : `${String(writing)} files`;
   return confirmDialog(
-    `A networked computer is copying ${what} to “${String(status.serverName)}”. If you go on, the copy stops and the unfinished file is removed.`,
+    `Another computer is still copying ${what} to “${String(status.serverName)}”. ${action} anyway? The copy will be incomplete.`,
     { title: action, okLabel: action, cancelLabel: "Cancel" },
   );
+}
+
+/**
+ * Puts what SMB guests have written to files they still have open into those
+ * files. That happens by itself soon after each write. Call it where the
+ * program that runs a guest is about to go, once the guest is off.
+ */
+export async function storeSmbWrites(): Promise<void> {
+  const remote = smbWorkerTransport();
+  if (remote) await remote.storeSmbWrites();
+  else await (await started)?.stored();
 }

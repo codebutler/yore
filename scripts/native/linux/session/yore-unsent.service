@@ -1,0 +1,12 @@
+# A file that was written to on a web server or a phone when the computer went
+# off is still here (~/.cache/yore/sending). yore-mounts puts it into Downloads
+# and says so; without this it would only do that with the next server.
+[Unit]
+Description=Files that were not sent to their server
+Documentation=https://yore.computer/
+ConditionPathExistsGlob=%C/yore/sending/*.unsent
+After=yore-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/busctl --user call computer.yore.FileServers /computer/yore/FileServers computer.yore.FileServers LookForDevices

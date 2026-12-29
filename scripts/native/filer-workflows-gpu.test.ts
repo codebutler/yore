@@ -108,7 +108,7 @@ gpu(
         return found;
       };
       const point = dropPoint();
-      const receive = desktop.renderer.host.renderer.acceptExternalFileDrop(point.x, point.y);
+      const receive = desktop.renderer.host.renderer.holdFileDrop(point.x, point.y).accept();
       expect(receive).not.toBeNull();
       const bytes = new TextEncoder().encode("Filer bytes\n");
       expect(
@@ -127,10 +127,9 @@ gpu(
       );
       await draw();
       const folderPoint = dropPoint();
-      const receiveFolder = desktop.renderer.host.renderer.acceptExternalFileDrop(
-        folderPoint.x,
-        folderPoint.y,
-      );
+      const receiveFolder = desktop.renderer.host.renderer
+        .holdFileDrop(folderPoint.x, folderPoint.y)
+        .accept();
       expect(receiveFolder).not.toBeNull();
       expect(
         required(

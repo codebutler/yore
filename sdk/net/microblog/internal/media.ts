@@ -35,9 +35,7 @@ export class MediaTooLargeError extends Error {
   bytes: number;
   max: number;
   constructor(bytes: number, max: number) {
-    super(
-      `That file is ${String(Math.ceil(bytes / 1048576))} MB. A chirp carries ${String(max / 1048576)} MB at most.`,
-    );
+    super(`This file is too large. Choose one under ${String(Math.round(max / 1048576))} MB.`);
     this.name = "MediaTooLargeError";
     this.bytes = bytes;
     this.max = max;
@@ -66,7 +64,7 @@ export async function prepareMedia(
     const hash = await hashBlob(fileOrBlob);
     return { blob: fileOrBlob, mime: fileOrBlob.type, hash };
   }
-  throw new Error("That file is not a picture, a video or a sound.");
+  throw new Error("This file is not a picture, a video or a sound.");
 }
 
 // Downscale so the longest edge is <= maxDim, re-encode as JPEG q0.85,

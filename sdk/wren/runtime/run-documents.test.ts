@@ -50,7 +50,7 @@ import {
 import { startRun, type RunCallbacks, type RunHandle, type RunOutput } from "./runtime.ts";
 import { createTestSessionHub } from "./test-session.ts";
 
-/** The answer the draft question ("Delete this draft?") gets next. */
+/** Whether the draft question ("Save this draft?") gets Delete next, or Cancel. */
 let deleteDraft = true;
 const asked: string[] = [];
 // Module mocks are process-wide in Bun and other suites share the worker:
@@ -58,10 +58,17 @@ const asked: string[] = [];
 const realDialogs = { ...(await import("../../system/dialog.ts")) };
 await mock.module("../../system/dialog.ts", () => ({
   ...realDialogs,
+  messageDialog: (message: string) => {
+    return promiseFrom(() => {
+      asked.push(message);
+      return deleteDraft ? "Delete" : "Cancel";
+    });
+  },
+  // Following an invite asks first; nothing else here is agreed to.
   confirmDialog: (message: string) => {
     return promiseFrom(() => {
       asked.push(message);
-      return deleteDraft;
+      return message.startsWith("Join this live ");
     });
   },
 }));
@@ -252,7 +259,7 @@ function titleIcons(node: WidgetNode): number {
 const typed = (win: Window) => windowSystem(win).instanceKey();
 
 /** The user's close box on a document window, as the desktop runs it: the
- *  document chrome's question (a draft's "Delete this draft?"), then — when
+ *  document chrome's question (a draft's "Save this draft?"), then — when
  *  accepted — the window's own close request (a form's: its close()). */
 async function userClose(win: Window): Promise<void> {
   const prompt = getWindowClosePrompt(win);
@@ -696,6 +703,7 @@ describe("a shared document app (R8, G7.3)", () => {
       );
 
       who = BOB;
+      asked.length = 0;
       const peer = start(project("Shares", true));
       peer.handle.deliver({
         kind: "url",
@@ -705,6 +713,8 @@ describe("a shared document app (R8, G7.3)", () => {
       });
       try {
         await peer.pump(() => peer.documents().length === 1, "the peer's window");
+        expect(asked).toHaveLength(1);
+        expect(asked[0]).toStartWith("Join this live ");
         const copy = strictFixture(peer.documents()[0], "expected peer.documents()[0]");
         await hub.drain();
         await peer.pump(

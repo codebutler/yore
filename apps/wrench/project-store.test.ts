@@ -54,7 +54,7 @@ describe("project store", () => {
     expect(store.setResource("data.json", new Uint8Array())).toContain("running");
     store.running.set(false);
     store.readOnly.set(true);
-    expect(store.setResource("data.json", new Uint8Array())).toContain("read only");
+    expect(store.setResource("data.json", new Uint8Array())).toContain("read-only");
   });
 
   test("Markdown resources stay readable when added and edited", () => {
@@ -585,8 +585,8 @@ test("importing and removing model resources persists bytes, closes tabs, and re
   expect(store.tabs.get().some((t) => t.id === resourceTabId("triangle.obj"))).toBe(true);
   store.running.set(false);
   store.readOnly.set(true);
-  expect(store.addResource("other.obj", bytes)).toContain("read only");
-  expect(store.removeResource("triangle.obj")).toContain("read only");
+  expect(store.addResource("other.obj", bytes)).toContain("read-only");
+  expect(store.removeResource("triangle.obj")).toContain("read-only");
   expect(projectResource(store.snapshot(), "triangle.obj")).toEqual(bytes);
   store.readOnly.set(false);
   expect(store.removeResource("triangle.obj")).toBeNull();
@@ -612,8 +612,8 @@ test("test snapshots are resources one folder down, kept while the program runs"
   store.running.set(false);
   // A read-only peer keeps them as they are.
   store.readOnly.set(true);
-  expect(store.addResource("snapshots/c.png", png)).toContain("read only");
-  expect(store.removeResource("snapshots/a.png")).toContain("read only");
+  expect(store.addResource("snapshots/c.png", png)).toContain("read-only");
+  expect(store.removeResource("snapshots/a.png")).toContain("read-only");
 });
 
 describe("test files", () => {

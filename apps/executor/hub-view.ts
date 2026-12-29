@@ -14,7 +14,7 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
-import { computed, effect, signal, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, signal, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
 import { mountView } from "../../sdk/gui/view.ts";
 import {
   Box,
@@ -57,6 +57,8 @@ export interface HubApp {
   key: string;
   name: string;
   icon: string; // "px-*" class or a data: URL
+  /** A picture file, in place of the icon. */
+  picture?: string;
   startupApp: string | null;
   source: "Built in" | "Bundled" | "My Mac";
   installed: boolean;
@@ -76,13 +78,27 @@ export interface ExecutorHubOpts {
    *  mode that should show in the Select — equal to the request on success,
    *  or the previous mode if the user cancels a restart confirm. */
   onSwitchMode: (mode: ExecutorDecorations) => Promise<ExecutorDecorations>;
+  /** Said under the window mode. */
+  modeNote?: string | null;
+  /** The keys of those that run now, where that is known. */
+  running?: ReadSignal<ReadonlySet<string>>;
+  /** More that can be done here, or with the application that is picked. */
+  actions?: (selected: ReadSignal<HubApp | null>) => readonly Command[];
 }
+
+const statusOf = (app: HubApp, running: ReadonlySet<string> | undefined): string => {
+  if (running?.has(app.key)) return "Running";
+  if (app.source === "Built in") return "Built in";
+  return app.installed ? "Installed" : "Available";
+};
 
 export interface ExecutorHubHandle {
   root: Window;
 }
 
-function appGlyph(icon: string, size: number) {
+function appGlyph({ icon, picture }: HubApp, size: number) {
+  if (picture !== undefined)
+    return new Image().lazy().fill().pixelated().file(picture).w(size).h(size);
   return icon.startsWith("px-")
     ? new Icon(icon.slice(3)).size(size)
     : new Image().lazy().fill().pixelated().source(icon).w(size).h(size);
@@ -165,11 +181,15 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .padX(10)
     .padY(8)
     .child(new FormRow("Window mode", modeSelect, { labelWidth: LABEL_W }))
-    .child(
-      new Text("Switching window mode restarts any running Mac.")
-        .m(0)
-        .size(12)
-        .foreground(fg(0.55)),
+    .children(
+      opts.modeNote === null
+        ? []
+        : [
+            new Text(opts.modeNote ?? "Changing this restarts the Mac.")
+              .m(0)
+              .size(12)
+              .foreground(fg(0.55)),
+          ],
     );
 
   const engineBody = new Box()
@@ -194,15 +214,7 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     .gap(10)
     .p(10)
     .child(new Frame().look("panel").section("monitor", "Desktop").child(desktopBody))
-    .child(new Frame().look("panel").section("cpu", "Engine").child(engineBody))
-    .child(
-      new Text(
-        "Engine settings apply the next time you launch a Mac app from Applications (or double-click one in your files).",
-      )
-        .m(0)
-        .size(12)
-        .foreground(fg(0.55)),
-    );
+    .child(new Frame().look("panel").section("cpu", "Engine").child(engineBody));
 }
 
 function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHandle {
@@ -265,8 +277,10 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
       .tooltip(label);
   });
   window.addCommand(openSelected);
-  window.titleCommands([]);
-  window.toolbar(["executor.open-selected"], { id: "main" });
+  const actions = opts.actions?.(selected) ?? [];
+  for (const action of actions) window.addCommand(action);
+  window.titleCommands(actions.map(({ id }) => id));
+  window.toolbar(["executor.open-selected", ...actions.map(({ id }) => id)], { id: "main" });
   const search = new SearchField({ placeholder: "Search applications…" })
     .w(200)
     .h(28)
@@ -306,11 +320,11 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .bindData(
       computed(() => {
         const currentId = selectedId.get();
+        const running = opts.running?.get();
         byKey.clear();
         return filtered.get().map((app) => {
           byKey.set(app.key, app);
-          const status =
-            app.source === "Built in" ? "Built in" : app.installed ? "Installed" : "Available";
+          const status = statusOf(app, running);
           return {
             id: app.key,
             cells: [
@@ -318,7 +332,7 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
                 .flexRow()
                 .items("center")
                 .gap(6)
-                .child(appGlyph(app.icon, 16))
+                .child(appGlyph(app, 16))
                 .child(new Text(app.name).style("inline").ellipsis()),
               app.source,
               status,
@@ -350,6 +364,9 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .grow()
     .minH(0)
     .alignContent("start")
+    .arrowKeys()
+    // The icons stay when another is chosen: a double-click is two presses on one.
+    .bindValue(computed(() => [selectedId.get()].filter((id) => id !== null)))
     .onSelectionChange((ids) => {
       selectedId.set(ids[0] ?? null);
     })
@@ -360,7 +377,8 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
     .bindHidden(computed(() => viewMode.get() !== "icons"));
   effect(() => {
     const visible = filtered.get();
-    const currentId = selectedId.get();
+    const currentId = untrack(() => selectedId.get());
+    const running = opts.running?.get();
     grid.clear();
     for (const app of visible) {
       grid.tile(
@@ -370,15 +388,11 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
           .items("center")
           .gap(4)
           .size(15)
-          .child(appGlyph(app.icon, 32))
+          .child(appGlyph(app, 32))
           .child(new Text(app.name).textAlign("center").wordBreak("break-word").maxW(100)),
         { id: app.key, selected: app.key === currentId },
       );
-      grid
-        .tileWidget(app.key)
-        ?.tooltip(
-          `${app.name} · ${app.source === "Built in" ? "Built in" : app.installed ? "Installed" : "Available"}`,
-        );
+      grid.tileWidget(app.key)?.tooltip(`${app.name} · ${statusOf(app, running)}`);
     }
   });
   const appsPane = new Box()

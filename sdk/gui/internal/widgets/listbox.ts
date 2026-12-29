@@ -7,6 +7,7 @@ import {
   Z_BANDS,
   computePlacement,
   floatingArea,
+  largestIn,
   slideFrom,
   type Placement,
   type ZBand,
@@ -100,7 +101,7 @@ export class Listbox extends Widget {
       .opacity(0)
       .noPointer()
       .semantics({ role: "listbox" })
-      .interactions({ outsidePress: true });
+      .interactions({ outsidePress: true, keysWithOpener: true });
     if (options.maxHeight !== undefined) this.maxH(options.maxHeight);
     this.onOutsidePressEvent((event) => {
       let kept = false;
@@ -144,7 +145,7 @@ export class Listbox extends Widget {
         .selectedStyle(new Style().background(accentColor(0.32)).outline(accentColor(0.7), 1, -1))
         .onPointer((event) => {
           if (event.phase === "enter") this.#hover.get()?.({ index });
-          if (event.phase !== "down") return;
+          if (event.phase !== "down" || event.button !== 0) return;
           this.#activate.get()?.({ index });
           return { type: "consume" };
         });
@@ -232,10 +233,12 @@ export class Listbox extends Widget {
       bottom: raw.bottom + gap,
     };
     if (this.#options.matchWidth) this.minW(raw.right - raw.left);
+    // Inside the area it may lie in, in its own coordinates (`floatingArea`).
+    const viewport = floatingArea(this, this.requireEnvironment(), raw);
+    const { maxHeight } = this.#options;
+    if (maxHeight !== undefined) this.maxH(Math.min(maxHeight, largestIn(viewport).height));
     this.flush();
     const size = this.measure();
-    // Inside the area it may lie in, in its own coordinates (`floatingArea`).
-    const viewport = floatingArea(this, this.requireEnvironment());
     const inArea = computePlacement(
       {
         left: anchor.left - viewport.left,

@@ -1,4 +1,5 @@
 import { itemAt } from "../../sdk/std/array.ts";
+import { errorText } from "../../sdk/std/errors.ts";
 // Appearance control panel — a property sheet of three tabs: Theme (the
 // system accent color and monospace font), Desktop (the desktop picture) and Windows (window
 // effects — Compiz-era html-in-canvas extras — and snap-to-grid). Texture effects
@@ -79,7 +80,7 @@ import {
   type DesktopPicture,
   type DesktopPictureFit,
 } from "../../sdk/system/appearance.ts";
-import { openFileDialog } from "../../sdk/system/dialog.ts";
+import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { stat, folder } from "../../sdk/system/files.ts";
 
 const FX_ROWS: ReadonlyArray<{ id: FxName; label: string; needsTextures?: boolean }> = [
@@ -292,12 +293,16 @@ function pictureSection(cx: ViewCx): Frame {
     return select;
   }
 
+  /** Says why the desktop does not show it, when it does not. */
+  const shown = (done: Promise<void>) => {
+    done.catch((error: unknown) => alertDialog(errorText(error), { title: "Desktop Picture" }));
+  };
   const lightSelect = pictureSelect(
     "Desktop Picture",
     () => current.get()?.path ?? null,
     true,
     (path) => {
-      if (path) setDesktopPicture(path);
+      if (path) shown(setDesktopPicture(path));
       else clearDesktopPicture();
     },
   );
@@ -307,7 +312,7 @@ function pictureSection(cx: ViewCx): Frame {
     false,
     (path) => {
       if (!path) return path;
-      setDarkDesktopPicture(path);
+      shown(setDarkDesktopPicture(path));
       return undefined;
     },
   );
@@ -318,7 +323,7 @@ function pictureSection(cx: ViewCx): Frame {
     .bindChecked(hasDark)
     .onChange((on) => {
       const picture = current.get();
-      if (on && picture) setDarkDesktopPicture(picture.path);
+      if (on && picture) shown(setDarkDesktopPicture(picture.path));
       else clearDarkDesktopPicture();
     });
 
@@ -375,7 +380,7 @@ function pictureSection(cx: ViewCx): Frame {
       computed(() => {
         const picture = current.get();
         if (!picture) return "";
-        if (missing.get()) return "A picture file is missing, so the desktop shows its blueprint.";
+        if (missing.get()) return "Picture not found";
         const credits = [picture.path, picture.dark]
           .map((p) => choices.find((c) => c.path === p)?.credit)
           .filter((c): c is string => !!c);
@@ -547,15 +552,6 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     caretStyle.set(textCaretStyle());
   }
 
-  const unsupportedNote = new Text()
-    .size(14)
-    .opacity(0.75)
-    .lineHeight(1.35)
-    .text(
-      "This browser can't draw window textures, so Wobbly windows, Genie " +
-        "minimize and the open/close effects are unavailable.",
-    );
-
   const fxBoxes = FX_ROWS.map((row, i) =>
     new Checkbox(row.label)
       .enabled(!row.needsTextures || canFx)
@@ -662,20 +658,10 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
         fontPickerButton("Code editor", codeFont, codeSize, setSystemCodeFont, setSystemCodeSize),
         { labelWidth: 84, gap: 8, labelAlign: "left" },
       ),
-    )
-    .child(
-      new Text()
-        .size(14)
-        .opacity(0.65)
-        .lineHeight(1.3)
-        .text(
-          "Terminal font also styles general monospace text; code editor font styles code consoles.",
-        ),
     );
 
   const effects = new Frame("Window effects")
     .gap(8)
-    .children(canFx ? [] : [unsupportedNote])
     .children(fxBoxes.slice(0, 2))
     .child(openRow)
     .child(closeRow)
@@ -686,16 +672,7 @@ function displayView(cx: ViewCx): { root: Window } & Omit<DisplayView, "dispose"
     snap.set(on);
   });
 
-  const placement = new Frame("Window placement")
-    .gap(8)
-    .child(snapBox)
-    .child(
-      new Text()
-        .size(14)
-        .opacity(0.65)
-        .lineHeight(1.3)
-        .text("Align window edges to the desktop’s 10px cell grid while dragging and resizing."),
-    );
+  const placement = new Frame("Window placement").gap(8).child(snapBox);
 
   const mobile = isMobile();
   const page = (...frames: Frame[]) => new Box().flexCol().gap(12).p(10).minW(0).children(frames);

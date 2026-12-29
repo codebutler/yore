@@ -28,13 +28,14 @@ const second = createNativeVfs({ rootDirectory: join(directory, "second"), catal
 let release = () => {};
 try {
   await Promise.all([first.init(), second.init()]);
-  const firstHost = { ...applicationVfs(first), invalidate: first.invalidate };
-  const secondHost = { ...applicationVfs(second), invalidate: second.invalidate };
+  const firstHost = { ...applicationVfs(first), invalidate: first.invalidate, mark: "first" };
+  const secondHost = { ...applicationVfs(second), invalidate: second.invalidate, mark: "second" };
   const opened = [];
   const config = { app: "text", appLabel: "Text", draftBody: { type: "txt", creator: "text", body: "" },
     open: path => { opened.push(path); } };
   release = bindFileSystem(firstHost);
-  assert.equal(boundFileSystem(), firstHost);
+  const firstBound = boundFileSystem();
+  assert.equal(firstBound.mark, "first");
   assert.equal(await restoreDrafts(config), 0);
   const path = await createDraft(config);
   assert.equal(path, "/Home/Library/text/Drafts/Draft");
@@ -51,7 +52,7 @@ try {
   await first.write(path, { type: "txt", creator: "text", body: "retained draft" });
   assert.equal(await restoreDrafts(config), 1);
   assert.deepEqual(opened, [path]);
-  assert.equal(consumeRestoredDocumentEdited({ ...config, vfs: firstHost }, original.id), true);
+  assert.equal(consumeRestoredDocumentEdited({ ...config, vfs: firstBound }, original.id), true);
   assert.equal(await second.stat(path), null);
 
   // Capture the selected instance once: even a binding replacement during
@@ -70,7 +71,7 @@ try {
   } };
   release = bindFileSystem(deferredHost);
   assert.equal(await createDraft(config), path + " 2");
-  assert.equal(boundFileSystem(), secondHost);
+  assert.equal(boundFileSystem().mark, "second");
   assert.equal(await second.stat(path + " 2"), null);
   assert.equal(await nextDraftName("text"), "Draft");
   assert.equal(await restoreDrafts(config), 0);

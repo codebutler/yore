@@ -1,3 +1,4 @@
+import { pointerButtonBit } from "../pointer-buttons.ts";
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import {
   PROSE_TEXT_ENTRY,
@@ -9,12 +10,16 @@ import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
 import { debugFlag, flagLog } from "../perf-debug.ts";
 import { noteTurn, timeTurn, turnWatching } from "../turn-watch.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
+import { pagesOfPicture, type DocumentPages, type PrintDocument } from "./document-pages.ts";
+import { pdfPrintableHeight, pdfPrintableWidth, type PdfPageSetup } from "./pdf-image-pages.ts";
+import { inheritedTypography, printedPages, printedSnapshot } from "./skia-widget-print.ts";
 import {
   installSkiaPerformance,
   skiaFrameProfiler,
   profileSkiaFrame,
   noteSkiaPhase,
 } from "./skia-performance.ts";
+import { nearestPixel } from "./device-grid.ts";
 import { SkiaVideos, type SkiaVideoProvider } from "./skia-video.ts";
 import type { TextMeasureScope } from "./skia-deferred-measure.ts";
 import { isPressTarget } from "./interaction-tracker.ts";
@@ -29,6 +34,12 @@ import {
   type FontSpec,
 } from "../drawing/surfaces.ts";
 import type { DrawingPicture } from "../drawing/thread.ts";
+import {
+  boxAround,
+  joinedChange,
+  pictureChange,
+  type CanvasChange,
+} from "../drawing/picture-change.ts";
 import { heldMouseButton } from "../terminal/term-protocol.ts";
 import { continuesClickSequence, withinClickSlop } from "./click-sequence.ts";
 import type { CodeEditorBounds } from "./code-editor-contract.ts";
@@ -47,7 +58,12 @@ import { SkiaRichText } from "./skia-rich-text.ts";
 import { RICH_TEXT_PROFILE_LOOKS } from "./rich-text-profiles.ts";
 import type { EditingInput } from "./editing-contract.ts";
 import type { SkiaWindowEffects } from "./skia-window-effects.ts";
-import type { ExternalDropFile, FileDragSnapshot } from "./file-transfer-contract.ts";
+import type {
+  ExternalDropFile,
+  FileDragSnapshot,
+  FileDropPoint,
+  HeldFileDrop,
+} from "./file-transfer-contract.ts";
 import {
   frameEdgeAt,
   WINDOW_RESIZE_GRIP,
@@ -141,6 +157,7 @@ import type {
   SliderRendererContract,
 } from "./slider-control-contract.ts";
 import type {
+  ClientDecoration,
   PreparedWindowFrameProjection,
   WindowFrameCommand,
   WindowFrameCommandResult,
@@ -152,12 +169,15 @@ import type {
   WindowFrameProjectionState,
   WindowFrameRendererContract,
   WindowFrameRect,
+  WindowFramePacer,
   WindowFramePositionClamp,
   WindowFrameBooleanSource,
   WindowContentSizeLimits,
+  WindowInputMargins,
   WindowFrameAppearance,
 } from "./window-frame-contract.ts";
 import {
+  boundedInputMargins,
   normalizeWindowFrameGeometry,
   copyWindowFramePaperAppearance,
   copyWindowFramePaperSnapshot,
@@ -173,6 +193,7 @@ import {
 } from "./layout-contract.ts";
 import {
   EngineSceneLayout,
+  inFlow,
   type LaidOutNode,
   type SceneLayoutEnvironment,
 } from "./scene-layout-core.ts";
@@ -303,7 +324,10 @@ import {
 import {
   installOutputDamageDebug,
   noteOutputDamageFrame,
+  noteCanvasCheck,
+  pictureDelta,
   outputDamageDebug,
+  outputDamageDisabled,
   opaqueRegionsDisabled,
 } from "./output-damage-debug.ts";
 import { unpaintedLayoutMetadataOnly } from "./skia-damage-change.ts";
@@ -575,6 +599,9 @@ export interface SurfaceDrawResult {
 export interface SurfaceFrame {
   readonly bufferAge: 0 | 1;
   readonly displayPeriodMs?: number;
+  /** Where nothing is drawn the surface is clear, not the theme's
+   *  background: what is behind an OS window shows there. */
+  readonly seeThrough?: boolean;
   /** Where the surface's top-left corner lies in the roots' coordinates,
    *  CSS px, when it is not (0, 0): the surface shows part of a larger
    *  plane (a standalone app's popup window shows its menu at the place the
@@ -582,6 +609,8 @@ export interface SurfaceFrame {
    *  composes whole, and takes no window effects. */
   readonly origin?: { readonly left: number; readonly top: number };
 }
+
+const CLEAR: ThemePalette["background"] = { rgb: [0, 0, 0], opacity: 0 };
 
 const UNDRAWN: SurfaceDrawResult = Object.freeze({ drawn: false, damage: NO_DAMAGE });
 
@@ -709,6 +738,25 @@ function sameAnimatingNodes(
 
 /** Theme colours as they print (ink on paper). */
 const PRINT_PALETTE = printPalette();
+/** Paper's pixels to a CSS px, for what is a picture on it: 288 to the inch. */
+const PRINT_DENSITY = 3;
+/** The longest side a canvas drawn anew for paper has, pixels. */
+const PRINT_CANVAS_MAX = 4096;
+/** How long a print waits for its icons and pictures, ms. */
+const PRINT_LOAD_MS = 5000;
+
+/** `image` as one of its own, whatever surface it came from. */
+function copiedImage(kit: CanvasKit, image: Image | null, owned = true): Image | null {
+  if (!image) return null;
+  try {
+    const bytes = image.encodeToBytes();
+    const copy = bytes && kit.MakeImageFromEncoded(bytes);
+    if (!copy) throw new Error("A picture could not be read for paper");
+    return copy;
+  } finally {
+    if (owned) image.delete();
+  }
+}
 
 type ScrollOffset = { readonly left: number; readonly top: number };
 
@@ -848,6 +896,8 @@ export interface SkiaWorkerSurfaceLease {
   /** The newest frame the worker published since the last take, already
    *  synchronised on the GPU; null when nothing new arrived. The caller owns it. */
   take(): Image | null;
+  /** What differs between the last two frames taken, where that is known. */
+  changed?(): CanvasChange | null;
   close(): void;
 }
 
@@ -934,6 +984,9 @@ export interface SkiaTarget {
   readonly videoMedia?: SkiaVideoProvider;
   readonly editingHost?: {
     readonly keyboardPlatform?: EditorKeyboardPlatform;
+    /** Whose text input this is, where several targets share one (an OS
+     *  window and its popups); without it, this object's own. */
+    readonly place?: object;
     readClipboard(): string | null;
     writeClipboard(text: string): boolean;
     /** The clipboard's HTML, where the host clipboard carries more than text. */
@@ -949,11 +1002,11 @@ export interface SkiaTarget {
    *  surfaces omit this; `command({ type: "print" })` then fails specifically
    *  instead of falling through to the unsupported-command path. */
   readonly printWidget?: (id: WidgetId, options: PrintOptions) => void;
-  /** Hosts with a system print dialog (the native desktop) print a finished
-   *  PDF of the widget's document. The host awaits `pdf`, shows its print
-   *  panel and reports a failure of either itself; the promise settles once
-   *  the print was made or cancelled. */
-  readonly printDocument?: (pdf: Promise<Uint8Array>, options: PrintOptions) => Promise<void>;
+  /** Hosts that print a finished document lay it out for the paper the user
+   *  chooses, as often as they like: `layOut` reads the widget as it is then.
+   *  The host shows its print dialog and reports a failure itself; the promise
+   *  settles once the print was made or cancelled. */
+  readonly printDocument?: PrintDocument;
   readonly scale: number;
   readonly left?: number;
   readonly top?: number;
@@ -1015,6 +1068,16 @@ interface SkiaFileDragOwner {
   readonly path: readonly ReturnType<SkiaTree["scene"]["get"]>[];
 }
 
+function fileDropInto({ tree, id }: SkiaFileDragOwner): string | undefined {
+  return tree.scene.get(id).state.interactions.fileDropInto;
+}
+
+/** What takes files at a point, and the point in its root's coordinates. */
+interface FileDropPlace {
+  readonly owner: SkiaFileDragOwner;
+  readonly point: FileDropPoint;
+}
+
 interface SkiaFileDrag {
   exported?: FileDragSnapshot | null;
   /** The source refused the export; reported once if the drag leaves. */
@@ -1065,6 +1128,7 @@ interface SkiaHostInputSessionSnapshot {
   readonly presentations: readonly SkiaPointerPresentationSnapshot[];
   readonly focus: {
     readonly id: WidgetId;
+    readonly visible: boolean;
     readonly revision: number;
     readonly heldKeyOperations: readonly HeldKeyOperationReceipt[];
   } | null;
@@ -1113,12 +1177,33 @@ function sampleProgressClock(target: SkiaTarget): number {
   return now;
 }
 
+/** The face a Painter's font is drawn in. */
+function drawingTypography(font: FontSpec | null): TypographyState {
+  return {
+    family:
+      font?.name === "display"
+        ? "display"
+        : ["code", "classic-mono", "technical"].includes(font?.name ?? "")
+          ? "code"
+          : "ui",
+    size: font?.size ?? 14,
+    weight: font?.bold ? "bold" : "normal",
+    italic: font?.italic ?? false,
+  };
+}
+
 /** A command-stream Canvas's replay state (see `SkiaTree.drawingCanvases`). */
 interface SkiaDrawingCanvas {
   surface: SkiaDrawingSurface | null;
   image: Image | null;
   due: boolean;
   pending: DrawingPicture[];
+  /** The newest picture there is, drawn or pending. */
+  last: DrawingPicture | null;
+  /** What `image` does not show yet; null: all of it is to be drawn. */
+  stale: CanvasChange | null;
+  /** What came since the last commit. */
+  news: CanvasChange | null | undefined;
 }
 
 /** A worker-owned Canvas surface (see `SkiaTree.workerCanvases`). */
@@ -1185,6 +1270,7 @@ const SKIA_FRAME_APPEARANCE: Record<keyof WindowFrameAppearance, true> = {
   iconPixels: true,
   taskLabel: true,
   contentSizeLimits: true,
+  inputMargins: true,
 };
 
 export interface SkiaLayoutProvider {
@@ -1229,17 +1315,21 @@ export class SkiaTree {
   readonly motionPalette: () => ThemePalette;
   #motionTime = 0;
   readonly painter: SkiaPainter;
-  clientDecorated = false;
+  clientDecorated: ClientDecoration = false;
   /** `appearance({ mobileClusterSeparator })`: replaces the mount option's
    *  separator (null: none); undefined until a program sets one. */
   mobileClusterSeparator: "subtle" | "strong" | null | undefined = undefined;
   /** Guest content-size limits the resize grip keeps to (appearance). */
   contentSizeLimits: WindowContentSizeLimits | null = null;
+  inputMargins: WindowInputMargins | null = null;
   pointerLockCanvas: WidgetId | null = null;
   readonly images: SkiaImages;
   /** Mask sources by widget; native artwork is shared by source. */
   readonly masks: SkiaMasks;
   readonly maskSources = new Map<WidgetId, string>();
+  /** On a print's own copy of a scene: what each canvas showed when it was
+   *  taken (`#printedWidget`). */
+  printedCanvases: ReadonlyMap<WidgetId, Image> | null = null;
   /** Exact retained source owners; no captured bitmap or extra native handle. */
   readonly windowMirrors = new Map<WidgetId, SkiaTree>();
   /** Canvases sampled by the painter during this composition, including mirrors. */
@@ -1376,6 +1466,12 @@ export class SkiaTree {
   focus: WidgetId | null = null;
   /** Acquisition identity; advances even when focus is reacquired by the same widget. */
   focusRevision = 0;
+  /** What had the focus when the host's keyboard left (`observeHostBlur`). */
+  blurredFocus: {
+    readonly id: WidgetId;
+    readonly visible: boolean;
+    readonly revision: number;
+  } | null = null;
   focusVisible = false;
   hover: WidgetId | null = null;
   scrollbarHover: ({ readonly id: WidgetId } & SkiaScrollbarHover) | null = null;
@@ -1426,6 +1522,7 @@ export class SkiaTree {
     { id: WidgetId; operation: number; bounds: Rect }
   >();
   dragClamp: WindowFramePositionClamp | null = null;
+  pacer: WindowFramePacer | null = null;
   snapSource: WindowFrameBooleanSource | null = null;
   /** A press within a resizable frame's outer band resizes it from that
    *  edge or corner, as the grip does from its own. Off by default: a host
@@ -1434,8 +1531,11 @@ export class SkiaTree {
   edgeResize = false;
   left: number;
   top: number;
-  readonly defaultLeft: number;
-  readonly defaultTop: number;
+  /** How far `left` and `top` are from where the root was put: under a pixel,
+   *  at a scale whose pixels are not whole ones of the screen. */
+  #offPlace = { left: 0, top: 0 };
+  defaultLeft: number;
+  defaultTop: number;
   authoredLeft: WindowFrameLength;
   authoredTop: WindowFrameLength;
   authoredZIndex: number | null = null;
@@ -2045,11 +2145,13 @@ export class SkiaTree {
    *  `FIRST_PAINT_LOAD_MS` and put the rest ahead of icons only prefetched.
    *  Nothing it does reaches a frame: the per-frame miss counts, image-draw
    *  counting and the canvases a frame presented are put back. */
-  #probeFirstPaint(missing: FirstPaintMissing): void {
+  #probeFirstPaint(
+    missing: FirstPaintMissing,
+    // The root paints in its layout's coordinates.
+    box: Pick<Rect, "left" | "top" | "right" | "bottom"> = this.layout.get(this.scene.rootId).rect,
+  ): void {
     const kit = this.target.kit;
     if (!kit.PictureRecorder) return;
-    // The root paints in its layout's coordinates.
-    const box = this.layout.get(this.scene.rootId).rect;
     const cache = this.masks.cache;
     const misses = { ...cache.frameMisses };
     const countingImages = imageDrawsCounted();
@@ -2225,7 +2327,137 @@ export class SkiaTree {
 
   invalidate(): void {
     this.#paintRevision++;
+    this.#otherPaint++;
     this.target.invalidate?.();
+  }
+
+  /** `#paintRevision` without what only canvases drew. */
+  #otherPaint = 0;
+  /** What canvases drew since this root was last prepared, in each one's own
+   *  picture; null: all of it, or nobody knows. */
+  readonly #canvasChanges = new Map<WidgetId, CanvasChange | null>();
+  /** What the last frame was painted live from, its canvases aside; null when
+   *  it was not painted live. */
+  #liveInputs: unknown = null;
+
+  /** Canvas `id` has a new picture, and nothing else changed. */
+  canvasDrew(id: WidgetId, change: CanvasChange | null): void {
+    const before = this.#canvasChanges.get(id);
+    this.#canvasChanges.set(id, before === undefined ? change : joinedChange(before, change));
+    this.#paintRevision++;
+    this.target.invalidate?.();
+  }
+
+  /** What a root painted live changed since it last was: where its canvases
+   *  drew, when that is all that happened. */
+  #liveChange(): RootChange {
+    const changes = [...this.#canvasChanges];
+    this.#canvasChanges.clear();
+    const moving =
+      this.painter.animating ||
+      this.motionActive ||
+      this.shade !== null ||
+      !!this.effectGeometry ||
+      !!this.frameMotion;
+    const inputs = {
+      ...this.#presentationInputs(),
+      paint: this.#otherPaint,
+      left: this.left,
+      top: this.top,
+      // The frame in which it comes to rest moves nothing any more, and shows
+      // another picture than the one before.
+      moving,
+    };
+    const previous = this.#liveInputs;
+    this.#liveInputs = plainClone(inputs);
+    if (
+      previous === null ||
+      !plainEqual(inputs, previous) ||
+      this.#damaged.size > 0 ||
+      this.windowMirrors.size > 0 ||
+      this.videoIds.size > 0 ||
+      moving ||
+      this.#blursItself()
+    )
+      return "bounds";
+    const damage: Rect[] = [];
+    for (const [id, change] of changes) {
+      if (!this.scene.has(id)) continue;
+      const rects = this.#canvasDamage(id, change);
+      if (rects === null) return "bounds";
+      damage.push(...rects);
+    }
+    return damage;
+  }
+
+  #blurs: { readonly scene: number; readonly layout: number; readonly any: boolean } | null = null;
+
+  /** Whether something in this root blurs what is behind it: then what a
+   *  canvas draws shows past the canvas too. */
+  #blursItself(): boolean {
+    const scene = this.scene.revision;
+    const layout = this.#listLayoutRevision;
+    if (this.#blurs?.scene === scene && this.#blurs.layout === layout) return this.#blurs.any;
+    let any = false;
+    const waiting: WidgetId[] = [this.scene.rootId];
+    for (let id = waiting.pop(); id !== undefined && !any; id = waiting.pop()) {
+      any = this.layout.has(id) && this.layout.get(id).paint.backdropBlur !== undefined;
+      waiting.push(...this.scene.get(id).children);
+    }
+    this.#blurs = { scene, layout, any };
+    return any;
+  }
+
+  /** This frame is not painted live: what comes after is told whole. */
+  #notLive(): void {
+    this.#liveInputs = null;
+    this.#canvasChanges.clear();
+  }
+
+  /** Where `change` of canvas `id` shows, in this root's coordinates; null
+   *  when its reach is not known. */
+  #canvasDamage(id: WidgetId, change: CanvasChange | null): Rect[] | null {
+    const parent = (at: WidgetId) => (this.scene.has(at) ? this.scene.get(at).parent : null);
+    const laid = (at: WidgetId) => (this.layout.has(at) ? this.layout.scrollFree(at) : undefined);
+    const shift = (at: WidgetId) => this.layout.scrollShift(at);
+    const extent = clipExtent(this.#paintExtent(id), clipChain(id, parent, laid, shift));
+    if (extent === null) return null;
+    if (extent === undefined) return [];
+    const { content } = this.scene.get(id).state;
+    const box = this.layout.get(id).contentRect;
+    let whole = change === null || (content.imageFit ?? content.mediaFit) !== undefined;
+    for (let at: WidgetId | null = id; at !== null && !whole; at = parent(at)) {
+      const { paint } = this.layout.get(at);
+      whole =
+        paint.objectFit !== undefined ||
+        paint.transform !== undefined ||
+        paint.motion !== undefined ||
+        paint.animation !== undefined ||
+        paint.backdropBlur !== undefined;
+    }
+    if (change === null || whole) return [extent];
+    const across = box.width / change.width;
+    const down = box.height / change.height;
+    // A picture that is not shown pixel for pixel is smoothed over its edges.
+    const past = 1 + Math.max(across, down);
+    const rects: Rect[] = [];
+    for (const each of change.boxes) {
+      const left = box.left + each.left * across - past;
+      const top = box.top + each.top * down - past;
+      const right = box.left + each.right * across + past;
+      const bottom = box.top + each.bottom * down + past;
+      const shown = clipExtent(
+        { left, top, right, bottom, width: right - left, height: bottom - top },
+        extent,
+      );
+      if (shown) rects.push(shown);
+    }
+    // Its program waits to hear that the frame was shown, whatever changed.
+    if (!rects.length) {
+      const { left, top } = extent;
+      rects.push({ left, top, right: left + 1, bottom: top + 1, width: 1, height: 1 });
+    }
+    return rects;
   }
 
   /** Nodes whose own painting changed and nothing else did (an editor's
@@ -4186,10 +4418,10 @@ export class SkiaTree {
     };
   }
 
-  /** The window's opaque region (wlroots' `set_opaque_region`): its frame
+  /** The root's opaque region (wlroots' `set_opaque_region`): its own
    *  rect, snapped inward to whole device pixels, when every pixel it
    *  presents there is provably opaque. The same conservative test as the
-   *  DOM compositor's `hostOpaque`: a window root, settled (no roll, morph,
+   *  DOM compositor's `hostOpaque`: a root that is settled (no roll, morph,
    *  frame motion or held raster), at composite opacity 1, whose own
    *  background is an opaque solid filling a square border box (no inset,
    *  radius, transform, mask, filter or backdrop), with no mirror or video
@@ -4199,9 +4431,13 @@ export class SkiaTree {
   #opaqueNow(bounds: Rect | null): Rect | null {
     const root = this.scene.rootId;
     if (bounds === null || this.#rasterHeld || !this.layout.has(root)) return null;
-    if (this.scene.get(root).kind !== "application-window") return null;
+    const isWindow = this.scene.get(root).kind === "application-window";
     const plan = this.#blitPlan.kind;
-    if (plan !== "cached" && plan !== "direct") return null;
+    if (isWindow ? plan !== "cached" && plan !== "direct" : plan === "none") return null;
+    // A list that is moving is not where its layout says.
+    if (!isWindow && (this.motionActive || this.#preparedAnimating.size)) return null;
+    // One that says so of a canvas in it: a saver over everything.
+    if (!isWindow && this.workerCanvases.size === 0) return null;
     if (this.shade || this.effectGeometry || this.frameMotion) return null;
     if (this.windowMirrors.size || this.videoIds.size) return null;
     for (const ids of [
@@ -4245,7 +4481,8 @@ export class SkiaTree {
     )
       return null;
     const scale = this.target.scale;
-    const device = toDeviceInner(offsetRect(rect, this.left, this.top), scale, {
+    const place = offsetRect(rect, this.left, this.top);
+    const device = toDeviceInner(isWindow ? place : this.#pastOutput(place), scale, {
       width: Infinity,
       height: Infinity,
     });
@@ -4254,6 +4491,20 @@ export class SkiaTree {
       top = device.top / scale,
       right = device.right / scale,
       bottom = device.bottom / scale;
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  }
+
+  /** `rect` with every side that reaches the output's edge moved past it. The
+   *  pixel an opaque region gives up at its rim is then none of the output's,
+   *  and a root that covers all of it covers what is beneath. */
+  #pastOutput(rect: Rect): Rect {
+    const past = 4;
+    const across = this.target.surface.width() / this.target.scale;
+    const down = this.target.surface.height() / this.target.scale;
+    const left = rect.left <= 0 ? rect.left - past : rect.left;
+    const top = rect.top <= 0 ? rect.top - past : rect.top;
+    const right = rect.right >= across ? rect.right + past : rect.right;
+    const bottom = rect.bottom >= down ? rect.bottom + past : rect.bottom;
     return { left, top, right, bottom, width: right - left, height: bottom - top };
   }
 
@@ -4266,7 +4517,7 @@ export class SkiaTree {
    *  its shadow gutter (and, painting directly, everything it paints); a
    *  display list's painted extent, its animating nodes' motion included.
    *  `null` when that cannot be bounded: an unbounded extent, a root that
-   *  mirrors a window, or one whose last paint sampled a live surface. An
+   *  mirrors a window, or one whose last paint sampled a video. An
    *  empty rect when it paints nothing yet. */
   #boundsNow(): Rect | null {
     const root = this.scene.rootId;
@@ -4325,7 +4576,9 @@ export class SkiaTree {
       }
       return offsetRect(box, this.left, this.top);
     }
-    if (this.#samplesSurfaces || this.windowMirrors.size > 0) return null;
+    if (this.windowMirrors.size > 0) return null;
+    // A canvas stays within its box, whatever is drawn in it.
+    if (this.#samplesSurfaces && this.videoIds.size > 0) return null;
     const extent = this.#displayListExtent();
     if (extent === null) return null;
     if (extent === undefined)
@@ -4742,6 +4995,8 @@ export class SkiaTree {
       this.#pictureScroll = this.layout.scrollOffsets;
       this.#pictureHitRevision = this.hitRevision;
       this.#pictureStale = true;
+      // Before what it asks of is cleared.
+      const change = this.#liveChange();
       this.#damaged.clear();
       // A raster recorded after direct paints is a first one again, as a
       // display list's is.
@@ -4773,8 +5028,9 @@ export class SkiaTree {
                     : `${String(this.#pictureMisses)} consecutive input changes`,
         );
       this.#blitPlan = { kind: "direct" };
-      return "bounds";
+      return change;
     }
+    this.#notLive();
     let reuse = this.cachedPicture !== null && unchanged && !this.#pictureStale;
     if (reuse && (this.#damaged.size || sceneChange)) {
       const maxArea = (width * height) / (scale * scale * 2);
@@ -5450,8 +5706,9 @@ export class SkiaTree {
             ].join("; "),
         );
       }
-      return "bounds";
+      return this.#liveChange();
     }
+    this.#notLive();
     const inputs = this.#presentationInputs();
     const previousInputs = this.#displayListInputs;
     const nowAnimating = animatingNodes ?? [];
@@ -5539,6 +5796,7 @@ export class SkiaTree {
         () => `sampled ${this.#sampledSurfaces.join(", ")}`,
       );
       this.#blitPlan = { kind: "once", picture: recorded };
+      this.#liveChange();
       return "bounds";
     }
     const bytes = Math.max(1, recorded.approximateBytesUsed?.() ?? DISPLAY_LIST_FALLBACK_BYTES);
@@ -6066,6 +6324,7 @@ export class SkiaTree {
       () => target.reducedMotion,
       () => target.scale,
       (id) => {
+        if (this.printedCanvases) return this.printedCanvases.get(id) ?? null;
         const image =
           this.videos.get(this, id)?.image() ??
           this.drawingImage(id) ??
@@ -6103,7 +6362,7 @@ export class SkiaTree {
       },
     );
     this.painter.textPaintScope = (id) => this.#textPaintScope(id);
-    this.painter.clientDecorated = () => this.clientDecorated;
+    this.painter.clientDecorated = () => this.clientDecorated !== false;
     this.painter.paperScrollbar = () => {
       const paper = this.scene.get(this.scene.rootId).state.content.windowPaper?.palette;
       return paper ? { thumb: paper.thumb, active: this.active } : null;
@@ -6391,60 +6650,220 @@ export class SkiaTree {
     const queue = drawing.pending.splice(0);
     const value = queue[queue.length - 1];
     if (!value) return drawing.image;
-    const { kit, text } = this.target;
-    const style = (font: FontSpec | null): TypographyState => ({
-      family:
-        font?.name === "display"
-          ? "display"
-          : ["code", "classic-mono", "technical"].includes(font?.name ?? "")
-            ? "code"
-            : "ui",
-      size: font?.size ?? 14,
-      weight: font?.bold ? "bold" : "normal",
-      italic: font?.italic ?? false,
-    });
+    const stale = outputDamageDisabled() ? null : drawing.stale;
+    const { width: across, height: down } = value.size;
+    // Until it is drawn, nothing of it is.
+    drawing.stale = null;
+    const within = drawing.surface && drawing.image && stale ? boxAround(stale.boxes) : null;
+    if (drawing.image && stale && !within) {
+      drawing.stale = { width: across, height: down, boxes: [] };
+      return drawing.image;
+    }
+    if (within) {
+      // Let go of before it is written over, or the surface would first be
+      // copied whole for it.
+      drawing.image?.delete();
+      drawing.image = null;
+    }
     if (!drawing.surface)
-      drawing.surface = new SkiaDrawingSurface(
-        kit,
-        (width, height) =>
-          this.target.surface.getCanvas().makeSurface({
-            width,
-            height,
-            colorType: kit.ColorType.RGBA_8888,
-            alphaType: kit.AlphaType.Premul,
-            colorSpace: kit.ColorSpace.SRGB,
-          }),
-        value.size,
-        value.appearance,
-        {
-          measure: (value, font) => text.measureCanvas(value, style(font)).width,
-          ascent: (font) => text.measureCanvas("M", style(font)).baseline,
-          draw: (canvas, value, x, y, paint, font) => {
-            const metrics = text.measureCanvas(value, style(font));
-            text.drawPainted(
-              canvas,
-              value,
-              style(font),
-              x,
-              y - metrics.baseline,
-              Math.max(1, metrics.width),
-              { paint, everyRun: true },
-            );
-          },
-        },
-      );
+      drawing.surface = this.#drawingSurface(value.size, value.appearance, (width, height) => {
+        const { kit } = this.target;
+        return this.target.surface.getCanvas().makeSurface({
+          width,
+          height,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Premul,
+          colorSpace: kit.ColorSpace.SRGB,
+        });
+      });
     else drawing.surface.resize(value.size);
     drawing.surface.appearance(value.appearance);
-    for (let i = 0; i < queue.length - 1; i++) {
+    // A picture with layers is always drawn whole.
+    for (let i = 0; i < queue.length - 1 && !within; i++) {
       const prev = queue[i];
       if (prev) replayLayerMutations(drawing.surface.begin(prev.frame), prev.picture);
     }
-    replayPicture(drawing.surface.begin(value.frame), value.picture);
+    replayPicture(drawing.surface.begin(value.frame, within), value.picture);
     drawing.surface.flush();
     const next = drawing.surface.image();
     drawing.image?.delete();
     drawing.image = next;
+    drawing.stale = { width: across, height: down, boxes: [] };
+    if (within && outputDamageDebug().verify) this.#verifyDrawing(id, next, value);
     return next;
+  }
+
+  /** Compares `drawn`, a picture whose changed part alone was drawn, with it
+   *  drawn whole. */
+  #verifyDrawing(id: WidgetId, drawn: Image, value: DrawingPicture): void {
+    const { kit } = this.target;
+    const make = (width: number, height: number) =>
+      this.target.surface.getCanvas().makeSurface({
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      });
+    const whole = this.#drawingSurface(value.size, value.appearance, make);
+    try {
+      replayPicture(whole.begin(value.frame), value.picture);
+      whole.flush();
+      const expected = whole.image();
+      try {
+        const [ours, theirs] = [drawn, expected].map((image) => {
+          const surface = make(image.width(), image.height());
+          if (!surface) return null;
+          try {
+            const canvas = surface.getCanvas();
+            canvas.drawImage(image, 0, 0);
+            return canvas.readPixels(0, 0, {
+              width: image.width(),
+              height: image.height(),
+              colorType: kit.ColorType.RGBA_8888,
+              alphaType: kit.AlphaType.Premul,
+              colorSpace: kit.ColorSpace.SRGB,
+            });
+          } finally {
+            surface.dispose();
+          }
+        });
+        if (ours && theirs)
+          noteCanvasCheck(
+            id,
+            pictureDelta(Uint8Array.from(ours), Uint8Array.from(theirs), expected.width()),
+          );
+      } finally {
+        expected.delete();
+      }
+    } finally {
+      whole.dispose();
+    }
+  }
+
+  /** What `after` changes where a canvas shows `before`; null: all of it. */
+  pictureChange(before: DrawingPicture | null, after: DrawingPicture): CanvasChange | null {
+    if (
+      !before ||
+      !plainEqual(before.size, after.size) ||
+      !plainEqual(before.appearance, after.appearance)
+    )
+      return null;
+    return pictureChange(
+      before.picture,
+      after.picture,
+      after.size,
+      (value, font) => this.target.text.measureCanvas(value, drawingTypography(font)).width,
+    );
+  }
+
+  /** Where a canvas's Painter commands are drawn. */
+  #drawingSurface(
+    size: DrawingPicture["size"],
+    appearance: DrawingPicture["appearance"],
+    make: (width: number, height: number) => Surface | null,
+  ): SkiaDrawingSurface {
+    const { kit, text } = this.target;
+    const style = drawingTypography;
+    return new SkiaDrawingSurface(kit, make, size, appearance, {
+      measure: (value, font) => text.measureCanvas(value, style(font)).width,
+      ascent: (font) => text.measureCanvas("M", style(font)).baseline,
+      draw: (canvas, value, x, y, paint, font) => {
+        const metrics = text.measureCanvas(value, style(font));
+        text.drawPainted(
+          canvas,
+          value,
+          style(font),
+          x,
+          y - metrics.baseline,
+          Math.max(1, metrics.width),
+          { paint, everyRun: true },
+        );
+      },
+    });
+  }
+
+  /** A copy of what canvas `id` shows, for paper; null when it shows nothing.
+   *  A painted one not yet shown is drawn anew, at paper's resolution. */
+  printedCanvas(id: WidgetId): Image | null {
+    const { kit } = this.target;
+    const drawing = this.drawingCanvases.get(id);
+    const last = drawing?.pending.at(-1);
+    if (drawing && last && !drawing.surface) {
+      const { width, height, density } = last.size;
+      const surface = this.#drawingSurface(
+        {
+          ...last.size,
+          density: Math.max(
+            density,
+            Math.min(PRINT_DENSITY, PRINT_CANVAS_MAX / Math.max(1, width, height)),
+          ),
+        },
+        last.appearance,
+        (across, down) => kit.MakeSurface(across, down),
+      );
+      try {
+        for (const each of drawing.pending.slice(0, -1))
+          replayLayerMutations(surface.begin(each.frame), each.picture);
+        replayPicture(surface.begin(last.frame), last.picture);
+        surface.flush();
+        // Copied: the image is the surface's, which goes now.
+        return copiedImage(kit, surface.image());
+      } finally {
+        surface.dispose();
+      }
+    }
+    return copiedImage(
+      kit,
+      drawing?.image ??
+        this.canvasSurfaces.get(id)?.image() ??
+        this.workerCanvases.get(id)?.image ??
+        null,
+      false,
+    );
+  }
+
+  /** Loads what this scene would draw blank: its masks, icons and pictures.
+   *  One that takes longer than `wait` ms, or fails, stays blank. */
+  async loadedForPaper(wait: number): Promise<void> {
+    const started = performance.now();
+    const missing: FirstPaintMissing = { masks: new Set(), images: new Set(), icons: new Set() };
+    for (let shaped = false; ; ) {
+      this.flush();
+      // What sticks out of the page's width is printed too.
+      const { left, top, right, bottom } = this.layout.get(this.scene.rootId).rect;
+      this.#probeFirstPaint(missing, { left, top, right: right * 16, bottom: bottom + right });
+      if (!shaped && this.editors.size) {
+        // A field's text is shaped apart from its first draw.
+        shaped = true;
+        await Promise.all([...this.editors.values()].map((editor) => editor.layoutsSettled()));
+        if (this.stopped) return;
+        continue;
+      }
+      if (!missingCount(missing) || performance.now() - started >= wait) return;
+      while (missingCount(missing) && performance.now() - started < wait) {
+        this.masks.cache.withLoadBudget(FIRST_PAINT_LOAD_MS, () => {
+          this.masks.settle(missing.masks);
+        });
+        for (const id of missing.images) if (!this.images.loading(id)) missing.images.delete(id);
+        this.painter.settleIcons(missing.icons);
+        await new Promise((resolve) => setTimeout(resolve, 8));
+        if (this.stopped) return;
+      }
+    }
+  }
+
+  /** Paints the scene as it is laid out straight into `canvas`: what `cull`
+   *  reaches of it. For a print's own copy. */
+  paintPrinted(canvas: SkiaCanvas, cull: PaintCull): void {
+    this.flush();
+    this.#paintRoot(canvas, false, cull);
+  }
+
+  /** The extent every node paints, for a cull. */
+  printedExtents(): ScrollFreeExtents {
+    this.flush();
+    return this.#extentMap();
   }
 
   canvasSurface(id: WidgetId): SkiaCanvasSurface {
@@ -6746,6 +7165,15 @@ export class SkiaTree {
     });
   }
 
+  /** Puts a root that says nothing of its own place at (left, top) on its
+   *  target's plane. */
+  moveTo(left: number, top: number): void {
+    if (this.defaultLeft === left && this.defaultTop === top) return;
+    this.defaultLeft = this.left = left;
+    this.defaultTop = this.top = top;
+    this.invalidate();
+  }
+
   flush(expandedOnly = false): void {
     if (this.stopped) throw new Error("Skia tree is unmounted");
     if (windowWorkDeferred(this.scene.rootId) && this.cachedPicture) return;
@@ -6760,8 +7188,15 @@ export class SkiaTree {
       this.authoredTop,
       this.target.environment.metrics.containingHeight,
     );
-    this.left = this.effectGeometry?.left ?? left ?? this.defaultLeft;
-    this.top = this.effectGeometry?.top ?? top ?? this.defaultTop;
+    // Between two pixels of the screen, the pictures other processes draw for
+    // the window would be drawn again, or lose a line at an edge.
+    const { scale } = this.target;
+    const placeLeft = this.effectGeometry?.left ?? left ?? this.defaultLeft;
+    const placeTop = this.effectGeometry?.top ?? top ?? this.defaultTop;
+    this.left = this.effectGeometry ? placeLeft : nearestPixel(placeLeft, scale);
+    this.top = this.effectGeometry ? placeTop : nearestPixel(placeTop, scale);
+    this.#offPlace.left = this.left - placeLeft;
+    this.#offPlace.top = this.top - placeTop;
     this.#notifyEditorPlacement();
     const motionWasActive = this.motionActive;
     if (motionWasActive) this.#motionTime = this.target.clock?.now() ?? performance.now();
@@ -7204,7 +7639,10 @@ export class SkiaTree {
     for (const id of this.#observedSizes.keys()) if (!seen.has(id)) this.#observedSizes.delete(id);
     if (!changed.length) return;
     const waiting = this.#sizeReports.length > 0;
-    this.#sizeReports.push(...changed);
+    // A size laid out over before anyone heard of it was never the widget's.
+    const again = new Set(changed.map(({ id }) => id));
+    const kept = this.#sizeReports.filter(({ id }) => !again.has(id));
+    this.#sizeReports.splice(0, Infinity, ...kept, ...changed);
     if (!waiting)
       queueMicrotask(() => {
         this.reportSizes();
@@ -7451,7 +7889,7 @@ export class SkiaTree {
     // container, but the other axis may still need to visit its children.
     // `plain`: no box from the container down to this one's parent has a
     // transform.
-    const visit = (childId: WidgetId, x: boolean, y: boolean, plain: boolean) => {
+    const visit = (childId: WidgetId, x: boolean, y: boolean, plain: boolean, padded: boolean) => {
       // Paint may use the prior shown layout while the worker places newly
       // attached children; command reads instead demand their current boxes.
       if (skipPending && !this.layout.has(childId)) return;
@@ -7466,15 +7904,16 @@ export class SkiaTree {
       const bounds = untransformed
         ? child.rect
         : this.#projectRect(child.rect, childId, id, true, true);
-      if (x) right = Math.max(right, bounds.right + paddingRight);
-      if (y) bottom = Math.max(bottom, bounds.bottom + paddingBottom);
+      const flows = padded && inFlow(child);
+      if (x) right = Math.max(right, bounds.right + (flows ? paddingRight : 0));
+      if (y) bottom = Math.max(bottom, bounds.bottom + (flows ? paddingBottom : 0));
       const childX = x && (!child.layout.overflowX || child.layout.overflowX === "visible");
       const childY = y && (!child.layout.overflowY || child.layout.overflowY === "visible");
       if (childX || childY)
         for (const descendant of this.scene.get(childId).children)
-          visit(descendant, childX, childY, untransformed);
+          visit(descendant, childX, childY, untransformed, flows);
     };
-    for (const child of this.scene.get(id).children) visit(child, true, true, true);
+    for (const child of this.scene.get(id).children) visit(child, true, true, true, true);
     return {
       left,
       top,
@@ -7770,12 +8209,15 @@ export class SkiaTree {
       this.scene.get(id).kind === "window-body"
         ? this.layout.windowBodyViewport(id)
         : this.layout.get(id).rect;
+    // Where it was put, which the window system keeps and gives back.
+    const left = this.left - this.#offPlace.left;
+    const top = this.top - this.#offPlace.top;
     return {
       ...rect,
-      left: rect.left + this.left,
-      right: rect.right + this.left,
-      top: rect.top + this.top,
-      bottom: rect.bottom + this.top,
+      left: rect.left + left,
+      right: rect.right + left,
+      top: rect.top + top,
+      bottom: rect.bottom + top,
     };
   }
 }
@@ -8016,6 +8458,8 @@ export class SkiaWidgetRenderer
   #keyboardLastUsed = true;
   readonly inputConfig: RendererInputConfig;
   readonly #trees = new Map<WidgetId, SkiaTree>();
+  /** The root that spoke last for each text input (`#tellTextInput`). */
+  readonly #textInputs = new WeakMap<object, SkiaTree>();
   readonly #framePatchCosts = new Map<WidgetId, number>();
   #surfaceFlushCost = 1;
   /** Canvases released with `preserve` and not adopted yet; closed after a
@@ -8052,9 +8496,13 @@ export class SkiaWidgetRenderer
   #fileDrag: SkiaFileDrag | null = null;
   /** Optional host transport. Ordinary in-desktop moves remain shared policy. */
   exportFile?: (file: FileDragSnapshot) => boolean;
+  /** Where Yore's files are the machine's own: offers what is dragged to the
+   *  host at each move, to hand on as files that stay where they are. True
+   *  when the host took the drag. */
+  dragPaths?: (paths: readonly string[], x: number, y: number) => boolean;
   #externalDrop: SkiaFileDragOwner | null = null;
   /** Where the external drop is, in its target root's coordinates. */
-  #externalPoint: { x: number; y: number } = { x: 0, y: 0 };
+  #externalPoint: FileDropPoint = { x: 0, y: 0 };
   #externalDropRevision = 0;
   #externalTargetRevision: number | undefined;
   /** Optional host transport: where a point, in the coordinates a file
@@ -8067,45 +8515,56 @@ export class SkiaWidgetRenderer
   /** Host file drag ingress uses the same topmost retained roots and toolkit
    * target policy as internal dragging. Host paths never enter this renderer. */
   externalFileOver(x: number, y: number): boolean {
-    const revision = ++this.#externalDropRevision;
-    const previous = this.#externalDrop;
-    this.#externalDrop = null;
-    let owner: SkiaFileDragOwner | null = null;
-    let point = { x, y };
+    return this.#hostFilesOver(this.#dropPlaceAt(x, y), null);
+  }
+
+  /** The topmost thing at a point that takes files. */
+  #dropPlaceAt(x: number, y: number): FileDropPlace | null {
     for (const tree of this.fileDragRoots?.() ?? []) {
       if (!this.#current(tree)) continue;
-      const at = this.fileDragPoint?.(tree, x, y) ?? { x, y };
-      const hit = this.#hit(tree, at.x, at.y);
+      const point = this.fileDragPoint?.(tree, x, y) ?? { x, y };
+      const hit = this.#hit(tree, point.x, point.y);
       if (hit === null) continue;
       const id = this.#targetWidgets(tree, hit).find(
         (value) => tree.scene.get(value).state.interactions.fileDropTarget,
       );
-      if (id !== undefined) {
-        owner = this.#fileDragOwner(tree, id);
-        point = at;
-      }
-      break;
+      const owner = id === undefined ? null : this.#fileDragOwner(tree, id);
+      return owner && { owner, point };
     }
+    return null;
+  }
+
+  /** `paths` when they are known, and the target may take them so. */
+  #hostFilesOver(
+    place: FileDropPlace | null,
+    paths: { readonly paths: readonly string[]; readonly copy: boolean } | null,
+  ): boolean {
+    const revision = ++this.#externalDropRevision;
+    const previous = this.#externalDrop;
+    this.#externalDrop = null;
+    const owner = place?.owner;
     if (
       previous &&
       (previous.tree !== owner?.tree || previous.id !== owner.id) &&
       this.#fileDragOwnerCurrent(previous, "fileDropTarget")
     )
       previous.tree.events({ type: "file-drop-leave", id: previous.id });
-    if (revision !== this.#externalDropRevision || !owner) return false;
+    if (revision !== this.#externalDropRevision || !place || !owner) return false;
+    const point = paths ? { ...place.point, modifiers: { alt: paths.copy } } : place.point;
     this.#externalDrop = owner;
     this.#externalPoint = point;
     const response = owner.tree.events({
       type: "file-drop-over",
       id: owner.id,
-      paths: [],
+      paths: paths?.paths ?? [],
       point,
-      external: true,
+      external: paths === null,
     });
     if (revision !== this.#externalDropRevision || this.#externalDrop !== owner) return false;
     if (
       response.type !== "file-drop-over" ||
       !response.accepted ||
+      (paths !== null && response.effect === "none") ||
       !this.#fileDragOwnerCurrent(owner, "fileDropTarget")
     ) {
       this.#externalDrop = null;
@@ -8123,13 +8582,84 @@ export class SkiaWidgetRenderer
       owner.tree.events({ type: "file-drop-leave", id: owner.id });
   }
 
+  /** Which set of callbacks the target at `place` has (a folder's view keeps
+   *  its widget when its folder's are replaced). */
+  #targetRevisionAt({ owner, point }: FileDropPlace): number | undefined {
+    const { tree, id } = owner;
+    const response = tree.events({
+      type: "file-drop-over",
+      id,
+      paths: [],
+      point,
+      external: true,
+    });
+    const isOver = this.#externalDrop?.tree === tree && this.#externalDrop.id === id;
+    if (!isOver) tree.events({ type: "file-drop-leave", id });
+    return response.type === "file-drop-over" ? response.targetRevision : undefined;
+  }
+
+  /** What a host's files are let go on: only that gets them, however long it
+   *  takes until they are known. */
+  holdFileDrop(x: number, y: number): HeldFileDrop {
+    let place = this.#dropPlaceAt(x, y);
+    const held = place ? this.#targetRevisionAt(place) : undefined;
+    const into = place ? fileDropInto(place.owner) : undefined;
+    // It shows that the files are its, until they come.
+    this.#hostFilesOver(place, null);
+    return {
+      isThere: () => {
+        if (!place) return true;
+        const { owner } = place;
+        if (!this.#current(owner.tree)) return false;
+        owner.tree.flush();
+        if (into === undefined)
+          return (
+            this.#fileDragOwnerCurrent(owner, "fileDropTarget") &&
+            this.#targetRevisionAt(place) === held
+          );
+        const now = this.#dropOwnerInto(owner, into);
+        if (now) place = { ...place, owner: now };
+        return now !== null;
+      },
+      dropPaths: (paths, copy) => {
+        if (!paths.length || !this.#hostFilesOver(place, { paths, copy })) return false;
+        const owner = requireSkiaState(this.#externalDrop, "this.#externalDrop");
+        const point = this.#externalPoint;
+        this.#externalDrop = null;
+        ++this.#externalDropRevision;
+        owner.tree.events({
+          type: "file-drop",
+          id: owner.id,
+          point,
+          drop: { type: "internal", paths },
+        });
+        return true;
+      },
+      accept: () => this.#acceptFiles(place),
+    };
+  }
+
+  /** The target whose files go into `into`: `owner`, or, when its view was drawn
+   *  anew, the one that took its place in the same root. */
+  #dropOwnerInto(owner: SkiaFileDragOwner, into: string): SkiaFileDragOwner | null {
+    const { tree } = owner;
+    if (this.#fileDragOwnerCurrent(owner, "fileDropTarget") && fileDropInto(owner) === into)
+      return owner;
+    let found: SkiaFileDragOwner | null = null;
+    tree.scene.walk(({ id, state: { interactions } }) => {
+      if (found || !interactions.fileDropTarget || interactions.fileDropInto !== into) return;
+      const next = this.#fileDragOwner(tree, id);
+      if (this.#fileDragOwnerCurrent(next, "fileDropTarget")) found = next;
+    });
+    return found;
+  }
+
   /** Capture a one-shot target before asynchronous host file reads. Replaced
    * callbacks, removed roots and subsequent drag sessions invalidate delivery. */
-  acceptExternalFileDrop(
-    x: number,
-    y: number,
+  #acceptFiles(
+    place: FileDropPlace | null,
   ): ((files: readonly ExternalDropFile[]) => boolean) | null {
-    if (!this.externalFileOver(x, y)) return null;
+    if (!this.#hostFilesOver(place, null)) return null;
     const owner = requireSkiaState(this.#externalDrop, "this.#externalDrop");
     const point = this.#externalPoint;
     const revision = this.#externalDropRevision;
@@ -8787,6 +9317,15 @@ export class SkiaWidgetRenderer
     // A preview's cost is its source window's content.
     const budget = windowBudget();
     const charge = budget.begin(source.scene.rootId, "paint");
+    try {
+      this.#paintInto(source, canvas, rect);
+    } finally {
+      budget.end(charge);
+    }
+  }
+
+  #paintInto(source: SkiaTree, canvas: SkiaCanvas, rect: Rect): void {
+    const bounds = source.layout.get(source.scene.rootId).rect;
     canvas.save();
     try {
       canvas.clipRect(
@@ -8806,8 +9345,45 @@ export class SkiaWidgetRenderer
       );
     } finally {
       canvas.restore();
-      budget.end(charge);
     }
+  }
+
+  /** The roots someone watches outside the desktop (a window shared in a
+   *  call), and the canvases their last picture showed. */
+  readonly #watched = new Map<SkiaTree, Set<WidgetId>>();
+
+  /** Until released, root `id` counts as presented in every frame, covered
+   *  or hidden as it may be: its programs go on drawing. */
+  watchRoot(id: WidgetId): () => void {
+    const tree = this.tree(id);
+    this.#watched.set(tree, new Set());
+    return () => {
+      this.#watched.delete(tree);
+    };
+  }
+
+  /** The size of root `id`, CSS px; null when it is gone. */
+  rootSize(id: WidgetId): { readonly width: number; readonly height: number } | null {
+    const tree = this.#trees.get(id);
+    if (!tree || tree.stopped || !tree.layout.has(id)) return null;
+    const { width, height } = tree.layout.get(id).rect;
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+
+  /** Draws root `id` as it is now, whole and by itself, over `width` by
+   *  `height` of `canvas`. Between frames only (a `postDraw`). */
+  paintRoot(id: WidgetId, canvas: SkiaCanvas, width: number, height: number): boolean {
+    const tree = this.#trees.get(id);
+    if (!tree || !this.rootSize(id)) return false;
+    tree.flush();
+    if (!this.#current(tree)) return false;
+    this.#paintInto(tree, canvas, { left: 0, top: 0, right: width, bottom: height, width, height });
+    const watched = this.#watched.get(tree);
+    if (watched) {
+      watched.clear();
+      for (const each of tree.presentedCanvases) watched.add(each);
+    }
+    return true;
   }
 
   /** Animated minimized content remains live only while a visible mirror owns it. */
@@ -9021,7 +9597,8 @@ export class SkiaWidgetRenderer
     const size = { width: surface.width(), height: surface.height() };
     const debug = outputDamageDebug();
     const record = this.#surfaces.get(surface);
-    const backgroundKey = `${palette.background.rgb.join(",")}/${String(palette.background.opacity)}`;
+    const ground = frame?.seeThrough ? CLEAR : palette.background;
+    const backgroundKey = `${ground.rgb.join(",")}/${String(ground.opacity)}`;
     const age = frame?.bufferAge ?? 0;
     // The plane point the surface's top-left corner shows (`SurfaceFrame`).
     const origin =
@@ -9166,7 +9743,7 @@ export class SkiaWidgetRenderer
       );
 
       const background = this.#backgroundPaint(kit);
-      background.setColor(kit.Color(...palette.background.rgb, palette.background.opacity));
+      background.setColor(kit.Color(...ground.rgb, ground.opacity));
       const blitted = new Set<SkiaTree>();
       /** The shown roots wholly under opaque roots above them on screen, as
        *  the last compose found them: not drawn, so not presented, and their
@@ -9346,8 +9923,7 @@ export class SkiaWidgetRenderer
           pass = rect;
           canvas.save();
           try {
-            if (rect === null)
-              canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+            if (rect === null) canvas.clear(kit.Color(...ground.rgb, ground.opacity));
             else {
               // Whole device pixels, not antialiased: the damage edges never
               // blend a fringe into the pixels kept around them.
@@ -9457,12 +10033,15 @@ export class SkiaWidgetRenderer
       }
       for (const tree of trees) if (!current(tree)) return this.#unpresented(tree);
       let css: OutputDamage = late;
-      if (drained.length) {
+      // An effect that ended while it was drawn may have shown or hidden
+      // roots that are none of its own (a palette, with its window).
+      const turned = trees.some((tree, i) => tree.visible !== presentations[i]?.visible);
+      if (drained.length || turned) {
         // A drained root, or one a drain callback moved, prepares again; a
         // root a callback hid does not.
         for (const tree of trees) if (tree.visible && !tree.isPrepared()) prepare(tree);
         late = takeLate();
-        // Shown, hidden, moved or restacked by the drain; content changes
+        // Shown, hidden, moved or restacked meanwhile; content changes
         // are in `late`.
         const geometryOnly = (list: readonly RootPresentation[]) =>
           list.map((presentation) => ({ ...presentation, content: NO_DAMAGE }));
@@ -9534,7 +10113,7 @@ export class SkiaWidgetRenderer
                 for (const tree of only) if (tree.visible) paint(tree, canvas);
               };
               if (!clip) {
-                canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
+                canvas.clear(kit.Color(...ground.rgb, ground.opacity));
                 draw();
               } else
                 for (const r of clip) {
@@ -9652,9 +10231,20 @@ export class SkiaWidgetRenderer
           this.#occludedCanvases.set(tree, ids);
         }
       }
+      for (const [tree, ids] of this.#watched) {
+        if (tree.stopped || !this.#current(tree)) continue;
+        presented.add(tree);
+        for (const id of ids) tree.presentedCanvases.add(id);
+      }
       this.#deliverWorkerFrames(presented, trees, occluded);
       for (const tree of presented) {
-        for (const id of tree.presentedCanvases) tree.videos.get(tree, id)?.presented();
+        for (const id of tree.presentedCanvases) {
+          const video = tree.videos.get(tree, id);
+          if (!video) continue;
+          const box = tree.layout.has(id) ? tree.layout.get(id).contentRect : null;
+          const { scale } = tree.target;
+          video.presented((box?.width ?? 0) * scale, (box?.height ?? 0) * scale);
+        }
         tree.noteFirstFrame("frame");
       }
       return { drawn: true, damage };
@@ -10002,6 +10592,15 @@ export class SkiaWidgetRenderer
     // Keep every new hit input here and in #containsSelf in sync with
     // hitUnchangedOutsideChanges; its spatial reuse skips this walk.
     if (!tree.visible || !tree.scene.has(tree.scene.rootId)) return null;
+    // A point in its margins is what is at the edge of its frame there.
+    const margins = tree.inputMargins;
+    if (margins && tree.layout.has(tree.scene.rootId)) {
+      const { left, top, right, bottom } = tree.layout.get(tree.scene.rootId).rect;
+      if (x < left && x >= left - margins.left) x = left;
+      else if (x >= right && x < right + margins.right) x = right - 1;
+      if (y < top && y >= top - margins.top) y = top;
+      else if (y >= bottom && y < bottom + margins.bottom) y = bottom - 1;
+    }
     // Below a rolling edge is the desktop. A body rolling up takes no input
     // from the start, as the DOM's goes inert at once.
     const shaded = tree.shadeHeight();
@@ -10188,8 +10787,25 @@ export class SkiaWidgetRenderer
   /** Whether a root has an eligible retained target at a desktop point. The
    * desktop router uses this after the root bounds check, so transparent
    * pass-through surfaces do not mask lower windows. */
+  /** Where a root takes the pointer: its frame, and what it asked past it. */
+  inputRect(tree: SkiaTree): Rect {
+    const rect = tree.rect(tree.scene.rootId);
+    const margins = tree.inputMargins;
+    if (!margins) return rect;
+    const left = rect.left - margins.left;
+    const top = rect.top - margins.top;
+    const right = rect.right + margins.right;
+    const bottom = rect.bottom + margins.bottom;
+    return { ...rect, left, top, right, bottom, width: right - left, height: bottom - top };
+  }
+
   pointerHit(tree: SkiaTree, x: number, y: number): boolean {
     return this.#hit(tree, x, y) !== null;
+  }
+
+  /** The widget at (x, y) and what it is inside, the root first; empty for none. */
+  pointerPath(tree: SkiaTree, x: number, y: number): readonly WidgetId[] {
+    return this.#targetWidgets(tree, this.#hit(tree, x, y)).reverse();
   }
 
   #containsSelf(
@@ -10329,6 +10945,25 @@ export class SkiaWidgetRenderer
     tree.keyPressedRevision++;
   }
 
+  /** Turns the text input `tree` shares with the other roots of its place on
+   *  or off. A root that only loses its focus (a popover fading away after it
+   *  gave the focus back) leaves alone what another root has turned on. */
+  #tellTextInput(
+    tree: SkiaTree,
+    caret: Rect | null,
+    active: boolean,
+    textEntry?: TextEntryTraits,
+  ): void {
+    const host = tree.editingHost;
+    if (!host) return;
+    const place = host.place ?? tree.target.editingHost ?? host;
+    const last = this.#textInputs.get(place);
+    if (tree.focus === null && last && last !== tree && !last.stopped && last.focus !== null)
+      return;
+    this.#textInputs.set(place, tree);
+    host.textInput(caret, active, textEntry);
+  }
+
   #focus(
     tree: SkiaTree,
     id: WidgetId | null,
@@ -10354,7 +10989,11 @@ export class SkiaWidgetRenderer
     if (old !== id && ownerDebugEnabled())
       ownerDbg("tree", {
         root: tree.scene.rootId,
-        from: old === null ? null : `${String(old)}:${tree.scene.get(old).kind}`,
+        // The widget that had it may be the one that just went.
+        from:
+          old === null
+            ? null
+            : `${String(old)}:${tree.scene.has(old) ? tree.scene.get(old).kind : "gone"}`,
         to: id === null ? null : `${String(id)}:${tree.scene.get(id).kind}`,
       });
     tree.focus = id;
@@ -10375,7 +11014,8 @@ export class SkiaWidgetRenderer
       // layout lands (#1974).
       const placed = id === null || tree.layout.has(id);
       tree.pendingTextInput = placed ? null : { id, revision };
-      tree.editingHost?.textInput(
+      this.#tellTextInput(
+        tree,
         !placed
           ? null
           : id !== null && tree.isEditor(id)
@@ -10409,7 +11049,8 @@ export class SkiaWidgetRenderer
       // the desktop's focus back, and its text input with it.
       const placed = tree.layout.has(id);
       if (!placed) tree.pendingTextInput = { id, revision: tree.focusRevision };
-      tree.editingHost?.textInput(
+      this.#tellTextInput(
+        tree,
         !placed
           ? null
           : tree.isEditor(id)
@@ -10695,6 +11336,9 @@ export class SkiaWidgetRenderer
             image: null,
             due: false,
             pending: [],
+            last: null,
+            stale: null,
+            news: undefined,
           });
           return {
             type: "canvas-drawing",
@@ -10705,6 +11349,10 @@ export class SkiaWidgetRenderer
           const drawing = tree.drawingCanvases.get(command.id);
           if (!drawing) throw new Error("Canvas: no drawing stream");
           const value = command.action.value;
+          const change = tree.pictureChange(drawing.last, value);
+          drawing.last = value;
+          drawing.stale = joinedChange(drawing.stale, change);
+          drawing.news = drawing.news === undefined ? change : joinedChange(drawing.news, change);
           const tail = drawing.pending[drawing.pending.length - 1];
           if (
             tail &&
@@ -10751,7 +11399,9 @@ export class SkiaWidgetRenderer
           const drawing = tree.drawingCanvases.get(command.id);
           if (drawing) {
             drawing.due = true;
-            tree.invalidate();
+            const { news } = drawing;
+            drawing.news = undefined;
+            tree.canvasDrew(command.id, news ?? null);
             return { type: "none" };
           }
           acceptWorkerCanvasFrame(tree, command.id);
@@ -10781,7 +11431,8 @@ export class SkiaWidgetRenderer
           if (command.action.area) tree.canvasTextInputAreas.set(command.id, command.action.area);
           else tree.canvasTextInputAreas.delete(command.id);
           if (tree.focus === command.id && tree.isTextCanvas(command.id)) {
-            tree.editingHost?.textInput(
+            this.#tellTextInput(
+              tree,
               tree.layout.has(command.id) ? tree.canvasCaret(command.id) : null,
               tree.canvasTextInputActive(command.id),
               tree.textEntry(command.id),
@@ -10853,7 +11504,10 @@ export class SkiaWidgetRenderer
         if (!printDocument) throw new Error("Skia print requires a presentation host");
         return {
           type: "print-task",
-          value: printDocument(this.#printPdf(tree, command.id, command.options), command.options),
+          value: printDocument(
+            (page) => this.#printedPages(tree, command.id, page, command.options.title),
+            command.options,
+          ),
         };
       }
       case "web-view-post-message":
@@ -10868,29 +11522,146 @@ export class SkiaWidgetRenderer
     }
   }
 
-  /** A PDF of what `id` prints: the document it is, or the one document
-   *  inside it, paginated with the print's page setup. A widget that is not
-   *  a document has no paged form here yet, and is refused by name. */
-  async #printPdf(tree: SkiaTree, id: WidgetId, options: PrintOptions): Promise<Uint8Array> {
+  /** What `id` prints, on the pages of `page`: the document it is, or the one
+   *  document inside it; else the widget with everything under it
+   *  (`skia-widget-print.ts`). */
+  async #printedPages(
+    tree: SkiaTree,
+    id: WidgetId,
+    page: PdfPageSetup,
+    title: string | undefined,
+  ): Promise<DocumentPages> {
+    if (tree.stopped || !tree.scene.has(id)) throw new Error("What was to be printed is gone");
     const documents: WidgetId[] = [];
     const visit = (at: WidgetId) => {
       if (tree.isRichText(at)) documents.push(at);
       else for (const child of tree.scene.get(at).children) visit(child);
     };
     visit(id);
-    if (documents.length !== 1)
-      throw new Error(
-        documents.length
-          ? "Native print of more than one document at once is not implemented"
-          : "Native print of a widget that is not a document is not implemented",
-      );
+    if (documents.length > 1)
+      throw new Error("Printing more than one document at once is not available here");
+    const [only] = documents;
+    if (only === undefined) return this.#printedWidget(tree, id, page, title);
     tree.flush();
-    const result = tree.richText(requiredAt(documents, 0, "Rich document to print")).command({
-      type: "export-pdf",
-      page: { orientation: options.orientation, margin: options.margin },
+    return tree.richText(only).printedPages(page, title);
+  }
+
+  /** The widget as it is now: everything read from the live tree is read
+   *  before the first wait, so it may change or go while its pages are made. */
+  async #printedWidget(
+    tree: SkiaTree,
+    id: WidgetId,
+    page: PdfPageSetup,
+    title: string | undefined,
+  ): Promise<DocumentPages> {
+    const { target, inputs } = tree;
+    const { kit, text } = target;
+    const width = pdfPrintableWidth(page);
+    const height = pdfPrintableHeight(page);
+    // What was only just put there (`Window.printContent`) hears its size, so
+    // a canvas that keeps a picture shows it.
+    tree.flush();
+    tree.reportSizes();
+    tree.flush();
+    const { parent } = tree.scene.get(id);
+    const around = tree.layout.get(parent ?? id).paint.typography;
+    const root = printedSnapshot(tree.scene, id, {
+      // Beside every widget's own id: those count up from one.
+      id: (0 - id) as WidgetId,
+      width,
+      typography: around && inheritedTypography(around),
     });
-    if (result?.type !== "bytes-task") throw new Error("Rich-text print produced no document");
-    return result.value;
+    const canvases = new Map<WidgetId, Image>();
+    // A renderer of its own: the copy is no root of the desktop.
+    const renderer = new SkiaWidgetRenderer(this.layoutProvider);
+    let copy: SkiaTree | null = null;
+    try {
+      const collect = (node: RenderSnapshot) => {
+        const image = node.kind === "canvas" ? tree.printedCanvas(node.id) : null;
+        if (image) canvases.set(node.id, image);
+        node.children.forEach(collect);
+      };
+      collect(root);
+      const paper: SkiaTree = renderer.mount(
+        root,
+        {
+          kit,
+          text,
+          get surface(): never {
+            throw new Error("A printed widget has no surface of its own");
+          },
+          palette: PRINT_PALETTE,
+          colorScheme: "light",
+          reducedMotion: true,
+          scale: PRINT_DENSITY,
+          environment: {
+            ...target.environment,
+            metrics: {
+              ...target.environment.metrics,
+              viewportWidth: width,
+              containingWidth: width,
+              viewportHeight: height,
+              containingHeight: height,
+              safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+            },
+          },
+          ...(target.assets ? { assets: target.assets } : {}),
+        },
+        () => ({ type: "ignored" }),
+        // A field's text is read from the field on screen, never written.
+        inputs,
+      );
+      copy = paper;
+      paper.printedCanvases = canvases;
+      await paper.loadedForPaper(PRINT_LOAD_MS);
+      const pages = printedPages(
+        {
+          scene: paper.scene,
+          layout: (at) => paper.layout.get(at),
+          shape: (value, style, across, styled, read) => {
+            const shaped = text.editingLayout(
+              value,
+              style,
+              across,
+              undefined,
+              styled ? { state: styled } : null,
+            );
+            try {
+              return read(shaped.getLineMetrics(), (from, to) => shaped.ranges(from, to));
+            } finally {
+              shaped.dispose();
+            }
+          },
+        },
+        id,
+        width,
+      );
+      const extents = paper.printedExtents();
+      return await pagesOfPicture(
+        kit,
+        {
+          ...pages,
+          draw: (canvas, { top, bottom }) => {
+            text.beginFrame();
+            paper.paintPrinted(canvas, {
+              rect: {
+                left: 0,
+                top,
+                right: pages.width,
+                bottom,
+                width: pages.width,
+                height: bottom - top,
+              },
+              extent: (at) => (pages.endsBefore(at, top) ? undefined : extents.map.get(at)),
+            });
+          },
+        },
+        { page, title },
+      );
+    } finally {
+      if (copy) renderer.unmount(copy);
+      for (const image of canvases.values()) image.delete();
+    }
   }
 
   requestFocus(tree: SkiaTree, request: HostFocusRequest): HostFocusRequestResult {
@@ -10927,7 +11698,18 @@ export class SkiaWidgetRenderer
 
   observeHostBlur(tree: SkiaTree): void {
     if (tree.stopped || tree.focus === null) return;
+    const { focus: id, focusVisible: visible } = tree;
     this.#focus(tree, null);
+    tree.blurredFocus = { id, visible, revision: tree.focusRevision };
+  }
+
+  /** The host's keyboard is back at `tree`: what had it when it left has it
+   *  again, as a page's field has when its browser window comes back. */
+  observeHostFocus(tree: SkiaTree): void {
+    const before = tree.blurredFocus;
+    tree.blurredFocus = null;
+    if (tree.stopped || !before || tree.focusRevision !== before.revision) return;
+    if (tree.scene.has(before.id)) this.#focus(tree, before.id, before.visible);
   }
 
   #geometry(tree: SkiaTree, geometry: WindowFrameGeometry, settled = true): void {
@@ -11145,6 +11927,10 @@ export class SkiaWidgetRenderer
             throw new Error(`Unknown window frame appearance ${key}`);
         if (command.appearance.contentSizeLimits !== undefined)
           tree.contentSizeLimits = command.appearance.contentSizeLimits;
+        if (command.appearance.inputMargins !== undefined) {
+          tree.inputMargins = boundedInputMargins(command.appearance.inputMargins);
+          tree.target.invalidate?.();
+        }
         if (
           command.appearance.mobileClusterSeparator !== undefined &&
           tree.mobileClusterSeparator !== command.appearance.mobileClusterSeparator
@@ -11166,6 +11952,23 @@ export class SkiaWidgetRenderer
         // A Skia frame has no geometry transitions to suppress or play: a
         // carried member's setGeometry lands at once, as the dragged frame's
         // own moves do.
+        return { type: "none" };
+      case "begin-drag": {
+        const lifetime = tree.pointerLifetimes.get(command.pointerId);
+        const busy = [...tree.pointerLifetimes.values()].some(
+          (other) => other.frameDrag || other.frameResize,
+        );
+        if (lifetime && !lifetime.retiring && !busy)
+          lifetime.frameDrag = {
+            x: command.x,
+            y: command.y,
+            frame: tree.rect(tree.scene.rootId),
+            started: false,
+          };
+        return { type: "none" };
+      }
+      case "set-pacer":
+        tree.pacer = command.pacer;
         return { type: "none" };
       case "set-drag-clamp":
         tree.dragClamp = command.clamp;
@@ -11687,6 +12490,7 @@ export class SkiaWidgetRenderer
     keys: EventModifiers,
     pointerId?: number,
     pointerType: "mouse" | "touch" | "pen" | "unknown" = "mouse",
+    hit: WidgetId = id,
   ): void {
     const node = tree.scene.get(id);
     if (node.kind === "button") throw new Error("Skia Button press requires shared behavior");
@@ -11705,7 +12509,9 @@ export class SkiaWidgetRenderer
     } else {
       tree.events({
         type: "press",
-        id,
+        // A surface hears which of its widgets was pressed, as in the DOM: a
+        // press on an overlay's panel is not one on its backdrop.
+        id: node.kind === "surface" ? hit : id,
         button: 0,
         clientX: x,
         clientY: y,
@@ -11721,7 +12527,7 @@ export class SkiaWidgetRenderer
   #sendPointer(tree: SkiaTree, id: WidgetId, sample: SkiaPointerSample, bounds?: Rect) {
     const pointerId = sample.pointerId ?? 1;
     const previous = tree.pointerSamples.get(pointerId);
-    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttonMask = pointerButtonBit(sample.button);
     const buttons =
       sample.buttons ??
       (sample.type === "up" || sample.type === "cancel"
@@ -11786,7 +12592,7 @@ export class SkiaWidgetRenderer
     if (sample.type === "move") throw new Error("Button behavior does not accept pointer moves");
     const pointerId = sample.pointerId ?? 1;
     const previous = tree.pointerSamples.get(pointerId);
-    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttonMask = pointerButtonBit(sample.button);
     const buttons =
       sample.buttons ?? (sample.type === "up" || sample.type === "cancel" ? 0 : buttonMask);
     const pointerType = sample.pointerType ?? previous?.pointerType ?? "mouse";
@@ -11834,7 +12640,7 @@ export class SkiaWidgetRenderer
     if (sample.type === "move") throw new Error("Check behavior does not accept pointer moves");
     const pointerId = sample.pointerId ?? 1;
     const previous = tree.pointerSamples.get(pointerId);
-    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttonMask = pointerButtonBit(sample.button);
     const buttons =
       sample.buttons ?? (sample.type === "up" || sample.type === "cancel" ? 0 : buttonMask);
     const pointerType = sample.pointerType ?? previous?.pointerType ?? "mouse";
@@ -12286,11 +13092,7 @@ export class SkiaWidgetRenderer
       (sample.type === "up" || sample.type === "cancel"
         ? 0
         : sample.type === "down"
-          ? button === 2
-            ? 2
-            : button === 1
-              ? 4
-              : 1
+          ? pointerButtonBit(button)
           : dragging
             ? (previous?.buttons ?? 1)
             : 0);
@@ -12709,6 +13511,14 @@ export class SkiaWidgetRenderer
         sample.y < 0 ||
         sample.x >= viewport.viewportWidth ||
         sample.y >= viewport.viewportHeight);
+    if (
+      sample.type === "move" &&
+      drag.paths.length &&
+      this.dragPaths?.(drag.paths, sample.x, sample.y)
+    ) {
+      if (owns()) this.#finishFileDrag(drag);
+      return true;
+    }
     if (outside && drag.exported && this.exportFile) {
       const exported = drag.exported;
       drag.exported = null;
@@ -12795,7 +13605,7 @@ export class SkiaWidgetRenderer
   #normalizedPointerSample(tree: SkiaTree, sample: SkiaPointerSample): SkiaPointerSample {
     const pointerId = sample.pointerId ?? 1;
     const previous = tree.pointerSamples.get(pointerId);
-    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const buttonMask = pointerButtonBit(sample.button);
     const previousButtons = previous?.buttons ?? 0;
     const buttons =
       sample.buttons ??
@@ -12874,7 +13684,7 @@ export class SkiaWidgetRenderer
    * A distinct operation/capture added to an existing chord lifetime is a new
    * acquisition: the captured route is canceled, then the lifetime continues
    * as the carrier for that callback-owned state. */
-  cancelHostInputSession(trees: readonly SkiaTree[]): void {
+  cancelHostInputSession(trees: readonly SkiaTree[]): () => void {
     const failures: unknown[] = [];
     const snapshots: SkiaHostInputSessionSnapshot[] = [];
     const seen = new Set<SkiaTree>();
@@ -12896,6 +13706,24 @@ export class SkiaWidgetRenderer
         failures.push(error);
       }
     this.#throwHostInputCancellationFailures(failures);
+    const lost = snapshots.flatMap(({ tree, focus }) =>
+      focus && tree.focus === null
+        ? [{ tree, id: focus.id, visible: focus.visible, revision: tree.focusRevision }]
+        : [],
+    );
+    return () => {
+      for (const { tree, id, visible, revision } of lost) {
+        const isTaken = [...this.#trees.values()].some((each) => this.#ownsFocus(each));
+        if (isTaken || !this.#current(tree) || tree.focusRevision !== revision) continue;
+        if (tree.scene.has(id)) this.#focus(tree, id, visible);
+      }
+    };
+  }
+
+  /** Whether what `tree` has focused has the keyboard, and not a widget of
+   *  another root (a window keeps its focused widget while it is not active). */
+  #ownsFocus(tree: SkiaTree): boolean {
+    return tree.focus !== null && tree.inputs.holdsFocus?.(tree.focus) !== false;
   }
 
   #snapshotHostInputSession(tree: SkiaTree): SkiaHostInputSessionSnapshot | null {
@@ -12911,10 +13739,11 @@ export class SkiaWidgetRenderer
       return presentation ? [presentation] : [];
     });
     const focus =
-      tree.focus === null
+      tree.focus === null || !this.#ownsFocus(tree)
         ? null
         : {
             id: tree.focus,
+            visible: tree.focusVisible,
             revision: tree.focusRevision,
             heldKeyOperations: tree.inputs.heldKeyOperations(tree.focus),
           };
@@ -13326,6 +14155,7 @@ export class SkiaWidgetRenderer
     const resize = lifetime.frameResize;
     delete lifetime.frameResize;
     if (!resize || !this.#current(tree)) return;
+    tree.pacer?.end();
     const frame = tree.rect(tree.scene.rootId);
     tree.events({
       type: "window-frame",
@@ -13568,6 +14398,17 @@ export class SkiaWidgetRenderer
       }
     }
     const editingHit = targetWidgets.find((candidate) => tree.isEditor(candidate));
+    if (
+      sample.type === "down" &&
+      sample.button === 2 &&
+      !sample.suppressContextMenu &&
+      editingHit !== undefined &&
+      this.#eligible(tree, editingHit)
+    ) {
+      this.#focus(tree, editingHit, false);
+      const point = this.#sliderPoint(tree, editingHit, sample);
+      if (point) tree.editor(editingHit).contextPress(point.x, point.y);
+    }
     if (sample.type === "move" && !tree.editorDrag) {
       for (const [editorId, editor] of tree.editors)
         editor.hover(editorId === editingHit ? this.#sliderPoint(tree, editorId, sample) : null);
@@ -13670,7 +14511,12 @@ export class SkiaWidgetRenderer
             !!tree.snapSource?.(),
             resize.edge,
           );
-          if (current()) this.#geometry(tree, geometry, false);
+          const { frame } = resize;
+          const paced = tree.pacer?.frame(
+            { left: frame.left, top: frame.top, ...geometry },
+            resize.edge,
+          ).frame;
+          if (current()) this.#geometry(tree, paced ?? geometry, false);
           if (current())
             tree.events({
               type: "window-frame",
@@ -14062,7 +14908,9 @@ export class SkiaWidgetRenderer
           target: null,
         };
         this.#fileDrag = drag;
-        tree.events({ type: "file-drag-prepare", id: source });
+        // To prepare is to read all of what is pressed, folders to their depth:
+        // only a host that is given the contents needs it.
+        if (!this.dragPaths) tree.events({ type: "file-drag-prepare", id: source });
         if (!this.#fileDragCurrent(drag)) this.#finishFileDrag(drag);
       }
     }
@@ -14117,6 +14965,7 @@ export class SkiaWidgetRenderer
           sample.modifiers ?? modifiers,
           id,
           sample.pointerType,
+          presentationPath[0],
         );
     }
     return delivery();
@@ -14259,12 +15108,14 @@ export class SkiaWidgetRenderer
    * what the DOM derives from a focused textarea or contenteditable.
    * `textEntry` is how the host's keyboard treats what is typed there: a
    * field's declared traits, verbatim in a code editor or a terminal, prose
-   * in rich text. */
+   * in rich text. `sendsBoth` marks a canvas that takes keys and their text
+   * (a browser engine, a remote screen): a key it took still types. */
   editingTarget(): {
     composing: boolean;
     caret: Rect | null;
     multiline: boolean;
     textEntry: TextEntryTraits;
+    sendsBoth?: true;
   } | null {
     const target = this.#focusedEditor();
     if (target) {
@@ -14300,6 +15151,7 @@ export class SkiaWidgetRenderer
         caret: canvas.tree.canvasCaret(canvas.id),
         multiline: false,
         textEntry: PROSE_TEXT_ENTRY,
+        sendsBoth: true,
       };
     }
     return null;
@@ -15291,7 +16143,7 @@ function acceptWorkerCanvasFrame(tree: SkiaTree, id: WidgetId): void {
   // callback. A browser snapshot can arrive after the worker's commit event;
   // this notification makes that final frame visible without polling.
   worker.due = true;
-  tree.invalidate();
+  tree.canvasDrew(id, (image && worker.lease.changed?.()) ?? null);
 }
 
 function closeWorkerCanvas(worker: { lease: SkiaWorkerSurfaceLease; image: Image | null }): void {

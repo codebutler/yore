@@ -14,6 +14,7 @@
 import type { Window } from "../../../gui/toolkit.ts";
 import type { FilePanelHost } from "../../../platform/file-panels.ts";
 import { panelRequest } from "../../dialog/internal/file-picker.ts";
+import { userPicked } from "../../files/internal/files-binding.ts";
 import type { DocumentCfg } from "../model.ts";
 import {
   existingStartFolder,
@@ -81,19 +82,21 @@ async function openPanel(
   cfg: DocumentCfg,
   request: DocumentChooserRequest,
 ): Promise<DocumentChoice | null> {
-  const picked = await host.panels.pick(
-    panelRequest({
-      title: "Open",
-      mode: "file",
-      okLabel: "Open",
-      startPath: existingStartFolder(
-        recentRows(request.recents),
-        cfg.startFolder ?? host.documentsFolder,
-      ),
-      ...(cfg.fileAccept ? { fileAccept: cfg.fileAccept } : {}),
-      parent: request.parent,
-    }),
-    request.signal,
+  const picked = await userPicked(() =>
+    host.panels.pick(
+      panelRequest({
+        title: "Open",
+        mode: "file",
+        okLabel: "Open",
+        startPath: existingStartFolder(
+          recentRows(request.recents),
+          cfg.startFolder ?? host.documentsFolder,
+        ),
+        ...(cfg.fileAccept ? { fileAccept: cfg.fileAccept } : {}),
+        parent: request.parent,
+      }),
+      request.signal,
+    ),
   );
   const path = picked?.[0];
   return path ? { kind: "file", path } : null;

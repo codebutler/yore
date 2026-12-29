@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import {
   clockLabel,
   containsMentionOf,
@@ -86,5 +87,11 @@ test("statusPhrase falls back for unknown status", () => {
 });
 
 test("clockLabel returns a HH:MM-ish string", () => {
-  expect(typeof clockLabel(Date.now())).toBe("string");
+  // The hours the user chose are kept in the desktop's storage.
+  const release = bindTestStorage(new Map([["yore.time.hours", "24"]]));
+  try {
+    expect(clockLabel(new Date(2026, 9, 29, 14, 5).getTime())).toBe("14:05");
+  } finally {
+    release();
+  }
 });

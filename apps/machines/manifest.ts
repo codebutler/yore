@@ -23,7 +23,27 @@ export const manifest = {
     "riscv",
     "os",
   ],
-  packages: [{ id: "system75", optional: true }],
+  // System 7.5's disk, and the discs a machine's CD menu inserts (tools-discs.ts).
+  packages: [
+    { id: "system75", optional: true },
+    {
+      id: "virtio-win",
+      optional: true,
+      description:
+        "Red Hat’s signed drivers for the graphics, network and disk QEMU gives a Windows guest.",
+    },
+    {
+      id: "spice-guest-tools",
+      optional: true,
+      description: "The SPICE agent for Windows: a clipboard shared with the guest.",
+    },
+    {
+      id: "vmware-tools",
+      optional: true,
+      description:
+        "VMware Tools 10.0.12, the last for Windows 2000 to Server 2003: a mouse that needs no capture.",
+    },
+  ],
   help: "apps/machines/help.md",
   module: () => import("./index.ts"),
 };

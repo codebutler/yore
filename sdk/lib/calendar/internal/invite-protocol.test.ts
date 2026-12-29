@@ -50,6 +50,9 @@ describe("calendar mail protocol", () => {
     expect(
       parseCalendarMessage("calendar-invite", { ...withMeeting, meeting: undefined }),
     ).not.toBeNull();
+    // A room whose password this desktop does not have is none to invite to.
+    const closed = { ...meeting, password: "", sealed: "00" };
+    expect(buildEventPayload({ ...event, meeting: closed }).meeting).toBeNull();
     expect(shouldAdvanceSequence(event, { ...event, meeting })).toBe(true);
     expect(shouldAdvanceSequence({ ...event, meeting }, { ...event, meeting: null })).toBe(true);
   });

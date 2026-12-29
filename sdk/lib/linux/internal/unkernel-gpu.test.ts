@@ -38,6 +38,7 @@ test("presentation paces draws, resizes frames, and remounts after close", async
   const host = {
     mountToplevel: mock(() => Promise.resolve({ surface, window: {} })),
     isPresented: () => true,
+    isFrontmostAt: () => false,
     setCloseAction: (_: unknown, action: () => void) => {
       close = action;
     },
@@ -135,6 +136,7 @@ test("due arriving before frame completes is not lost on frame arrival", async (
   const host = {
     mountToplevel: mock(() => Promise.resolve({ surface, window: {} })),
     isPresented: () => true,
+    isFrontmostAt: () => false,
     setCloseAction: mock(),
     close: mock(),
     setBodySize: mock(),

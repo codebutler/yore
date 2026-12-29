@@ -5,7 +5,7 @@
 // caller's (it needs the file system); the tile only draws them.
 
 import { Icon, type IconSpec } from "./icon.ts";
-import { IconGridLabel, commitIconGridLabelRename } from "./icon-grid-label.ts";
+import { IconGridLabel, commitIconGridLabelRename, type RenameOptions } from "./icon-grid-label.ts";
 import { Text } from "./text.ts";
 import { foregroundColor } from "./widget.ts";
 
@@ -34,13 +34,15 @@ export function makeFileTile(
 let commitRename: (
   tile: FileTile,
   commit: (name: string) => void | Promise<void>,
+  options?: RenameOptions,
 ) => Promise<string | null>;
 /** Internal file-manager commit with rollback on failure. */
 export function commitFileTileRename(
   tile: FileTile,
   commit: (name: string) => void | Promise<void>,
+  options?: RenameOptions,
 ): Promise<string | null> {
-  return commitRename(tile, commit);
+  return commitRename(tile, commit, options);
 }
 
 /** A file tile's picture size by default, in pixels. */
@@ -85,7 +87,8 @@ const SYNC_TOOLTIP = { up: "Uploading…", down: "Downloading…" } as const;
 export class FileTile extends Text {
   static {
     make = (title, spec, badges) => new FileTile(title, spec, badges);
-    commitRename = (tile, commit) => commitIconGridLabelRename(tile.#label, commit);
+    commitRename = (tile, commit, options) =>
+      commitIconGridLabelRename(tile.#label, commit, options);
   }
   readonly #glyph: Icon;
   readonly #label: IconGridLabel;

@@ -29,8 +29,11 @@ export type PrepareRichPresentation = (
 /** Coordinates the existing rich worker and host projection, without a second
  * editable document. Accepted operations finish after presentation; flush is a
  * boundary over the operations accepted before that call. Command failures are
- * returned unchanged. A projection failure stops admission because the worker
- * may already have committed an edit the host could not present. */
+ * returned unchanged. An operation the host cannot present is refused like one
+ * the worker refuses: its caller gets the failure, and the worker goes back to
+ * the document the host still shows. Only a host that cannot present that one
+ * either stops admission. Whatever is refused, flush gives the document that
+ * is shown, so it can always be saved. */
 export class RichEditingController {
   readonly #worker: RichEditingWorker;
   readonly #prepare: PrepareRichPresentation;
@@ -71,7 +74,7 @@ export class RichEditingController {
     return this.#current;
   }
 
-  /** Last confirmed worker state, retained even when host preparation fails.
+  /** Last confirmed worker state, which host preparation may still refuse.
    * Callers must await flush before treating it as a save/close checkpoint. */
   get committed(): RichWorkerSnapshot | null {
     return this.#committed;
@@ -358,18 +361,24 @@ export class RichEditingController {
     return work;
   }
 
+  /** The document once everything accepted before this call is done. What was
+   * refused is not in it and is its own caller's to report; it never keeps
+   * the rest from being saved. Rejects only when there is no document. */
   flush(): Promise<RichWorkerSnapshot> {
     if (this.#isAborted()) return Promise.reject(this.#disposedError);
-    // Preserve the original worker, host callback, or retirement failure identity for its owner.
-    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
-    if (this.#failed) return Promise.reject(this.#failure);
     if (!this.#tail) return Promise.reject(new Error("Rich controller has not been opened"));
-    if (!this.#mutations.size) return this.#tail;
+    const shown = (error: unknown): RichWorkerSnapshot => {
+      if (this.#isAborted() || !this.#current) throw error;
+      return this.#current;
+    };
+    const settled = this.#tail.catch(shown);
+    if (!this.#mutations.size) return settled;
     // Capture this set now. Later input/transfers belong to a later checkpoint.
-    return Promise.all([this.#tail, ...this.#mutations]).then((values) =>
-      values.reduce((latest, value) =>
-        value.state.revision > latest.state.revision ? value : latest,
-      ),
+    return Promise.all([settled, ...Array.from(this.#mutations, (work) => work.catch(shown))]).then(
+      (values) =>
+        values.reduce((latest, value) =>
+          value.state.revision > latest.state.revision ? value : latest,
+        ),
     );
   }
 
@@ -410,30 +419,17 @@ export class RichEditingController {
         this.trace?.("controller:same-revision", { seq, revision: snapshot.state.revision });
         return snapshot;
       }
-      const projection = new AbortController();
-      this.#preparing = projection;
       try {
-        const commit = await this.#prepare(
-          {
-            root: snapshot.presentation.root,
-            selection: snapshot.selection,
-            revision: snapshot.state.revision,
-          },
-          projection.signal,
-        );
-        this.trace?.("controller:prepared", { seq, revision: snapshot.state.revision });
-        if (this.#isAborted()) throw this.#disposedError;
-        commit();
-        this.trace?.("controller:committed", { seq, revision: snapshot.state.revision });
-        if (this.#isAborted()) throw this.#disposedError;
-        this.#installed?.abort(new DOMException("Rich presentation superseded", "AbortError"));
-        this.#installed = projection;
-        this.#current = snapshot;
+        await this.#present(snapshot, seq);
         return snapshot;
       } catch (error) {
-        if (!this.#isAborted()) {
-          this.#failed = true;
-          this.#failure = error;
+        const back = !refresh && !this.#isAborted() && (await this.#goBack(snapshot, seq));
+        if (!back) {
+          if (!this.#isAborted()) {
+            this.#failed = true;
+            this.#failure = error;
+          }
+          this.#installed?.abort(error);
         }
         this.trace?.("controller:projection-failed", {
           seq,
@@ -441,15 +437,11 @@ export class RichEditingController {
           error: String(error),
           latched: this.#failed,
         });
-        projection.abort(error);
-        this.#installed?.abort(error);
         throw error;
-      } finally {
-        this.#preparing = null;
       }
     };
-    // A rejected command leaves the worker unchanged and does not poison later
-    // explicit input. Preparation failures instead latch above. Every caller
+    // A rejected command leaves the worker unchanged, and one that could not
+    // be presented is taken back; neither poisons later input. Every caller
     // receives its own rejection; this catch only orders the following work.
     const result = this.#tail ? this.#tail.then(run, run) : run();
     void result.catch((error: unknown) =>
@@ -458,6 +450,66 @@ export class RichEditingController {
     this.#tail = result;
     void result.catch(() => {});
     return result;
+  }
+
+  /** Prepare and install one state's presentation, then own it. */
+  async #present(snapshot: RichWorkerSnapshot, seq: number): Promise<void> {
+    const projection = new AbortController();
+    this.#preparing = projection;
+    try {
+      const commit = await this.#prepare(
+        {
+          root: snapshot.presentation.root,
+          selection: snapshot.selection,
+          revision: snapshot.state.revision,
+        },
+        projection.signal,
+      );
+      this.trace?.("controller:prepared", { seq, revision: snapshot.state.revision });
+      if (this.#isAborted()) throw this.#disposedError;
+      commit();
+      this.trace?.("controller:committed", { seq, revision: snapshot.state.revision });
+      if (this.#isAborted()) throw this.#disposedError;
+      this.#installed?.abort(new DOMException("Rich presentation superseded", "AbortError"));
+      this.#installed = projection;
+      this.#current = snapshot;
+    } catch (error) {
+      projection.abort(error);
+      throw error;
+    } finally {
+      this.#preparing = null;
+    }
+  }
+
+  /** The host could not present `refused`: give the worker back the document
+   * it still shows, with its selection, and present that. Its undo history
+   * starts again there, as after any document that is replaced whole. */
+  async #goBack(refused: RichWorkerSnapshot, seq: number): Promise<boolean> {
+    const shown = this.#current;
+    if (!shown) return false;
+    let at = refused;
+    const step = async (command: RichEditingCommand) => {
+      at = await this.#worker.apply(
+        { session: this.session, baseRevision: at.state.revision, command },
+        true,
+      );
+      this.#committed = at;
+    };
+    try {
+      if (at.state.composing) await step({ type: "cancel-composition" });
+      // The refused document can have the same HTML and be another tree.
+      const { root } = shown.current;
+      await step({ type: "receive-tree", root, adoptEquivalentStructure: true });
+      const { anchor, focus } = shown.state.selection;
+      await step({ type: "select", selection: { anchor, focus } });
+      if (this.#isAborted()) return false;
+      await this.#present(at, seq);
+      this.trace?.("controller:went-back", { seq, revision: at.state.revision });
+      return true;
+    } catch (error) {
+      this.trace?.("controller:go-back-failed", { seq, error: String(error) });
+      return false;
+    }
   }
 
   dispose(): Promise<void> {

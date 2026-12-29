@@ -396,17 +396,22 @@ const TRANSIENT_PAINT_FAILURE = /no cached paint record/i;
 
 let _paintFaultReported = false;
 
+/** What a transient failure has been logged for: every frame tries it again. */
+const _unpaintedLogged = new WeakSet<Element>();
+
 /**
- * Report a host paint that threw. A transient failure only warns. Any other
+ * Report a paint of `el` that threw. A transient failure only warns, once. Any other
  * failure means the compositor cannot draw the desktop, so it is reported as
  * an uncaught error (once — the next frame would fail the same way), which
  * reaches the crash screen. A console warning alone left Chrome 158 users a
  * blank desktop with no sign anything was wrong.
  */
-function hostPaintFailed(kind: string, err: unknown) {
+function hostPaintFailed(kind: string, el: Element, err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   if (TRANSIENT_PAINT_FAILURE.test(message)) {
-    console.warn(`[compositor] ${kind} host paint failed:`, message);
+    if (_unpaintedLogged.has(el)) return;
+    _unpaintedLogged.add(el);
+    console.warn(`[compositor] ${kind} host paint failed:`, el.id || el.className, message);
     return;
   }
   if (_paintFaultReported) return;
@@ -1030,7 +1035,7 @@ function paintWindowHost(host: HostCanvas, backing?: { width: number; height: nu
       });
       return;
     }
-    hostPaintFailed(host._cbHostKind ?? "window", err);
+    hostPaintFailed(host._cbHostKind ?? "window", win, err);
   }
 }
 
@@ -1654,7 +1659,8 @@ export function stampHostShadow(
   return { canvas: out, rect: expandRectForShadow(rect, shadow) };
 }
 
-function paintScreenHost(host: HostCanvas) {
+/** Draw the desktop: every layer and window host, back to front. */
+export function paintScreenHost(host: HostCanvas) {
   if (host._cbSkipPaint) return;
   const ctx = host.getContext("2d") as DrawElementCtx | null;
   if (!ctx) return;
@@ -1689,7 +1695,9 @@ function paintScreenHost(host: HostCanvas) {
     let fading = false;
     const drawn: { host: HostCanvas; alpha: number }[] = [];
     for (const child of stacked) {
-      if (child.style.display === "none") continue;
+      // No box, so no paint record: a draw would throw. A sheet's dim is hidden
+      // by its attribute while the window it lies on is minimized.
+      if (child.hidden || child.style.display === "none") continue;
       // Saver art paints on #grid inside this host. A body-level backdrop
       // covers the host, so saver mode lifts the host and omits windows /
       // desktop chrome from the composite. Otherwise Lock/Preview is black.
@@ -1744,13 +1752,21 @@ function paintScreenHost(host: HostCanvas) {
       const { x, y } = childDrawOrigin(child);
       if (winChild) dbg2("screen draws", winId(winChild), { x, y, alpha: alpha.toFixed(2) });
       ctx.globalAlpha = alpha;
-      if (winChild) paintWindowShadow(ctx, winChild, child, x, y);
-      drawChild(ctx, child, x, y);
-      // drawElementImage misses canvases nested in the desktop, including
-      // Pro icons. Window hosts blit their descendants in paintWindowHost;
-      // the desktop is drawn directly into the screen host.
-      if (child.classList.contains("yore-desktop")) paintDescendantCanvases(ctx, host, child);
-      ctx.globalAlpha = 1;
+      try {
+        if (winChild) paintWindowShadow(ctx, winChild, child, x, y);
+        drawChild(ctx, child, x, y);
+        // drawElementImage misses canvases nested in the desktop, including
+        // Pro icons. Window hosts blit their descendants in paintWindowHost;
+        // the desktop is drawn directly into the screen host.
+        if (child.classList.contains("yore-desktop")) paintDescendantCanvases(ctx, host, child);
+      } catch (err) {
+        // Only this one is missing from the frame. Ending the frame here took
+        // every window above it off the desktop as well.
+        hostPaintFailed("screen", winChild ?? child, err);
+        continue;
+      } finally {
+        ctx.globalAlpha = 1;
+      }
       if (winChild) drawn.push({ host: child as HostCanvas, alpha });
     }
     paintTaskbarIntoScreen(ctx);
@@ -1765,7 +1781,7 @@ function paintScreenHost(host: HostCanvas) {
       });
     }
   } catch (err) {
-    hostPaintFailed("screen", err);
+    hostPaintFailed("screen", host, err);
   }
 }
 

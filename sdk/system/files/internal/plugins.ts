@@ -54,6 +54,9 @@ export interface PluginIo {
   readBlob(path: string): Promise<Blob | null>;
   readFork(path: string, name: string): Promise<Blob | null>;
   readHead(path: string, n?: number): Promise<Uint8Array | null>;
+  /** Whether the file is on another computer: it is told by its start alone,
+   *  and `readBlob` gives nothing of it. */
+  isFar?(path: string): Promise<boolean>;
 }
 
 /** One imported container becomes one writable record, including its xattrs. */
@@ -99,9 +102,11 @@ const PLUGINS: VfsPluginManifest[] = [
   {
     id: "classic-mac",
     // Folded records carry macType; raw suspects match by extension
-    // (.bin MacBinary, .sit/.hqx archives, raw HFS disk images).
+    // (.bin MacBinary, .sit/.hqx archives, raw HFS disk images); a Mac
+    // program on a disk without forks has no extension.
     claims: (entry) =>
       typeof entry.macType === "string" ||
+      (entry.type !== "folder" && !/\.(?=[^.]*[a-z])[a-z0-9]{1,8}$/i.test(entry.name ?? "")) ||
       entryHasExt(entry, ["bin", "sit", "hqx", "img", "dsk", "hfv"]),
     foldClaims: (name) => /\.bin$/i.test(name),
     module: () => import("./plugins/classic-mac/index.ts"),

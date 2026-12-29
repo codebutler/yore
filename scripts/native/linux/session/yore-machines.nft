@@ -1,0 +1,26 @@
+# What the machines (Machines, on the bridge yore-machines) may ask of this
+# computer: an address, names, whether it is there, and the shared folders where
+# the user has them so (yore-share-machines@.socket). Nothing else that listens
+# on it, though they are on a network of its own. Out to other networks they go
+# by NetworkManager's rules.
+table inet yore_machines
+delete table inet yore_machines
+table inet yore_machines {
+	chain before {
+		type filter hook prerouting priority raw; policy accept;
+		iifname != "yore-machines" accept
+		# One that asks for an address has none.
+		ip saddr 0.0.0.0 udp dport 67 accept
+		# What says it is from elsewhere is not a machine's.
+		fib saddr . iif oif missing drop
+	}
+	chain input {
+		type filter hook input priority filter - 1; policy accept;
+		iifname != "yore-machines" accept
+		ct state established,related accept
+		udp dport { 53, 67, 137, 138 } accept
+		tcp dport { 53, 139, 445 } accept
+		icmp type echo-request accept
+		drop
+	}
+}

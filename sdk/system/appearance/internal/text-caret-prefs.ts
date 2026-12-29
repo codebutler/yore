@@ -1,8 +1,9 @@
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import { parseTextCaretStyle, type TextCaretStyle } from "../../../platform/renderer/text-caret.ts";
 
 export type { TextCaretStyle };
-export const TEXT_CARET_STYLE_KEY = "yore.textCaretStyle";
+export const TEXT_CARET_STYLE_KEY = systemPreference("yore.textCaretStyle");
 
 /** The insertion caret in text fields and editors. Defaults to a block. */
 export function textCaretStyle(): TextCaretStyle {

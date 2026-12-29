@@ -90,9 +90,7 @@ describe("a reader on its own", () => {
     const me = testPerson();
     const core = createNewsCore(testNewsDeps({ person: me }));
     await core.start();
-    expect(core.followProblem("nonsense")).toBe(
-      "That doesn't look like a feed pubkey, follow link, or RSS URL.",
-    );
+    expect(core.followProblem("nonsense")).toBe("This is not a feed key, link or RSS address.");
     expect(core.followProblem(me.pubkey)).toBe("That's your own feed.");
     expect(core.followProblem("https://example.test/feed.xml")).toBeNull();
     expect(core.followProblem(`beacon:follow?k=${"a".repeat(64)}`)).toBeNull();
@@ -211,6 +209,46 @@ describe("two desktops in one room", () => {
     reader.stop();
   });
 
+  test("a person's name and posts come from the computer that proves to be theirs", async () => {
+    const room = testNewsRoom();
+    const reader = createNewsCore(testNewsDeps({ join: () => Promise.resolve(room.member("me")) }));
+    await reader.start();
+    await settle();
+    const ada = testPerson();
+    await reader.follow(ada.pubkey);
+    const asked: string[] = [];
+    const enter = (name: string, honest: boolean) => {
+      const member = room.member(name, honest);
+      member.onMessage("freq", (data) => {
+        asked.push(`${name} ${(data as { reqId: string }).reqId}`);
+      });
+      member.send("hello", { pubkey: ada.pubkey, screenName: name });
+      return member;
+    };
+    const other = enter("Other", false);
+    await settle();
+    expect(asked).toEqual([]);
+    expect(reader.summary().online).toBe(0);
+    expect(reader.summary().feeds.at(-1)?.title).toBe(ada.pubkey.slice(0, 8));
+    const own = enter("Ada", true);
+    await settle();
+    expect(asked).toEqual(["Ada req1"]);
+    expect(reader.summary().online).toBe(1);
+    expect(reader.summary().feeds.at(-1)?.title).toBe("Ada");
+    // The answer is the one of the computer that was asked.
+    const post = { ...(await ada.post("Mine", "Hello.", 1)) };
+    other.send("fresp", { reqId: "req1", events: [post] });
+    await settle();
+    expect(reader.headlines(ada.pubkey, "")).toEqual([]);
+    own.send("fresp", { reqId: "req1", events: [post] });
+    await settle();
+    expect(reader.headlines(ada.pubkey, "").map((h) => h.title)).toEqual(["Mine"]);
+    own.leave();
+    await settle();
+    expect(reader.summary().online).toBe(0);
+    reader.stop();
+  });
+
   test("a beacon: link follows its author and finds the post", async () => {
     const room = testNewsRoom();
     const ada = testPerson();
@@ -222,11 +260,17 @@ describe("two desktops in one room", () => {
     const reader = createNewsCore(testNewsDeps({ join: () => Promise.resolve(room.member("me")) }));
     await reader.start();
     await settle();
-    expect(await reader.openLink(`beacon:post?k=${ada.pubkey}&id=${id}`)).toEqual({
+    const link = `beacon:post?k=${ada.pubkey}&id=${id}`;
+    expect(reader.linkFollows(link)).toBe(ada.pubkey);
+    expect(reader.isFollowing(ada.pubkey)).toBe(false);
+    expect(await reader.openLink(link)).toEqual({
       post: id,
       feed: null,
     });
     expect(reader.isFollowing(ada.pubkey)).toBe(true);
+    expect(reader.linkFollows(link)).toBeNull();
+    expect(reader.linkFollows(`beacon:follow?k=${ada.pubkey}`)).toBeNull();
+    expect(reader.linkFollows(reader.feedLink())).toBeNull();
     expect(await reader.openLink("beacon:nothing")).toEqual({ post: null, feed: null });
     adaCore.stop();
     reader.stop();

@@ -5,10 +5,11 @@ import { CELL } from "./state.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { desktopWindowSystem, hasDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { snapEnabled } from "./window-snap-prefs.ts";
-import { viewport, viewportSafeArea, onViewportResize } from "../../../platform/viewport.ts";
+import { viewportSafeArea } from "../../../platform/viewport.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowFrameEvent } from "../../../platform/renderer/window-frame-contract.ts";
-import { installDesktopArea } from "../../../platform/desktop-area.ts";
+import { installDesktopArea, type DesktopRect } from "../../../platform/desktop-area.ts";
+import { isOnScreen, onScreensChange, primaryScreen, screenOf } from "../../../platform/screens.ts";
 import {
   windowEffects,
   type WindowWobbleGesture,
@@ -53,6 +54,8 @@ export function reserveStrut(value: Strut): () => void {
     onChrome();
   };
 }
+const sameRect = (a: DesktopRect, b: DesktopRect) =>
+  a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
 export interface WorkingArea {
   readonly top: number;
   readonly left: number;
@@ -61,17 +64,20 @@ export interface WorkingArea {
   readonly width: number;
   readonly height: number;
 }
-/** The viewport less the host's safe area (`viewportSafeArea()`: iOS's
- *  status bar, home indicator, notch) and every strut (the taskbar). A strut
- *  is measured from the safe area's edge, not the screen's. */
-export function workingArea(): WorkingArea {
-  const size = viewport();
+/** The room for windows on the screen `at` is on (the primary, when left
+ *  out), less the host's safe area (`viewportSafeArea()`: iOS's status bar,
+ *  home indicator, notch) and every strut. A strut is measured from the safe
+ *  area's edge, not the screen's; the struts are the taskbar's, and it is on
+ *  the primary screen. */
+export function workingArea(at?: DesktopRect): WorkingArea {
+  const primary = primaryScreen();
+  const screen = at ? screenOf(at) : primary;
   const safe = viewportSafeArea();
-  let top = safe.top,
-    left = safe.left,
-    right = size.width - safe.right,
-    bottom = size.height - safe.bottom;
-  for (const strut of struts) {
+  let top = screen.top + safe.top,
+    left = screen.left + safe.left,
+    right = screen.left + screen.width - safe.right,
+    bottom = screen.top + screen.height - safe.bottom;
+  for (const strut of sameRect(screen, primary) ? struts : []) {
     const px = typeof strut.size === "function" ? strut.size() : strut.size;
     if (strut.edge === "top") top += px;
     if (strut.edge === "bottom") bottom -= px;
@@ -89,7 +95,7 @@ export function workingArea(): WorkingArea {
  */
 export function maximizedRect(
   semanticWindow: Window,
-  wa: WorkingArea = workingArea(),
+  wa: WorkingArea = workingArea(semanticWindow.frame()),
 ): { left: number; top: number; width: number; height: number } {
   const edge = frameSystem(semanticWindow).frameEdge();
   return {
@@ -132,9 +138,18 @@ export function snapRectFor(
     )[region] ?? null
   );
 }
+const roomListeners = new Set<() => void>();
+/** Hears that the room for windows (`workingArea`) may be another. */
+export function onWorkingAreaChange(listener: () => void): () => void {
+  roomListeners.add(listener);
+  return () => {
+    roomListeners.delete(listener);
+  };
+}
 function onChrome(): void {
   clampAllWindows();
   reapplyMaximized();
+  for (const listener of roomListeners) listener();
 }
 
 /** A strut's `size` function now answers differently (the taskbar laid
@@ -213,34 +228,65 @@ export function clampToViewport(
   left: number,
   top: number,
 ): { left: number; top: number } {
-  const width = semanticWindow.frame().width || 200,
-    wa = workingArea();
+  const frame = semanticWindow.frame(),
+    width = frame.width || 200,
+    wa = workingArea({ left, top, width, height: frame.height || 100 });
   return {
     left: Math.max(wa.left - width + 50, Math.min(wa.right - 50, left)),
     top: Math.max(wa.top, Math.min(wa.bottom - 14, top)),
   };
 }
+/** The place nearest to a window's that shows all of it, or its top left
+ *  corner where the screen is smaller. */
+export function keepOnScreen(at: DesktopRect): { left: number; top: number } {
+  const wa = workingArea(at);
+  return {
+    left: Math.max(wa.left, Math.min(Math.max(wa.left, wa.right - (at.width || 200)), at.left)),
+    top: Math.max(wa.top, Math.min(Math.max(wa.top, wa.bottom - (at.height || 100)), at.top)),
+  };
+}
+/** Where a remembered place puts a window: there, unless its title bar is on
+ *  no screen any more (its monitor was unplugged). */
+export function rememberedPlace<T extends RememberedRect>(rect: T): T {
+  const { left, top, width, height } = rect;
+  if (typeof left !== "number" || typeof top !== "number") return rect;
+  const at = {
+    left,
+    top,
+    width: typeof width === "number" ? width : 200,
+    height: typeof height === "number" ? height : 100,
+  };
+  if (!hasRoom(workingArea()) || isOnScreen({ ...at, height: TITLE_REACH })) return rect;
+  return { ...rect, ...keepOnScreen(at) };
+}
+type RememberedRect = Pick<
+  ReturnType<ReturnType<typeof frameSystem>["authoredGeometry"]>,
+  "left" | "top" | "width" | "height"
+>;
+/** How much of a window's top must be in reach for the user to move it. */
+const TITLE_REACH = 20;
 function clampAllWindows(): void {
-  const wa = workingArea();
-  if (!hasRoom(wa)) return;
+  if (!hasRoom(workingArea())) return;
   for (const m of listSemanticWindows()) {
-    if (
-      frameSystem(m).frameState().minimized ||
-      frameSystem(m).frameState().maximized ||
-      windowAnimationState(m).snapRegion !== null
-    )
+    const { minimized, maximized } = frameSystem(m).frameState();
+    const { snapRegion, coversScreen } = windowAnimationState(m);
+    if (maximized || snapRegion !== null || coversScreen) continue;
+    if (minimized) {
+      const own = frameSystem(m).authoredGeometry();
+      const { left, top } = rememberedPlace(own);
+      if (left !== own.left || top !== own.top) frameSystem(m).setFrameGeometry({ left, top });
       continue;
+    }
     const f = m.frame(),
-      left = Math.max(wa.left, Math.min(Math.max(wa.left, wa.right - (f.width || 200)), f.left)),
-      top = Math.max(wa.top, Math.min(Math.max(wa.top, wa.bottom - (f.height || 100)), f.top));
+      { left, top } = keepOnScreen(f);
     if (left !== f.left || top !== f.top) m.setGeometry({ left, top });
   }
 }
 function reapplyMaximized(): void {
-  const wa = workingArea();
-  if (!hasRoom(wa)) return;
+  if (!hasRoom(workingArea())) return;
   for (const m of listSemanticWindows()) {
     if (frameSystem(m).frameState().minimized) continue;
+    const wa = workingArea(m.frame());
     if (frameSystem(m).frameState().maximized) m.setGeometry(maximizedRect(m, wa));
     const snapped = windowAnimationState(m).snapRegion;
     if (snapped) {
@@ -332,7 +378,7 @@ export function layout(): void {
 }
 export function init(): () => void {
   layout();
-  const stopResize = onViewportResize(() => {
+  const stopResize = onScreensChange(() => {
     onChrome();
     layout();
   });
@@ -346,8 +392,8 @@ export function init(): () => void {
 // Toolkit widgets that open or remember windows (DocumentLayout) place them
 // in the work area and store a maximized/snapped window at its normal frame.
 installDesktopArea({
-  workArea: () => {
-    const { left, top, width, height } = workingArea();
+  workArea: (at) => {
+    const { left, top, width, height } = workingArea(at);
     return { left, top, width, height };
   },
   normalFrame: (frameId) => {

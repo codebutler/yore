@@ -9,6 +9,8 @@
 // values out; the clock and the app lookup are injected. Headless,
 // bun-tested (version-groups.test.ts).
 
+import { timeText } from "../../time-format.ts";
+
 /** A version as the Files API lists it. */
 export interface VersionInput {
   vid: number;
@@ -105,6 +107,7 @@ export function dayLabel(ts: number, now: number, locale?: string): string {
 
 /** "2:10 PM". */
 export function timeLabel(ts: number, locale?: string): string {
+  if (locale === undefined) return timeText(ts);
   return new Date(ts).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
 }
 
@@ -148,6 +151,8 @@ export function appFace(app: string, lookup: (id: string) => AppFace | null): Ap
   const known = lookup(app);
   if (known) return known;
   if (app === "script") return { name: "Script", icon: "script" };
+  // real-file-history.ts: a file of the computer's own, which anyone may change.
+  if (app === "outside") return { name: "Another program", icon: "file" };
   if (app === "unknown") return { name: "Other", icon: "file" };
   return { name: app.charAt(0).toUpperCase() + app.slice(1), icon: "file" };
 }

@@ -137,14 +137,14 @@ real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks a
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from yorenix@f2aeaf5 on 2026-12-15
-(`ENGINE_ABI 15`, codebutler/yorenix#269/#271, Refs codebutler/pc#2562): adds
-`#260` kernel boot cmdline tunings (`rcupdate.rcu_expedited=1`,
-`mitigations=off`) in `runtime/boot.ts` (`DEFAULT_CMDLINE` and
-`buildNinePRootCmdline()`), building on the `15cdc8b4bd` 9P2000.L guest root
-runtime (`linuxroot` dev 16/IRQ 32, `nixstore` dev 17/IRQ 33,
-`runtime/ninep/port-server.ts`, `createLazyNixStore()`). Preserves pc's
-`noUncheckedIndexedAccess` guards across the synced runtime files.
+<!-- runtime-sync --> Engine synced from yorenix@618bf1c on 2026-12-23
+(`ENGINE_ABI 15`, codebutler/yorenix#272/#273/#276): the 9P server reads a file
+in parts (`vfs.openRead`), answers a read, a close or an `O_TRUNC` open that
+failed with the error instead of an empty file, and keeps a writer that could
+not be closed; a task that hands over to a new one is reaped; the compiled
+programs' cache keeps what was used last; a fork that overflows its capture
+buffer fails at once. The kernel and the images are unchanged. Merged over pc's
+`noUncheckedIndexedAccess` guards, which the synced files keep.
 
 <!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@67d0713 on 2026-06-21 — **full reproducible `.#wasm-initramfs` from the committed flake** (networking: udhcpc auto-config). The baked `/init` configures `eth0` via busybox `udhcpc` at boot (before the init handoff; both nix-system and busybox-only boots come up networked), and the initramfs ships the udhcpc lease script at `/usr/share/udhcpc/default.script` plus the NAK-case handler. This is the unmodified `nix build .#wasm-initramfs` output at that commit (~23 MB gzipped) — it includes all `extraBins` from the flake (Wayland dev binaries: wl-eyes, weston-flowers, wltest, waylandproxyd, wlclient, wlhandshake, wl-anim, plus GTK/pango/glib/galculator test bins). Reproducible from the committed nix-wasm flake with no hand-trimming. Verified: `net-spike.mjs` PASS (host→guest ping OK, guest→host ping OK, guest→host TCP OK) against vmlinux.wasm from net-spike-artifacts. Kernel unchanged.
 

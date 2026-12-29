@@ -33,6 +33,7 @@ import {
   restoreDrafts,
   type DocumentCfg,
 } from "../../sdk/system/documents/model.ts";
+import { saveBeforeClose } from "../../sdk/system/documents/saves.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -154,10 +155,10 @@ export function create(context: AppFactoryContext) {
     folderIcon: "px-paint-brush",
     draftBody: { type: "image", creator: "brush", body: "" },
     open: (p: string) => show(p),
-    beforeClose: async (win) => {
+    beforeClose: async (win, closing) => {
       const entry = getWindowInstance(win, brushWindowInstanceKey);
       if (!entry) return;
-      await entry.driver?.flushSave();
+      await saveBeforeClose(closing, () => entry.driver?.flushSave());
       if (entry.share && entry.shareMod) await shareStop(entry, entry.shareMod);
     },
     exporter: {
@@ -229,6 +230,8 @@ export function create(context: AppFactoryContext) {
       await shareStop(entry, mod);
       return;
     }
+    // The window of a picture Brush could not open does not show it.
+    if (entry.readOnly) return;
     const starting = beginSharingHost(entry);
     ownStartup(starting);
     const link = await starting;
@@ -286,15 +289,14 @@ export function create(context: AppFactoryContext) {
       await stopRetiringShare(entry, mod);
       return null;
     }
-    // Seed the shared board with the host's current artwork as the baseline
-    // image stroke so late joiners replay it first (snapshot() resolves the
-    // PNG data URL async now — the bitmap itself is captured at call time).
+    // Seed the shared board with the shared part of the host's current artwork
+    // as the baseline image stroke, so late joiners replay it first.
     const baseline = {
       strokeId: (await import("./strokes.ts")).newStrokeId(),
       tool: "image",
       color: "#ffffff",
       size: 1,
-      dataURL: entry.driver ? await entry.driver.snapshot() : undefined,
+      ...entry.driver?.boardSnapshot(),
     };
     if (isRetiring()) {
       await stopRetiringShare(entry, mod);
@@ -403,11 +405,10 @@ export function create(context: AppFactoryContext) {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = parseJoinParams(url);
-    if (!params) return;
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = await acceptInvite(url, "Brush");
+    if (!invite || invite === "declined") return;
+    await mountPeerWindow(invite);
   }
 
   let unbindSuspend: (() => void) | null = null;

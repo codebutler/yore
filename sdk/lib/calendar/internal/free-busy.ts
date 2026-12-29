@@ -1,4 +1,7 @@
-// One Calendar room per running app. Requests and answers are signed and targeted.
+// One Calendar room per running app. Requests and answers are signed and targeted,
+// and a request goes to, and is answered for, only a computer that has proven to
+// be the person's it is about: a peer id is what a computer calls itself.
+import { peerKeys, type PeerKeys } from "../../../net/peer-keys.ts";
 import { join, type Room, type RoomMessage } from "../../../net/rooms.ts";
 import { publicIdentity, sign, verify } from "../../../system/identity.ts";
 import { networkState } from "../../../system/yorenet.ts";
@@ -34,11 +37,17 @@ import {
 const debug = (...args: unknown[]) => {
   if (storage.get("yore.calendar.fbDebug") === "1") console.debug("[calendar-fb]", ...args);
 };
+/** How long somebody has to answer, and how long at least once they are asked:
+ *  a computer that has just come online first proves whose it is. */
+const ANSWER_MS = 8000;
+const REPLY_MS = 3000;
 const AUDIENCE_TOPIC = "yore.calendar.free-busy.audience";
 export type Answer = {
   status: "ok" | "refused" | "no-answer" | "cached";
   busy: Block[];
   fetchedAt?: number;
+  /** Why there is no answer, when that is known. */
+  why?: string;
 };
 const asWire = (value: unknown) => value as JsonValue;
 export function getAudience(): Audience {
@@ -81,6 +90,8 @@ function observeProtocolFailure(completion: Promise<void>, phase: string): void 
 export function createFreeBusy(opts: {
   getEvents: () => CalendarEventRecord[];
   audience?: () => Audience;
+  /** ANSWER_MS, unless a test cannot wait. */
+  answerMs?: number;
 }) {
   let room: Room | null = null;
   let joining: Promise<Room | null> | null = null;
@@ -89,8 +100,18 @@ export function createFreeBusy(opts: {
   let generation = 0;
   let offNetwork: (() => void) | null = null;
   let offAudience: (() => void) | null = null;
-  const peerByKey = new Map<string, string>();
-  const helloWaiters = new Map<string, Set<() => void>>();
+  let keys: PeerKeys | null = null;
+  /** Which key each peer says is its own. */
+  const said = new Map<string, string>();
+  const peersOf = (pubkey: string) =>
+    [...said].flatMap(([peer, key]) => (key === pubkey ? [peer] : []));
+  /** The peer that has proven to be `pubkey`'s. */
+  const provenPeer = (pubkey: string) =>
+    peersOf(pubkey).find((peer) => keys?.keyOf(peer) === pubkey) ?? null;
+  const wake = (pubkey: string | undefined) => {
+    if (pubkey !== undefined) for (const go of helloWaiters.get(pubkey) ?? []) go();
+  };
+  const helloWaiters = new Map<string, Set<(end?: boolean) => void>>();
   const seen = new Map<string, number>();
   const recent = new Map<string, number[]>();
   const globalRecent: number[] = [];
@@ -110,8 +131,9 @@ export function createFreeBusy(opts: {
     generation++;
     room?.leave();
     room = null;
-    peerByKey.clear();
-    for (const waiters of helloWaiters.values()) for (const wake of waiters) wake();
+    keys = null;
+    said.clear();
+    for (const waiters of helloWaiters.values()) for (const go of waiters) go(true);
   };
   const syncRoom = () => {
     if (!active) return;
@@ -134,6 +156,11 @@ export function createFreeBusy(opts: {
         return null;
       }
       room = joined;
+      const proofs = peerKeys(joined);
+      keys = proofs;
+      proofs.onChange((peer) => {
+        wake(said.get(peer));
+      });
       const identity = await publicIdentity();
       const hello = joined.channel("hello");
       const fb = joined.channel("fb");
@@ -151,15 +178,17 @@ export function createFreeBusy(opts: {
           debug("hello rejected", message.from, "bad signature");
           return;
         }
-        peerByKey.set(parsed.pubkey, parsed.peerId);
-        for (const wake of helloWaiters.get(parsed.pubkey) ?? []) wake();
+        if (keys !== proofs) return;
+        said.set(message.from, parsed.pubkey);
+        proofs.ask(message.from, parsed.pubkey);
+        wake(parsed.pubkey);
         debug("hello accepted", parsed.pubkey, parsed.peerId);
       };
       hello.onMessage((message) => {
         observeProtocolFailure(receiveHello(message), "hello");
       });
       joined.onLeave((peer) => {
-        for (const [key, id] of peerByKey) if (id === peer) peerByKey.delete(key);
+        said.delete(peer);
       });
       const receiveFreeBusy = async (message: RoomMessage): Promise<void> => {
         const request = parseRequest(message.data);
@@ -189,6 +218,15 @@ export function createFreeBusy(opts: {
           });
           debug("request decision", request.id, decision.action, decision.reason);
           if (decision.action === "drop") return;
+          // What anyone may see needs no proof of who asks.
+          const mayAnswer = () =>
+            policy() === requestPolicy &&
+            (requestPolicy === "anyone" || proofs.keyOf(message.from) === request.from);
+          if (requestPolicy !== "anyone") await proofs.proves(message.from, request.from);
+          if (!mayAnswer()) {
+            debug("request dropped: unproven, or the audience changed", request.id, message.from);
+            return;
+          }
           const answer: Omit<Reply, "sig"> = {
             v: 1,
             type: "reply",
@@ -205,7 +243,8 @@ export function createFreeBusy(opts: {
                 : [],
             ts: Date.now(),
           };
-          fb.send(asWire({ ...answer, sig: await sign(replyBytes(answer)) }), request.peerId);
+          const signed = asWire({ ...answer, sig: await sign(replyBytes(answer)) });
+          if (mayAnswer()) fb.send(signed, message.from);
           return;
         }
         const reply = parseReply(message.data);
@@ -276,18 +315,34 @@ export function createFreeBusy(opts: {
     pending.clear();
   }
   function waitForPeer(pubkey: string, deadline: number): Promise<string | null> {
-    const known = peerByKey.get(pubkey);
+    const known = provenPeer(pubkey);
     if (known) return Promise.resolve(known);
     return new Promise((resolve) => {
-      const waiters = helloWaiters.get(pubkey) ?? new Set<() => void>();
+      const waiters = helloWaiters.get(pubkey) ?? new Set<(end?: boolean) => void>();
       helloWaiters.set(pubkey, waiters);
-      const finish = () => {
+      const finish = (end = false) => {
+        // A computer that only says it is theirs is not enough.
+        const peer = provenPeer(pubkey);
+        if ((!peer && !end) || !waiters.delete(finish)) return;
         clearTimeout(timer);
-        waiters.delete(finish);
         if (!waiters.size) helloWaiters.delete(pubkey);
-        resolve(peerByKey.get(pubkey) ?? null);
+        resolve(peer);
       };
-      const timer = setTimeout(finish, Math.max(0, deadline - Date.now()));
+      const timer = setTimeout(
+        () => {
+          // One that is there still has the time a proof takes: then it is
+          // asked, or it is known why not.
+          const proofs = keys;
+          if (!proofs) {
+            finish(true);
+            return;
+          }
+          void Promise.all(peersOf(pubkey).map((peer) => proofs.proves(peer, pubkey))).then(() => {
+            finish(true);
+          });
+        },
+        Math.max(0, deadline - Date.now()),
+      );
       waiters.add(finish);
     });
   }
@@ -301,9 +356,15 @@ export function createFreeBusy(opts: {
     if (!targets.length) return result;
     start = Math.floor(start / QUARTER_MS) * QUARTER_MS;
     end = Math.ceil(end / QUARTER_MS) * QUARTER_MS;
-    const deadline = Date.now() + 8000;
+    const deadline = Date.now() + (opts.answerMs ?? ANSWER_MS);
     const fallback = (pubkey: string) =>
-      cachedAnswer(pubkey, start, end) ?? { status: "no-answer" as const, busy: [] };
+      cachedAnswer(pubkey, start, end) ?? {
+        status: "no-answer" as const,
+        busy: [],
+        why: peersOf(pubkey)
+          .map((peer) => keys?.unproven(peer, pubkey))
+          .find(Boolean),
+      };
     askingCount++;
     try {
       const joined = await ensureRoom(true);
@@ -313,7 +374,7 @@ export function createFreeBusy(opts: {
       await Promise.all(
         targets.map(async (pubkey) => {
           const peerId = await waitForPeer(pubkey, deadline);
-          if (!peerId || Date.now() >= deadline) {
+          if (!peerId) {
             result[pubkey] = fallback(pubkey);
             return;
           }
@@ -342,7 +403,9 @@ export function createFreeBusy(opts: {
             }),
           );
           try {
-            channel.send(asWire({ ...request, sig: await sign(requestBytes(request)) }), peerId);
+            const signed = asWire({ ...request, sig: await sign(requestBytes(request)) });
+            if (keys?.keyOf(peerId) !== pubkey) throw new Error("its computer is gone");
+            channel.send(signed, peerId);
           } catch (error) {
             pending.delete(id);
             debug("request send failed", id, error);
@@ -358,7 +421,7 @@ export function createFreeBusy(opts: {
                 item.resolve(fallback(pubkey));
               }
             },
-            Math.max(0, deadline - Date.now()),
+            Math.max(REPLY_MS, deadline - Date.now()),
           );
           result[pubkey] = await answer;
           clearTimeout(timeout);

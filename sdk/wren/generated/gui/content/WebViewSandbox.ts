@@ -15,9 +15,9 @@ export const WebViewSandbox = defineValue("WebViewSandbox", {
     forms: t.optional(t.bool),
   },
   fieldDocs: {
-    scripts: "The page may run scripts.",
+    scripts: "The page may run scripts, in an origin of its own.",
     sameOrigin:
-      "The page keeps its own origin, so it can read its own storage and its document can be reached (`postMessage`); off, it is a unique origin.",
+      "A page that runs no scripts has the desktop's origin, so its links are reported (`onLink`). With `scripts` it does nothing: a page that runs scripts always has an origin of its own.",
     forms: "The page may submit forms (reported through `onForm`).",
   },
   record: { keys: ["scripts", "sameOrigin", "forms"], required: [] },

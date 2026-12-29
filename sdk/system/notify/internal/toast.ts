@@ -3,6 +3,7 @@ import { desktopEnvironment } from "../../environment/internal/ui-environment.ts
 import {
   Box,
   Button,
+  Icon,
   accentColor as accent,
   dangerColor as danger,
   foregroundColor as fg,
@@ -11,15 +12,16 @@ import {
   rgbColor as rgb,
   Text,
 } from "../../../gui/toolkit.ts";
-import type { Dispose } from "../../../gui/widget-kernel.ts";
+import { Surface } from "../../../gui/floating.ts";
+import type { GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 
-let container: Box | null = null;
-let unmountContainer: Dispose | null = null;
+let container: Surface | null = null;
 let toastCount = 0;
 
-function ensureContainer(): Box {
+function ensureContainer(): Surface {
   if (container) return container;
-  container = new Box()
+  // A Surface: on a canvas desktop only windows and surfaces take presses.
+  container = new Surface({ shadow: false })
     .fixed()
     .right(12)
     .bottom(44)
@@ -28,9 +30,7 @@ function ensureContainer(): Box {
     .gap(8)
     .items("end")
     .pointerEvents("none");
-  const mounted = desktopEnvironment().mount(container);
-  unmountContainer = mounted.dispose.bind(mounted);
-  return container;
+  return container.open(desktopEnvironment());
 }
 
 export function actionRow(
@@ -60,9 +60,33 @@ export function actionRow(
 
 export type NotificationCloseReason = 1 | 2 | 3;
 
+/** A picture beside a notice: an icon, or the shape of one that takes the
+ *  text's colour. */
+export type ToastPicture = GlyphSpec | { readonly mask: string };
+
+/** A place for a picture, `size` pixels each way; none while it has none. */
+function frame(size: number) {
+  const slot = new Box().flexNone().hidden();
+  let shown: Box | Icon | null = null;
+  return {
+    slot,
+    show(picture: ToastPicture) {
+      const before = shown;
+      shown =
+        typeof picture === "object" && "mask" in picture
+          ? new Box().w(size).h(size).mask(picture.mask)
+          : new Icon(picture, { box: size, icon: size });
+      slot.replaceChildren([shown]).hidden(false);
+      before?.dispose();
+    },
+  };
+}
+
 export function buildToast(
   opts: {
     title?: string;
+    /** Who says it, above everything else. */
+    from?: { readonly name: string; readonly icon: ToastPicture | null };
     tone?: "critical";
     onClose?: (reason: NotificationCloseReason) => void;
     onClick?: () => void;
@@ -71,6 +95,10 @@ export function buildToast(
   toast: Box;
   body: Text;
   dismiss: (reason: NotificationCloseReason) => void;
+  /** The sender's icon, once it is there. */
+  icon: (picture: ToastPicture) => void;
+  /** A picture beside the text, once it is there. */
+  picture: (picture: ToastPicture) => void;
 } {
   const host = ensureContainer();
   const toast = new Box()
@@ -92,10 +120,28 @@ export function buildToast(
     .motion(["opacity", "transform"], 150);
   // The native toast title was a block-level div. Keep that geometry here;
   // Bold is inline by default because most app copy composes it into a line.
-  if (opts.title)
-    toast.child(new Text(opts.title).style("bold").display("block").mB(2).foreground(accent()));
+  const words = opts.from ? new Box().grow().minW(0) : toast;
+  const mark = frame(16);
+  const beside = frame(48);
+  if (opts.from) {
+    mark.show(opts.from.icon ?? "px-app");
+    toast
+      .child(
+        new Box()
+          .flexRow()
+          .items("center")
+          .gap(6)
+          .mB(4)
+          .foreground(fg(0.65))
+          .children([mark.slot, new Text(opts.from.name).minW(0).nowrap().ellipsis()]),
+      )
+      .child(new Box().flexRow().items("start").gap(10).children([beside.slot, words]));
+  }
+  // A program's one title may be its name.
+  if (opts.title && opts.title !== opts.from?.name)
+    words.child(new Text(opts.title).style("bold").display("block").mB(2).foreground(accent()));
   const body = new Text().style("inline").preWrap();
-  toast.child(body);
+  words.child(body);
   host.child(toast);
   toastCount++;
 
@@ -109,9 +155,7 @@ export function buildToast(
       toast.dispose();
       toastCount--;
       if (toastCount === 0 && container) {
-        unmountContainer?.();
-        unmountContainer = null;
-        container.dispose();
+        container.close();
         container = null;
       }
     }, 200);
@@ -122,5 +166,15 @@ export function buildToast(
     dismiss(2);
   });
   toast.own(desktopEnvironment().services.scheduler.frame(() => toast.opacity(1).translate(0, 0)));
-  return { toast, body, dismiss };
+  return {
+    toast,
+    body,
+    dismiss,
+    icon(picture) {
+      if (!dismissed) mark.show(picture);
+    },
+    picture(picture) {
+      if (!dismissed) beside.show(picture);
+    },
+  };
 }

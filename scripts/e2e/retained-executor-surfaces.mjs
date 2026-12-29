@@ -58,7 +58,7 @@ try {
       if (await vfs.stat("/Home/Library/executor/Mac/TeachText").catch(() => null)) break;
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    await executor.openFile("/Home/Library/executor/Mac/TeachText");
+    await executor.openFile({ path: "/Home/Library/executor/Mac/TeachText" });
   }, mode);
 
   const canvases = page.locator('.yore-window[app="executor"] canvas:visible');

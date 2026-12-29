@@ -260,8 +260,9 @@ export async function handleSocks5Connection(
     })();
 
     await Promise.race([pumpClient, upstreamClosed]);
+    // What came from upstream goes to the client first
+    await writeChain;
     closed = true;
-    await writeChain.catch(() => {});
     await closeAll();
   } catch {
     await closeAll();
@@ -277,6 +278,7 @@ export function serveSocks5Tcp(
   return registerService({
     port,
     label: "SOCKS5 proxy",
+    service: "socks5",
     onConnection(conn: TcpConn) {
       void handleSocks5Connection(conn, connect).catch((err: unknown) => {
         console.warn("socks5: connection failed:", err);

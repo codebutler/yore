@@ -1,6 +1,7 @@
 // Native build tooling only: builds the native host's WebRTC library,
 // libyore-rtc.dylib — libdatachannel with Mbed TLS (no OpenSSL, no media, no
-// WebSocket) and the Rust event-queue shim in sdk/platform/native/yore-native/src/rtc.rs.
+// WebSocket), the Rust event-queue shim in sdk/platform/native/yore-native/src/rtc.rs
+// and the C++ beside it that says which certificate a connection was shown.
 // Sources are the exact commits vendor/libdatachannel/manifest.json pins,
 // fetched into an external cache (never this checkout); runtime never
 // downloads anything.
@@ -27,9 +28,14 @@ const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const manifestPath = join(repository, "vendor/libdatachannel/manifest.json");
 const crateDirectory = join(repository, "sdk/platform/native/yore-native");
 const crateManifestPath = join(crateDirectory, "Cargo.toml");
-const shimInputs = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/rtc.rs"].map((name) =>
-  join(crateDirectory, name),
-);
+const shimInputs = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "src/lib.rs",
+  "src/rtc.rs",
+  "src/rtc_shown.cmake",
+  "src/rtc_shown.cpp",
+].map((name) => join(crateDirectory, name));
 /** @import {SpawnSyncOptions} from "node:child_process" */
 /** @param {string | NodeJS.ArrayBufferView} bytes */
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -195,6 +201,8 @@ export function buildRtcArchives({ cache, fetch = false, target = "macos", sourc
     // Mbed TLS this build installed is found under its prefix too.
     ...(platform.cmake.length ? [`-DCMAKE_FIND_ROOT_PATH=${prefix}`] : []),
   ];
+  // JOBS bounds the compilers at once, as in the other native builds.
+  const jobs = process.env.JOBS ? ["-j", process.env.JOBS] : [];
   const mbedtls = join(build, "mbedtls");
   run("cmake", [
     "-S",
@@ -206,7 +214,7 @@ export function buildRtcArchives({ cache, fetch = false, target = "macos", sourc
     "-DENABLE_PROGRAMS=OFF",
     "-Wno-deprecated",
   ]);
-  run("ninja", ["-C", mbedtls, "install"], { stdio: ["ignore", "ignore", 2] });
+  run("ninja", ["-C", mbedtls, ...jobs, "install"], { stdio: ["ignore", "ignore", 2] });
   const datachannel = join(build, "libdatachannel");
   run("cmake", [
     "-S",
@@ -215,9 +223,11 @@ export function buildRtcArchives({ cache, fetch = false, target = "macos", sourc
     datachannel,
     ...common,
     ...pin.libdatachannelOptions,
+    // Adds yrtc_shown_certificate beside the C interface.
+    `-DCMAKE_PROJECT_libdatachannel_INCLUDE=${join(crateDirectory, "src/rtc_shown.cmake")}`,
     "-Wno-deprecated",
   ]);
-  run("ninja", ["-C", datachannel], { stdio: ["ignore", "ignore", 2] });
+  run("ninja", ["-C", datachannel, ...jobs], { stdio: ["ignore", "ignore", 2] });
   return [
     join(datachannel, "libdatachannel.a"),
     join(datachannel, "deps/libjuice/libjuice.a"),

@@ -39,6 +39,6 @@ test("prepareMedia rejects an oversized A/V attachment", async () => {
 
 test("prepareMedia rejects an unsupported type", async () => {
   const doc = new Blob([new Uint8Array([1])], { type: "application/pdf" });
-  expect(prepareMedia(doc)).rejects.toThrow(/unsupported media type/);
+  expect(prepareMedia(doc)).rejects.toThrow(/not a picture, a video or a sound/);
   await Promise.resolve();
 });

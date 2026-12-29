@@ -155,17 +155,31 @@ export function liveWriteSizes(): Array<{ path: string; size: number }> {
 /** Persist / load surface used by createWriter — vfs/index wires real I/O. */
 export interface OpenWriteStore {
   load(): Promise<{ parts: Blob[]; mime?: string } | null>;
-  save(parts: Blob[], meta: { mime?: string; size: number; versioning: boolean }): Promise<void>;
+  /** Returns the parts as they are kept there, when a later `save` that names
+   *  those stores them no second time. */
+  save(
+    parts: Blob[],
+    meta: { mime?: string; size: number; versioning: boolean },
+  ): Promise<readonly Blob[] | undefined>;
+  /** Throws where there is no room for this many bytes. Asked for what is
+   *  written and not saved yet: saving it would only fail when the file is
+   *  closed, and Linux drops that error. */
+  room?(bytes: number): Promise<void>;
 }
+
+/** How much may be written before room is asked for again. */
+const ROOM_STEP = 256 * 1024;
 
 export async function createWriter(
   path: string,
   store: OpenWriteStore,
   opts: OpenWriteOpts = {},
   registry: LiveWriterRegistry = defaultLiveWriterRegistry(),
+  /** Saved once, whole, when it is closed: the file cannot be changed later. */
+  once = false,
 ): Promise<FileWriter> {
   const versioning = opts.versioning === true;
-  const deferPersistence = opts.deferPersistence === true;
+  const deferPersistence = opts.deferPersistence === true || once;
   let mime = opts.mime;
   let parts: Blob[] = [];
   let closed = false;
@@ -182,21 +196,33 @@ export async function createWriter(
   }
 
   let length = partsByteLength(parts);
+  /** How much is saved, and how much more there was room for when asked. */
+  let saved = opts.append ? length : 0;
+  let cleared = 0;
   const persist = async () => {
     const savingParts = parts.slice();
     const savingRevision = revision;
     const size = length;
-    await store.save(savingParts, {
+    const stored = await store.save(savingParts, {
       mime,
       size,
       versioning,
     });
+    // Those it has go on in place of what was given. Parts may have come, or been
+    // cut, while they were stored.
+    if (stored?.length === savingParts.length)
+      stored.forEach((part, at) => {
+        if (parts[at] === savingParts[at] && part.size === savingParts[at]?.size) parts[at] = part;
+      });
     if (revision === savingRevision) dirty = false;
+    saved = size;
+    cleared = 0;
   };
 
   // Empty truncate/create should still leave a zero-byte file so resume
   // and stat see a stable path (POSIX open(O_CREAT|O_TRUNC) behavior).
-  if (!opts.append) await persist();
+  if (once) dirty = true;
+  else if (!opts.append) await persist();
 
   const guard = () => {
     if (closed) throw new Error("EBADF: writer is closed");
@@ -223,7 +249,19 @@ export async function createWriter(
    *  it had, so its size stays the file's. */
   // `apply` changes the parts (and `length`) in place and returns how to put
   // them back, so an append stays O(1) instead of copying every part.
-  const change = (apply: () => () => void): Promise<void> => {
+  const change = (apply: () => () => void, more = 0): Promise<void> => {
+    if (deferPersistence && store.room && more > 0) {
+      return inTurn(async () => {
+        const unsaved = length + more - saved;
+        if (unsaved > cleared) {
+          await store.room?.(unsaved);
+          cleared = unsaved + ROOM_STEP;
+        }
+        apply();
+        revision += 1;
+        dirty = true;
+      });
+    }
     if (deferPersistence) {
       apply();
       revision += 1;
@@ -264,7 +302,7 @@ export async function createWriter(
           parts.length = count;
           length -= chunk.size;
         };
-      });
+      }, chunk.size);
     },
     async truncate(size: number) {
       guard();
@@ -281,7 +319,7 @@ export async function createWriter(
     },
     async flush() {
       guard();
-      await persistIfDirty();
+      if (!once) await persistIfDirty();
     },
     async close() {
       if (closed) return;
@@ -298,7 +336,8 @@ export async function createWriter(
       if (closed) return;
       closed = true;
       try {
-        await persistIfDirty();
+        // Part of a file that is made once would be taken for all of it.
+        if (!once) await persistIfDirty();
       } catch (error) {
         closed = false;
         throw error;

@@ -1,3 +1,4 @@
+import { taken } from "./skia-atlas-fixture.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 // Output damage, Task 4: every root brings its own image up to date off
@@ -22,6 +23,11 @@ import { SkiaWindowEffects } from "./skia-window-effects.ts";
 import { holdWindowPresentation } from "../window-work.ts";
 import { themePalette } from "../theme-palette.ts";
 import { NO_DAMAGE, WINDOW_PICTURE_GUTTER, type OutputDamage } from "./output-damage.ts";
+import {
+  outputDamageTotals,
+  resetOutputDamageDebug,
+  setOutputDamageDebug,
+} from "./output-damage-debug.ts";
 import type { Rect } from "./types.ts";
 import {
   BLIT_SKIPPED,
@@ -996,11 +1002,10 @@ test("a display list that re-records across an atlas snapshot damages the icons 
   });
   expect(tree.blitPlanKind()).toBe("list");
   expect(requireFixture(atlas, "Expected fixture value").dirty).toBe(true);
-  // The page snapshots before its owners hear of it (the inline snapshot a
-  // draw takes once additions are quiet; the timer notifies later).
+  // The page snapshots before its owners hear of it.
   const variant = cache.atlasVariant(asset, 16, 16, 1);
   const before = cache.atlasVersion(variant);
-  expect(requireFixture(atlas, "Expected fixture value").sprite(asset, true)).not.toBeNull();
+  expect(taken(requireFixture(atlas, "Expected fixture value")).sprite(asset)).not.toBeNull();
   // Not vacuous: the list presented now drew the icon from its mask.
   expect(cache.atlasVersion(variant)).toBeGreaterThan(before);
   const iconBox = tree.rect(icon.id);
@@ -1089,7 +1094,9 @@ test("an atlas snapshot between two icons' draws in one record damages the next 
     draw(id, canvas, rect, color);
     if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
+      expect(
+        taken(page).sprite(requireFixture(assets[1], "Expected fixture value")),
+      ).not.toBeNull();
     }
   };
   const check = (text: string) => {
@@ -1188,7 +1195,9 @@ test("an atlas snapshot between two icons' draws in one window record re-records
     draw(id, canvas, rect, color);
     if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
+      expect(
+        taken(page).sprite(requireFixture(assets[1], "Expected fixture value")),
+      ).not.toBeNull();
     }
   };
   // Whole records (no cull) the painter makes.
@@ -1292,7 +1301,9 @@ test("an atlas snapshot during a partial window repaint re-records the whole win
     draw(id, canvas, rect, color);
     if (armed && id === requireFixture(first, "Expected fixture value").id) {
       armed = false;
-      expect(page.sprite(requireFixture(assets[1], "Expected fixture value"), true)).not.toBeNull();
+      expect(
+        taken(page).sprite(requireFixture(assets[1], "Expected fixture value")),
+      ).not.toBeNull();
     }
   };
   // Whole records (no cull) the painter makes.
@@ -1322,4 +1333,68 @@ test("an atlas snapshot during a partial window repaint re-records the whole win
   tree.invalidate();
   frame();
   expect(maxDelta(ours, pixels(target.surface))).toBe(0);
+});
+
+// Icons that arrive are drawn from their masks until the atlas has them. A
+// frame that took its time used to take the atlas between two of a bar's
+// icons: the ones before stayed as they were, and a whole picture of the same
+// moment had them all from the atlas.
+test("every icon of a frame is drawn from the atlas the frame began with", async () => {
+  const assets = ["a", "b"].map((name) => `img/icons/pixelarticons/one-atlas-${name}.svg`);
+  const svg = new TextEncoder().encode(
+    '<svg viewBox="0 0 24 24"><path d="M2 2h4v2h2v2h2v2h2v2h-2v2h-2v2H8v2H6v2H2z"/><path d="M14 4h8v4h-8z"/></svg>',
+  );
+  const target = targetFor(300, 80, {
+    assets: { read: () => promiseFrom(() => svg) },
+    reducedMotion: false,
+    clock: { now: () => performance.now() },
+  });
+  const renderer = new SkiaWidgetRenderer();
+  const button = new Text("Accessories").w(80);
+  const root = new Box()
+    .flow("row")
+    .w(300)
+    .h(32)
+    .background(Color.rgb(230, 230, 236))
+    .children([...assets.map((asset) => new Box().w(16).h(16).flexNone().mask(asset)), button]);
+  const mounted = root.mount(renderer, { ...target, left: 0, top: 20 });
+  disposers.push(() => {
+    mounted.dispose();
+  });
+  const tree = renderer.tree(root.id);
+  tree.visible = true;
+  const frame = (age?: number) => {
+    mounted.flush();
+    tree.flush();
+    return renderer.drawSurface(target, [tree], undefined, age ? { bufferAge: age } : {});
+  };
+  const pages = () => assets.map((asset) => tree.masks.cache.atlas(asset, 16, 16, 1));
+  for (let i = 0; i < 100 && !pages().every(Boolean); i++) {
+    frame();
+    await Bun.sleep(2);
+  }
+  const page = requireFixture(pages()[0], "the icons' atlas");
+  expect(page).toBe(requireFixture(pages()[1], "the icons' atlas"));
+  frame();
+  // As the taskbar's while one of its buttons slides in: drawn anew each time.
+  button.motion(["width"], 5000, "linear").w(140);
+  frame();
+  expect(tree.blitPlanKind()).toBe("direct");
+  expect(page.dirty).toBe(true);
+  // The frame takes its time: the atlas is due before the second icon is drawn.
+  const draw = tree.masks.draw.bind(tree.masks);
+  tree.masks.draw = (id, canvas, rect, color) => {
+    draw(id, canvas, rect, color);
+    const due = performance.now() + 220;
+    while (performance.now() < due);
+    tree.masks.draw = draw;
+  };
+  setOutputDamageDebug({ verify: true });
+  try {
+    button.text("Accessories!");
+    frame(1);
+    expect(outputDamageTotals()).toEqual({ verified: 1, mismatches: 0 });
+  } finally {
+    resetOutputDamageDebug();
+  }
 });

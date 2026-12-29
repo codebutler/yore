@@ -316,3 +316,27 @@ describe("createWriter", () => {
     }
   });
 });
+
+test("a file that is made once is saved whole, when it is closed", async () => {
+  const saved: string[] = [];
+  const store: OpenWriteStore = {
+    load: () => Promise.resolve(null),
+    async save(parts) {
+      saved.push(await new Blob(parts).text());
+    },
+  };
+  const write = (path: string) => createWriter(path, store, {}, new Map(), true);
+  const writer = await write("/a");
+  await writer.write(new Blob(["one "]));
+  await writer.flush();
+  await writer.write(new Blob(["two"]));
+  expect(saved).toEqual([]);
+  await writer.close();
+  await (await write("/b")).close(); // an empty one is a file too
+  expect(saved).toEqual(["one two", ""]);
+  // Given up, it is not sent: a part would be taken for the file.
+  const given = await write("/c");
+  await given.write(new Blob(["part"]));
+  await given.abort();
+  expect(saved).toHaveLength(2);
+});

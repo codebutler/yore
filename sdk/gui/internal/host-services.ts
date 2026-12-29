@@ -45,6 +45,9 @@ export interface WindowHost {
    *  sheet or modal leaves through its presentation — and dispose it once
    *  it has gone. Absent: closing a window disposes it at once. */
   close?(win: Window): void | Promise<void>;
+  /** A shown window closes itself, until `over` settles: its Unload handlers
+   *  run first, which may take their time, and `close` comes after them. */
+  leaving?(win: Window, over: Promise<unknown>): void;
   /** Bring a window it already shows back (un-hidden, restored, in front),
    *  the way the desktop shows one. Absent: the window is made visible. */
   show?(win: Window): void;

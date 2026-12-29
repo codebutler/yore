@@ -17,7 +17,7 @@ import { propertyAt } from "../../../std/record.ts";
 // persisted or mounted.
 
 import type { PackageStatus } from "./status.ts";
-import type { FilesManifest } from "./files-install.ts";
+import type { FilesManifest, FilesStoreKind } from "./files-install.ts";
 
 export type PackageKind =
   | { kind?: "files" }
@@ -55,7 +55,7 @@ export type PackageKind =
  *   commit-back to this file, no redeploy (issue #297).
  * @property {"files"} [kind]    Omitted = a normal .iso disc. "files" = a
  *   manifest of individual upstream files (no mirroring) installed into the
- *   browser Cache API — see sdk/system/packages/internal/files-install.js. Butler's LLM
+ *   store of its `keptIn` (the browser Cache API, or a folder) — see sdk/system/packages/internal/files-install.js. Butler's LLM
  *   model packages are this kind.
  * @property {() => Promise<{ default: FilesManifest }>} [manifest]
  *   Lazy thunk to the generated per-file manifest (files kind only) —
@@ -80,7 +80,12 @@ export type PackageEntry = PackageKind & {
   volumeName?: string;
   icon?: string;
   channel?: boolean;
+  /** Useful with no app that asks for it: a disc to browse in Filer. */
+  alone?: boolean;
   manifest?: () => Promise<{ default: FilesManifest }>;
+  /** The kind of store a "files" package is for ("cache" when absent): a
+   *  computer whose store is another does not offer it. */
+  keptIn?: FilesStoreKind;
   /** Use the buffered installer for images with their own delivery lifecycle. */
   bufferedInstall?: boolean;
   preflight?: (entry: PackageEntry & { minEngine?: number }) => Promise<void>;
@@ -151,7 +156,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     status: async (version) => (await import("./linux-debian-channel.ts")).debianStatus(version),
     makeOffline: async () => (await import("./linux-debian-package.ts")).makeDebianOffline(),
     remove: async () => (await import("./linux-debian-package.ts")).removeDebian(),
-    removalNote: "This deletes the cached image, system changes, and Linux home folder.",
+    removalNote: "Your Linux home folder and installed packages will be lost.",
     channel: true,
     bytes: 0,
     version: "0",
@@ -175,8 +180,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     status: async (version) => (await import("./champagne-root.ts")).champagneRootStatus(version),
     makeOffline: async () => (await import("./champagne-root.ts")).makeChampagneRootOffline(),
     remove: async () => (await import("./champagne-root.ts")).removeChampagneRoot(),
-    removalNote:
-      "This deletes the downloaded system. Documents and settings made in Champagne stay in its folder.",
+    removalNote: "Your documents and settings stay.",
     channel: true,
     bytes: 0,
     version: "0",
@@ -184,6 +188,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   sample: {
     pkgId: "sample",
     title: "Sample Disc",
+    alone: true,
     isoName: "sample.iso",
     url: "https://pc-previews.eric-c6b.workers.dev/packages/sample/1.iso",
     bytes: 59392,
@@ -1961,7 +1966,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   // first publish (the "not yet published" state, same as the atlas overlays).
   // The Machines app offers them from the running VM's "Insert CD" indicator
   // (apps/machines/tools-discs.ts): fetched on first insert via
-  // ensurePackageBlob, then hot-inserted into the guest's optical drive.
+  // ensurePackageFile, then hot-inserted into the guest's optical drive.
   //   - virtio-win: Red Hat's signed VirtIO Windows drivers (qxl / virtio-net /
   //     virtio-blk). The older ARCHIVE line (0.1.173) is mirrored — it still
   //     carries XP/2000-era drivers, matching the TCG-on-wasm guest ceiling.
@@ -2067,6 +2072,68 @@ const PACKAGES: Record<string, PackageEntry> = {
     bytes: 5068202910,
     version: 1,
     manifest: () => import("./manifests/butler-qwen3.5-9b.ts"),
+  },
+  // The same models for a computer that runs them with a program of its own
+  // (sdk/platform/native/linux/language-models/): one GGUF file each.
+  "butler-gguf-qwen3-0.6b": {
+    pkgId: "butler-gguf-qwen3-0.6b",
+    title: "Butler Model — Qwen 3 0.6B",
+    kind: "files",
+    keptIn: "folder",
+    icon: "px-robot",
+    bytes: 396705472,
+    version: 1,
+    manifest: () => import("./manifests/butler-gguf-qwen3-0.6b.ts"),
+  },
+  "butler-gguf-llama-3.2-1b": {
+    pkgId: "butler-gguf-llama-3.2-1b",
+    title: "Butler Model — Llama 3.2 1B",
+    kind: "files",
+    keptIn: "folder",
+    icon: "px-robot",
+    bytes: 807694464,
+    version: 1,
+    manifest: () => import("./manifests/butler-gguf-llama-3.2-1b.ts"),
+  },
+  "butler-gguf-llama-3.2-3b": {
+    pkgId: "butler-gguf-llama-3.2-3b",
+    title: "Butler Model — Llama 3.2 3B",
+    kind: "files",
+    keptIn: "folder",
+    icon: "px-robot",
+    bytes: 2019377696,
+    version: 1,
+    manifest: () => import("./manifests/butler-gguf-llama-3.2-3b.ts"),
+  },
+  "butler-gguf-qwen2.5-3b": {
+    pkgId: "butler-gguf-qwen2.5-3b",
+    title: "Butler Model — Qwen 2.5 3B",
+    kind: "files",
+    keptIn: "folder",
+    icon: "px-robot",
+    bytes: 2104932768,
+    version: 1,
+    manifest: () => import("./manifests/butler-gguf-qwen2.5-3b.ts"),
+  },
+  "butler-gguf-qwen3.5-4b": {
+    pkgId: "butler-gguf-qwen3.5-4b",
+    title: "Butler Model — Qwen 3.5 4B",
+    kind: "files",
+    keptIn: "folder",
+    icon: "px-robot",
+    bytes: 2740937888,
+    version: 1,
+    manifest: () => import("./manifests/butler-gguf-qwen3.5-4b.ts"),
+  },
+  "butler-gguf-qwen3.5-9b": {
+    pkgId: "butler-gguf-qwen3.5-9b",
+    title: "Butler Model — Qwen 3.5 9B",
+    kind: "files",
+    keptIn: "folder",
+    icon: "px-robot",
+    bytes: 5680522464,
+    version: 1,
+    manifest: () => import("./manifests/butler-gguf-qwen3.5-9b.ts"),
   },
 };
 

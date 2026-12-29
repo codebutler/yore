@@ -187,7 +187,6 @@ describe("changed-file dependency graph selection (synthetic repo)", () => {
         "tsconfig.gui.nodom.json",
         "jsconfig.json",
         "patches/example.patch",
-        ".github/workflows/ci.yml",
         "scripts/test-preload.js",
         "scripts/test-selection.mjs",
       ]) {
@@ -226,7 +225,7 @@ describe("changed-file dependency graph selection (synthetic repo)", () => {
   });
 });
 
-describe("repository integration & ci.yml wiring", () => {
+describe("repository integration", () => {
   const pkg = z
     .object({ scripts: z.object({ test: z.string() }) })
     .parse(JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")));
@@ -274,7 +273,7 @@ describe("repository integration & ci.yml wiring", () => {
       repoIndex,
     );
     expect(e2eRes.full).toBe(false);
-    expect(e2eRes.selected).toContain("scripts/e2e/check-guest-filter.test.js");
+    expect(e2eRes.selected).toContain("scripts/workflows.test.mjs");
 
     const lintRes = selectAffectedTests(suiteArgs, [".oxlintrc.json"], REPO_ROOT, repoIndex);
     expect(lintRes.full).toBe(false);
@@ -303,41 +302,5 @@ describe("repository integration & ci.yml wiring", () => {
     );
     expect(blogRes.full).toBe(false);
     expect(blogRes.selected).toEqual([]);
-  });
-
-  test("ci.yml fetches PR changed files safely and passes CI_CHANGED_FILES_PATH to test", () => {
-    const workflowSchema = z.object({
-      jobs: z.object({
-        checks: z.object({
-          steps: z.array(
-            z.object({
-              id: z.string().optional(),
-              name: z.string().optional(),
-              if: z.string().optional(),
-              "continue-on-error": z.boolean().optional(),
-              env: z.record(z.string(), z.string()).optional(),
-              run: z.string().optional(),
-            }),
-          ),
-        }),
-      }),
-    });
-    const workflow = workflowSchema.parse(
-      Bun.YAML.parse(readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8")),
-    );
-    const steps = workflow.jobs.checks.steps;
-    const fetchIdx = steps.findIndex((s) => s.id === "changed-files");
-    const installIdx = steps.findIndex((s) => s.run?.includes("bun install"));
-    const testStep = steps.find((s) => s.name === "test");
-
-    expect(fetchIdx).toBeGreaterThan(-1);
-    expect(installIdx).toBeGreaterThan(fetchIdx);
-    const fetchStep = steps[fetchIdx];
-    expect(fetchStep?.["continue-on-error"]).toBe(true);
-    expect(fetchStep?.if).toContain("pull_request_target");
-    expect(fetchStep?.run).toContain(">= 3000");
-    expect(fetchStep?.run).toContain("previous_filename");
-    expect(testStep?.env?.CI_CHANGED_FILES_PATH).toContain("steps.changed-files.outcome");
-    expect(testStep?.env?.GITHUB_TOKEN).toBeUndefined();
   });
 });

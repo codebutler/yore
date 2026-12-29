@@ -49,6 +49,7 @@ import { networkState, noteActivity } from "../system/yorenet.ts";
 import { toExternalLink } from "../system/urls.ts";
 import { now } from "../std/time.ts";
 import type { JsonValue } from "../std/json-value.ts";
+import { peerKeys } from "./peer-keys.ts";
 import { join } from "./rooms.ts";
 import { createNewsCore, type NewsCore, type NewsRoom } from "./yorenews/internal/core.ts";
 import { databaseStorage } from "./yorenews/internal/store.ts";
@@ -122,6 +123,8 @@ export interface NewsArticle {
   readonly feed: string;
   /** Its title. */
   readonly title: string;
+  /** The name of who posted it, or of the RSS feed. */
+  readonly author: string;
   /** Who posted it and when, in full. */
   readonly byline: string;
   /** Whether the user posted it. */
@@ -192,6 +195,7 @@ function feedsFile() {
 
 async function joinRoom(): Promise<NewsRoom> {
   const room = await join(ROOM, { app: APP_ID });
+  const keys = peerKeys(room);
   return {
     send: (channel, data: JsonValue, to) => {
       room.channel(channel).send(data, to);
@@ -206,6 +210,13 @@ async function joinRoom(): Promise<NewsRoom> {
     },
     onLeave: (handler) => {
       room.onLeave(handler);
+    },
+    askKey: (peer, pubkey) => {
+      keys.ask(peer, pubkey);
+    },
+    keyOf: (peer) => keys.keyOf(peer),
+    onKey: (handler) => {
+      keys.onChange(handler);
     },
     leave: () => {
       room.leave();

@@ -2235,7 +2235,7 @@ export function mountAtlasEngine(
     if (annotations.length >= MAX_ANNOTATIONS) {
       // The drawing is not kept: say so rather than drop it unseen.
       void alertDialog(
-        `This trip already has the most annotations it can hold (${String(MAX_ANNOTATIONS)}).`,
+        `A trip can have ${String(MAX_ANNOTATIONS)} annotations. Delete one to add another.`,
         { title: "Annotate", parent: window },
       );
       return;
@@ -2963,8 +2963,8 @@ export function mountAtlasEngine(
         if (loaded.fallback) adoptShown(loaded.fallback);
         state.message.set(
           loaded.error instanceof RetiredDiscError
-            ? "That edition's disc is out of date. Update it in Layers."
-            : "Could not load that edition.",
+            ? "This map is out of date. Update it in Layers."
+            : "Couldn’t load this map.",
         );
         return null;
       }
@@ -2977,7 +2977,7 @@ export function mountAtlasEngine(
     } catch (err) {
       if (isDisposed() || superseded()) return null;
       console.warn("atlas: edition load failed", err);
-      state.message.set("Could not load that edition.");
+      state.message.set("Couldn’t load this map.");
       return null;
     }
   }

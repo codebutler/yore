@@ -3,14 +3,18 @@
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { desktopWorkArea } from "../../../platform/desktop-area.ts";
 import {
+  EDGE_MARGIN,
   SLIDE_MS,
   Z_BANDS,
   fitFloating,
   floatingArea,
+  largestIn,
   slideFrom,
   type Bounds,
   type Placement,
+  type Viewport,
   type ZBand,
+  boundsRect,
 } from "../floating-layer.ts";
 import { Widget, px } from "./widget.ts";
 import { Listeners } from "../listeners.ts";
@@ -23,6 +27,11 @@ export interface PopoverOptions {
   readonly boundary?: Bounds;
   /** Whether Escape dismisses this panel. False lets an owning interaction handle it. */
   readonly dismissOnEscape?: boolean;
+  /** Whose the keys are while it is open. `popover` (the default): its own,
+   *  as a form's or a menu's. `opener`: they go on to the widget that has the
+   *  focus, which keeps it and drives the popover: suggestions for what is
+   *  typed, a hint. */
+  readonly keyboard?: "popover" | "opener";
   /** What it shows. */
   readonly content: Widget;
   /** Which side of the anchor it opens on ("bottom-start" by default). */
@@ -76,7 +85,7 @@ export class Popover extends Widget {
       .opacity(0)
       .inert()
       .child(options.content)
-      .interactions({ outsidePress: true })
+      .interactions({ outsidePress: true, keysWithOpener: options.keyboard === "opener" })
       .onOutsidePressEvent((event) => {
         if (options.trigger && event.targetWidgets.includes(options.trigger.id)) {
           return;
@@ -152,9 +161,9 @@ export class Popover extends Widget {
     // The area it may lie in, in its own coordinates (`floatingArea`). A
     // host that names one (a standalone app's popup) has already kept it
     // off the desktop's struts; otherwise the work area does.
-    const area = floatingArea(this, environment);
+    const area = floatingArea(this, environment, anchor);
     const hosted = environment.services.geometry.floatingArea?.(this) != null;
-    const workArea = hosted ? null : desktopWorkArea();
+    const workArea = hosted ? null : desktopWorkArea(boundsRect(anchor));
     const pane =
       this.#options.boundary ??
       (workArea && {
@@ -171,10 +180,17 @@ export class Popover extends Widget {
       right: clampX(pane.right),
       bottom: clampY(pane.bottom),
     };
-    const roomH = Math.max(1, boundary ? boundary.bottom - boundary.top - 8 : area.height - 16);
-    this.maxW(
-      Math.max(1, boundary ? boundary.right - boundary.left - 8 : area.width - 16),
-    ).scrollY();
+    const margin = boundary ? 4 : EDGE_MARGIN;
+    const room: Viewport = boundary
+      ? {
+          width: boundary.right - boundary.left,
+          height: boundary.bottom - boundary.top,
+          ...(area.most ? { most: area.most } : {}),
+        }
+      : area;
+    const largest = largestIn(room, margin);
+    const roomH = Math.max(1, largest.height);
+    this.maxW(Math.max(1, largest.width)).scrollY();
     // A cap from the last placement stays while this one measures (lifting
     // it would lay the popover out at full height in between).
     if (!this.#capped) this.maxH(roomH);
@@ -197,10 +213,8 @@ export class Popover extends Widget {
       outer.width,
       natural,
       this.#options.placement ?? "bottom-start",
-      boundary
-        ? { width: boundary.right - boundary.left, height: boundary.bottom - boundary.top }
-        : area,
-      boundary ? 4 : undefined,
+      room,
+      margin,
     );
     // Taller than the room on the side it opens: capped there, it scrolls,
     // rather than covering its anchor.

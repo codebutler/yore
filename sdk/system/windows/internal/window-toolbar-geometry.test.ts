@@ -78,7 +78,7 @@ function launch(
     size: () => win.frame(),
     observeSize: () => () => {},
     microtask: () => {},
-    viewport: () => ({ width: 800, height: 600 }),
+    screen: () => ({ left: 0, top: 0, width: 800, height: 600 }),
     nextPosition: () => ({ left: 40, top: 40 }),
     geometryKey: () => "notes",
     appWindowPlaces: () => [],

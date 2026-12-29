@@ -5,6 +5,8 @@
 // book (book.ts) holds what a program asks for on top: the views, the
 // editor's fields and the save/delete rules.
 
+import type { ClockText } from "../../../system/time-format/internal/clock-text.ts";
+import type { PublishState } from "../../calendar.ts";
 import type { Answer } from "./free-busy.ts";
 import type { Attendee, CalendarEventRecord, CalendarFolder } from "./store.ts";
 
@@ -32,6 +34,8 @@ export interface CoreFolder extends CalendarFolder {
 /** The engine under a book. */
 export interface CalendarCore {
   now(): number;
+  /** Writes the times a book shows, as its reader reads them. */
+  readonly text: Pick<ClockText, "timeText" | "dateTimeText">;
   me(): Promise<CoreIdentity>;
   /** Every event shown (a conflict's chosen version), with its calendar. */
   events(): CalendarEventRecord[];
@@ -77,7 +81,7 @@ export interface CalendarCore {
   shareWith(id: string, pubkeys: string[]): Promise<void>;
   stopSharing(id: string): Promise<void>;
   leave(id: string, trash: boolean): Promise<void>;
-  publishState(): { fileSharing: boolean; sharedFolders: number };
+  publishState(): Omit<PublishState, "shared">;
   published(id: string): { path: string; shared: boolean } | null;
   publish(id: string, busyOnly: boolean, notes: boolean): Promise<string>;
   stopPublishing(id: string): Promise<void>;

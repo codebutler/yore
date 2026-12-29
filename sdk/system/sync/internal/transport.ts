@@ -10,6 +10,7 @@ import type {
   SyncOptions,
   SyncShare,
 } from "../../sync.ts";
+import type { PathSyncState } from "./status.ts";
 
 export interface SyncWorkerTransport {
   shares(): Promise<SyncShare[]>;
@@ -18,10 +19,12 @@ export interface SyncWorkerTransport {
   invite(id: string, options?: SyncInviteOptions): Promise<string>;
   leaveShare(id: string, options?: SyncCaller): Promise<void>;
   setSharePaused(id: string, paused: boolean): Promise<void>;
+  answer(id: string, question: string, answer: string): Promise<void>;
+  moveShare(id: string, folder: string): Promise<void>;
   setShareOfflineRelay(id: string, enabled: boolean): Promise<void>;
   devices(): Promise<SyncDevice[]>;
   joinFromDevice(deviceId: string, roomId: string, options?: SyncOptions): Promise<SyncShare>;
-  pathState(path: string): string;
+  pathState(path: string): PathSyncState;
 }
 
 let transport: SyncWorkerTransport | null = null;

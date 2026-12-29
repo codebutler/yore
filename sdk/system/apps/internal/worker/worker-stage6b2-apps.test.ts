@@ -610,7 +610,7 @@ function createDesktop(vfs: MemoryDocVfs, richState: RichTextMockState) {
     },
     close: async (win) => {
       const cfg = windowDocs.get(win);
-      if (cfg?.beforeClose) await cfg.beforeClose(win);
+      if (cfg?.beforeClose) await cfg.beforeClose(win, { discards: false });
       for (const cb of Array.from(beforeCloseByWindow.get(win) ?? [])) cb();
       windowSystem(win).applyFrameState({ closed: true, visible: false, active: false });
       win.dispose();
@@ -845,7 +845,7 @@ test("apps/page runs in a real worker: RichTextEditor protocol, declared sync ve
       }),
     ).toEqual({ type: "rich-text-paste", verdict: { insertText: "mail:ada@yore" } });
 
-    // 3. Declared link-click policy consumes internal scheme synchronously & dispatches via urls.dispatchUrl.
+    // 3. Declared link-click policy consumes internal scheme synchronously & dispatches via urls.openLinkUrl.
     expect(
       desktop.renderer.emit({ type: "rich-text-link", id: editor.id, href: "slide:demo" }),
     ).toEqual({ type: "consume" });

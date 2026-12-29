@@ -28,6 +28,7 @@ function fixture(overrides: Partial<StartMenuDependencies> = {}) {
     openEntry: () => {},
     lockScreen: () => {},
     showLogOffDialog: () => {},
+    canShutDown: () => false,
     openRunDialog: () => {},
     onMetaTap: () => () => {},
     onOpened: () => {},
@@ -131,6 +132,21 @@ function key(value: string): KeyInput {
     consume() {},
   };
 }
+
+test("the open Start menu keeps every key from what is behind it", async () => {
+  const owner = fixture();
+  await owner.menu.toggleStartMenu();
+  await settle();
+  for (const name of ["Backspace", "ArrowLeft", "z", "Delete"])
+    expect(`${name} ${owner.keyboard.dispatch(key(name)).nativeDefault}`).toBe(`${name} suppress`);
+  expect(owner.keyboard.dispatch(key("Escape")).nativeDefault).toBe("suppress");
+  await settle();
+  expect(owner.keyboard.dispatch({ ...key("Backspace"), code: "again" }).nativeDefault).toBe(
+    "allow",
+  );
+  owner.menu.dispose();
+  owner.environment.dispose();
+});
 
 test("keyboard Run retains its native completion through reentrant menu disposal", async () => {
   let rejectOperation = (_error: unknown): void => {

@@ -39,7 +39,10 @@ cannot get the text any other way.
 
 That covers these two kinds of program, not everything that reads a script. Buzz
 has a Scripts folder of its own and loads what is in it by itself, so it never
-came through either function. It is the next one to get the question.
+came through either function and had to be taught to ask. It starts with the
+desktop, though, and nobody wants five questions at breakfast. Scripts it does
+not know wait instead: the Console says how many, and the question comes when
+you tick one.
 
 The tests are written as a table of doors, each run against a real Wren VM. The
 table is the part worth keeping: a new way in is one more row.
@@ -89,6 +92,22 @@ its own button, and it should not be what you get for closing a window.
 
 All of Yore's permission questions about programs are drawn by one function, so
 the change was made once and "Allow scripts to control Mail?" got it too.
+
+## Links and curtains
+
+A link is a door too. An address like `page:join?…` can sit on a page, in a chat
+message or in a note, and following it used to do the thing it named: join the
+document, connect to the host, follow the feed. Going through every kind of
+address the desktop answers gave one rule. A link may open a window and fill it
+in; the button in the window is still yours to press. Where there is nothing to
+fill in, as with a shared folder, the link asks, and the answer Enter gives is
+no. The same address can also hide in an ordinary web address, so one that names
+another site first says which site, and which app it would open.
+
+Screen savers were the odd case. One made in Wrench asked its question at the
+moment it started, which is the moment it covers the screen. It is asked now
+when you tick or preview it in Settings. When the desktop goes idle nobody is
+there to ask, so a saver without an answer is passed over and another one plays.
 
 ## What I would keep
 

@@ -14,6 +14,7 @@ import { vfsAppDataFolder, vfsFolder } from "../../sdk/system/files/internal/vfs
 // A fake console session: the real one starts a libretro core in a worker.
 const calls: string[] = [];
 const session = {
+  core: "fceumm",
   pause: () => calls.push("pause"),
   resume: () => calls.push("resume"),
   reset: () => calls.push("reset"),
@@ -22,7 +23,9 @@ const session = {
   loadState: (n: number) => calls.push("load" + String(n)),
   dispose: () => fixturePromise(() => {}),
 };
-let launchOverride: ((canvas: Canvas, options: RetroLaunch) => Promise<RetroSession>) | null = null;
+let launchOverride:
+  | ((canvas: Canvas, options: RetroLaunch) => Promise<RetroSession | null>)
+  | null = null;
 const launches: RetroLaunch[] = [];
 const registration1 = mock.module("../../sdk/lib/retro.ts", () => ({
   startRetro: (canvas: Canvas, options: RetroLaunch) => {

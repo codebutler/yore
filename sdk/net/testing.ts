@@ -1192,6 +1192,7 @@ export class FakeBlogger {
    * import "net/microblog" for Microblog
    * var blog = Microblog.open()
    * var grace = FakeNet.microblog.person("Grace")
+   * blog.setFollowing(grace.pubkey, true)
    * var id = grace.post("Oops")
    * grace.deleteNote(id)
    * System.print(blog.note(id)) //> null

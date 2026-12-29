@@ -6,6 +6,7 @@
 //
 // Guarded localStorage access keeps this importable headless (no throw at load).
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import {
   CUSTOM_PROVIDER_ID,
   DEFAULT_PROVIDER_ID,
@@ -36,9 +37,9 @@ export const WAN_LAN6_PREFIX_LEN = 64;
 /** Public resolver that guest DNS is forwarded to over Wisp UDP. */
 export const WAN_DNS_UPSTREAM = "1.1.1.1";
 
-const WAN_STORE_KEY = "yore.vnet.wan";
+const WAN_STORE_KEY = systemPreference("yore.vnet.wan");
 /** Set once the "Connect to the Internet?" prompt has been shown (consent.ts). */
-export const UPLINK_OFFERED_KEY = "yore.vnet.uplinkOffered";
+export const UPLINK_OFFERED_KEY = systemPreference("yore.vnet.uplinkOffered");
 
 export interface WanPrefs {
   enabled: boolean;

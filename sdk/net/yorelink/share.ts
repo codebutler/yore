@@ -32,21 +32,21 @@ import {
   Style,
   Text,
 } from "../../gui/toolkit.ts";
+import type { LinkParticipant } from "./internal/session-link.ts";
 
-// A collab session participant, as reported by y-session's onStatusChange
-// (sdk/net/yorelink/doc.ts's `participants()`).
-interface Participant {
-  name: string;
-  role: string;
-  isSelf: boolean;
-}
+const UNPROVEN_TIP = "This may be somebody else.";
 
 /** One session's collab info window: open, toggle, hide, update, close. */
 export interface ShareInfo {
   open(): Promise<void>;
   toggle(): Promise<void>;
   hide(): void;
-  update(s?: { participants?: Participant[]; state?: string; hostName?: string }): void;
+  update(s?: {
+    participants?: readonly LinkParticipant[];
+    state?: string;
+    hostName?: string;
+    hostProblem?: string;
+  }): void;
   close(): void;
   readonly isOpen: boolean;
 }
@@ -75,9 +75,10 @@ export function makeShareInfo({
   let headingEl: Box | null = null;
   let shown = false;
   let opening = false;
-  let participants: Participant[] = [];
+  let participants: readonly LinkParticipant[] = [];
   let state = role === "host" ? "connected" : "connecting";
   let hostName = "";
+  let hostProblem = "";
   let parentUnsub: (() => void) | null = null; // child-of-parentWin: tear down when it closes
 
   // The heading reflects live connection state (so it changes when the
@@ -85,9 +86,9 @@ export function makeShareInfo({
   function renderHeading() {
     if (!headingEl) return;
     let text;
-    if (role === "host") text = "Anyone with the link can join while you’re collaborating.";
+    if (role === "host") text = "Anyone with the link can join.";
     else if (state === "connecting") text = "Connecting to the host…";
-    else if (state === "disconnected") text = "Disconnected — the host left.";
+    else if (state === "disconnected") text = hostProblem || "Disconnected — the host left.";
     else text = hostName ? `Hosted by ${hostName} ✓` : "Connected.";
     const heading = new Text().text(text).size(13).lineHeight(1.3);
     if (role !== "host" && state === "connecting") {
@@ -120,6 +121,10 @@ export function makeShareInfo({
           .child(new Text(p.name).style("inline").growAuto().nowrap().ellipsis());
         if (p.role === "host") row.child(badge("host"));
         if (p.isSelf) row.child(badge("you"));
+        if (p.unproven)
+          row.child(
+            badge(p.unproven).foreground(warning()).border(warning(0.5)).tooltip(UNPROVEN_TIP),
+          );
         return row;
       }),
     );
@@ -266,8 +271,9 @@ export function makeShareInfo({
       if (shown) hide();
       else await open();
     },
-    update(s: { participants?: Participant[]; state?: string; hostName?: string } = {}) {
+    update(s = {}) {
       participants = s.participants || [];
+      hostProblem = s.hostProblem ?? "";
       if (s.state) state = s.state;
       if (s.hostName !== undefined) hostName = s.hostName;
       renderHeading();

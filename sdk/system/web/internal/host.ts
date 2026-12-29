@@ -21,22 +21,61 @@ import {
   KIND_POST,
   MAX_BYTES,
   PROTOCOL_VERSION,
+  type WebReqBody,
   type WebReqPayload,
   type WebResp,
   type WebPageEntry,
 } from "../protocol.ts";
-import { findByPeerId } from "../../neighbors/internal/lobby.ts";
 import { getActions, type NetWebActions } from "./lobby.ts";
 import { startHostRendezvous, stopHostRendezvous } from "./rendezvous.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import { publicRoot, getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { ensurePublicIndex } from "./ensure-public.ts";
 import { renderWebDocument } from "../document.ts";
+import { isPage, pageText } from "../pages.ts";
 import { renderPage } from "../render.ts";
 import { logRequest } from "../request-log.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
 import { postDebug, verifyPost, type PostSignature } from "../post-signature.ts";
 import { kvGet } from "../storage.ts";
+import { throughLink } from "../../files/links.ts";
+import { webSiteTransport } from "./transport.ts";
+
+/** How many requests of one visitor, and of all, are answered at a time. The
+ *  others are told to come back: pages with scripts are made one by one. */
+const VISITOR_REQUESTS = 4;
+const ALL_REQUESTS = 32;
+/** How long a visitor's path may be, and what their request says besides it. */
+const PATH_LENGTH = 2000;
+const FIELDS_LENGTH = 256 * 1024;
+
+const KINDS: readonly unknown[] = [KIND_INFO, KIND_HEAD, KIND_GET, KIND_POST];
+
+/** How long the names and values of a form or a query are together; endless for
+ *  what is neither. */
+function fieldsLength(fields: unknown): number {
+  if (fields === undefined || fields === null) return 0;
+  if (typeof fields !== "object") return Infinity;
+  let length = 0;
+  for (const [name, value] of Object.entries(fields)) {
+    if (typeof value !== "string") return Infinity;
+    length += name.length + value.length;
+  }
+  return length;
+}
+
+/** Whether a visitor's request is one, and no longer than a request is. */
+function isRequest(payload: WebReqPayload): boolean {
+  const { reqId, kind, path, query, body }: Partial<Record<keyof WebReqBody | "reqId", unknown>> =
+    payload;
+  return (
+    typeof reqId === "string" &&
+    reqId.length <= 200 &&
+    KINDS.includes(kind) &&
+    (kind === KIND_INFO || (typeof path === "string" && path.length <= PATH_LENGTH)) &&
+    fieldsLength(query) + fieldsLength(body) <= FIELDS_LENGTH
+  );
+}
 
 let started = false;
 /** One-shot heal so Serving-on never answers ENOENT for an empty Public. */
@@ -65,6 +104,7 @@ interface FileEntry {
   name: string;
   path: string;
   body?: unknown;
+  size?: number;
 }
 
 export function start() {
@@ -91,9 +131,28 @@ export function stop() {
   stopHostRendezvous();
 }
 
-/** Run a local request directly without going through the lobby room. */
+/** Run a local request directly without going through the lobby room: here, or
+ *  in the process that serves the site. */
 export function serveLocal(payload: WebReqPayload | null | undefined): Promise<WebResp> {
-  return serve(payload);
+  return webSiteTransport()?.serve(payload) ?? serve(payload);
+}
+
+/** The visitors who wait for an answer, once for each request. */
+const waiting: string[] = [];
+
+/** `serve` for a visitor, unless they or all of them ask for too much at once. */
+async function serveVisitor(payload: WebReqPayload, peer: string): Promise<WebResp> {
+  if (
+    waiting.length >= ALL_REQUESTS ||
+    waiting.filter((each) => each === peer).length >= VISITOR_REQUESTS
+  )
+    return { ok: false, error: "EBUSY" };
+  waiting.push(peer);
+  try {
+    return await serve(payload);
+  } finally {
+    waiting.splice(waiting.indexOf(peer), 1);
+  }
 }
 
 // Core request logic — returns a response object. Shared by the wire
@@ -163,15 +222,23 @@ export async function handleRequestOn(
 ) {
   const reqId = payload && payload.reqId;
   if (!reqId) return;
-  // A real neighbor, not this computer viewing its own site.
+  if (typeof peerId === "string" && !isRequest(payload)) {
+    // Not in the log of requests, which would keep whatever it is.
+    const id: unknown = reqId;
+    if (typeof id === "string" && id.length <= 200)
+      actions.sendResp({ ok: false, error: "EINVAL", v: PROTOCOL_VERSION, reqId }, peerId);
+    return;
+  }
+  // A visitor, not this computer viewing its own site. Whoever comes proves
+  // nothing in this room, so the visit is noted under nobody's name or key: a
+  // peer id says nothing of who has the same one elsewhere.
   if (typeof peerId === "string" && getServingEnabledSync()) {
-    const known = findByPeerId(peerId);
-    noteSharingRequest("web", peerId, known?.hostname ?? "", known?.pubkey ?? "");
+    noteSharingRequest("web", peerId, "", "");
   }
   const t0 = performance.now();
   let resp: WebResp;
   try {
-    resp = await serve(payload);
+    resp = await (typeof peerId === "string" ? serveVisitor(payload, peerId) : serve(payload));
   } catch (e) {
     console.warn("[net-web/host] handler threw:", e);
     resp = { ok: false, error: "EINTERNAL" };
@@ -222,12 +289,10 @@ async function listPages(dir: string): Promise<WebPageEntry[]> {
   } catch {
     return [];
   }
-  return entries
-    .filter((e) => e.type === "webpage" || e.type === "note")
-    .map((e) => ({
-      name: e.name,
-      path: e.path.slice(publicRoot().length),
-    }));
+  return entries.filter(isPage).map((e) => ({
+    name: e.name,
+    path: e.path.slice(publicRoot().length),
+  }));
 }
 
 // Recognized index filenames, in priority order — html before md is a
@@ -248,9 +313,7 @@ async function folderIndex(fullDir: string): Promise<string | null> {
   } catch {
     return null;
   }
-  const pages = entries
-    .filter((e) => e.type === "webpage" || e.type === "note")
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const pages = entries.filter(isPage).sort((a, b) => a.name.localeCompare(b.name));
   for (const name of INDEX_NAMES) {
     const hit = pages.find((e) => e.name.toLowerCase() === name);
     if (hit) return hit.path;
@@ -308,15 +371,17 @@ async function servePage(
       return { ok: false, error: "ENOENT" };
     }
   }
-  if (!rec || (rec.type !== "webpage" && rec.type !== "note"))
-    return { ok: false, error: "ENOENT" };
+  if (!rec || !isPage(rec)) return { ok: false, error: "ENOENT" };
+  // What a link leads to was not published.
+  if (await throughLink(full, publicRoot())) return { ok: false, error: "ENOENT" };
 
   const rel = full.slice(publicRoot().length) || "/";
   if (reqCtx.method === "HEAD") {
     const { hostname } = await getWebIdentity();
     return { ok: true, data: { type: "webpage", name: rec.name, path: rel, body: "", hostname } };
   }
-  const body = typeof rec.body === "string" ? rec.body : "";
+  if ((rec.size ?? 0) > MAX_BYTES) return { ok: false, error: "ETOOBIG" };
+  const body = await pageText(rec);
   let rendered: string;
   try {
     rendered = await renderPage(body, { path: rel, ...reqCtx });

@@ -121,13 +121,6 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     )
     .child(progressLabel);
   placeholderLoading.child(progressBar);
-  placeholderLoading.child(
-    new Text("Freeware games distributed with ScummVM")
-      .style("inline")
-      .mT(10)
-      .size(14)
-      .opacity(0.5),
-  );
   const placeholderError = decoratePlaceholder(new Box())
     .absolute()
     .inset(0)
@@ -148,7 +141,7 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
         .letterSpacing(0.14)
         .foreground(hex("#e8a33d"))
         .textShadow(rgb(0, 0, 0, 0.7), 0, 2, 0),
-      new Text("Failed to start — see console.").style("inline").size(16).opacity(0.85),
+      new Text("Couldn’t start").style("inline").size(16).opacity(0.85),
     ]);
   stage.children([placeholderEmpty, placeholderLoading, placeholderError]);
   container.child(stage);

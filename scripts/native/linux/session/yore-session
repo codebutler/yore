@@ -1,0 +1,209 @@
+#!/bin/sh
+# Yore as a login session (/usr/share/wayland-sessions/yore.desktop): the
+# environment every program of it starts with, and the desktop, started again
+# when it asks to be (Restart) or fails. Leaves when the user logs off.
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Yore XDG_SESSION_DESKTOP=yore
+# GTK_USE_PORTAL: GTK 3 and Firefox pick files and learn dark mode through Yore.
+export MOZ_ENABLE_WAYLAND=1 GTK_USE_PORTAL=1 GTK_CSD=0 QT_WAYLAND_DISABLE_WINDOWDECORATION=0
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}" SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-wayland,x11}"
+export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}" _JAVA_AWT_WM_NONREPARENTING=1
+export PATH="$HOME/.local/bin:$PATH"
+
+# A login manager starts a session with no more than PAM's environment.
+[ -n "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+[ -n "$DBUS_SESSION_BUS_ADDRESS" ] || [ ! -S "$XDG_RUNTIME_DIR/bus" ] ||
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then
+  exec dbus-run-session -- "$0" "$@"
+fi
+
+# A computer under test keeps to a relay of its own (sdk/system/yorenet/internal/
+# relays.ts). It is set for the user's services (~/.config/environment.d), and
+# each program joins YoreNet for itself.
+if [ -z "$YORE_NET_TEST_RELAY" ] && [ -S "$XDG_RUNTIME_DIR/systemd/private" ]; then
+  relay=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^YORE_NET_TEST_RELAY=//p')
+  [ -z "$relay" ] || export YORE_NET_TEST_RELAY="$relay"
+fi
+
+# Where Flatpak's programs are (their Start menu entries, icons and types). Its
+# own script says so to login shells, and a login manager starts none.
+[ ! -r /etc/profile.d/flatpak.sh ] || . /etc/profile.d/flatpak.sh
+
+# The keyboard of the computer, unless the user or the login screen set one.
+if [ -z "$XKB_DEFAULT_LAYOUT" ]; then
+  keyboard=$("${YORE_LOGIN_KEYBOARD:-/usr/lib/yore/login-keyboard}" 2>/dev/null)
+  line() { printf '%s\n' "$keyboard" | sed -n "$1p"; }
+  if [ -n "$keyboard" ]; then
+    XKB_DEFAULT_LAYOUT=$(line 1) XKB_DEFAULT_VARIANT=$(line 2)
+    XKB_DEFAULT_MODEL=$(line 3) XKB_DEFAULT_OPTIONS=$(line 4)
+    export XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
+  fi
+fi
+
+# The computer's language and formats (systemd-localed), or the user's own in the
+# first file. The login manager has them from when it started, which may be before
+# they were changed; one that asks at each login (GDM) said so.
+if [ -z "$GDM_LANG" ]; then
+  for file in "${XDG_CONFIG_HOME:-$HOME/.config}/locale.conf" "${YORE_LOCALE:-/etc/locale.conf}" /etc/default/locale; do
+    [ -r "$file" ] || continue
+    said=$(sed -nE "s/^[[:space:]]*(LANG|LC_[A-Z]+)=[\"']?([A-Za-z0-9_.@-]+)[\"']?[[:space:]]*\$/\1=\2/p" "$file")
+    case $said in *LANG=*) ;; *) continue ;; esac
+    unset LC_ALL LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER LC_MESSAGES LANGUAGE
+    for each in $said; do export "${each?}"; done
+    break
+  done
+fi
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/yore"
+mkdir -p "$state"
+log="$state/desktop.log"
+[ ! -f "$log" ] || mv -f "$log" "$log.old"
+
+desktop="" stopping=""
+stop() {
+  [ -z "$stopping" ] && [ -n "$desktop" ] || return 0
+  stopping=1
+  kill -TERM "$desktop" 2>/dev/null
+  # One that cannot end is ended: the login must come back. This ends with it:
+  # logind waits for all of a session's programs, and so does turning off.
+  (for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    kill -0 "$desktop" 2>/dev/null || exit
+  done
+  kill -KILL "$desktop" 2>/dev/null) 9>&- &
+}
+trap stop TERM INT HUP
+
+# The user may have another one of these, and their services are one set for all.
+# Each holds this file while it is there; one that was killed holds it no more, as
+# its desktop does not get number 9. A new one waits for one that leaves.
+held="$XDG_RUNTIME_DIR/yore/sessions" counted=""
+mkdir -p "${held%/*}" 2>/dev/null
+if command -v flock >/dev/null && (: >>"$held") 2>/dev/null; then
+  exec 9>>"$held"
+  flock -s -w 15 9
+  counted=1
+fi
+
+# What is this login's own beside another one of the user's (own-login.ts). The
+# number is still this one when the script starts itself anew.
+export YORE_SESSION="$XDG_RUNTIME_DIR/yore/session-${XDG_SESSION_ID:-0}-$$"
+mkdir -p "$YORE_SESSION"
+
+# However this login ends. Where the user's services stay without them, nothing
+# else ends what it began.
+leave() {
+  rm -f "$YORE_SESSION/locked" "$YORE_SESSION/begun"
+  # The desktop of another login hears of this, and says which display is left.
+  rmdir "$YORE_SESSION" 2>/dev/null
+  # The last one of them does.
+  [ -z "$counted" ] || flock -n -x 9 || return 0
+  command -v systemctl >/dev/null && [ -S "$XDG_RUNTIME_DIR/systemd/private" ] || return 0
+  systemctl --user stop yore-session.target 2>/dev/null
+  # Sync and the web site go on, where the user has it so. Then all of the user's
+  # services do, and an open keyring must not: the next login starts it again.
+  if systemctl --user -q is-enabled yore-netd-away.service 2>/dev/null; then
+    systemctl --user stop oo7-daemon.service gnome-keyring-daemon.service 2>/dev/null
+    systemctl --user --no-block start yore-netd-away.service 2>/dev/null
+  fi
+  systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
+    LANG LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER 2>/dev/null
+}
+trap leave EXIT
+
+# Whoever logged in just gave a password. A desktop started again below is open
+# only where the one before it left this so.
+rm -f "$YORE_SESSION/begun"
+echo open >"$YORE_SESSION/locked"
+
+# A Yore that does not start has no window to go back from. The version the last
+# update replaced is offered here, on the text screen, by the same service the
+# window uses (yore-updates); polkit asks for the password on this terminal too.
+kept="${YORE_KEPT_PACKAGES:-/var/cache/yore/packages}"
+# shellcheck disable=SC2086 # three words, wherever it is used
+service="computer.yore.Updates /computer/yore/Updates computer.yore.Updates"
+go_back() {
+  before=$(cat "$kept/replaced" 2>/dev/null) && [ -n "$before" ] || return 1
+  [ "$(pacman -Q yore-desktop 2>/dev/null)" != "yore-desktop $before" ] || return 1
+  package=""
+  for each in "$kept/yore-desktop-$before-"*.pkg.tar.*; do
+    case $each in *.sig) ;; *) [ ! -f "$each" ] || package=$each ;; esac
+  done
+  [ -n "$package" ] || return 1
+  echo "The version before this one, Yore $before, is kept on this computer."
+  # No terminal, as under some login managers: nobody can be asked.
+  if [ -t 0 ]; then
+    printf 'Go back to it? Everything else stays as it is. [Y/n] '
+    read -r answer || return 1
+    case $answer in
+      [Nn]*) return 1 ;;
+      *) ! call_back || return 0 ;;
+    esac
+  fi
+  echo "To go back to it by hand: sudo pacman -U $package"
+  [ ! -t 0 ] || { printf 'Press Enter to leave. '; read -r answer; }
+  return 1
+}
+call_back() {
+  # polkit's agent for a terminal, for the one process that asks. Its reading of
+  # the substitution ends when the agent is there.
+  # shellcheck disable=SC2016 # that shell's own
+  sh -c 'agent=$(pkttyagent --process $$ --notify-fd 3 3>&1 >/dev/null & echo $!)
+    echo "$agent" >"$1"; shift; exec busctl --system --timeout=600 call "$@"' \
+    sh "$state/agent" $service GoBack
+  asked=$?
+  kill "$(cat "$state/agent")" 2>/dev/null
+  rm -f "$state/agent"
+  [ "$asked" = 0 ] || return 1
+  echo "Going back…"
+  missed=0
+  while [ "$missed" -lt 60 ]; do
+    sleep 1
+    # The bus answers nobody for a moment while its rules are replaced too.
+    case $(busctl --system get-property $service Kind Outcome 2>/dev/null | tr -d '\n') in
+      's "go-back"s ""') missed=0 ;;
+      's "go-back"s "done"') return 0 ;;
+      "") missed=$((missed + 1)) ;;
+      *)
+        busctl --system get-property $service Error
+        return 1 ;;
+    esac
+  done
+  return 1
+}
+
+failures=0
+while :; do
+  started=$(date +%s)
+  yore-compositor "$@" >>"$log" 2>&1 9>&- &
+  desktop=$!
+  while :; do wait "$desktop"; status=$?; kill -0 "$desktop" 2>/dev/null || break; done
+  [ -z "$stopping" ] || break
+  case $status in
+    0) break ;;
+    75)
+      failures=0
+      # It may be another version now, and so is YoreNet's.
+      ! command -v systemctl >/dev/null || systemctl --user try-restart yore-netd.service yore-mounts.service 2>/dev/null
+      continue ;;
+  esac
+  echo "[yore-session] the desktop ended with status $status" >>"$log"
+  # One that keeps failing at once gives the login back.
+  [ $(($(date +%s) - started)) -ge 60 ] && failures=0
+  failures=$((failures + 1))
+  if [ "$failures" -ge 3 ]; then
+    echo "yore-session: the desktop could not start (see $log)" >&2
+    tail -5 "$log" >&2
+    go_back || exit 1
+    # Its start is a login's, and unlocks. A desktop that was locked comes back
+    # by way of the login screen, whichever version's script would be next.
+    [ "$(cat "$YORE_SESSION/locked" 2>/dev/null)" = open ] || exit 0
+    # Where a desktop of a version before this one has it. One from before this
+    # login says nothing of it.
+    [ ! "$XDG_RUNTIME_DIR/yore/locked" -nt "$YORE_SESSION/locked" ] || exit 0
+    # This script is another version's now, too.
+    exec "$0" "$@"
+  fi
+  sleep 1
+done
+exit 0

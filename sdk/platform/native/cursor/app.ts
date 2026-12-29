@@ -12,10 +12,20 @@ import {
   type CursorImageDecoder,
 } from "./values.ts";
 
+/** Another's pointer: what is light in the picture is `color`. */
+export function tintCursor(data: Uint8Array, color: readonly [number, number, number]): Uint8Array {
+  const tinted = data.slice();
+  for (let at = 0; at < tinted.length; at += 4) {
+    const light = Math.max(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0) / 255;
+    for (const [part, value] of color.entries()) tinted[at + part] = Math.round(value * light);
+  }
+  return tinted;
+}
+
 export function createAppCursor(app: Pick<NativeSkiaApp, "setCursor">, decode: CursorImageDecoder) {
   let current: string | null = null;
   /** Shows `value`; throws when SDL refuses it (`ys_app_cursor` failing). */
-  function show(value: Cursor | null): void {
+  function show(value: Cursor | null, tint?: readonly [number, number, number]): void {
     if (value === "none") {
       app.setCursor({ type: "hidden" });
       return;
@@ -28,7 +38,7 @@ export function createAppCursor(app: Pick<NativeSkiaApp, "setCursor">, decode: C
         const clamp = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.round(v)));
         app.setCursor({
           type: "image",
-          rgba: image.data,
+          rgba: tint ? tintCursor(image.data, tint) : image.data,
           width: image.width,
           height: image.height,
           hotX: clamp(x, image.width),
@@ -44,13 +54,14 @@ export function createAppCursor(app: Pick<NativeSkiaApp, "setCursor">, decode: C
   return {
     /** Shows `value` (null: the default arrow). Repeating a value is free. A
      *  cursor SDL refuses is reported and the arrow shows instead: a cursor
-     *  never ends the app (this runs inside the window host's pump). */
-    apply(value: Cursor | null): void {
-      const key = cursorKey(value);
+     *  never ends the app (this runs inside the window host's pump). With
+     *  `tint` it is somebody else's, in that colour. */
+    apply(value: Cursor | null, tint?: readonly [number, number, number]): void {
+      const key = `${cursorKey(value)} ${tint?.join() ?? ""}`;
       if (key === current) return;
       current = key;
       try {
-        show(value);
+        show(value, tint);
         return;
       } catch (error) {
         console.warn("[native-cursor] could not show the cursor; showing the arrow", error);

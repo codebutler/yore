@@ -117,7 +117,7 @@ windows:
         parent: c_sessions
         slot: empty
         props:
-          text: Double-click a favorite, or connect to a host and port.
+          text: Not connected
           heightSizing: fill
           widthSizing: fill
       - id: c_statusBar
@@ -250,7 +250,8 @@ windows:
           panelsButton.menu(dock.viewMenu())
           Program.onUrl {|event as UrlEvent|
             var target = TelnetSession.parseAddress(event.url)
-            if (target != null) open_(target)
+            // A link only fills in the dialog: connecting is the user's.
+            if (target != null) connectTo_(target)
           }
         }
 
@@ -262,9 +263,15 @@ windows:
         connectRun(e as CommandRunEvent) {
           var picked = favorites.selection.value
           var start as TelnetTarget or Null = picked == null ? null : {"host": picked.host.value, "port": picked.port.value}
+          connectTo_(start)
+        }
+
+        // Ask where to connect, with `start` filled in, and connect there.
+        connectTo_(start as TelnetTarget or Null) {
           var target as TelnetTarget or Null = Windows.ConnectHost.showDialog(start)
           if (target != null) open_(target)
         }
+
         reconnectRun(e as CommandRunEvent) {
           var session = active.value
           if (session != null) session.connect()
@@ -436,12 +443,12 @@ windows:
           var address = host.value.trim()
           var number = Num.fromString(port.value.trim())
           if (address == "" || address.contains(" ") || address.contains("://")) {
-            error.text = "Enter a hostname, without a URL scheme."
+            error.text = "Enter a host name, without telnet://."
             host.focus()
             return
           }
           if (number == null || !number.isInteger || number < 1 || number > 65535) {
-            error.text = "Port must be a whole number from 1 to 65535."
+            error.text = "Enter a port from 1 to 65535."
             port.focus()
             return
           }
@@ -708,13 +715,14 @@ modules:
           if (opened == null) {
             _pendingInput = ""
             var refused = "%(task.error)".contains("ECONNREFUSED")
+            var silent = "%(task.error)".contains("ETIMEDOUT")
             var local = ["localhost", "127.0.0.1", "::1"].contains(target["host"])
             if (refused && local) {
               _terminal.write("\r\n[Nothing on this computer answers on port %(target["port"]). The Yore Shell answers on port 23 when Remote Shell is turned on in Settings > YoreNet > Sharing.]\r\n")
             } else {
-              _terminal.write("\r\n[Connection failed: %(refused ? "refused" : task.error)]\r\n")
+              _terminal.write("\r\n[Connection failed: %(refused ? "refused" : silent ? "no answer" : task.error)]\r\n")
             }
-            setStatus_(refused ? "%(address) refused the connection" : "Could not connect to %(address)")
+            setStatus_(refused ? "%(address) refused the connection" : silent ? "%(address) did not answer" : "Could not connect to %(address)")
             return
           }
           var connection = opened
@@ -909,6 +917,15 @@ tests:
           form.doubleClick("favoriteList")
           Expect.value(form["sessions"].focusedTabs()).toEqual(["telehack.com:23"])
           Expect.value(form["sessions"].getActiveTab()).toEqual("telehack.com:23")
+        }
+        it.should("ask before it connects where a link says") {
+          var form = TestRun.open("TelnetWindow")
+          form.nextDialog("ConnectHost").click("cancelButton")
+          form.app.openUrl("telnet://example.org:2305")
+          Expect.value(form["sessions"].focusedTabs().count).toEqual(0)
+          form.nextDialog("ConnectHost").click("connectButton")
+          form.app.openUrl("telnet://example.org:2305")
+          Expect.value(form["sessions"].getActiveTab()).toEqual("example.org:2305")
         }
       }
 

@@ -14,10 +14,12 @@
 // underneath. (The VFS can write a writable backend's paths; no backend
 // mounted on real files is writable yet, so none is dispatched to.)
 import { YoreError } from "../../../std/errors.ts";
+import { createReadUrl } from "../../../platform/read-url.ts";
 import type { FileEntry } from "./entries.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { withVfsIcon } from "./icons.ts";
 import type { BackendFs, Mount, Xattrs } from "./mount-table.ts";
+import type { ListRequest } from "./vfs-instance.ts";
 
 function normalize(path: string): string {
   const collapsed = path.replace(/\/{2,}/g, "/");
@@ -40,8 +42,9 @@ function under(path: string, root: string): boolean {
 export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
   const mounts: Mount[] = [];
   /** Object URLs minted for mounted files, by id: revoked when their volume
-   *  is ejected (the volume's bytes may go with it). */
-  const urls = new Map<string, { url: string; mount: Mount }>();
+   *  is ejected (the volume's bytes may go with it). An address does not keep
+   *  its Blob, and a large file's is a held file (real-file-blobs.ts). */
+  const urls = new Map<string, { url: string; blob: Blob; mount: Mount }>();
 
   function owner(path: string): Mount | null {
     return mounts.find((m) => under(path, m.path)) ?? null;
@@ -108,7 +111,7 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     );
   }
 
-  async function list(path: string, options?: { hidden?: boolean }): Promise<FileEntry[]> {
+  async function list(path: string, options?: ListRequest): Promise<FileEntry[]> {
     path = normalize(path);
     const m = owner(path);
     if (m) {
@@ -198,9 +201,11 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
       const id = entry.id ?? normalize(path);
       const held = urls.get(id);
       if (held) return held.url;
-      const url = URL.createObjectURL(await readBlob(path));
-      urls.set(id, { url, mount: m });
-      return url;
+      const blob = await readBlob(path);
+      const made = createReadUrl(blob);
+      if (made instanceof Promise) return (await made).url;
+      urls.set(id, { url: made.url, blob, mount: m });
+      return made.url;
     },
     async readFork(path, name) {
       const m = owner(normalize(path));
@@ -257,25 +262,33 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     patchById: (id, ...rest) => readOnlyId("change", id, () => base.patchById(id, ...rest)),
     removeById: (id) => readOnlyId("remove", id, () => base.removeById(id)),
     renameById: (id, ...rest) => readOnlyId("rename", id, () => base.renameById(id, ...rest)),
+    // (Where nothing is written there is nothing to look for.)
+    sightOf: (path) =>
+      readOnly("change", [path], async () => {
+        if (!base.sightOf) throw new YoreError("ENOTSUP: sightOf", "ENOTSUP");
+        return base.sightOf(path);
+      }),
     write: (...args) => readOnly("write", [args[0]], () => base.write(...args)),
     writeText: (...args) => readOnly("write", [args[0]], () => base.writeText(...args)),
     writeBlob: (...args) => readOnly("write", [args[0]], () => base.writeBlob(...args)),
     openWrite: (...args) => readOnly("write", [args[0]], () => base.openWrite(...args)),
     mkdir: (...args) => readOnly("create", [args[0]], () => base.mkdir(...args)),
     patch: (...args) => readOnly("change", [args[0]], () => base.patch(...args)),
-    remove: (path) => readOnly("remove", [path], () => base.remove(path)),
-    moveToTrash: (path) => readOnly("move to the Trash", [path], () => base.moveToTrash(path)),
-    move: (from, to) => readOnly("move", [from, to], () => base.move(from, to)),
-    rename: (from, to) => readOnly("rename", [from, to], () => base.rename(from, to)),
+    remove: (path, item) => readOnly("remove", [path], () => base.remove(path, item)),
+    moveToTrash: (path, was, item) =>
+      readOnly("move to the Trash", [path], () => base.moveToTrash(path, was, item)),
+    move: (from, to, ...rest) => readOnly("move", [from, to], () => base.move(from, to, ...rest)),
+    rename: (from, to, ...rest) =>
+      readOnly("rename", [from, to], () => base.rename(from, to, ...rest)),
     mkAlias: (...args) => readOnly("alias", [args[1]], () => base.mkAlias(...args)),
     checkpoint: (...args) => readOnly("checkpoint", [args[0]], () => base.checkpoint(...args)),
     labelVersion: (...args) => readOnly("label", [args[0]], () => base.labelVersion(...args)),
     beginSession: (...args) =>
       readOnly("open a session on", [args[0]], () => base.beginSession(...args)),
-    async copy(from, to) {
+    async copy(from, to, item) {
       if (owner(normalize(to))) throw erofs("copy to", to);
       const m = owner(normalize(from));
-      if (!m) return base.copy(from, to);
+      if (!m) return base.copy(from, to, item);
       const entry = await stat(from);
       if (!entry) throw new YoreError(`ENOENT: ${from}`, "ENOENT");
       if (entry.type === "folder")
@@ -328,7 +341,7 @@ export function withRemovableMounts(base: FileSystemHost): FileSystemHost {
     isEjectable(path) {
       if (typeof path !== "string") return false;
       const p = normalize(path);
-      return mounts.some((m) => m.path === p && m.removable);
+      return mounts.some((m) => m.path === p && m.removable) || base.isEjectable(p);
     },
   };
 }

@@ -10,39 +10,16 @@ import { propertyAt } from "../../std/record.ts";
 
 import { parseRichHtml, richInnerHtml, type RichHtmlNode } from "./rich-text-html.ts";
 import { parseRichStyle, type RichStyleDeclaration } from "./rich-text-style.ts";
+import { WORDLESS_ELEMENTS } from "./rich-text-admission.ts";
 import { isRichEmbed } from "./rich-text-embeds.ts";
 import type { RichTextHtmlPolicy } from "./rich-text-contract.ts";
 import type { RichTextVocabulary } from "./rich-page-vocabulary.ts";
 
 const html = "http://www.w3.org/1999/xhtml";
 
-/** Removed with everything inside: they carry no document text. */
-const dropped = new Set([
-  "HEAD",
-  "TITLE",
-  "NOSCRIPT",
-  "TEMPLATE",
-  "INPUT",
-  "SELECT",
-  "OPTION",
-  "OPTGROUP",
-  "DATALIST",
-  "TEXTAREA",
-  "CANVAS",
-  "VIDEO",
-  "AUDIO",
-  "SOURCE",
-  "TRACK",
-  "PICTURE",
-  "MAP",
-  "AREA",
-  "IMG",
-  "WBR",
-  "COL",
-  "COLGROUP",
-  "RT",
-  "RP",
-]);
+/** Removed with everything inside: they carry no document text, or none the
+ *  vocabulary has a place for. */
+const dropped = new Set([...WORDLESS_ELEMENTS, "WBR", "COL", "COLGROUP", "RT", "RP"]);
 
 /** Block containers the vocabulary has no name for: a plain block. */
 const blocks = new Set([

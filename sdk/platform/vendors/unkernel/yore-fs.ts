@@ -11,6 +11,7 @@ import type {
   VfsRecord,
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { joinableBlob } from "../../../std/joinable-blob.ts";
 import { unkernelDebugEnabled, unkernelLog } from "./debug.ts";
 import { readLocalStorage } from "../../storage.ts";
 
@@ -41,12 +42,20 @@ interface MetaOverride {
   atimeMs?: number;
   mtimeMs?: number;
 }
+/** A writer may say that it is over: what it did not keep is lost, and there is
+ *  nothing to try again. */
+type Writer = VfsWriter & { readonly over?: boolean };
 interface State {
   path: string | null;
   blob: Blob;
+  /** `blob` is not what was written since: that is read where it is kept, when
+   *  somebody asks for it. */
+  stale: boolean;
   size: number;
   blocks: Map<number, Uint8Array<ArrayBuffer>>;
-  writer?: VfsWriter;
+  writer?: Writer;
+  /** Its writer is over without having kept it. */
+  lost: boolean;
   dirty: boolean;
   mtimeMs?: number;
   refs: number;
@@ -165,17 +174,56 @@ export function serveFsOverPort(
     if (end > at) parts.push(resize(s.blob.slice(at, end), end - at));
     return new Blob(parts);
   }
-  async function flush(s: State, closeWriter = true) {
-    if (!s.path) return;
-    if (s.writer) {
-      if (s.dirty) {
-        await s.writer.flush();
-        s.blob = await vfs.readBlob(s.path);
-      }
-      if (closeWriter) {
-        await s.writer.close();
+  const newState = (path: string, blob: Blob): State => ({
+    path,
+    blob,
+    stale: false,
+    size: blob.size,
+    blocks: new Map(),
+    refs: 0,
+    lost: false,
+    dirty: false,
+  });
+  /** What its writer does. One that is over takes the file with it: who opens it
+   *  next gets what is there. */
+  async function through(s: State, act: (writer: Writer) => Promise<void>) {
+    if (!s.writer) return;
+    try {
+      await act(s.writer);
+    } catch (error) {
+      if (s.writer.over) {
+        s.lost = true;
+        s.dirty = false;
         s.writer = undefined;
+        if (s.path && live.get(s.path) === s) live.delete(s.path);
       }
+      throw error;
+    }
+  }
+  /** The file as it was before what `blocks` holds. */
+  async function base(s: State): Promise<Blob> {
+    if (s.lost) fail("EIO");
+    if (!s.stale) return s.blob;
+    const read = () => (s.path ? vfs.readBlob(s.path) : fail("EIO"));
+    let blob = await read();
+    if (blob.size !== s.size && s.writer) {
+      // Elsewhere, a file may be at its place only once it is closed.
+      await flush(s, true);
+      blob = await read();
+    }
+    if (blob.size !== s.size) fail("EIO"); // not what was written
+    s.stale = false;
+    return (s.blob = blob);
+  }
+  async function flush(s: State, closeWriter = true) {
+    if (!s.path || s.lost) return;
+    if (s.writer) {
+      await through(s, async (writer) => {
+        if (s.dirty) await writer.flush();
+        if (!closeWriter) return;
+        await writer.close();
+        s.writer = undefined;
+      });
     } else if (s.dirty) {
       const blob = view(s, 0, s.size);
       await persist(s.path, blob);
@@ -184,28 +232,27 @@ export function serveFsOverPort(
     }
     s.dirty = false;
   }
+  const opening = { mime: "application/octet-stream", versioning: false, deferPersistence: true };
   async function write(s: State, at: number, data: Uint8Array<ArrayBuffer>) {
+    if (s.lost) fail("EIO");
     if (at === s.size && s.path && vfs.openWrite && (!s.dirty || !s.size || s.writer)) {
       if (!s.writer) {
-        const writer = await vfs.openWrite(s.path, {
-          append: s.size > 0,
-          mime: "application/octet-stream",
-          versioning: false,
-          deferPersistence: true,
-        });
+        const writer = await vfs.openWrite(s.path, { ...opening, append: s.size > 0 });
         // Inline text records can have bytes but no appendable Blob parts.
         if (writer.size === s.size) s.writer = writer;
         else await writer.close();
       }
       if (s.writer) {
-        await s.writer.write(data);
+        await through(s, (writer) => writer.write(data));
         s.size += data.length;
+        s.stale = true;
         s.mtimeMs = Date.now();
         s.dirty = true;
         return;
       }
     }
     if (s.writer) await flush(s, true);
+    s.blob = await joinableBlob(await base(s));
     for (let pos = 0; pos < data.length; ) {
       const offset = at + pos,
         index = Math.floor(offset / blockSize),
@@ -229,6 +276,9 @@ export function serveFsOverPort(
   async function truncate(s: State, size: number) {
     range(size);
     if (s.writer) await flush(s, true);
+    if (size === 0)
+      s.stale = false; // nothing of it is needed
+    else s.blob = await joinableBlob(await base(s));
     if (size < s.size) {
       s.blob = s.blob.slice(0, size);
       for (const [i, b] of s.blocks) {
@@ -250,6 +300,7 @@ export function serveFsOverPort(
             len = range(q.length);
           if (len > limit) fail("EIO");
           if (s.writer && s.dirty) await flush(s, false);
+          await base(s);
           return view(s, at, Math.min(s.size, at + len)).arrayBuffer();
         }
         case "write": {
@@ -299,9 +350,18 @@ export function serveFsOverPort(
           return;
         case "close": {
           const lastRef = s.refs <= 1;
-          await flush(s, lastRef);
-          handles.delete(q.handle);
-          if (--s.refs === 0 && s.path) live.delete(s.path);
+          const release = () => {
+            handles.delete(q.handle);
+            if (--s.refs === 0 && s.path && live.get(s.path) === s) live.delete(s.path);
+          };
+          try {
+            await flush(s, lastRef);
+          } catch (error) {
+            // What can still be saved is kept, and tried again when Linux ends.
+            if (s.lost) release();
+            throw error;
+          }
+          release();
           return;
         }
         default:
@@ -359,15 +419,7 @@ export function serveFsOverPort(
           if (existing) {
             await truncate(existing, attrs.size);
           } else {
-            const blob = await vfs.readBlob(path);
-            const s: State = {
-              path,
-              blob,
-              size: blob.size,
-              blocks: new Map(),
-              refs: 0,
-              dirty: false,
-            };
+            const s = newState(path, attrs.size === 0 ? new Blob() : await vfs.readBlob(path));
             await truncate(s, attrs.size);
             await flush(s, true);
           }
@@ -395,9 +447,18 @@ export function serveFsOverPort(
         let s = live.get(path);
         if (!s) {
           const blob = rec && !flags?.truncate ? await vfs.readBlob(path) : new Blob();
-          s = { path, blob, size: blob.size, blocks: new Map(), refs: 0, dirty: false };
+          s = newState(path, blob);
         }
-        if (flags?.truncate) await truncate(s, 0);
+        if (flags?.truncate) {
+          // Begun now, and not at the first write: a file that cannot be written
+          // is an error of the open, which every program hears. Until it is,
+          // nothing is emptied: another program may have the file open, and would
+          // keep it empty when it closes it.
+          if (s.writer) await flush(s, true);
+          const writer = await vfs.openWrite?.(path, { ...opening, append: false });
+          await truncate(s, 0);
+          s.writer = writer;
+        }
         live.set(path, s);
         s.refs++;
         handles.set(++next, { state: s, write, append: !!flags?.append });
@@ -414,12 +475,17 @@ export function serveFsOverPort(
         if (q.dir !== (type(rec) === "dir")) fail(q.dir ? "ENOTDIR" : "EISDIR");
         if (q.dir && (await vfs.list(path)).length) fail("ENOTEMPTY");
         const current = live.get(path);
-        if (current?.writer) await flush(current, true);
+        if (current) {
+          // Who has it open still reads it. What cannot be kept goes with it.
+          if (current.writer) await flush(current, true).catch(() => {});
+          if (!current.lost) await base(current).catch(() => {});
+        }
         await vfs.remove(path);
         meta.delete(path);
         const removed = live.get(path);
         if (removed) {
           removed.path = null;
+          removed.writer = undefined;
           live.delete(path);
         }
         return;
@@ -432,8 +498,9 @@ export function serveFsOverPort(
         for (const [name, state] of live)
           if (state.writer && (name === path || name === to || name.startsWith(path + "/")))
             await flush(state, true);
-        await vfs.move(path, to);
         const replaced = live.get(to);
+        if (replaced && !replaced.lost) await base(replaced).catch(() => {});
+        await vfs.move(path, to);
         if (replaced) {
           replaced.path = null;
           live.delete(to);

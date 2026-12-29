@@ -554,6 +554,8 @@ const NO_ROUND_TRIP: Record<
     "isReadOnly reads false where none was set; readOnly(false) stores it explicitly, which edits the same",
   "Input.password":
     'isPassword reads false where none was set; password(false) stores the "text" type, a plain field the same as none',
+  "Input.secret":
+    "isSecret reads false where none was set; secret(false) stores it explicitly, which marks nothing",
   "Box.flow":
     'getFlow reads "free" where none was set; flow("free") stores the block layout mode, which places children the same',
   "Box.bordered":
@@ -1044,6 +1046,8 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "Segmented.variant": { value: "pill" },
   "Segmented.segmentLabels": { value: ["X", "Y"] },
   "Segmented.segmentIcons": { value: ["file", "folder"] },
+  "Segmented.segmentBadges": { value: ["3", ""] },
+  "TextArea.completions": { value: ["ada", "grace"] },
   "Segmented.value": { value: "b" },
   "TileGrid.keys": { value: ["a", "b"] },
   "ToolPalette.groups": { value: [{ items: [{ id: "pencil", icon: "edit", label: "Pencil" }] }] },

@@ -52,6 +52,8 @@ export function bindQuickLaunch(instance: QuickLaunch) {
     if (current === instance) current = null;
   };
 }
+/** Whether there is a taskbar to pin to. */
+export const hasQuickLaunch = () => current !== null;
 function quickLaunch(): QuickLaunch {
   if (!current) throw new Error("Desktop session has not started");
   return current;

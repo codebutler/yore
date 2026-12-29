@@ -15,13 +15,23 @@
 // 3. Bounded resources:
 //    - MAX_FILE_BYTES (64 MiB), MAX_BUFFERED_BYTES (128 MiB), MAX_OPEN_HANDLES (64).
 //    - Serialized VFS queue with CALL_TIMEOUT_MS (20 s).
-// 4. Atomic-ish commit on close & clean abort:
-//    - Writes buffer in memory and commit once via writeById() in one VFS session.
-//    - Unfinished writes at disconnect or server stop are NOT committed and the
-//      placeholder file is removed by id (removeById).
+// 4. Files stored whole, and soon:
+//    - Writes buffer in memory and are stored via writeById(): when the guest
+//      closes or flushes the file, and soon after it wrote while the file stays
+//      open (neighbors/internal/held-writes.ts), in one VFS session.
+//    - What a guest had written when it disconnects or the server stops is
+//      stored first; a file it was still writing stays, and the user is told.
 
 import type { FileEntry, FileRecord } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
+import { BesideFile } from "../../neighbors/internal/beside-file.ts";
+import {
+  besideName,
+  HeldFile,
+  HeldWrites,
+  type HeldNotice,
+  type StoreTimes,
+} from "../../neighbors/internal/held-writes.ts";
 import { FILE_ATTR, NTSTATUS } from "./types.ts";
 import {
   isValidGuestCreateName,
@@ -47,6 +57,9 @@ export interface ShareVfs {
   pathFor(id: string): Promise<string | null>;
   statById(id: string): Promise<FileEntry | null>;
   writeById(id: string, record: ShareWriteRecord, opts?: { session?: string }): Promise<FileEntry>;
+  /** Keeps what the record has now where the user can get it back; false when
+   *  that can't be done. Absent: it can't. */
+  keepOld?(id: string): Promise<boolean>;
   freeBytes?(): Promise<number | null>;
   quotaShortfall?(bytes: number): Promise<string | null>;
 }
@@ -189,7 +202,11 @@ interface OpenHandle {
   blob: Blob | null;
   /** Buffered bytes for write handles (guest-created drop-box files). */
   buffer: Uint8Array | null;
-  dirty: boolean;
+  readonly held: HeldFile;
+  /** The file made beside it when its old contents could not be kept. */
+  beside: BesideFile | null;
+  /** The file session its writes are stored in. */
+  session: { readonly id: string; end(): Promise<void> } | null;
   /** Pending mtime from SET_INFO (FileBasicInformation). */
   pendingMtimeMs: number | null;
   deleteOnClose: boolean;
@@ -198,6 +215,8 @@ interface OpenHandle {
   dirCursor: number;
   dirPattern: string;
 }
+
+const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 function allocSize(size: number): number {
   if (size <= 0) return 0;
@@ -238,6 +257,10 @@ export interface ShareHostOptions {
   readonly isShared: (path: string) => boolean;
   readonly log?: (line: string) => void;
   readonly warn?: (line: string) => void;
+  /** Tells the user of a file that was not stored, or not finished. */
+  readonly tell?: (notice: HeldNotice) => void;
+  /** Tests only: shorter times than STORE_TIMES. */
+  readonly storeTimes?: Partial<StoreTimes>;
 }
 
 export class ShareHost {
@@ -251,6 +274,7 @@ export class ShareHost {
   readonly #handles = new Map<number, OpenHandle>();
   /** VFS record ids created by guests during this server run (drop-box ownership). */
   readonly #dropped = new Set<string>();
+  readonly #held: HeldWrites<OpenHandle>;
   #nextHandleId = 1;
   #bufferedBytes = 0;
   #stopping = false;
@@ -264,16 +288,36 @@ export class ShareHost {
     this.#log = opts.log;
     this.#warn = opts.warn;
     for (const s of opts.shares) this.#shares.set(s.name.toLowerCase(), s);
+    this.#held = new HeldWrites<OpenHandle>(
+      {
+        later: (work) => this.#later(work),
+        store: (h) => this.#store(h),
+        storeBeside: (h) => this.#storeBeside(h),
+        removeBeside: (h) => this.#removeBeside(h),
+        keepOld: async (h) => {
+          await this.#validateHandle(h, true);
+          return (await this.#vfs.keepOld?.(h.vfsId ?? "")) ?? false;
+        },
+        size: (h) => h.buffer?.length ?? 0,
+        about: (h) => ({ id: h.vfsId, name: nameOf(h.vfsPath) }),
+        isFull: (error) =>
+          (error instanceof SmbStatusError ? error.status : mapVfsError(error)) ===
+          NTSTATUS.DISK_FULL,
+        warn: (line) => this.#warn?.(line),
+        tell: opts.tell ?? (() => {}),
+      },
+      opts.storeTimes,
+    );
   }
 
   get shares(): readonly ShareSpec[] {
     return this.#shareList;
   }
 
-  /** Number of open handles currently writing a file (for confirmGuestWritesStop). */
+  /** Files a guest is writing now (for confirmSmbWritesStop); not those that are only open. */
   get filesBeingWritten(): number {
     let n = 0;
-    for (const h of this.#handles.values()) if (h.write && !h.isDir) n++;
+    for (const h of this.#handles.values()) if (h.held.writing) n++;
     return n;
   }
 
@@ -344,9 +388,13 @@ export class ShareHost {
     return { entry: curEntry, vfsPath: curPath };
   }
 
-  /** Re-validate an open handle by VFS record id before any read/write/commit. */
-  async #validateHandle(handle: OpenHandle): Promise<{ entry: FileEntry; vfsPath: string }> {
-    if (!this.#isShared(handle.share.path)) {
+  /** Re-validate an open handle by VFS record id before any read/write/commit.
+   *  `taken` is for bytes that were taken earlier: the sharing may have ended since. */
+  async #validateHandle(
+    handle: OpenHandle,
+    taken = false,
+  ): Promise<{ entry: FileEntry; vfsPath: string }> {
+    if (!taken && !this.#isShared(handle.share.path)) {
       throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "share stopped");
     }
     if (!handle.vfsId) {
@@ -469,7 +517,7 @@ export class ShareHost {
 
         const openForWrite = !isDir && isDropped && writeIntent;
         let buffer: Uint8Array | null = null;
-        let dirty = false;
+        let isEmptied = false;
         let createAction: number = CREATE_ACTION.OPENED;
         if (openForWrite) {
           if (
@@ -478,7 +526,7 @@ export class ShareHost {
             disp === CREATE_DISP.SUPERSEDE
           ) {
             buffer = new Uint8Array(0);
-            dirty = true;
+            isEmptied = true;
             createAction =
               disp === CREATE_DISP.SUPERSEDE ? CREATE_ACTION.SUPERSEDED : CREATE_ACTION.OVERWRITTEN;
           } else {
@@ -505,7 +553,9 @@ export class ShareHost {
           write: openForWrite,
           blob: null,
           buffer,
-          dirty,
+          held: new HeldFile((existing.entry.size ?? 0) > 0),
+          beside: null,
+          session: null,
           pendingMtimeMs: null,
           deleteOnClose: deleteOnClose && isDropped,
           dirEntries: null,
@@ -513,6 +563,7 @@ export class ShareHost {
           dirPattern: "*",
         };
         this.#handles.set(handleId, handle);
+        if (isEmptied) this.#held.resized(handle, existing.entry.size ?? 0, 0);
         this.#log?.(
           `open existing ${existing.vfsPath} handle=${String(handleId)} write=${String(openForWrite)}`,
         );
@@ -585,7 +636,9 @@ export class ShareHost {
         write: true,
         blob: null,
         buffer: new Uint8Array(0),
-        dirty: true,
+        held: new HeldFile(false),
+        beside: null,
+        session: null,
         pendingMtimeMs: null,
         deleteOnClose,
         dirEntries: null,
@@ -644,6 +697,7 @@ export class ShareHost {
       if (end > MAX_FILE_BYTES) {
         throw new SmbStatusError(NTSTATUS.DISK_FULL, "file exceeds 64 MiB cap");
       }
+      await this.#held.mustBeStored(h);
       if (end > h.buffer.length) {
         const grow = end - h.buffer.length;
         if (this.#bufferedBytes + grow > MAX_BUFFERED_BYTES) {
@@ -659,7 +713,7 @@ export class ShareHost {
         this.#bufferedBytes += grow;
       }
       h.buffer.set(data, offset);
-      h.dirty = true;
+      this.#held.wrote(h);
       return data.length;
     });
   }
@@ -679,7 +733,9 @@ export class ShareHost {
         throw new SmbStatusError(NTSTATUS.DISK_FULL, "EOF exceeds cap");
       }
       await this.#validateHandle(h);
-      const delta = newSize - h.buffer.length;
+      await this.#held.mustBeStored(h);
+      const was = h.buffer.length;
+      const delta = newSize - was;
       if (delta > 0 && this.#bufferedBytes + delta > MAX_BUFFERED_BYTES) {
         throw new SmbStatusError(NTSTATUS.DISK_FULL, "buffered write cap exceeded");
       }
@@ -687,7 +743,7 @@ export class ShareHost {
       next.set(h.buffer.subarray(0, Math.min(h.buffer.length, newSize)), 0);
       this.#bufferedBytes += delta;
       h.buffer = next;
-      h.dirty = true;
+      this.#held.resized(h, was, newSize);
     });
   }
 
@@ -718,7 +774,10 @@ export class ShareHost {
       if (!h.vfsId || !this.#dropped.has(h.vfsId)) {
         throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "existing file metadata is read-only");
       }
-      if (mtimeMs !== null) h.pendingMtimeMs = mtimeMs;
+      if (mtimeMs !== null) {
+        // It goes with the bytes, at the latest when the guest closes the file.
+        h.pendingMtimeMs = mtimeMs;
+      }
     });
   }
 
@@ -827,7 +886,26 @@ export class ShareHost {
     });
   }
 
-  /** Close a handle: commit buffered write once by id, or delete if deleteOnClose / stopping. */
+  /** Store what was written to an open handle so far (FLUSH). */
+  flush(handleId: number): Promise<void> {
+    return this.#run(`flush(${String(handleId)})`, async () => {
+      const h = this.#handles.get(handleId);
+      if (!h) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "invalid handle");
+      const refused = await this.#held.storeOpen(h);
+      if (refused) throw refused;
+    });
+  }
+
+  /** Store what every guest has written so far; resolves when that is done. */
+  stored(): Promise<void> {
+    return this.#later(async () => {
+      for (const h of this.#handles.values()) if (h.held.dirty) await this.#held.storeOpen(h);
+    });
+  }
+
+  /** Close a handle: store what it still holds, or delete the file if that was
+   *  asked for. `abort`: it is the connection that ended, not the guest that
+   *  closed the file. */
   closeHandle(handleId: number, abort = false): Promise<SmbFileStat | null> {
     return this.#run(`close(${String(handleId)})`, async () => {
       const h = this.#handles.get(handleId);
@@ -838,92 +916,138 @@ export class ShareHost {
   }
 
   async #finalizeHandle(h: OpenHandle, abort: boolean): Promise<SmbFileStat | null> {
-    const buf = h.buffer;
-    if (buf) {
-      this.#bufferedBytes = Math.max(0, this.#bufferedBytes - buf.length);
-      h.buffer = null;
-    }
-    h.blob = null;
-    h.dirEntries = null;
-
-    if (!h.vfsId) return null;
-
-    // Delete on explicit deleteOnClose (even if opened with DELETE-only access)
-    // OR if a write handle was aborted/stopped mid-write (no half-copied file left behind).
-    if (h.deleteOnClose || (h.write && (abort || this.#stopping))) {
-      if (this.#dropped.has(h.vfsId)) {
-        await this.#vfs.removeById(h.vfsId).catch(() => {});
-        this.#dropped.delete(h.vfsId);
-      }
-      return null;
-    }
-
-    if (!h.write) return null;
-
-    if (!h.dirty || !buf) {
-      const existing = await this.#vfs.statById(h.vfsId).catch(() => null);
-      return existing ? this.#statOf(h.share, existing) : null;
-    }
-
-    const { entry, vfsPath } = await this.#validateHandle(h);
-    const fileName = entry.name ?? vfsPath.slice(vfsPath.lastIndexOf("/") + 1);
-    const bytes = new Uint8Array(buf.byteLength);
-    bytes.set(buf);
-    const blob = new Blob([bytes], { type: mimeForName(fileName) });
-    const session = await this.#vfs.beginSession(vfsPath);
     try {
-      const written = await this.#vfs.writeById(
-        h.vfsId,
-        {
-          type: "file",
-          blob,
-          size: blob.size,
-          mime: mimeForName(fileName),
-          origName: fileName,
-          creator: SMB_MADE,
-          ...(h.pendingMtimeMs !== null ? { modifiedAt: h.pendingMtimeMs } : {}),
-        },
-        { session: session.id },
-      );
-      if (typeof written.size === "number" && written.size !== blob.size) {
-        throw new SmbStatusError(NTSTATUS.DISK_FULL, "committed size mismatch");
+      if (!h.vfsId) return null;
+      if (h.deleteOnClose) {
+        h.held.dirty = h.held.writing = h.held.emptied = h.held.isBeside = false;
+        await this.#held.end(h, false);
+        await this.#removeBeside(h);
+        if (this.#dropped.delete(h.vfsId)) await this.#vfs.removeById(h.vfsId).catch(() => {});
+        return null;
       }
-      this.#log?.(`commit ${vfsPath} ${String(blob.size)} bytes`);
-      return this.#statOf(h.share, written);
+      if (!h.write) return null;
+      const isFinished = !abort && !this.#stopping;
+      if (isFinished && h.buffer && h.pendingMtimeMs !== null) h.held.dirty = true;
+      await this.#held.end(h, isFinished);
+      const entry = await this.#vfs.statById(h.vfsId).catch(() => null);
+      return entry ? this.#statOf(h.share, entry) : null;
     } finally {
-      await session.end().catch(() => {});
+      this.#bufferedBytes = Math.max(0, this.#bufferedBytes - (h.buffer?.length ?? 0));
+      h.buffer = null;
+      h.blob = null;
+      h.dirEntries = null;
+      await h.session?.end().catch(() => {});
+      h.session = null;
     }
   }
 
-  /** Abort and clean up every open handle owned by a disconnected TCP/SMB session. */
+  async #store(h: OpenHandle): Promise<void> {
+    const { entry, vfsPath } = await this.#validateHandle(h, true);
+    await this.#commit(h, h.vfsId ?? "", entry.name ?? nameOf(vfsPath), vfsPath);
+  }
+
+  async #storeBeside(h: OpenHandle): Promise<void> {
+    const { entry, vfsPath } = await this.#validateHandle(h, true);
+    if (!h.beside || !(await h.beside.isOurs())) {
+      if (h.beside) this.#warn?.(`${h.beside.path} was moved or changed: it is left alone`);
+      h.beside = null;
+      h.beside = await this.#makeBeside(h.share, entry.name ?? nameOf(vfsPath), vfsPath);
+    }
+    const { beside } = h;
+    await beside.write(() => this.#commit(h, beside.id, nameOf(beside.path), beside.path));
+  }
+
+  async #makeBeside(share: ShareSpec, of: string, ofPath: string): Promise<BesideFile> {
+    const folder = ofPath.slice(0, ofPath.lastIndexOf("/"));
+    const name = await besideName(
+      of,
+      async (name) => (await this.#vfs.stat(`${folder}/${name}`)) !== null,
+    );
+    const path = `${folder}/${name}`;
+    const made = await this.#vfs.write(path, {
+      type: "file",
+      blob: new Blob([]),
+      size: 0,
+      mime: mimeForName(name),
+      origName: name,
+      creator: SMB_MADE,
+    });
+    if (!made.id) throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "created record has no id");
+    this.#warn?.(`${ofPath} could not keep its old contents: the new ones go into ${name}`);
+    return new BesideFile(this.#vfs, share.path, path, made.id, made);
+  }
+
+  async #removeBeside(h: OpenHandle): Promise<void> {
+    const { beside } = h;
+    h.beside = null;
+    if (beside && !(await beside.remove()))
+      this.#warn?.(`${beside.path} was moved or changed: it is left alone`);
+  }
+
+  /** Writes what the handle holds into a record, by id, and answers what the
+   *  VFS has now. */
+  async #commit(h: OpenHandle, id: string, name: string, path: string): Promise<FileEntry | null> {
+    if (!h.buffer) return null;
+    const blob = new Blob([h.buffer.slice()], { type: mimeForName(name) });
+    const shortfall = await this.#vfs.quotaShortfall?.(blob.size);
+    if (shortfall) throw new SmbStatusError(NTSTATUS.DISK_FULL, shortfall);
+    // One session until the handle closes: a burst of writes is one version.
+    if (id === h.vfsId) h.session ??= await this.#vfs.beginSession(path);
+    const written = await this.#vfs.writeById(
+      id,
+      {
+        type: "file",
+        blob,
+        size: blob.size,
+        mime: mimeForName(name),
+        origName: name,
+        creator: SMB_MADE,
+        ...(h.pendingMtimeMs !== null ? { modifiedAt: h.pendingMtimeMs } : {}),
+      },
+      id === h.vfsId && h.session ? { session: h.session.id } : undefined,
+    );
+    if (typeof written.size === "number" && written.size !== blob.size) {
+      throw new SmbStatusError(NTSTATUS.DISK_FULL, "committed size mismatch");
+    }
+    this.#log?.(`commit ${path} ${String(blob.size)} bytes`);
+    return written;
+  }
+
+  /** Runs `work` after the calls that came before it. */
+  #later(work: () => Promise<void>): Promise<void> {
+    const run = this.#queue.then(work);
+    this.#queue = run.catch(() => {});
+    return run;
+  }
+
+  /** Store and release every handle a disconnected TCP/SMB session left open. */
   async closeSessionHandles(ownerSession: string): Promise<void> {
-    const run = this.#queue.then(async () => {
+    await this.#later(async () => {
       const owned = [...this.#handles.values()].filter((h) => h.ownerSession === ownerSession);
       for (const h of owned) {
         this.#handles.delete(h.id);
         await this.#finalizeHandle(h, true).catch(() => {});
       }
+      this.#held.tellCutShort();
     });
-    this.#queue = run.catch(() => {});
-    await run;
   }
 
   /**
-   * Ordered stop: refuse new opens, wait for any in-flight commit, abort and
-   * delete any still-open unfinished writes by id so nothing half-copied remains.
+   * Ordered stop: refuse new opens, wait for any in-flight commit, then store
+   * what the guests had written to the files they left open.
    */
   async close(): Promise<void> {
     this.#stopping = true;
-    const run = this.#queue.then(async () => {
+    this.#held.stop();
+    await this.#later(async () => {
       const open = [...this.#handles.values()];
       this.#handles.clear();
       for (const h of open) {
         await this.#finalizeHandle(h, true).catch(() => {});
       }
+      this.#held.tellCutShort();
       this.#closed = true;
       this.#bufferedBytes = 0;
     });
-    this.#queue = run.catch(() => {});
-    await run;
   }
 }

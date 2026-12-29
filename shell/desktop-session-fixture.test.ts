@@ -97,6 +97,7 @@ export function desktopSessionFixture(
       },
       lockScreen: unsupported,
       showLogOffDialog: unsupported,
+      canShutDown: unsupported,
       openRunDialog: unsupported,
       onMetaTap: () => () => {},
       onOpened: () => {},
@@ -131,6 +132,7 @@ export function desktopSessionFixture(
         };
       },
       isDesktopSwitching: () => false,
+      launching: signal([]),
       closeWindow: (win) => {
         void actions.closeWindow(win).catch((error: unknown) => {
           onError("close", error);

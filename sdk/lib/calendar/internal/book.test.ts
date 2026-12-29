@@ -5,6 +5,8 @@
 import { expect, test } from "bun:test";
 import { bookFor } from "./book.ts";
 import { memoryCalendar } from "./testing.ts";
+import { Color } from "../../../std/color.ts";
+import { clockText } from "../../../system/time-format/internal/clock-text.ts";
 import type { EventForm } from "../../calendar.ts";
 
 const me = { pubkey: "a".repeat(64), name: "Ada" };
@@ -28,6 +30,33 @@ async function draft(
   const form = (await book.draft(day)).form;
   return { ...form, title: "Review", startTime: "09:00", endTime: "10:00", people };
 }
+
+test("a calendar is shown by one line, and stored by the name it was given", async () => {
+  const { memory, book } = setup();
+  await memory.core.createCalendar("👨‍👩‍👧 Family\nand more", "share");
+  const stored = () => memory.core.folders().at(-1);
+  const id = stored()?.id ?? "";
+  const shown = book.calendars().at(-1)?.name ?? "";
+  expect(shown).toBe("👨👩👧 Family and more");
+  await book.recolorCalendar(id, Color.accent);
+  await book.renameCalendar(id, shown);
+  expect(stored()).toMatchObject({ name: "👨‍👩‍👧 Family\nand more", color: "accent" });
+  await book.renameCalendar(id, "Home");
+  expect(stored()?.name).toBe("Home");
+  book.close();
+});
+
+test("the times it writes are in its reader's hours", async () => {
+  const chosen = async (hours: "12" | "24") => {
+    const text = clockText({ hours: () => hours, locale: () => "en-US" });
+    const book = bookFor(memoryCalendar(() => now, me, text).core);
+    const { message } = await book.pick(day, 0.5, await draft(book, []));
+    book.close();
+    return message;
+  };
+  expect(await chosen("12")).toBe("Selected 2:00 PM");
+  expect(await chosen("24")).toBe("Selected 14:00");
+});
 
 test("a new event with invitees sends each of them an invitation", async () => {
   const { memory, book } = setup();

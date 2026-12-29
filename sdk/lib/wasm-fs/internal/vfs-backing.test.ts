@@ -319,3 +319,78 @@ test("invalidatePath reverse-maps correctly for a '/' mount", async () => {
   fs.invalidatePath("/top");
   expect(str(await fs.read("/top", 0, Infinity))).toBe("HELLO");
 });
+
+test("a folder with something in it is not removed, and nothing takes its place", async () => {
+  const { api, nodes } = fakeVfs({ "/Home/Games/full/save": "1", "/Home/Games/other/x": "2" });
+  const fs = vfsSyncBacking(api, "/Home/Games");
+  const code = (work: Promise<unknown>) =>
+    work.then(
+      () => null,
+      (error: unknown) => (error as { code?: string }).code,
+    );
+  expect(await code(fs.remove("/full"))).toBe("ENOTEMPTY");
+  expect(await code(fs.move("/other", "/full"))).toBe("ENOTEMPTY");
+  expect(nodes.has("/Home/Games/full")).toBe(true);
+  await fs.remove("/full/save");
+  await fs.remove("/full");
+  expect(nodes.has("/Home/Games/full")).toBe(false);
+});
+
+test("write leaves a file it cannot read as it is, and makes one that is not there", async () => {
+  const { api, nodes } = fakeVfs({ "/g/save.dat": "all of it" });
+  const backing = vfsSyncBacking(
+    { ...api, readBlob: () => Promise.reject(new Error("the disk is away")) },
+    "/g",
+  );
+  let failed: unknown = null;
+  await backing.write("save.dat", 0, new Uint8Array([1])).catch((error: unknown) => {
+    failed = error;
+  });
+  expect((failed as VfsError).code).toBe("EIO");
+  expect(nodes.get("/g/save.dat")).toEqual({
+    type: "file",
+    bytes: new TextEncoder().encode("all of it"),
+  });
+  await backing.write("new.dat", 0, new Uint8Array([1]));
+  expect(nodes.has("/g/new.dat")).toBe(true);
+});
+
+test("deferred: a file written in rounds is saved whole by sync, or not at all", async () => {
+  const { api, nodes } = fakeVfs({ "/Home/f": "old bytes" });
+  let writes = 0;
+  let full = true;
+  const fs = vfsSyncBacking(
+    {
+      ...api,
+      write(path, record) {
+        writes++;
+        return full ? Promise.reject(new YoreError("no room", "ENOSPC")) : api.write(path, record);
+      },
+    },
+    "/Home",
+    { deferred: true },
+  );
+  const enc = new TextEncoder();
+  const onDisk = () => {
+    const node = nodes.get("/Home/f");
+    return node?.type === "file" ? str(node.bytes) : null;
+  };
+  const save = async () => {
+    await fs.write("/f", 0, enc.encode("new "));
+    await fs.write("/f", 4, enc.encode("one"));
+    expect(await fs.stat("/f")).toMatchObject({ size: 9 });
+    await fs.truncate("/f", 7);
+    expect(onDisk()).toBe("old bytes");
+    await fs.sync?.();
+  };
+  expect(await save().catch((e: unknown) => e)).toBeInstanceOf(VfsError);
+  expect(onDisk()).toBe("old bytes");
+  expect(str(await fs.read("/f", 0, Infinity))).toBe("old bytes");
+  await fs.sync?.(); // nothing is left of the one that failed
+  expect(writes).toBe(1);
+
+  full = false;
+  await save();
+  expect(onDisk()).toBe("new one");
+  expect(writes).toBe(2);
+});

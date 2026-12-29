@@ -91,9 +91,14 @@ describe("packaged native records", () => {
   ];
   const rtcInputs = [
     "vendor/libdatachannel/manifest.json",
-    ...["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/rtc.rs"].map(
-      (name) => `sdk/platform/native/yore-native/${name}`,
-    ),
+    ...[
+      "Cargo.toml",
+      "Cargo.lock",
+      "src/lib.rs",
+      "src/rtc.rs",
+      "src/rtc_shown.cmake",
+      "src/rtc_shown.cpp",
+    ].map((name) => `sdk/platform/native/yore-native/${name}`),
   ];
 
   /** A 64-bit little-endian Mach-O dylib header, enough for signing discovery. */

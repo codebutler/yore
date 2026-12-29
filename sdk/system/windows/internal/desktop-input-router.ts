@@ -1,4 +1,6 @@
+import { pointerButtonBit } from "../../../platform/pointer-buttons.ts";
 import { contextMenuShielded, requestDesktopContextMenu } from "../../../platform/input.ts";
+import { desktopInputGrab } from "../../../platform/desktop-input-grab.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type {
@@ -12,6 +14,7 @@ import type {
   DesktopWheelSample,
 } from "../../../platform/desktop-input-routing.ts";
 import type { KeyDispatchResult } from "../../../platform/keyboard.ts";
+import type { WidgetId } from "../../../platform/renderer/widget-id-contract.ts";
 import type { DesktopWindowRegistration } from "./desktop-window-system.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
@@ -107,15 +110,11 @@ function validateKey(
     throw new Error("Desktop key modifiers must be boolean");
 }
 
-function buttonMask(button: number | undefined): number {
-  return button === 2 ? 2 : button === 1 ? 4 : 1;
-}
-
 function nextButtons(sample: DesktopPointerSample, previous: number): number {
   if (sample.buttons !== undefined) return sample.buttons;
   if (sample.type === "cancel") return 0;
-  if (sample.type === "down") return previous | buttonMask(sample.button);
-  if (sample.type === "up") return previous & ~buttonMask(sample.button);
+  if (sample.type === "down") return previous | pointerButtonBit(sample.button);
+  if (sample.type === "up") return previous & ~pointerButtonBit(sample.button);
   return previous;
 }
 
@@ -206,6 +205,15 @@ export class DesktopInputRouter {
       sample = { ...sample, suppressContextMenu: true };
     if (this.#isBlocked() || !admission.current()) return false;
     if (sample.type === "down" || sample.type === "up") pointerDebug("sample", sample);
+    // A pressed pointer goes on to the owner of its press, so a mode that
+    // starts in the middle of a drag never leaves it held.
+    const grab = this.#pointerRoutes.has(pointerId(sample)) ? null : desktopInputGrab();
+    if (grab) {
+      if (sample.type !== "cancel" && grab.pointer(sample) === "take") return false;
+      // The mode's own controls are above every dialog.
+      if (this.#native) return admission.current();
+      if (sample.background) sample = { ...sample, background: false };
+    }
     if (this.#native) {
       const target = this.#native.target();
       return this.#admitNativeTarget(target, sample.type === "down", admission, pointerId(sample));
@@ -257,6 +265,11 @@ export class DesktopInputRouter {
     this.#assertLive();
     validateWheel(sample);
     if (this.#isBlocked() || !admission.current()) return false;
+    const grab = desktopInputGrab();
+    if (grab) {
+      if (grab.wheel(sample) === "take") return false;
+      if (this.#native) return admission.current();
+    }
     if (this.#native)
       return this.#admitNativeTarget(this.#native.target(), false, admission, 1, "wheel");
     const hit = this.#hit(sample.x, sample.y, admission);
@@ -311,6 +324,13 @@ export class DesktopInputRouter {
     }
   }
 
+  /** Whether text a host delivers apart from its key goes to the focused
+   *  widget: not when the key was taken, or while a menu has every key. */
+  admitsText(source?: "remote"): boolean {
+    this.#assertLive();
+    return this.#keyboard.admitsText(source);
+  }
+
   /** Cancel only remote-held key routes; local physical keys retain their owners. */
   cancelRemoteKeys(): void {
     this.#assertLive();
@@ -345,8 +365,15 @@ export class DesktopInputRouter {
 
   /** Geometry/session recovery barrier. Exact old routes are removed before
    * renderer callbacks; publication runs only after complete batch cleanup.
-   * A caller may acknowledge transport recovery only after this returns. */
+   * A caller may acknowledge transport recovery only after this returns. The
+   * keyboard focus is given back once the geometry is published. */
   recoverGeometry<T>(publishGeometry: () => T): T {
+    const { result, giveFocusBack } = this.#recover(publishGeometry);
+    giveFocusBack();
+    return result;
+  }
+
+  #recover<T>(publishGeometry: () => T): { result: T; giveFocusBack: () => void } {
     this.#assertLive();
     if (this.#isRecovering()) throw new Error("Desktop input recovery is already in progress");
     this.#stateRevision++;
@@ -378,9 +405,10 @@ export class DesktopInputRouter {
       if (this.#pointerRoutes.get(id) === route) this.#pointerRoutes.delete(id);
     for (const [id, route] of hoverRoutes)
       if (this.#hoverRoutes.get(id) === route) this.#hoverRoutes.delete(id);
+    let giveFocusBack = () => {};
     if (snapshot)
       try {
-        this.#inputRoots().cancelSession(snapshot.roots);
+        giveFocusBack = this.#inputRoots().cancelSession(snapshot.roots);
       } catch (error) {
         failures.push(error);
       }
@@ -420,18 +448,19 @@ export class DesktopInputRouter {
       this.#recovering = false;
       throw new Error("Desktop input router was disposed during recovery");
     }
+    let result: T;
     try {
-      const result = publishGeometry();
+      result = publishGeometry();
       if (this.#isDisposed() || !this.#isRecovering() || !this.#isBlocked())
         throw new Error("Desktop input router changed lifetime during geometry publication");
       this.#blocked = false;
       this.#recovering = false;
-      return result;
     } catch (error) {
       this.#blocked = true;
       this.#recovering = false;
       throw error;
     }
+    return { result, giveFocusBack };
   }
 
   dispose(): void {
@@ -479,9 +508,10 @@ export class DesktopInputRouter {
   }
 
   /** Losing the host ends physical sequences while preserving the selected
-   * window, just as moving focus to browser chrome does. */
-  blur(): void {
-    this.recoverGeometry(() => {});
+   * window, just as moving focus to browser chrome does. What it returns is
+   * for when the host has the keyboard again: what had it then has it now. */
+  blur(): () => void {
+    return this.#recover(() => {}).giveFocusBack;
   }
 
   #deactivateBackground(): void {
@@ -650,6 +680,14 @@ export class DesktopInputRouter {
       if (this.#hoverRoutes.get(id) === hover) this.#hoverRoutes.delete(id);
       throw error;
     }
+  }
+
+  /** The root a press at a place goes to: null for none, and undefined while
+   *  that cannot be told. */
+  rootAt(x: number, y: number): WidgetId | null | undefined {
+    this.#assertLive();
+    const hit = this.#hit(x, y, { current: () => true });
+    return hit.status === "hit" ? hit.target.root.rootId : hit.status === "miss" ? null : undefined;
   }
 
   #hit(

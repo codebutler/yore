@@ -3,6 +3,12 @@
 // Both keys are needed: incoming actions arrive tagged with peerId,
 // but the user-facing UI references long-lived pubkeys (hot list,
 // resume state, etc.).
+//
+// A hello says which key a peer goes by, and anybody can say that. The one who
+// has proven it (sdk/net/peer-keys.ts) is the person, before anybody else who
+// goes by the same key.
+
+import type { Consent, PeerKeys } from "../../sdk/net/peer-keys.ts";
 
 export interface PeerEntry {
   peerId: string;
@@ -14,8 +20,50 @@ export interface PeerEntry {
 }
 
 const byPeer = new Map<string, PeerEntry>(); // peerId → entry
-const byPubkey = new Map<string, PeerEntry>(); // pubkey → entry (latest peerId for that pubkey)
+let keys: PeerKeys | null = null;
+let consent: Consent | null = null;
 const subs = new Set<() => void>();
+
+/** Whose computers the peers of the room prove to be. */
+export function prove(proofs: PeerKeys) {
+  keys = proofs;
+  for (const { peerId, pubkey } of byPeer.values()) proofs.ask(peerId, pubkey);
+  proofs.onChange(() => {
+    if (keys === proofs) notify();
+  });
+}
+/** Who asks the user about a computer that has proven nothing. */
+export function askWith(asker: Consent) {
+  consent = asker;
+}
+
+/** Which connection a peer stands for now, or null (PeerKeys.linkOf). */
+export function linkOf(peerId: string): number | null {
+  return keys?.linkOf(peerId) ?? null;
+}
+export function isProven(peerId: string, pubkey: string): boolean {
+  return keys?.keyOf(peerId) === pubkey;
+}
+/** What to say of a peer who goes by `pubkey` and has not proven it, or "". */
+export function unproven(peerId: string, pubkey: string): string {
+  return keys?.unproven(peerId, pubkey) ?? "";
+}
+/** Whether what is asked of `pubkey` may be asked of `peerId` without a question. */
+export function mayAsk(peerId: string, pubkey: string): boolean {
+  return isProven(peerId, pubkey) || !!consent?.given(peerId, pubkey);
+}
+/** The computer to ask for something of `pubkey`: the one that has proven to be
+ *  theirs, or one the user agrees to, who is asked unless `mayPrompt` is false.
+ *  Null while there is none. */
+export async function whereTo(pubkey: string, mayPrompt = true): Promise<string | null> {
+  const first = peerIdFor(pubkey);
+  if (!first) return null;
+  if (!mayAsk(first, pubkey)) await keys?.proves(first, pubkey);
+  const asked = peerIdFor(pubkey);
+  if (mayPrompt && asked && !mayAsk(asked, pubkey)) await consent?.ask(asked, pubkey);
+  const peerId = peerIdFor(pubkey);
+  return peerId && mayAsk(peerId, pubkey) ? peerId : null;
+}
 
 // entry shape:
 // { peerId, pubkey, screenName, libCount, lastPing, seenAt }
@@ -35,7 +83,7 @@ export function upsert(
     seenAt: Date.now(),
   };
   byPeer.set(peerId, entry);
-  byPubkey.set(payload.pubkey, entry);
+  keys?.ask(peerId, payload.pubkey);
   notify();
 }
 
@@ -47,13 +95,7 @@ export function setPing(peerId: string, rttMs: number) {
 }
 
 export function drop(peerId: string) {
-  const e = byPeer.get(peerId);
-  if (!e) return;
-  byPeer.delete(peerId);
-  // Only delete pubkey entry if it still points at this peerId — a peer
-  // can reconnect with a new peerId before the leave event fires.
-  if (byPubkey.get(e.pubkey)?.peerId === peerId) byPubkey.delete(e.pubkey);
-  notify();
+  if (byPeer.delete(peerId)) notify();
 }
 
 export function all() {
@@ -63,13 +105,21 @@ export function get(peerId: string) {
   return byPeer.get(peerId) || null;
 }
 export function peerIdFor(pubkey: string) {
-  return byPubkey.get(pubkey)?.peerId || null;
+  return entryForPubkey(pubkey)?.peerId ?? null;
 }
-export function entryForPubkey(pubkey: string) {
-  return byPubkey.get(pubkey) || null;
+/** Who goes by `pubkey`: the one who has proven it, or who said so last. */
+export function entryForPubkey(pubkey: string): PeerEntry | null {
+  let best: PeerEntry | null = null;
+  for (const entry of byPeer.values()) {
+    if (entry.pubkey !== pubkey) continue;
+    const proven = isProven(entry.peerId, pubkey);
+    const other = !!best && isProven(best.peerId, pubkey);
+    if (!best || (proven === other ? entry.seenAt >= best.seenAt : proven)) best = entry;
+  }
+  return best;
 }
 export function nameFor(pubkey: string) {
-  return byPubkey.get(pubkey)?.screenName || "anon";
+  return entryForPubkey(pubkey)?.screenName || "anon";
 }
 export function pubkeyFor(peerId: string) {
   return byPeer.get(peerId)?.pubkey || null;
@@ -92,6 +142,7 @@ function notify() {
 
 export function reset() {
   byPeer.clear();
-  byPubkey.clear();
+  keys = null;
+  consent = null;
   notify();
 }

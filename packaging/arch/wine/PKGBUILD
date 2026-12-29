@@ -1,0 +1,93 @@
+# Wine for Arch Linux ARM, which has none. It runs the ARM side of Wine as it
+# is and has only a Windows program's own code translated, by the two DLLs of
+# yore-wine-fex. A computer with an Intel or AMD processor takes Arch's `wine`.
+#
+#   scripts/native/linux/build-wine.sh <folder>
+#
+# Only a stable Wine is published: with 12.0's release the version and its sum
+# change here.
+pkgname=yore-wine
+# As it stands here publish.ts reads it.
+pkgver=12.0rc3
+_version=${pkgver/rc/-rc}
+pkgrel=1
+pkgdesc="Runs Windows programs on an ARM computer"
+arch=(aarch64)
+url="https://www.winehq.org/"
+license=(LGPL-2.1-or-later)
+_mingw=llvm-mingw-20261215-ucrt-ubuntu-22.04-aarch64
+depends=(
+  alsa-lib
+  fontconfig
+  freetype2
+  gcc-libs
+  gnutls
+  gst-plugins-base-libs
+  libglvnd
+  libpulse
+  libx11
+  libxcomposite
+  libxcursor
+  libxext
+  libxfixes
+  libxi
+  libxrandr
+  libxrender
+  libxkbcommon
+  systemd-libs
+  vulkan-icd-loader
+  wayland
+  "yore-wine-fex"
+)
+makedepends=(bison flex perl vulkan-headers)
+optdepends=(
+  'cups: printing'
+  'gst-plugins-good: more films and music'
+  'vulkan-swrast: 3D without a graphics driver for Vulkan'
+)
+provides=("wine=$pkgver")
+conflicts=(wine)
+# Its Windows files are stripped below, by the only strip that knows them.
+options=(!strip !debug !lto)
+source=("https://dl.winehq.org/wine/source/12.0/wine-$_version.tar.xz"
+  "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/$_mingw.tar.xz")
+sha256sums=(99e8c611ad69ceeabc62862d9bea4b11e8b81d8e3c3f9dcdf503311dfd3b60e5
+  8285046ceb5fb848bcdb8db2bdaef075725453b128ab339f8d4498140dd62eb5)
+
+build() {
+  mkdir -p build && cd build
+  export PATH="$srcdir/$_mingw/bin:$PATH"
+  # makepkg's flags are for Linux code. Without -g nothing carries debug
+  # information, of which every prefix would have a copy.
+  export CFLAGS="-O2 -pipe" CROSSCFLAGS="-O2 -pipe"
+  unset CXXFLAGS CPPFLAGS LDFLAGS
+  # What is not named is found or left out by what the computer has: each is
+  # named, so that two builds are the same.
+  "../wine-$_version/configure" --prefix=/usr --libdir=/usr/lib \
+    --enable-archs=arm64ec,aarch64,i386 --with-mingw=clang --disable-tests \
+    --with-alsa --with-dbus --with-fontconfig --with-freetype --with-gnutls \
+    --with-gstreamer --with-opengl --with-pulse --with-udev --with-vulkan \
+    --with-wayland --with-x --with-cups \
+    --without-capi --without-ffmpeg --without-gphoto --without-gssapi \
+    --without-hwloc --without-krb5 --without-netapi --without-opencl \
+    --without-oss --without-pcap --without-pcsclite --without-sane \
+    --without-sdl --without-usb --without-v4l2 --without-va
+  make -j"${JOBS:-$(nproc)}"
+}
+
+package() {
+  cd build
+  export PATH="$srcdir/$_mingw/bin:$PATH"
+  make prefix="$pkgdir/usr" libdir="$pkgdir/usr/lib" dlldir="$pkgdir/usr/lib/wine" install-lib
+  find "$pkgdir/usr/lib/wine"/*-windows -type f -exec llvm-strip --strip-debug {} +
+  find "$pkgdir/usr/bin" "$pkgdir/usr/lib/wine"/*-unix -type f -exec strip --strip-unneeded {} + 2>/dev/null || true
+  # It would open Windows programs unasked, behind Yore's question.
+  rm -f "$pkgdir/usr/share/applications/wine.desktop"
+  # The translators, by the names a new prefix is told.
+  local inf="$pkgdir/usr/share/wine/wine.inf"
+  sed -i -e 's/\(Wow64\\amd64,,2,\)"xtajit64\.dll"/\1"libarm64ecfex.dll"/' \
+    -e 's/\(Wow64\\x86,,2,\)"xtajit\.dll"/\1"libwow64fex.dll"/' "$inf"
+  [ "$(grep -c '"libarm64ecfex\.dll"\|"libwow64fex\.dll"' "$inf")" = 2 ] ||
+    { echo "wine.inf no longer says where the translators are named" >&2; return 1; }
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" "../wine-$_version"/{LICENSE,COPYING.LIB}
+}

@@ -6,6 +6,7 @@ import { RichEditingController } from "./controller.ts";
 import { RichEditingWorker } from "./worker-client.ts";
 import { parseRichHtml } from "../../../platform/renderer/rich-text-html.ts";
 import { wordProcessorPolicy } from "../../../platform/renderer/rich-text-policy.ts";
+import { buildOffsetMap } from "../../../platform/text-offsets.ts";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -86,7 +87,7 @@ test("host refresh preserves revision and history and orders later input behind 
   }
 });
 
-test("failed host refresh preserves exact failure and blocks later editing", async () => {
+test("a failed host refresh ends editing with its own failure, and the document can still be saved", async () => {
   const failure = { resize: "shape failed" };
   let fail = false;
   const controller = new RichEditingController(
@@ -103,11 +104,11 @@ test("failed host refresh preserves exact failure and blocks later editing", asy
   try {
     const before = await controller.open("<P>original</P>");
     fail = true;
-    expect(controller.refreshPresentation()).rejects.toBe(failure);
-    await Promise.resolve();
-    expect(controller.input({ type: "insert-text", text: "late" })).rejects.toBe(failure);
-    await Promise.resolve();
+    const refused = (work: Promise<unknown>) => work.catch((error: unknown) => error);
+    expect(await refused(controller.refreshPresentation())).toBe(failure);
+    expect(await refused(controller.input({ type: "insert-text", text: "late" }))).toBe(failure);
     expect(controller.committed).toBe(before);
+    expect(await controller.flush()).toBe(before);
   } finally {
     await controller.dispose();
   }
@@ -179,7 +180,6 @@ test("flush waits accepted edits and their host commit; later input is a separat
     await controller.open("<P>x</P>");
     const first = controller.input({ type: "insert-text", text: "a" });
     const checkpoint = controller.flush();
-    expect(checkpoint).toBe(first);
     const second = controller.input({ type: "insert-text", text: "b" });
     await preparing.promise;
     expect(
@@ -197,6 +197,7 @@ test("flush waits accepted edits and their host commit; later input is a separat
     expect(installed).toEqual([0]);
     expect(signals[0].aborted).toBe(false);
     release.resolve(undefined);
+    expect(await checkpoint).toBe(await first);
     expect((await checkpoint).current.html).toBe("<p>ax</p>");
     expect((await second).current.html).toBe("<p>abx</p>");
     expect(installed).toEqual([0, 1, 2]);
@@ -228,8 +229,10 @@ test("failed command retains identity and unchanged state, followed by explicit 
         content: { type: "html", html: '<a href="custom:item">x</a>' },
       },
     });
+    const saved = controller.flush();
     expect(await failed.catch((error: unknown) => error)).toBe(failure);
-    expect(await controller.flush().catch((error: unknown) => error)).toBe(failure);
+    expect((await saved).current.source).toBe("abc");
+    expect((await controller.flush()).current.source).toBe("abc");
     expect(controller.presented).toBe(initial);
     expect((await controller.input({ type: "insert-text", text: "X" })).current.html).toBe("Xabc");
   } finally {
@@ -237,38 +240,157 @@ test("failed command retains identity and unchanged state, followed by explicit 
   }
 });
 
-test("projection failure preserves committed bytes and stops subsequent admission without fake rollback", async () => {
+/** A host that shows a document unless it holds one of `refuses`. */
+function pickyHost(refuses: readonly string[]) {
   const failure = { kind: "host projection failed" };
+  const shown: string[] = [];
   const controller = new RichEditingController(
     () => false,
-    (value) => {
-      return fixturePromise(() => {
+    (value) =>
+      fixturePromise(() => {
+        const text = buildOffsetMap(value.root).text;
         // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
         // oxlint-disable-next-line typescript/only-throw-error
-        if (value.revision) throw failure;
-        return () => {};
-      });
-    },
+        if (refuses.some((part) => text.includes(part))) throw failure;
+        return () => {
+          shown.push(text);
+        };
+      }),
   );
+  return { controller, failure, shown };
+}
+const refusal = (work: Promise<unknown>) => work.catch((error: unknown) => error);
+
+test("a document from elsewhere that cannot be shown leaves this one as it was, to edit and to save", async () => {
+  const { controller, failure, shown } = pickyHost(["REFUSED"]);
+  try {
+    const opened = await controller.open("<p>mine</p>");
+    await controller.apply({
+      session: controller.session,
+      baseRevision: opened.state.revision,
+      command: { type: "select", selection: { anchor: 4, focus: 4 } },
+    });
+    const base = (await controller.input({ type: "insert-text", text: "!" })).state.revision;
+    const received = controller.apply({
+      session: controller.session,
+      baseRevision: base,
+      command: { type: "receive-document", source: "<p>REFUSED</p>" },
+    });
+    // Asked for while the other document is still on its way.
+    const saved = controller.flush();
+    expect(await refusal(received)).toBe(failure);
+    expect((await saved).current.source).toBe("<p>mine!</p>");
+    expect(controller.committed).toBe(controller.presented);
+    // The caret is where it was.
+    await controller.input({ type: "insert-text", text: "?" });
+    expect((await controller.flush()).current.source).toBe("<p>mine!?</p>");
+    expect(shown.at(-1)).toBe("mine!?\n");
+    // The next one that can be shown is.
+    await controller.apply({
+      session: controller.session,
+      baseRevision: requiredFixtureValue(controller.presented, "presented").state.revision,
+      command: { type: "receive-document", source: "<p>theirs</p>" },
+    });
+    expect((await controller.flush()).current.source).toBe("<p>theirs</p>");
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("a tree that cannot be shown goes back though its HTML is the same", async () => {
+  const failure = new Error("host projection failed");
+  const controller = new RichEditingController(
+    () => false,
+    (value) =>
+      fixturePromise(() => {
+        if (value.root.childNodes[0]?.childNodes.length === 2) throw failure;
+        return () => {};
+      }),
+  );
+  try {
+    const opened = await controller.open("<p>mine</p>");
+    const split = structuredClone(opened.current.root);
+    const paragraph = requiredFixtureValue(split.childNodes[0], "paragraph");
+    const text = requiredFixtureValue(paragraph.childNodes[0], "text");
+    const root = {
+      ...split,
+      childNodes: [
+        { ...paragraph, childNodes: ["mi", "ne"].map((data) => ({ ...text, data })) },
+        ...split.childNodes.slice(1),
+      ],
+    };
+    const received = controller.apply({
+      session: controller.session,
+      baseRevision: opened.state.revision,
+      command: { type: "receive-tree", root, adoptEquivalentStructure: true },
+    });
+    expect(await refusal(received)).toBe(failure);
+    await controller.input({ type: "insert-text", text: "!" });
+    expect((await controller.flush()).current.source).toContain("!");
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("an edit that cannot be shown is taken back, and the ones after it go on", async () => {
+  const { controller, failure } = pickyHost(["X"]);
   try {
     await controller.open("abc");
     const first = controller.input({ type: "insert-text", text: "X" });
     const queued = controller.input({ type: "insert-text", text: "Y" });
-    expect(await first.catch((error: unknown) => error)).toBe(failure);
-    expect(await queued.catch((error: unknown) => error)).toBe(failure);
-    expect(await controller.flush().catch((error: unknown) => error)).toBe(failure);
+    expect(await refusal(first)).toBe(failure);
+    expect((await queued).current.source).toBe("Yabc");
+    expect((await controller.flush()).current.source).toBe("Yabc");
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("an unfinished composition that cannot be shown is taken back too", async () => {
+  const { controller, failure } = pickyHost(["X"]);
+  try {
+    await controller.open("abc");
     expect(
-      requiredFixtureValue(
-        controller.committed,
-        "projection failure preserves committed bytes and stops subsequent admission without fake rollback requires controller.committed",
-      ).current.source,
-    ).toBe("Xabc");
-    expect(
-      requiredFixtureValue(
-        controller.presented,
-        "projection failure preserves committed bytes and stops subsequent admission without fake rollback requires controller.presented",
-      ).current.source,
-    ).toBe("abc");
+      await refusal(controller.input({ type: "preedit", text: "X", start: 1, length: 0 })),
+    ).toBe(failure);
+    expect((await controller.input({ type: "insert-text", text: "Y" })).current.source).toBe(
+      "Yabc",
+    );
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("a host that can show nothing any more ends editing, and the document can still be saved", async () => {
+  const failure = { kind: "host projection failed" };
+  const controller = new RichEditingController(
+    () => false,
+    (value) =>
+      fixturePromise(() => {
+        // Preserve the deliberate non-Error sentinel identity asserted by this failure oracle.
+        // oxlint-disable-next-line typescript/only-throw-error
+        if (value.revision) throw failure;
+        return () => {};
+      }),
+  );
+  try {
+    const opened = await controller.open("abc");
+    const first = controller.input({ type: "insert-text", text: "X" });
+    const queued = controller.input({ type: "insert-text", text: "Y" });
+    expect(await refusal(first)).toBe(failure);
+    expect(await refusal(queued)).toBe(failure);
+    expect(await controller.flush()).toBe(opened);
+    expect(controller.presented).toBe(opened);
+  } finally {
+    await controller.dispose();
+  }
+});
+
+test("a document that was never shown cannot be saved", async () => {
+  const { controller, failure } = pickyHost(["REFUSED"]);
+  try {
+    expect(await refusal(controller.open("REFUSED"))).toBe(failure);
+    expect(await refusal(controller.flush())).toBe(failure);
   } finally {
     await controller.dispose();
   }

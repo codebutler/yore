@@ -40,7 +40,7 @@ export function createNativePixelWorkerSurfaces(kit: SkiaApi): NativePixelWorker
       // binds, and what a `webgl-or-software` request accepts in place of the
       // worker WebGL this host has none of. A plain WebGL request is refused.
       if (context !== "offscreen" && context !== "webgl-or-software")
-        throw new Error(`This host has no worker WebGL: a ${context} canvas cannot be drawn here`);
+        throw new Error("it draws with WebGL, which is not available here yet");
       if (
         !Number.isSafeInteger(width) ||
         !Number.isSafeInteger(height) ||

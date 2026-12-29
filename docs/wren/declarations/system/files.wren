@@ -7,6 +7,11 @@ record CheckpointOptions {
   label as String or Null
 }
 
+record FileBase {
+  modifiedAt as Num or Null
+  size as Num or Null
+}
+
 record FileRecord {
   id as String or Null
   parentId as String or Null
@@ -32,12 +37,21 @@ record FileRecord {
   creator as String or Null
 }
 
+record ItemOptions {
+  id as String or Null
+}
+
 record ListOptions {
   hidden as Bool or Null
 }
 
 record MkdirOptions {
   icon as FileIcon or Null
+}
+
+record MoveOptions {
+  overwrite as Bool or Null
+  acrossVolumes as Bool or Null
 }
 
 record OpenWriteOpts {
@@ -50,11 +64,20 @@ record OpenWriteOpts {
 record PatchOptions {
   bookkeeping as Bool or Null
   session as String or Null
+  base as FileBase or Null
 }
 
 record RenameOptions {
   name as String or Null
   parentId as String or Null
+  overwrite as Bool or Null
+  acrossVolumes as Bool or Null
+}
+
+record RestoreOptions {
+  anyway as Bool or Null
+  session as String or Null
+  base as FileBase or Null
 }
 
 record SessionOptions {
@@ -62,8 +85,13 @@ record SessionOptions {
   participants as List(of SessionParticipant) or Null
 }
 
+record WatchOptions {
+  itemsOnly as Bool or Null
+}
+
 record WriteOptions {
   session as String or Null
+  base as FileBase or Null
 }
 
 // Reads and writes files on the desktop's filesystem, the same one Filer
@@ -83,6 +111,10 @@ class Files {
   // Calls fn with each change to anything under prefix, until the watch is
   // cancelled.
   static watch(prefix as String, fn as Fn(FileChange)) as FileWatch
+
+  // Calls fn with each change to anything under prefix, until the watch is
+  // cancelled.
+  static watch(prefix as String, fn as Fn(FileChange), options as WatchOptions) as FileWatch
 
   // The files and folders in the folder at path, as FileEntry values.
   static list(path as String) as List(of FileEntry)
@@ -149,12 +181,19 @@ class Files {
   // returns it.
   static rename(srcPath as String, dstPath as String) as FileEntry
 
+  // Renames (or moves, within one volume) the item at srcPath to dstPath;
+  // returns it.
+  static rename(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry
+
   // Copies the file or directory at srcPath to dstPath (across volumes too)
   // and returns the copy.
   static copy(srcPath as String, dstPath as String) as FileEntry
 
   // Moves the item at srcPath to dstPath within one volume; returns it.
   static move(srcPath as String, dstPath as String) as FileEntry
+
+  // Moves the item at srcPath to dstPath within one volume; returns it.
+  static move(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry
 
   // The raw bytes of the file at path, as a String of bytes, however the file
   // stores them.
@@ -196,6 +235,10 @@ class Files {
   // Deletes the item at path for good, with its version history. Moving it to
   // the Trash is kinder: `moveToTrash`.
   static remove(path as String)
+
+  // Deletes the item at path for good, with its version history. Moving it to
+  // the Trash is kinder: `moveToTrash`.
+  static remove(path as String, item as ItemOptions)
 
   // The entry with id (it survives renames and moves), or null if it is gone.
   static statById(id as String) as FileEntry or Null
@@ -242,7 +285,7 @@ class Files {
   static restoreVersionById(id as String, vid as Num) as FileEntry
 
   // Puts a saved version back as the file's contents; returns the file.
-  static restoreVersionById(id as String, vid as Num, opts as WriteOptions) as FileEntry
+  static restoreVersionById(id as String, vid as Num, opts as RestoreOptions) as FileEntry
 
   // Forgets one saved version of the file with id.
   static deleteVersionById(id as String, vid as Num)
@@ -293,7 +336,7 @@ class Files {
   static beginSession(path as String, opts as SessionOptions) as FileSession
 
   // The path of a named folder on this computer's filesystem.
-  static folder(name as "home" or "documents" or "desktop" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String
+  static folder(name as "home" or "documents" or "desktop" or "downloads" or "music" or "movies" or "pictures" or "games" or "trash" or "shared" or "site" or "sync") as String
 
   // The folder where the app or service `id` keeps its own data.
   static appDataFolder(id as String) as String
@@ -321,6 +364,9 @@ class Files {
 
   // Moves the item at path to the Trash and returns its path there.
   static moveToTrash(path as String) as String
+
+  // Moves the item at path to the Trash and returns its path there.
+  static moveToTrash(path as String, item as ItemOptions) as String
 
   // Moves an item out of the Trash to where it was (beside it, if that name
   // is taken); returns its path.
@@ -351,7 +397,8 @@ class FileChange {
   // The path that changed.
   path as String
 
-  // How: "remove", "move", "mount", "unmount"; absent for a write.
+  // How: "remove", "move", "mount", "unmount"; absent for a write. "lost":
+  // more changed than could be told, so look at what is there.
   kind as String or Null
 
   // The changed file's id (it survives renames and moves).

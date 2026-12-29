@@ -146,15 +146,17 @@ function textView(window: Window, opts: TextViewOpts): TextViewHandle {
         markdown = new MarkdownView();
         const scroller = new Box().grow().minH(0).scrollY();
         markdown.virtualizeIn(scroller);
-        previewPane.replaceChildren([scroller.child(markdown)]);
+        previewPane.replaceChildren([markdown.pictureBar(), scroller.child(markdown)]);
       }
       markdown.document(markdownDocument(preview.source));
     } else {
       if (!frame) {
         for (const child of previewPane.childNodes.slice()) child.dispose();
         markdown = null;
-        frame = new WebView().sandbox({}).grow().minW(0).background(bgWindow());
-        previewPane.replaceChildren([frame]);
+        // No scripts; the desktop's origin, so that a pressed link is heard and
+        // opens as one in a Markdown preview does.
+        frame = new WebView().sandbox({ sameOrigin: true }).grow().minW(0).background(bgWindow());
+        previewPane.replaceChildren([frame.pictureBar(), frame]);
       }
       frame.document(preview.html);
     }

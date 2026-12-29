@@ -1,3 +1,4 @@
+import { taken } from "./skia-atlas-fixture.ts";
 import { fixturePromise } from "../../std/testing/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 // A non-window root (the desktop's icon layer, the taskbar, a popup surface)
@@ -85,7 +86,7 @@ test("display-list replay keeps sampled atlas pages recent without pinning them"
       masks.cache.atlas(source, size, size, 1),
       "skia-display-list.test.ts:77: expected masks.cache.atlas(source, size, size, 1)",
     );
-    expect(page.sprite(source, true)).not.toBeNull();
+    expect(taken(page).sprite(source)).not.toBeNull();
     return page;
   };
   const draw = () => {

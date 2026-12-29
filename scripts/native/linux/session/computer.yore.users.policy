@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Yore</vendor>
+  <vendor_url>https://yore.computer/</vendor_url>
+  <icon_name>computer.yore.settings-users</icon_name>
+  <action id="computer.yore.users.administration">
+    <description>Change who uses this computer</description>
+    <message>A password is needed to change who uses this computer.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/yore/yore-users</annotate>
+  </action>
+  <action id="computer.yore.users.own-picture">
+    <description>Change your own picture</description>
+    <message>A password is needed to change your picture.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/yore/yore-own-picture</annotate>
+  </action>
+</policyconfig>

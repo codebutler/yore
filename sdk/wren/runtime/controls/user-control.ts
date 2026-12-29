@@ -230,8 +230,8 @@ export function userControlType(unit: UserControlUnit, types: () => ControlRegis
             preview,
             slot,
           ),
-          preview: (project, onError) =>
-            paintControlPreview(project, unit, props, instances, image, onError, types()),
+          preview: (project, onError, mayRun) =>
+            paintControlPreview(project, unit, props, instances, image, onError, types(), mayRun),
         };
       } finally {
         building = false;

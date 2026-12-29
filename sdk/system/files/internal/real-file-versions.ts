@@ -1,0 +1,273 @@
+// The versions of real files, for the filesystem that has them
+// (real-file-system.ts). A host binds what keeps them (real-file-history.ts
+// over a store of its own); without it real files keep no versions, and
+// asking for them rejects with ENOTSUP.
+
+import type { RealSpace, RealStat } from "../../../platform/real-files.ts";
+import type {
+  HistoryUsage,
+  SessionParticipant,
+  SessionInfo,
+  VersionListRow,
+  WriteCtx,
+} from "./file-records.ts";
+import type { KeptOperations } from "./kept-files.ts";
+import type { VersionedFile } from "./version-store.ts";
+
+/** The folders `find` listed already. */
+export type FolderLists = Map<string, ReturnType<KeptOperations["list"]>>;
+
+/** What the history asks of the filesystem it is of. */
+export interface VersionedFiles {
+  readonly ops: KeptOperations;
+  /** The id of the file `stat` describes, at `path`. */
+  idAt(path: string, stat: RealStat): string;
+  /** Where the file `id` is, or null when that is not known. */
+  pathOf(id: string): Promise<string | null>;
+  /** The same of a file the history knows, looking for it where it was, and
+   *  what became of it when it is not found. `lists`: for several one after
+   *  another, so that a folder is listed once for all of them. */
+  find(
+    file: Pick<VersionedFile, "id" | "path" | "device">,
+    lists?: FolderLists,
+  ): Promise<Whereabouts>;
+  /** Whether the file is, or may be, at a path known for it. Fails when it
+   *  cannot be looked at. */
+  mayBeWhereItWas(file: Pick<VersionedFile, "id" | "path">): Promise<boolean>;
+  /** Whether the file `stat` describes took the place of the file `id` in one
+   *  step: a save that writes a new file and gives it the old one's name. */
+  replaced(id: string, stat: RealStat): boolean;
+  /** The space of the volume Yore's data is on. */
+  space(): Promise<RealSpace | null>;
+  /** Runs `run` between two changes this program makes at `path`. */
+  between(path: string, run: () => Promise<void>): Promise<void>;
+  /** The file's versions are not what they were. */
+  changed(id: string): void;
+}
+
+/** The code of a restore that was refused because what the file holds now
+ *  could not be kept first (`RestoreOptions.anyway` does it without). */
+export const NOT_KEPT = "ENOTKEPT";
+
+/** Where a file is: "gone" was deleted for certain, "lost" was deleted or
+ *  moved to where it is not found, "away" is on a volume that is not here. */
+export type Whereabouts =
+  | { readonly state: "here"; readonly path: string }
+  | { readonly state: "gone" | "lost" | "away" };
+
+/** The content of a file as it was: a save by replacement leaves it there. */
+export interface FileContent {
+  /** Null when it is not there any more. */
+  read(): Promise<Uint8Array | null>;
+  close(): void;
+}
+
+/** A file, where it is and as it is there. */
+export interface FileAt {
+  readonly id: string;
+  readonly path: string;
+  readonly stat: RealStat;
+}
+
+/** A file at one moment. Given to the history, which closes it. */
+export interface FileMoment extends FileAt {
+  /** Null for a file whose versions are not kept. */
+  readonly content: FileContent | null;
+}
+
+export interface FileSave {
+  readonly id: string;
+  readonly path: string;
+  /** What the save replaced; null when it made the file. */
+  readonly before: FileMoment | null;
+  readonly after: RealStat;
+  readonly bytes: Uint8Array;
+  readonly context?: WriteCtx | undefined;
+}
+
+export interface FileVersionContent {
+  readonly row: VersionListRow;
+  /** The file's name then. */
+  readonly name: string;
+  readonly mime: string;
+  readonly bytes: Uint8Array;
+}
+
+/** A version that was kept of a file before it came to this computer. */
+export interface BroughtVersion {
+  readonly ts: number;
+  /** The file's name then. */
+  readonly name: string;
+  readonly reason: string;
+  readonly label: string | null;
+  readonly bytes: Uint8Array;
+}
+
+/** The history of one filesystem's files. What only tells it something
+ *  returns at once and never throws: a save does not wait for its history,
+ *  and is a save without one. */
+export interface RealFileHistory {
+  /** Whether versions of the file at `path` are kept, wherever its links
+   *  lead. Never rejects. */
+  keeps(path: string, stat: RealStat): Promise<boolean>;
+  /** The file as it is now, its content to be read later. */
+  moment(id: string, path: string, stat: RealStat): Promise<FileMoment>;
+  saved(save: FileSave): void;
+  /** The item at `from` is at `to` now; `file` says it is one file. */
+  moved(from: string, to: string, file?: FileMoment): void;
+  /** The file `id` is at `path` now, as `stat` says. */
+  carried(id: string, path: string, stat: RealStat): void;
+  /** These files were deleted for good. */
+  removed(ids: readonly string[]): void;
+  /** The file at `path` was changed, but not by a save: by another program,
+   *  or by `app` a part at a time. */
+  changed(path: string, app?: string): void;
+
+  /** Newest first. */
+  versions(id: string): Promise<VersionListRow[]>;
+  sessions(id: string): Promise<SessionInfo[]>;
+  read(id: string, vid: number): Promise<FileVersionContent | null>;
+  checkpoint(file: FileMoment, label: string | null): Promise<VersionListRow>;
+  /** Keeps the file as it is, and waits until that is safely on the disk;
+   *  rejects when it cannot be. */
+  secure(file: FileMoment): Promise<void>;
+  label(id: string, vid: number, label: string): Promise<VersionListRow | null>;
+  delete(id: string, vid: number): Promise<void>;
+  /** Deletes every version of the file, or of all files, named ones too. */
+  clear(id?: string): Promise<void>;
+  /** How many versions there are of earlier files that had the file's name and
+   *  are not found any more. */
+  earlier(file: FileAt): Promise<number>;
+  /** Makes those the file's, beside its own. */
+  takeOver(file: FileAt): Promise<void>;
+  /** What was kept of the file `id`, which is no more, is the history of the
+   *  file `to`, made of its newest version. */
+  give(
+    id: string,
+    to: Pick<VersionedFile, "id" | "path" | "device">,
+    stat: RealStat,
+  ): Promise<void>;
+  /** Keeps `version` with the file's own, unless it is there. False when no
+   *  versions are kept of the file, or there is no space for this one beside
+   *  what was kept here: none of that goes for it. */
+  bring(file: FileAt, version: BroughtVersion): Promise<boolean>;
+  usage(): Promise<HistoryUsage>;
+  begin(
+    file: FileMoment,
+    options: { readonly app: string; readonly participants?: SessionParticipant[] | undefined },
+  ): Promise<SessionInfo>;
+  /** `file` is null when it is gone. */
+  end(id: string, sid: string, file: FileMoment | null): Promise<void>;
+  addParticipants(sid: string, people: readonly SessionParticipant[]): Promise<void>;
+  /** What to tell whoever looks at the file's versions, or null: that older
+   *  ones were let go, or that new ones are not kept. */
+  notice(id: string): Promise<string | null>;
+}
+
+/** What a host binds. */
+export interface RealFileVersions {
+  attach(files: VersionedFiles): RealFileHistory;
+  /** Keeps what was saved last, and closes. */
+  dispose(): Promise<void>;
+}
+
+let current: RealFileVersions | null = null;
+let attached: { readonly files: VersionedFiles; readonly history: RealFileHistory } | null = null;
+/** The files whose history is asked for by an id, before they asked for it. */
+let offered: VersionedFiles | null = null;
+
+/** What was asked of the history and has not come to it yet: a session that
+ *  ends as its window closes looks for its file first. */
+const asking = new Set<Promise<unknown>>();
+/** How long the end of the program waits for that. */
+const ASKING_WAIT_MS = 5000;
+
+/** `work`, which the history is not closed before. */
+export function beforeHistoryCloses<T>(work: Promise<T>): Promise<T> {
+  asking.add(work);
+  const done = () => asking.delete(work);
+  work.then(done, done);
+  return work;
+}
+
+/** Nothing is asked any more, nor by whoever waited for an answer. */
+async function allAsked(): Promise<void> {
+  const until = performance.now() + ASKING_WAIT_MS;
+  do {
+    const enough = Math.max(0, until - performance.now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled(asking),
+      new Promise((resolve) => (timer = setTimeout(resolve, enough))),
+    ]);
+    clearTimeout(timer);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  } while (asking.size > 0 && performance.now() < until);
+}
+
+export function bindRealFileVersions(versions: RealFileVersions): () => Promise<void> {
+  if (current) throw new Error("The versions of real files are already bound");
+  current = versions;
+  let released: Promise<void> | null = null;
+  return () =>
+    (released ??= allAsked()
+      .then(() => versions.dispose())
+      .finally(() => {
+        if (current !== versions) return;
+        current = null;
+        attached = null;
+      }));
+}
+
+/** The history of `files`, or null where a host keeps none. */
+export function realFileHistory(files: VersionedFiles): RealFileHistory | null {
+  if (!current) return null;
+  if (attached?.files !== files) attached = { files, history: current.attach(files) };
+  return attached.history;
+}
+
+/** The files there are, for a history asked for by a file's id: a program that
+ *  has only looked at files yet has asked for none itself. */
+export function offerVersionedFiles(files: VersionedFiles): void {
+  offered = files;
+}
+
+/** The history and its files; null where a host keeps none, or the files are
+ *  Yore's own. */
+function here(): typeof attached {
+  if (!attached && offered) realFileHistory(offered);
+  return attached;
+}
+
+/** `RealFileHistory.notice` for whoever shows a file's versions; null where
+ *  the files are Yore's own. */
+export function versionsNotice(id: string): Promise<string | null> {
+  return here()?.history.notice(id) ?? Promise.resolve(null);
+}
+
+async function fileOf(id: string): Promise<FileAt | null> {
+  const files = here()?.files;
+  const path = (await files?.pathOf(id)) ?? null;
+  const stat = path === null ? null : ((await files?.ops.stat(path)) ?? null);
+  return path !== null && stat ? { id, path, stat } : null;
+}
+
+/** `RealFileHistory.earlier` of the file `id`: what whoever shows its versions
+ *  offers beside them. 0 where the files are Yore's own. */
+export async function earlierVersions(id: string): Promise<number> {
+  const file = await fileOf(id);
+  return file && attached ? attached.history.earlier(file) : 0;
+}
+
+export async function takeOverVersions(id: string): Promise<void> {
+  const file = await fileOf(id);
+  if (!file || !attached) return;
+  await attached.history.takeOver(file);
+  attached.files.changed(id);
+}
+
+/** `RealFileHistory.bring` for the file `id`. */
+export async function bringVersion(id: string, version: BroughtVersion): Promise<boolean> {
+  const file = await fileOf(id);
+  return file && attached ? attached.history.bring(file, version) : false;
+}

@@ -67,6 +67,12 @@ export interface RepeaterKeySample {
   readonly meta: boolean;
 }
 
+/** Hears each press that completes on a row that may be picked, by the row's
+ *  index, after its pick: the row already picked counts too, where
+ *  `onSelectionChange` has nothing to tell. For lists whose press does
+ *  something (an open Select, a palette). */
+export let onRowPress: (list: Repeater, pressed: (index: number) => void) => void;
+
 /** How a long list is windowed (`virtual`). */
 export interface ListVirtualOptions {
   /** A row's height, for the rows not yet shown. */
@@ -168,6 +174,12 @@ interface RepeaterFrame {
  * @wren-container
  */
 export class Repeater extends Widget {
+  static {
+    onRowPress = (list, pressed) => {
+      list.#rowPress.add(pressed);
+    };
+  }
+
   #rowBehavior: RepeaterRowBehavior | null = null;
   #virtual = false;
   #allRows: WidgetNode[] = [];
@@ -233,6 +245,7 @@ export class Repeater extends Widget {
    *  apply (the row is not mounted yet). One sync follows the replacement. */
   #replacing = false;
   readonly #activate = new Listeners<(index: number) => void>();
+  readonly #rowPress = new Listeners<(index: number) => void>();
   /** The key of the row the last primary press went down on (null: none):
    *  what a double-click activates, wherever that row has moved since. */
   #pressedKey: RepeaterKey | null = null;
@@ -283,7 +296,7 @@ export class Repeater extends Widget {
     this.onPressEvent((event) => {
       if (!this.#selectable.get()) return;
       const onRelease = !this.pickOnPress();
-      if (event.clickCount <= 1 && !onRelease) return;
+      if (event.clickCount <= 1 && !onRelease && this.#rowPress.size === 0) return;
       const own = this.#rowOf(event.id);
       const pressed = this.#pressedKey === null ? -1 : this.#indexOfKey(this.#pressedKey);
       const index = own >= 0 ? own : pressed;
@@ -299,6 +312,7 @@ export class Repeater extends Widget {
       );
       if (index < 0 || index >= this.#rowCount()) return;
       if (onRelease) this.#pick(index);
+      for (const heard of this.#rowPress.values()) heard(index);
       if (event.clickCount > 1) this.#fireActivate(index);
     });
     this.onScrollEvent((event) => {

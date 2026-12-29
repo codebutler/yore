@@ -1,0 +1,6 @@
+# The browser, for as long as Surf has no page engine on Linux (NOT_CLAIMED in
+# build-apps.ts). A user's own choice (xdg-settings) goes before it.
+[Default Applications]
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+text/html=firefox.desktop

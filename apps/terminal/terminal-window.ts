@@ -5,8 +5,7 @@ import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { getClipboardText, readSystemClipboard } from "../../sdk/system/clipboard.ts";
-import { Surf } from "../../sdk/system/scripting/clients.ts";
-import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
+import { dispatchUrl, isInternalUrl, openWebUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { beep } from "../../sdk/system/audio.ts";
 import type { DocumentLayout } from "../../sdk/gui/document-layout.ts";
@@ -25,6 +24,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import { openShSession } from "../../sdk/lib/sh/session.ts";
+import { openLoginShell } from "../../sdk/system/login-shell.ts";
 import { providerById, tabGlyph } from "./terminal-model.ts";
 import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
@@ -49,36 +49,42 @@ export interface ShellSession {
   write(bytes: Uint8Array): void;
   onData(fn: (bytes: Uint8Array) => void): void;
   resize(cols: number, rows: number): void;
+  /** Hears the shell end by itself; its tab then closes. */
+  onExit?(fn: () => void): void;
+  /** The folder it is in, for a shell that does not say it itself (OSC 7). */
+  cwd?(): string | null;
+  /** Whether a command is running in it. */
+  busy?(): boolean;
 }
 
 interface OpenerOpts {
   winsize: { cols: number; rows: number };
   cwd?: string;
   peer?: string;
+  command?: readonly string[];
   env?: Record<string, string>;
 }
 
 async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
   const { openRemoteSession } = await import("../../sdk/system/shell-server/p2p-client.ts");
-  if (!opts.peer) throw new Error("remote: peer pubkey required");
+  if (!opts.peer) throw new Error("Choose a computer first.");
   return openRemoteSession({ pubkey: opts.peer, winsize: opts.winsize });
 }
 
 const OPENERS: Record<string, (opts: OpenerOpts) => Promise<ShellSession>> = {
+  system: ({ winsize, cwd, command, env }: OpenerOpts) =>
+    // The terminal it is told of must be one its programs know (terminfo).
+    promiseFrom(() =>
+      openLoginShell({ winsize, cwd, command, env: { ...env, TERM: "xterm-256color" } }),
+    ),
   ash: openShSession,
   linux: async () => (await loadAppModule("linux")).openConsole?.(),
   remote: openRemoteTab,
 } as unknown as Record<string, (opts: OpenerOpts) => Promise<ShellSession>>;
 
 async function openTerminalLink(url: string): Promise<void> {
-  if (!url) return;
-  if (isInternalUrl(url)) {
-    await dispatchUrl(url);
-    return;
-  }
-  if (/^https?:\/\//i.test(url)) {
-    await Surf.openWindow({ url });
-  }
+  if (/^https?:/i.test(url)) await openWebUrl(url);
+  else if (isInternalUrl(url)) await dispatchUrl(url);
 }
 
 export interface TerminalDriverCallbacks {
@@ -91,6 +97,8 @@ export interface NewTabOpts {
   shell?: string;
   cwd?: string;
   peer?: string;
+  /** What a shell of this computer's runs in its place. */
+  command?: readonly string[];
   /** A process attached directly to this tab, without launching a shell. */
   session?: () => Promise<ShellSession>;
   title?: string;
@@ -115,6 +123,8 @@ export interface TerminalDriver {
   toggleFind(): void;
   activeShell(): string | undefined;
   activeCwd(): string | undefined;
+  /** How many tabs have a command running. */
+  busyTabs(): number;
   teardown(): void;
 }
 
@@ -131,6 +141,8 @@ interface TabHeavy {
   tab: TerminalTab;
   handleKey: (key: TerminalKey) => boolean;
   isActive: () => boolean;
+  /** Its shell ended by itself. */
+  ended: () => void;
   closed?: boolean;
 }
 
@@ -261,6 +273,9 @@ export function createTerminalDriver(
   function bindOwner(rec: TabHeavy): void {
     rec.handleKey = handleKey;
     rec.isActive = () => heavy.get(rec.id) === rec && store.activeId.get() === rec.id;
+    rec.ended = () => {
+      if (heavy.get(rec.id) === rec) closeTab(rec.id);
+    };
   }
 
   function adoptTab(detached: DetachedTab): void {
@@ -282,8 +297,8 @@ export function createTerminalDriver(
   }
 
   function activeCwd(): string | undefined {
-    const id = store.activeId.get();
-    return id ? heavy.get(id)?.cwd : undefined;
+    const rec = heavy.get(store.activeId.get() ?? "");
+    return rec?.session?.cwd?.() ?? rec?.cwd;
   }
 
   function activeShell(): string | undefined {
@@ -438,6 +453,7 @@ export function createTerminalDriver(
         },
         cwd: provider?.cwd ? options.cwd : undefined,
         peer: options.peer,
+        command: options.command,
       });
       if (isClosed()) {
         session.kill();
@@ -445,13 +461,17 @@ export function createTerminalDriver(
       }
       rec.session = session;
       session.onData((bytes) => rec.terminal.write(bytes));
+      // The window that has the tab by then closes it.
+      session.onExit?.(() => {
+        rec.ended();
+      });
       rec.terminal.fit();
       if (rec.isActive() && !rec.find.isOpen()) rec.terminal.focusTerminal();
     } catch (error) {
       const message = (error as { message?: unknown } | null)?.message ?? error;
       // Preserve native template coercion, including throwing for Symbol values.
       // oxlint-disable-next-line typescript/restrict-template-expressions
-      rec.terminal.write(enc.encode(`\r\n\x1b[31mterminal: ${message}\x1b[0m\r\n`));
+      rec.terminal.write(enc.encode(`\r\n\x1b[31m${message}\x1b[0m\r\n`));
     } finally {
       rec.opening = false;
     }
@@ -516,6 +536,7 @@ export function createTerminalDriver(
         tab,
         handleKey: () => true,
         isActive: () => false,
+        ended: () => {},
       };
       bindOwner(rec);
 
@@ -632,6 +653,7 @@ export function createTerminalDriver(
     toggleFind,
     activeShell,
     activeCwd,
+    busyTabs: () => [...heavy.values()].filter((rec) => rec.session?.busy?.()).length,
     teardown,
   };
 }

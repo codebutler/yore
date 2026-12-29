@@ -8,7 +8,7 @@ export const EngineSurfaceLocation = defineValue("EngineSurfaceLocation", {
   module: "gui/engines",
   wire: "gui/engines.EngineSurfaceLocation",
   description:
-    "Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`) or something else (`unknown`).",
+    "Where an engine's page is: a YoreNet site (`yore`), a desktop file (`file`), the web (`http`), something else, shown as it is (`other`: about:, blob:), or a place the engine cannot name yet (`unknown`).",
   docs: "",
   fields: {
     kind: t.string,
@@ -18,7 +18,7 @@ export const EngineSurfaceLocation = defineValue("EngineSurfaceLocation", {
     pubkey: t.optional(t.string),
   },
   fieldDocs: {
-    kind: 'What kind of place it is: "yore", "file", "http" or "unknown".',
+    kind: 'What kind of place it is: "yore", "file", "http", "other" or "unknown".',
     url: "The address as the desktop writes it.",
     hostname: "A YoreNet site's name.",
     path: "The path within the site, or the desktop file's path.",

@@ -12,8 +12,19 @@
 //   3. Optional TCP :445 negotiate-only probe for guests with NetBIOS disabled
 //      (e.g., Linux running Samba with `disable netbios = yes` or modern Windows).
 
+import { shownName } from "../../../std/shown-name.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
+import { contentBlob } from "../../files/internal/record-content.ts";
+import { contentOf } from "../../files/internal/written-content.ts";
+import { writeWhole, type PieceWriter } from "../../files/internal/piece-writer.ts";
+import {
+  namesBeside,
+  putRightNotice,
+  restoreThere,
+  writeThere,
+  type FilesThere,
+} from "../../neighbors/internal/replace.ts";
 import type {
   NeighborCredentials,
   NeighborHost,
@@ -35,6 +46,7 @@ import {
   type SmbClientSession,
   type SmbCredentials,
   type SmbShareClient,
+  readWhole,
 } from "./smb-client.ts";
 import type { BrowserAnnouncementEvent } from "./server-dispatch.ts";
 import { dbg, listSelf } from "./debug.ts";
@@ -74,6 +86,55 @@ interface ActiveHostSession {
   readonly mounted: Map<string, { readonly share: SmbShareClient; readonly readOnly: boolean }>;
 }
 
+/** What a server's refusal means to the one who writes. Windows 95, 98 and ME say
+ *  it with a DOS error (its class in the low byte, its code in the high word). */
+const CODES: Readonly<Record<number, string>> = {
+  [NTSTATUS.DISK_FULL]: "ENOSPC",
+  0x00700001: "ENOSPC", // ERRDOS, ERROR_DISK_FULL
+  0x00270003: "ENOSPC", // ERRHRD, ERRdiskfull
+  [NTSTATUS.ACCESS_DENIED]: "EACCES",
+  0x00050001: "EACCES", // ERRDOS, ERRnoaccess
+  [NTSTATUS.MEDIA_WRITE_PROTECTED]: "EROFS",
+  0x00130003: "EROFS", // ERRHRD, ERRnowrite
+  [NTSTATUS.SHARING_VIOLATION]: "EBUSY",
+  0x00200001: "EBUSY", // ERRDOS, ERRbadshare
+  [NTSTATUS.OBJECT_NAME_COLLISION]: "EEXIST",
+  0x00500001: "EEXIST", // ERRDOS, ERRfilexists
+  [NTSTATUS.OBJECT_NAME_NOT_FOUND]: "ENOENT",
+  [NTSTATUS.OBJECT_PATH_NOT_FOUND]: "ENOENT",
+  [NTSTATUS.OBJECT_NAME_INVALID]: "EINVAL",
+  [NTSTATUS.FILE_IS_A_DIRECTORY]: "EISDIR",
+};
+
+/** `work`, with a server's refusal as an error that says what it is. */
+const coded = <T>(work: Promise<T>): Promise<T> =>
+  work.catch((error: unknown) => {
+    if (error instanceof SmbStatusError)
+      throw new YoreError(error.message, CODES[error.status] ?? "EIO");
+    throw error;
+  });
+
+/** What is done with the files of a share, by path; `seen` hears of each that
+ *  is looked at. */
+const filesOf = (
+  share: SmbShareClient,
+  mtimeMs?: number,
+  seen?: (path: string, stat: SmbFileStat | null) => void,
+): FilesThere => ({
+  async size(path) {
+    const stat = await share.stat(path);
+    seen?.(path, stat);
+    if (stat?.isDir) throw new YoreError(`${path} is a folder`, "EISDIR");
+    return stat?.size ?? null;
+  },
+  open: (path, how) => share.openWriter(path, how, { mtimeMs }),
+  remove: (path) => share.remove(path),
+  rename: (from, to) => coded(share.renameBack(from, to)),
+  ...(share.oneStepReplace
+    ? { replace: (made: string, path: string) => share.rename(made, path, true) }
+    : {}),
+});
+
 const HOST_TTL_MS = 120_000;
 const PROBE_TIMEOUT_MS = 1200;
 
@@ -106,12 +167,12 @@ export class SmbNeighbors implements NeighborSource {
     if (!listSelf() && this.#transport.ownNames().has(upper)) return;
 
     const hasServer = (ev.serverType & SV_TYPE.SERVER) !== 0;
+    const name = shownName(ev.serverName) || ev.ip;
     const existing = this.#hosts.get(ev.ip);
-    const changed =
-      !existing || existing.name !== ev.serverName || existing.hasFileServer !== hasServer;
+    const changed = !existing || existing.name !== name || existing.hasFileServer !== hasServer;
     this.#hosts.set(ev.ip, {
       id: ev.ip,
-      name: ev.serverName.trim(),
+      name,
       ip: ev.ip,
       workgroup: ev.workgroup,
       comment: ev.comment,
@@ -158,7 +219,7 @@ export class SmbNeighbors implements NeighborSource {
         const wg = nb.entries.find(
           (e) => e.group && e.active && e.suffix === NB_SUFFIX.WORKSTATION,
         );
-        const hostName = (fileSrv?.name ?? ws?.name ?? ip).trim();
+        const hostName = shownName(fileSrv?.name ?? ws?.name) || ip;
         if (!listSelf() && ownNames.has(hostName.toUpperCase())) continue;
 
         let hasFileServer = Boolean(fileSrv);
@@ -211,21 +272,21 @@ export class SmbNeighbors implements NeighborSource {
     if (changed) this.#emitChange();
   }
 
-  async #probeTcpPort(ip: string, port: number): Promise<boolean> {
-    try {
-      const sock = await Promise.race([
-        this.#transport.connectTcp(ip, port),
-        new Promise<never>((_, reject) => {
-          setTimeout(() => {
-            reject(new Error("timeout"));
-          }, PROBE_TIMEOUT_MS);
-        }),
-      ]);
-      sock.close();
-      return true;
-    } catch {
-      return false;
-    }
+  #probeTcpPort(ip: string, port: number): Promise<boolean> {
+    // Closed whenever it is made, also when nobody waits for it any more.
+    const answers = this.#transport.connectTcp(ip, port).then(
+      (sock) => {
+        sock.close();
+        return true;
+      },
+      () => false,
+    );
+    const silent = new Promise<boolean>((resolve) => {
+      setTimeout(() => {
+        resolve(false);
+      }, PROBE_TIMEOUT_MS);
+    });
+    return Promise.race([answers, silent]);
   }
 
   /** Close all open SMB client sessions (e.g., when vnet disables or service stops). */
@@ -421,8 +482,17 @@ export class SmbNeighbors implements NeighborSource {
 
     try {
       const share = await active.session.connectShare(volumeId, password);
+      const volume = this.#volumeKey(hostId, volumeId);
+      const right = await restoreThere(
+        volume,
+        () => Promise.resolve(filesOf(share)),
+        (path) => namesBeside(path, "\\"),
+      );
       active.mounted.set(volumeId, { share, readOnly: false });
       this.#emitChange(hostId);
+      for (const file of right)
+        for (const fn of this.#noticeListeners)
+          fn(putRightNotice(file, (path) => path.replaceAll("\\", "/")));
       return { ok: true };
     } catch (err) {
       if (
@@ -449,6 +519,11 @@ export class SmbNeighbors implements NeighborSource {
     this.#emitChange(hostId);
   }
 
+  /** One disk there, also when its computer has another address the next time. */
+  #volumeKey(hostId: string, share: string): string {
+    return `smb:${(this.#hosts.get(hostId)?.name ?? hostId).toUpperCase()}:${share}`;
+  }
+
   #resolveSharePath(
     hostId: string,
     remote: string,
@@ -456,6 +531,9 @@ export class SmbNeighbors implements NeighborSource {
     const active = this.#sessions.get(hostId);
     if (!active) throw new YoreError("Host is not connected", "ENOENT");
     const segs = remote.replace(/^\/+/, "").split("/").filter(Boolean);
+    // There it parts folders, so the name would be another file's.
+    if (remote.includes("\\"))
+      throw new YoreError(`That computer can’t have a file named “${segs.at(-1) ?? ""}”`, "EINVAL");
     const shareName = segs[0] ?? "";
     const m = active.mounted.get(shareName);
     if (!m) throw new YoreError(`Share ${shareName} is not mounted`, "ENOENT");
@@ -480,6 +558,52 @@ export class SmbNeighbors implements NeighborSource {
       modifiedAt: st.modifiedMs,
       createdAt: st.createdMs,
       ...(st.isDir ? {} : { mime: mimeForName(st.name) }),
+    };
+  }
+
+  /** Writes a file there: each piece is kept, or refused, as it is written. */
+  async #openWriter(
+    hostId: string,
+    remote: string,
+    append: boolean,
+    record: object,
+  ): Promise<PieceWriter> {
+    const { share, shareName, relPath } = this.#resolveSharePath(hostId, remote);
+    const { modifiedAt } = record as { modifiedAt?: unknown };
+    const mtimeMs = typeof modifiedAt === "number" ? modifiedAt : undefined;
+    const names = namesBeside(relPath, "\\");
+    /** What was seen last of the file beside its place, and of the one at it. */
+    const seen: { made: SmbFileStat | null; there: SmbFileStat | null } = {
+      made: null,
+      there: null,
+    };
+    const files = filesOf(share, mtimeMs, (path, stat) => {
+      if (path === names.made) seen.made = stat;
+      else if (path === relPath) seen.there = stat;
+    });
+    const place = { volume: this.#volumeKey(hostId, shareName), folder: "" };
+    const writer = await coded(writeThere(files, relPath, append, names, place));
+    return {
+      get size() {
+        return writer.size;
+      },
+      write: (bytes) => coded(writer.write(bytes)),
+      ...(writer.truncate
+        ? { truncate: (size: number) => coded(writer.truncate?.(size) ?? Promise.resolve()) }
+        : {}),
+      finish: () =>
+        coded(
+          (async () => {
+            await writer.finish();
+            const name = remote.slice(remote.lastIndexOf("/") + 1);
+            const parent = remote.slice(0, remote.lastIndexOf("/")) || `/${shareName}`;
+            // The one that was written: made beside its place, or at it.
+            const there = seen.made ?? seen.there;
+            if (!there) throw new YoreError(`${remote} is not there after writing it`, "EIO");
+            return this.#toRecord(hostId, shareName, parent, { ...there, name });
+          })(),
+        ),
+      drop: () => writer.drop(),
     };
   }
 
@@ -508,16 +632,14 @@ export class SmbNeighbors implements NeighborSource {
 
     readBlob: async (hostId, remote) => {
       const { share, relPath } = this.#resolveSharePath(hostId, remote);
-      const bytes = await share.readAll(relPath);
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      return new Blob([copy], { type: mimeForName(remote) });
+      const pieces = await readWhole(share, relPath);
+      return new Blob(pieces as BlobPart[], { type: mimeForName(remote) });
     },
 
     openReadSource: async (hostId, remote): Promise<NeighborReadSource> => {
       const { share, relPath } = this.#resolveSharePath(hostId, remote);
-      const st = await share.stat(relPath);
-      const size = st?.size ?? 0;
+      const size = await share.sizeOf(relPath);
+      if (size === null) throw new YoreError(`No such file: ${remote}`, "ENOENT");
       return {
         size,
         read: (offset, length) => share.readRange(relPath, offset, length),
@@ -525,32 +647,17 @@ export class SmbNeighbors implements NeighborSource {
       };
     },
 
+    openWriter: (hostId, remote, { append, record }) =>
+      this.#openWriter(hostId, remote, append, record),
+
     write: async (hostId, remote, record) => {
-      const { share, shareName, relPath } = this.#resolveSharePath(hostId, remote);
-      const r = record as { blob?: Blob; body?: string; modifiedAt?: number };
-      let bytes: Uint8Array;
-      if (r.blob instanceof Blob) {
-        bytes = new Uint8Array(await r.blob.arrayBuffer());
-      } else if (typeof r.body === "string") {
-        bytes = new TextEncoder().encode(r.body);
-      } else {
-        bytes = new Uint8Array(0);
-      }
-      await share.writeAll(relPath, bytes, {
-        mtimeMs: typeof r.modifiedAt === "number" ? r.modifiedAt : undefined,
-      });
-      const leaf = remote.slice(remote.lastIndexOf("/") + 1);
-      const parentRemote = remote.slice(0, remote.lastIndexOf("/")) || `/${shareName}`;
-      return this.#toRecord(hostId, shareName, parentRemote, {
-        name: leaf,
-        isDir: false,
-        size: bytes.length,
-        allocationSize: bytes.length,
-        attributes: 0x20,
-        createdMs: Date.now(),
-        modifiedMs: typeof r.modifiedAt === "number" ? r.modifiedAt : Date.now(),
-        indexNumber: 0n,
-      });
+      const content = contentOf(record);
+      if (content === null) throw new YoreError(`${remote} has no content to write`, "EINVAL");
+      const { type } = record as { type?: string };
+      const kept =
+        typeof content === "string" ? contentBlob({ body: content, type, name: remote }) : content;
+      const writer = await this.#openWriter(hostId, remote, false, record);
+      return (await writeWhole(writer, kept)) as NeighborRecord;
     },
 
     mkdir: async (hostId, remote) => {
@@ -570,13 +677,19 @@ export class SmbNeighbors implements NeighborSource {
       });
     },
 
-    move: async (hostId, srcRemote, dstRemote) => {
+    move: async (hostId, srcRemote, dstRemote, { overwrite }) => {
       const src = this.#resolveSharePath(hostId, srcRemote);
       const dst = this.#resolveSharePath(hostId, dstRemote);
       if (src.shareName !== dst.shareName) {
         throw new YoreError("Cross-share move is not supported", "EXDEV");
       }
-      await src.share.rename(src.relPath, dst.relPath, true);
+      try {
+        await src.share.rename(src.relPath, dst.relPath, overwrite);
+      } catch (error) {
+        if (error instanceof SmbStatusError && error.status === NTSTATUS.OBJECT_NAME_COLLISION)
+          throw new YoreError(`EEXIST: ${dstRemote} already exists`, "EEXIST");
+        throw error;
+      }
       return await this.fs.stat(hostId, dstRemote);
     },
 

@@ -34,6 +34,8 @@ test("reminders fire once per occurrence, including late launch", () => {
   expect(nextReminder([instance], 650_000, new Set())?.at).toBe(650_000);
   expect(nextReminder([instance], 650_000, new Set(["event-1:600000"]))).toBeNull();
   expect(nextReminder([instance], 900_000, new Set())).toBeNull();
+  const closed = { ...instance, meeting: { ...meeting, password: "" } };
+  expect(nextReminder([closed], 100_000, new Set())).toBeNull();
 });
 
 test("reminder wording follows the meeting phase when Calendar starts late", () => {

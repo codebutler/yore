@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { NativeCursor } from "../skia/objects.ts";
-import { createAppCursor } from "./app.ts";
+import { createAppCursor, tintCursor } from "./app.ts";
 import { dataUrlBytes, sdlSystemCursor } from "./values.ts";
 
 /** The warnings reported while a test runs. */
@@ -68,4 +68,11 @@ test("a malformed data URL is no image, not an exception", () => {
     cursor.apply({ image: "data:image/png;base64,@@@", hotspot: [0, 0], fallback: "text" });
   }).not.toThrow();
   expect(native.shown).toEqual([{ type: "system", id: sdlSystemCursor("text") }]);
+});
+
+test("somebody else's pointer is in their colour, with its outline", () => {
+  const picture = Uint8Array.of(255, 255, 255, 255, 0, 0, 0, 255, 128, 128, 128, 90);
+  expect(Array.from(tintCursor(picture, [80, 214, 162]))).toEqual([
+    80, 214, 162, 255, 0, 0, 0, 255, 40, 107, 81, 90,
+  ]);
 });

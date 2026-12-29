@@ -122,9 +122,7 @@ describe("Make UserControl (F15.4)", () => {
     );
     expect(result.ok).toBe(false);
     if (!result.ok)
-      expect(result.reasons).toEqual([
-        "plusClick uses text2, which stays on Window1: it cannot move with the controls.",
-      ]);
+      expect(result.reasons).toEqual(["plusClick uses text2, which stays on Window1."]);
   });
 
   test("a method call on a moved control, or two containers, is refused", () => {
@@ -221,10 +219,7 @@ describe("Make UserControl (F15.4)", () => {
       "Counter",
     );
     expect(shared.ok).toBe(false);
-    if (!shared.ok)
-      expect(shared.reasons).toEqual([
-        "next_ uses step_, which stays on Window1: it cannot move with the controls.",
-      ]);
+    if (!shared.ok) expect(shared.reasons).toEqual(["next_ uses step_, which stays on Window1."]);
   });
 
   test("the dialog's names rename a forwarded property; one the class cannot have is refused", async () => {

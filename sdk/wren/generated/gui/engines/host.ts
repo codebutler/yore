@@ -77,8 +77,13 @@ export const membersEngineSurface = (o: M.EngineSurface): ClassImpl<typeof D.Eng
         });
       },
       NewWindow: (fire) => {
-        o.onNewWindow((p0) => {
-          fire({ e: { url: p0 } });
+        o.onNewWindow((p0, p1) => {
+          fire({ e: { url: p0, opened: nul(p1) } });
+        });
+      },
+      PageClose: (fire) => {
+        o.onPageClose(() => {
+          fire({ e: {} });
         });
       },
       Console: (fire) => {

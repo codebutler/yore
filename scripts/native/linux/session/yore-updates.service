@@ -1,0 +1,17 @@
+# Started over the system bus (computer.yore.Updates) and gone when it has
+# nothing to do. It is not confined: what a package's own scripts and pacman's
+# hooks do to the system, they do from here.
+[Unit]
+Description=Yore's software updates (pacman -Syu, and back to the previous Yore)
+Documentation=https://yore.computer/
+
+[Service]
+Type=dbus
+BusName=computer.yore.Updates
+ExecStart=/usr/bin/yore-updates
+# A pacman that has begun is let finish, whatever becomes of the service.
+KillMode=process
+RuntimeDirectory=yore-updates
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+CacheDirectory=yore

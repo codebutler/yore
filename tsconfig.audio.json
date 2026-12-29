@@ -2,5 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "noUncheckedIndexedAccess": true },
   "include": ["sdk/platform/native/audio/**/*.ts"],
-  "exclude": ["sdk/platform/native/audio/**/*.test.ts"]
+  "exclude": [
+    "sdk/platform/native/audio/**/*.test.ts",
+    "sdk/platform/native/audio/decoder-worker.ts"
+  ]
 }

@@ -9,9 +9,11 @@ import { installFrameClockDebug } from "../sdk/platform/browser-frame-clock-debu
 import { bootstrapCanvasDesktop } from "../sdk/platform/renderer/canvas-bootstrap.ts";
 import {
   skiaControlBounds,
+  skiaDesktopProbe,
   skiaKeyboardIngress,
 } from "../sdk/platform/renderer/skia-desktop-queries.ts";
 import { bindDisplayHost } from "../sdk/platform/display.ts";
+import { admittedText, type TypedText } from "../sdk/platform/typed-text.ts";
 import { bindBootPresentation } from "../sdk/platform/boot-presentation.ts";
 import { onPageHide } from "../sdk/platform/lifecycle.ts";
 import { DesktopInputRouter } from "../sdk/system/windows/internal/desktop-input-router.ts";
@@ -21,12 +23,14 @@ import { browserHostPlatform } from "./browser-host-platform.ts";
 import { createRetainedBootPresentation } from "./boot-curtain.ts";
 import { BROWSER_HOST_RELEASES, runReleases } from "./browser-host-release.ts";
 import { bindDesktopCapture } from "../sdk/platform/desktop-capture.ts";
+import { bindDesktopProbe } from "../sdk/platform/desktop-probe.ts";
 import { bindDesktopImageDecoder } from "../sdk/platform/desktop-image.ts";
 import {
   bindDesktopRemoteInput,
   remoteDesktopPointerId,
 } from "../sdk/platform/desktop-remote-input.ts";
 import { revokeRemoteDesktopControl } from "../sdk/net/remote-desktop-host.ts";
+import { initDesignNotes } from "./design-notes/index.ts";
 
 export async function bootstrapCanvasUi() {
   installFrameClockDebug();
@@ -43,6 +47,7 @@ export async function bootstrapCanvasUi() {
     cleanups.push(bindDesktopCapture(desktop.capture));
     cleanups.push(bindDesktopImageDecoder(desktop.imageDecoder));
     const { host } = desktop;
+    cleanups.push(bindDesktopProbe({ at: (x, y, skip) => skiaDesktopProbe(host, x, y, skip) }));
     browserInputContext.background = (x, y) => desktop.backgroundAt(x, y);
     browserInputContext.key = (sample) => ({
       ...sample,
@@ -88,6 +93,15 @@ export async function bootstrapCanvasUi() {
       active = false;
     });
     const admission = { current: () => active };
+    /** A remote viewer's text, unless its key was taken here. */
+    const typeText = (input: TypedText) => {
+      const admitted = admittedText(
+        input,
+        router.admitsText("remote"),
+        host.renderer.editingTarget()?.composing ?? false,
+      );
+      if (admitted) host.renderer.textInput(admitted);
+    };
     const remotePointers = new Set<number>();
     cleanups.push(
       bindDesktopRemoteInput({
@@ -108,10 +122,10 @@ export async function bootstrapCanvasUi() {
           router.key(sample, admission, "remote");
         },
         text: (value) => {
-          host.renderer.textInput({ type: "text", text: value, source: "paste" });
+          typeText({ type: "text", text: value, source: "paste" });
         },
         preedit: (value, start, length) => {
-          host.renderer.textInput({ type: "preedit", text: value, start, length });
+          typeText({ type: "preedit", text: value, start, length });
         },
         cancelComposition: () => {
           host.renderer.textInput({ type: "cancel-composition" });
@@ -157,6 +171,7 @@ export async function bootstrapCanvasUi() {
           if (sample.kind === "down") revokeRemoteDesktopControl();
           return router.key(sample, admission);
         },
+        admitsText: () => router.admitsText(),
         cancelPointer: (id) => {
           router.cancelPointer(id);
         },
@@ -168,6 +183,7 @@ export async function bootstrapCanvasUi() {
         },
       }),
     );
+    cleanups.push(initDesignNotes());
     let disposal: Promise<void> | null = null;
     return {
       ...owner,

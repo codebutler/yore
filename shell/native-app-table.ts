@@ -22,6 +22,7 @@ export const NATIVE_EXCLUDED: Readonly<Record<string, string>> = {
   buzz: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   butler: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   wire: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
+  aftertalk: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   amp: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   cam: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   groove: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
@@ -44,6 +45,7 @@ export const NATIVE_EXCLUDED: Readonly<Record<string, string>> = {
   terminal: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   linux: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   glyphs: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
+  "design-notes": "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   "react-todo": "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   "settings-screensaver":
     "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",

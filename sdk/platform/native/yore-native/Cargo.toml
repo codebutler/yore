@@ -47,6 +47,15 @@ skia = [
   "dep:libc",
   "dep:serde",
   "dep:serde_json",
+  # Linux only: what a screen reader is told, and the desktop's Wayland server,
+  # its screens and its devices.
+  "dep:accesskit",
+  "dep:accesskit_unix",
+  "dep:unicode-segmentation",
+  "dep:smithay",
+  "dep:wayland-backend",
+  "dep:wayland-scanner",
+  "dep:wayland-server",
 ]
 probe-text-ax = ["dep:objc2"]
 probes = [
@@ -66,6 +75,26 @@ serde_json = { version = "1", optional = true }
 block2 = { version = "0.6", optional = true }
 libc = { version = "0.2", optional = true }
 objc2 = { version = "0.6", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+accesskit = { version = "0.25", optional = true }
+accesskit_unix = { version = "0.24", optional = true }
+unicode-segmentation = { version = "1", optional = true }
+libc = "0.2"
+smithay = { version = "=0.7.1", default-features = false, optional = true, features = [
+  "wayland_frontend",
+  "desktop",
+  "backend_drm",
+  "backend_gbm",
+  "backend_libinput",
+  "backend_udev",
+  "backend_session_libseat",
+  "xwayland",
+] }
+# What `wayland-scanner` writes for a protocol of our own names these.
+wayland-backend = { version = "0.3", optional = true }
+wayland-scanner = { version = "0.31", optional = true }
+wayland-server = { version = "0.31", optional = true }
 
 [profile.release]
 panic = "abort"

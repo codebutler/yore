@@ -2,6 +2,8 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { desktopPictureProp } from "../../sdk/system/appearance/internal/desktop-picture.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { Input } from "../../sdk/gui/toolkit.ts";
 import type { DesktopIconModel } from "../../sdk/platform/renderer/desktop-icon-contract.ts";
 import { desktopIconSurface } from "./surface.ts";
 
@@ -71,6 +73,57 @@ test("shared desktop single selection does not consume its double-click open han
     modifiers,
   });
   expect(f.calls.at(-1)).toEqual(["context", { x: 710, y: 70 }]);
+  f.surface.dispose();
+  f.environment.dispose();
+});
+
+test("an icon given another name is still the selected one", () => {
+  const f = fixture({ id: "/a", name: "a" });
+  const other = { ...f.model, id: "/b", name: "b" };
+  f.surface.render([f.model, other]);
+  f.surface.root.flush();
+  const tile = f.surface.root.childNodes.find(
+    (node) => widgetKernel(node).state.paint.recipe === "desktop-icon",
+  );
+  if (!tile) throw new Error("no icon is drawn");
+  f.renderer.emit({
+    type: "press",
+    id: tile.id,
+    button: 0,
+    clientX: 700,
+    clientY: 60,
+    clickCount: 1,
+    pointerType: "mouse",
+    bounds,
+    modifiers,
+  });
+  f.renderer.commandResults.push({ type: "rect", rect: bounds }, { type: "rect", rect: bounds });
+  const named: string[] = [];
+  f.surface.beginRename(
+    "/a",
+    (name) => void named.push(name),
+    false,
+    (name) => `/${name}`,
+  );
+  const field = tile.childNodes.find((child) => child instanceof Input);
+  if (!field) throw new Error("no name is edited");
+  field.editValue("c", 1, 1);
+  f.renderer.emit({
+    type: "key",
+    id: field.id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    modifiers,
+  });
+  expect(named).toEqual(["c"]);
+  // What came before the new name was listed changes nothing.
+  f.surface.render([f.model, other]);
+  expect(f.surface.selectedId()).toBe("/a");
+  f.surface.render([other, { ...f.model, id: "/c", name: "c" }]);
+  expect(f.surface.selectedId()).toBe("/c");
   f.surface.dispose();
   f.environment.dispose();
 });

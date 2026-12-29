@@ -16,6 +16,11 @@ import type {
  *  the host, and a copy of its target would be a different item. */
 export const ALIAS_EXPORT_REFUSAL = "Aliases can’t be exported. Drag the original instead.";
 
+/** Why a neighbor's file does not leave Yore by a drag. A drag takes out
+ *  bytes made ready before it starts, and a file is not fetched because the
+ *  pointer passed over it. */
+export const ELSEWHERE_EXPORT_REFUSAL = "Copy it to this computer first, then drag the copy.";
+
 const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/json": "json",
   "text/plain": "txt",
@@ -76,14 +81,17 @@ async function snapshotEntry(
   owner: AppVfs,
   nested = false,
   depth = 0,
-): Promise<FileDragEntry | null> {
+): Promise<FileDragEntry | FileDragRefusal> {
   if (depth >= 256) throw new Error("Export tree is too deep");
+  if (await owner.isElsewhere?.(path)) return { refused: ELSEWHERE_EXPORT_REFUSAL };
   const entry = await owner.stat(path);
   if (!entry) throw new Error(`Export item no longer exists: ${path}`);
   // An alias is meaningful inside Yore, but has no portable file payload.
   // Keep its VFS path available for internal drops; the refusal is reported
   // only if the drag leaves the desktop, never when it is prepared on hover.
-  if (entry.type === "alias") return null;
+  // A symbolic link is one too, and may lead to a folder it is in.
+  if (entry.type === "alias" || typeof entry.linkTarget === "string")
+    return { refused: ALIAS_EXPORT_REFUSAL };
   const name = basename(path);
   checkName(name);
   if (entry.type === "folder") {
@@ -92,7 +100,7 @@ async function snapshotEntry(
       const childName = child.name || basename(child.path || "");
       checkName(childName);
       const childEntry = await snapshotEntry(`${path}/${childName}`, owner, true, depth + 1);
-      if (!childEntry) return null;
+      if ("refused" in childEntry) return childEntry;
       children.push(childEntry);
     }
     return { name, children };
@@ -109,13 +117,16 @@ async function snapshotFiles(
   owner: AppVfs,
 ): Promise<FileDragSnapshot | FileDragRefusal | null> {
   if (!paths.length) return null;
+  // Before anything is read: a refusal needs none of it.
+  for (const path of paths)
+    if (await owner.isElsewhere?.(path)) return { refused: ELSEWHERE_EXPORT_REFUSAL };
   const files: FileDragEntry[] = [];
   const names = new Set<string>();
   for (const path of paths) {
     const file = await snapshotEntry(path, owner);
     // A selection containing an alias cannot be exported faithfully. An
     // incomplete archive would silently drop part of the selection.
-    if (!file) return { refused: ALIAS_EXPORT_REFUSAL };
+    if ("refused" in file) return file;
     let name = file.name;
     for (let suffix = 2; names.has(name); suffix++) {
       const dot = "children" in file ? -1 : file.name.lastIndexOf(".");

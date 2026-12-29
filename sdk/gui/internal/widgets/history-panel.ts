@@ -96,9 +96,18 @@ export interface HistoryPanelOptions {
   readonly onNameVersion?: (id: number) => void;
   /** Name the document as it is now (keep it as a named version). */
   readonly onNameCurrent?: () => void;
+  /** Delete every saved version of the file. */
+  readonly onClear?: () => void;
   /** The file keeps no saved versions (its filesystem has none): Saved says
    *  so and Name This Version… is not offered. */
   readonly versionsUnavailable?: ReadSignal<boolean>;
+  /** What to say of the saved versions as a whole (older ones were let go,
+   *  new ones are not kept), or null. */
+  readonly versionsNotice?: ReadSignal<string | null>;
+  /** That an earlier file of the name has versions, which this one may take
+   *  over; or null. */
+  readonly earlierOffer?: ReadSignal<string | null>;
+  readonly onTakeOver?: () => void;
 }
 
 /** The label of the state a history starts from. */
@@ -258,12 +267,43 @@ export class HistoryPanel extends Widget {
         }),
     ).semantics({ label: "Saved versions" });
     const unavailable = opts.versionsUnavailable ?? signal(false);
-    const noSaved = note("No saved versions yet.").bindVisible(
+    const noSaved = note("No saved versions").bindVisible(
       computed(() => savedRows.get().length === 0 && !unavailable.get()),
     );
-    const noVersions = note("Version history isn't available for this file").bindVisible(
+    const noVersions = note("No versions are kept here").bindVisible(
       computed(() => unavailable.get()),
     );
+    const versionsNotice = opts.versionsNotice ?? signal(null);
+    const noticed = new Notice()
+      .padX(8)
+      .padY(4)
+      .mL(6)
+      .mR(6)
+      .size(13)
+      .bindText(computed(() => versionsNotice.get() ?? ""))
+      .bindVisible(computed(() => versionsNotice.get() !== null));
+    const earlierOffer = opts.earlierOffer ?? signal(null);
+    const offered = new Box()
+      .flexRow()
+      .items("center")
+      .gap(6)
+      .padX(10)
+      .padY(4)
+      .child(
+        new Text()
+          .size(13)
+          .grow()
+          .minW(0)
+          .foreground(foregroundColor(0.75))
+          .bindText(computed(() => earlierOffer.get() ?? "")),
+      )
+      .child(
+        new Button("Take Over")
+          .minW(0)
+          .flexNone()
+          .onClick(() => opts.onTakeOver?.()),
+      )
+      .bindVisible(computed(() => earlierOffer.get() !== null));
     savedList.bindVisible(computed(() => savedRows.get().length > 0));
 
     const off = new Notice()
@@ -272,7 +312,7 @@ export class HistoryPanel extends Widget {
       .mL(6)
       .mR(6)
       .size(13)
-      .text("History is off while this document is shared.")
+      .text("Off while shared")
       .bindVisible(computed(() => !timeline.get().enabled));
     const cleared = note("Earlier steps were cleared.").bindVisible(
       computed(() => timeline.get().reset !== null),
@@ -286,6 +326,13 @@ export class HistoryPanel extends Widget {
       )
       .bindVisible(computed(() => timeline.get().dropped > 0));
 
+    const clear = new Button()
+      .look("icon")
+      .icon("trash", "Clear History…")
+      .flexNone()
+      .bindVisible(computed(() => !!opts.onClear && savedRows.get().length > 0))
+      .onClick(() => opts.onClear?.());
+
     const lists = new Box()
       .flexCol()
       .grow()
@@ -298,7 +345,15 @@ export class HistoryPanel extends Widget {
         stepList,
         cleared,
         dropped,
-        new Text("Saved").style("section").padX(10).padT(8),
+        new Box()
+          .flexRow()
+          .items("center")
+          .padL(10)
+          .padR(6)
+          .padT(4)
+          .children([new Text("Saved").style("section").grow(), clear]),
+        noticed,
+        offered,
         savedList,
         noSaved,
         noVersions,
@@ -306,14 +361,12 @@ export class HistoryPanel extends Widget {
 
     // ── The picked version or session ──
     const restore = new Button("Revert")
-      .tooltip("Put this version back (you can undo it)")
       .bindEnabled(computed(() => opts.canRestore.get()))
       .onClick(() => {
         const id = selectedVersion.get();
         if (id !== null && opts.canRestore.get()) opts.onRestore?.(id);
       });
     const nameVersion = new Button("Name…")
-      .tooltip("Name this version so it is kept for good")
       .bindVisible(computed(() => !!opts.onNameVersion))
       .onClick(() => {
         const id = selectedVersion.get();
@@ -333,7 +386,6 @@ export class HistoryPanel extends Widget {
       return sid === null ? null : (saved.get().sessions.find((g) => g.id === sid) ?? null);
     });
     const revertSession = new Button("Revert to Start")
-      .tooltip("Put the file back as this session found it (you can undo it)")
       .bindEnabled(
         computed(() => !(!opts.canRestore.get() || pickedSession.get()?.startVersion == null)),
       )
@@ -391,9 +443,7 @@ export class HistoryPanel extends Widget {
       .children([versionDetails, sessionDetails])
       .bindVisible(savedPicked);
 
-    const nameCurrent = new Button("Name This Version…")
-      .tooltip("Keep the document as it is now as a named version")
-      .onClick(() => opts.onNameCurrent?.());
+    const nameCurrent = new Button("Name This Version…").onClick(() => opts.onNameCurrent?.());
     const footer = new Box()
       .flexRow()
       .flexNone()

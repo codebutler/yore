@@ -7,7 +7,9 @@
 import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
+import { LINUX_PROGRAMS } from "../../../../shell/platforms/linux-programs/table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import {
@@ -22,10 +24,43 @@ import { madeAppRegistryFields } from "../../../../sdk/system/scripting/internal
 import { fileURLToPath } from "node:url";
 import { repository } from "./build.ts";
 
+const readShipped = () =>
+  SHIPPED_WRAP_PROJECTS.map((wap) => ({
+    wap,
+    file: parseProject(readFileSync(fileURLToPath(wap.url), "utf8")),
+  }));
+let shipped: ReturnType<typeof readShipped> | undefined;
+
+/** Every shipped `.wap` with its project, read once: a build asks for each
+ *  app's in turn. */
+export const shippedProjects = () => (shipped ??= readShipped());
+
+/** `manifest` with what it says is otherwise on Linux. */
+export const manifestOnLinux = (manifest: AppManifest): AppManifest => ({
+  ...manifest,
+  ...manifest.onLinux,
+});
+
+/** The manifest of app `id`, and the folder it is in; null for a Wrench app.
+ *  An app may be another one on Linux (`linux-programs/table.ts`). */
+export function packagedApp(
+  id: string,
+  linux: boolean,
+): { readonly manifest: AppManifest; readonly folder: string } | null {
+  const app = APP_TABLE[id];
+  const program = LINUX_PROGRAMS[id];
+  if (program && (linux || !app))
+    return { manifest: program, folder: `shell/platforms/linux-programs/${id}` };
+  return app ? { manifest: app, folder: `apps/${id}` } : null;
+}
+
 /** What the bundle shows of app `id`: its label, icon and the files it
  *  opens, from the same catalog its package is built from. */
-export function bundleManifest(id: string): PlistManifest & { readonly icon: string } {
-  const manifest = APP_TABLE[id];
+export function bundleManifest(
+  id: string,
+  linux = false,
+): PlistManifest & { readonly icon: string } {
+  const manifest = packagedApp(id, linux)?.manifest;
   if (manifest)
     return {
       id,
@@ -38,8 +73,8 @@ export function bundleManifest(id: string): PlistManifest & { readonly icon: str
       ...(manifest.scheme ? { scheme: manifest.scheme } : {}),
       ...(manifest.schemes ? { schemes: manifest.schemes } : {}),
     };
-  for (const wap of SHIPPED_WRAP_PROJECTS) {
-    const project = parseProject(readFileSync(fileURLToPath(wap.url), "utf8")).project;
+  for (const { wap, file } of shippedProjects()) {
+    const { project } = file;
     const entry = project.app.entries.find((each) => each.id === id);
     if (!entry) continue;
     const icon = project.icon

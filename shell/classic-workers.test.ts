@@ -39,6 +39,8 @@ function workerCalls(source: string): string[] {
  * worker, which the first version of this test could not see).
  */
 function classicWorkerSources(source: string): string[] {
+  // Bun's and Node's own Worker takes a module without being told.
+  if (/import \{[^}]*\bWorker\b[^}]*\} from "node:worker_threads"/.test(source)) return [];
   const calls = workerCalls(source);
   const isModule = (call: string) => /type:\s*["']module["']/.test(call);
   if (!calls.some((call) => !isModule(call))) return [];

@@ -209,6 +209,8 @@ async function openSample(file) {
   const { resolveLibraryPath } = await import("/sdk/wren/module-names.ts");
   /** @type {SampleCatalogTypes.SampleEntry | undefined} */
   const selectedSample = SAMPLES.find((s) => s.file === file);
+  // The user's own, as far as this drive goes: a start asks about nothing here.
+  const { noteScriptEdited } = await import("/sdk/system/scripting.ts");
   for (const [name, source] of Object.entries(
     selectedSample?.libraries ?? legacyLibraries[file] ?? {},
   )) {
@@ -219,21 +221,20 @@ async function openSample(file) {
       "/Home/Library/wrench/Controls",
     ])
       if (!(await vfs.exists(folder))) await vfs.mkdir(folder);
-    await vfs.write(path, {
-      type: "wrench",
-      creator: "wrench",
-      body: await (
-        await fetch(
-          `${shipped ? "/apps/wrench/samples" : "/test-fixtures/wrench/legacy-samples"}/${source}`,
-        )
-      ).text(),
-    });
+    const body = await (
+      await fetch(
+        `${shipped ? "/apps/wrench/samples" : "/test-fixtures/wrench/legacy-samples"}/${source}`,
+      )
+    ).text();
+    await vfs.write(path, { type: "wrench", creator: "wrench", body });
+    await noteScriptEdited(`smoke:${path}`, "", body);
   }
   try {
     await vfs.mkdir("/Home/Documents/Wrench");
   } catch {}
   const path = `/Home/Documents/Wrench/smoke-${file}`;
   await vfs.write(path, { type: "wrench", creator: "wrench", body: text });
+  await noteScriptEdited(`smoke:${path}`, "", text);
   const registry = await import("/sdk/system/apps.ts");
   const app = await registry.loadAppModule("wrench");
   await app.openFile({ path });
@@ -323,6 +324,25 @@ function centerOf(label, form) {
   const r = found.element.getBoundingClientRect();
   return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
 }
+/** Where Always is in the "Chat as You" question, once it can be pressed: a
+ *  button that agrees waits until the question could be read. */
+function chatAlways() {
+  const dialog = document.querySelector('.yore-dialog[label="Chat as You"]');
+  /** @param {Element | ShadowRoot} node
+   * @returns {HTMLButtonElement | null} */
+  const find = (node) => {
+    for (const child of node.children) {
+      if (child instanceof HTMLButtonElement && child.textContent.trim() === "Always") return child;
+      const inside = find(child) ?? (child.shadowRoot && find(child.shadowRoot));
+      if (inside) return inside;
+    }
+    return null;
+  };
+  const button = dialog && find(dialog);
+  if (!button || button.disabled) return null;
+  const r = button.getBoundingClientRect();
+  return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+}
 function dialogText() {
   const dialog = document.querySelector(".yore-dialog");
   if (!(dialog instanceof HTMLElement)) return "";
@@ -405,6 +425,8 @@ class Window1 is Window {
     creator: "wrench",
     body: text,
   });
+  const { noteScriptEdited } = await import("/sdk/system/scripting.ts");
+  await noteScriptEdited("smoke-keys", "", text);
   return true;
 }
 /** @param {number} index */
@@ -467,13 +489,15 @@ async function start(file, resetPersisted = true) {
   await sleep(2500);
   ab("press", "F5");
   if (file === "chat-room.wrench") {
-    await until(
-      "Chat as You permission sheet",
-      () => !!document.querySelector('.yore-dialog[label="Chat as You"]'),
-    );
-    ab("find", "role", "button", "click", "--name", "Always");
+    const [x, y] = pointSchema.parse(await until("Always in the Chat as You question", chatAlways));
+    ab("mouse", "move", String(x), String(y));
+    ab("mouse", "down");
+    ab("mouse", "up");
   }
-  await until("the run window", runWindow);
+  await until("the run window", runWindow).catch((/** @type {unknown} */ error) => {
+    const asked = evaluate(dialogText);
+    throw asked ? new Error(`${String(error)}; a question is open: ${asked}`) : error;
+  });
   await sleep(800);
 }
 /** @param {string} label
@@ -1499,6 +1523,8 @@ await check("notes verbs", async () => {
         const pm = await import("/sdk/wren/runtime/project-model.ts");
         const dr = await import("/sdk/wren/droplets.ts");
         const project = pm.parseProject(text);
+        const { noteScriptEdited } = await import("/sdk/system/scripting.ts");
+        await noteScriptEdited("smoke-notes", "", text);
         const result = await dr.makeApp({
           sourceId: "smoke-notes",
           name: "Notes",

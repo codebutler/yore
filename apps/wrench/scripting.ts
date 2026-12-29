@@ -9,15 +9,25 @@ interface WrenchApp {
   content(): string | Promise<string>;
   save(): Promise<void>;
   openPath(args: { path: string }): Promise<string>;
-  addControl(args: { type: string; name?: string; form?: string }): string | Promise<string>;
-  setProperty(args: {
-    object?: string;
-    property: string;
-    value: unknown;
-    form?: string;
-  }): void | Promise<void>;
-  insertCode(args: { code: string; into?: string; line?: number }): number | Promise<number>;
-  startProject(): void | Promise<void>;
+  // The last argument of what changes or starts a project: the script's name.
+  addControl(
+    args: { type: string; name?: string; form?: string },
+    by?: string,
+  ): string | Promise<string>;
+  setProperty(
+    args: {
+      object?: string;
+      property: string;
+      value: unknown;
+      form?: string;
+    },
+    by?: string,
+  ): void | Promise<void>;
+  insertCode(
+    args: { code: string; into?: string; line?: number },
+    by?: string,
+  ): number | Promise<number>;
+  startProject(by?: string): Promise<void>;
   endProject(): void | Promise<void>;
 }
 
@@ -49,9 +59,9 @@ export const verbs = {
       form: z.string().optional(),
     }),
     z.string(),
-    async (args) => {
+    async (args, by) => {
       const wrench = (await loadAppModule("wrench")) as WrenchApp;
-      return await wrench.addControl(args);
+      return await wrench.addControl(args, by);
     },
   ),
 
@@ -63,9 +73,9 @@ export const verbs = {
       form: z.string().optional(),
     }),
     z.void(),
-    async (args) => {
+    async (args, by) => {
       const wrench = (await loadAppModule("wrench")) as WrenchApp;
-      await wrench.setProperty(args);
+      await wrench.setProperty(args, by);
     },
   ),
 
@@ -76,15 +86,15 @@ export const verbs = {
       line: z.number().int().optional(),
     }),
     z.number().int(),
-    async (args) => {
+    async (args, by) => {
       const wrench = (await loadAppModule("wrench")) as WrenchApp;
-      return await wrench.insertCode(args);
+      return await wrench.insertCode(args, by);
     },
   ),
 
-  run: verb(z.object({}), z.void(), async () => {
+  run: verb(z.object({}), z.void(), async (_args, by) => {
     const wrench = (await loadAppModule("wrench")) as WrenchApp;
-    await wrench.startProject();
+    await wrench.startProject(by);
   }),
 
   end: verb(z.object({}), z.void(), async () => {

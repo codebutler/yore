@@ -1,6 +1,12 @@
 #!/usr/bin/env bun
+import {
+  pointerButtonBit,
+  pointerButtonOfSdl,
+  pointerButtonsOfSdl,
+} from "../../sdk/platform/pointer-buttons.ts";
 import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { requiredValue } from "../../sdk/platform/required-value.ts";
+import { admittedText, type TypedText } from "../../sdk/platform/typed-text.ts";
 import { bindMeshHost } from "../../sdk/gui/internal/mesh-host.ts";
 import { createMeshHost } from "../../sdk/platform/renderer/mesh-host.ts";
 import {
@@ -28,6 +34,7 @@ import {
   remoteDesktopPointerId,
   remoteDesktopPointerLockDelegate,
 } from "../../sdk/platform/desktop-remote-input.ts";
+import { nativeDesktopImageDecoder } from "../../sdk/platform/native/desktop-image.ts";
 import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts";
 // Native host capabilities for the one shared shell boot. Application source
 // and assets load directly from this checkout; there is no app bundle here.
@@ -69,12 +76,14 @@ import { createAppearancePreferences } from "../../sdk/system/appearance/interna
 import { bindPreferences } from "../../sdk/platform/preferences.ts";
 import { nativeShortcutModifiers } from "../../sdk/platform/native/native-sdl-shortcut-key.ts";
 import { nativeWorkerHost } from "../../sdk/platform/native/worker-host.ts";
+import { createWorkContext } from "../../sdk/platform/native/work-context.ts";
 import { bindPdfExportHost, hasPdfExportHost } from "../../sdk/platform/pdf-export.ts";
-import { jsPdfExportHost } from "../../sdk/platform/vendors/jspdf-export-host.ts";
+import { createNativePdfExport } from "../../sdk/platform/native/pdf-export.ts";
 import {
   bindProgramDiscInstaller,
   hasProgramDiscInstaller,
 } from "../../sdk/system/program/internal/disc-installer.ts";
+import { bindCallingContext } from "../../sdk/system/program/internal/calling.ts";
 import { packageDiscInstaller } from "../../sdk/system/packages/internal/program-disc-installer.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../sdk/platform/compression.ts";
 import { streamCompressionHost } from "../../sdk/platform/stream-compression.ts";
@@ -84,7 +93,7 @@ import { engineWasmHost } from "../../sdk/platform/engine-wasm.ts";
 import { bindGamepadHost } from "../../sdk/platform/gamepads.ts";
 import {
   clearNativeGamepads,
-  nativeGamepadEvent,
+  hearNativeGamepad,
   nativeGamepadHost,
 } from "../../sdk/platform/native/gamepads.ts";
 import { bindWebDocumentHost } from "../../sdk/platform/web-document-host.ts";
@@ -177,41 +186,6 @@ export interface NativeTrace {
   kind: string;
   time: number;
   [key: string]: string | number | boolean;
-}
-
-/** Decode a remote PNG through the native Skia surface API, owning both
- * temporary resources until the RGBA copy has been read. */
-export function decodeNativeDesktopPng(
-  kit: ReturnType<typeof createNativeSkia>["kit"],
-  bytes: Uint8Array,
-  width: number,
-  height: number,
-): { width: number; height: number; data: Uint8ClampedArray } {
-  const image = kit.MakeImageFromEncoded(bytes);
-  if (!image) throw new Error("Remote PNG cannot be decoded");
-  try {
-    if (image.width() !== width || image.height() !== height)
-      throw new Error("Remote frame size mismatch");
-    const surface = kit.MakeSurface(width, height);
-    if (!surface) throw new Error("Remote PNG cannot allocate a decode surface");
-    try {
-      const canvas = surface.getCanvas();
-      canvas.drawImage(image, 0, 0);
-      const pixels = canvas.readPixels(0, 0, {
-        width,
-        height,
-        colorType: kit.ColorType.RGBA_8888,
-        alphaType: kit.AlphaType.Unpremul,
-        colorSpace: kit.ColorSpace.SRGB,
-      });
-      if (!(pixels instanceof Uint8Array)) throw new Error("Remote PNG has no pixels");
-      return { width, height, data: new Uint8ClampedArray(pixels) };
-    } finally {
-      surface.dispose();
-    }
-  } finally {
-    image.delete();
-  }
 }
 
 /** Encode the captured CPU pixels only when a PNG keyframe is needed, after
@@ -520,9 +494,13 @@ export async function createNativeRenderer(options: {
       // Print shows the macOS print panel as a sheet on the desktop window.
       // A failure to make the document or to print it is reported here; a
       // cancelled panel is not a failure.
-      async printDocument(pdf, print) {
+      async printDocument(layOut, print) {
         try {
-          window.printPdf(await pdf, {
+          const pages = await layOut(print);
+          const pdf = await pages.pdf().finally(() => {
+            pages.release();
+          });
+          window.printPdf(pdf, {
             title: print.title ?? "",
             landscape: print.orientation === "landscape",
             destination: options.printDestination,
@@ -719,6 +697,7 @@ export async function createNativeRenderer(options: {
       scheduler,
       keyboard,
       native,
+      text,
       releasePointerLock,
       pointerLocked: () => pointerLockOwner !== null,
       dispose,
@@ -839,7 +818,6 @@ export async function startNativeDesktop(options: {
     // A test realm bound it already (its preload), and keeps that binding.
     if (!hasWasmHost()) cleanups.push(bindWasmHost(engineWasmHost));
     if (!hasCompressionHost()) cleanups.push(bindCompressionHost(streamCompressionHost));
-    if (!hasPdfExportHost()) cleanups.push(bindPdfExportHost(jsPdfExportHost));
     if (!hasGeneratedBindingsSource())
       cleanups.push(bindGeneratedBindingsSource(fullGeneratedBindings));
     if (!hasProgramDiscInstaller()) cleanups.push(bindProgramDiscInstaller(packageDiscInstaller));
@@ -917,7 +895,15 @@ export async function startNativeDesktop(options: {
     cleanups.push(() => files.dispose());
     await files.init();
     const vfs = applicationVfs(files);
-    cleanups.push(bindFileSystem({ ...vfs, invalidate: files.invalidate, mount: files.mount }));
+    cleanups.push(bindCallingContext(createWorkContext()));
+    cleanups.push(
+      bindFileSystem({
+        ...vfs,
+        invalidate: files.invalidate,
+        mount: files.mount,
+        sightOf: files.sightOf,
+      }),
+    );
     let preferences!: ReturnType<typeof createAppearancePreferences>;
     const libraryManifest = options.linked
       ? {}
@@ -964,6 +950,10 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => renderer.dispose());
+    if (!hasPdfExportHost())
+      cleanups.push(
+        bindPdfExportHost(createNativePdfExport({ kit: renderer.native.kit, text: renderer.text })),
+      );
     const { bindHostDirectoryHost } = await import("../../sdk/platform/host-directory.ts");
     const { createNativeHostDirectory } = await import("./host-directory.ts");
     const { createNativeFilePanelHost } =
@@ -985,6 +975,11 @@ export async function startNativeDesktop(options: {
         : undefined,
     });
     cleanups.push(bindHostDirectoryHost(nativeHostDirectory));
+    const [{ bindFileHost }, { panelFileHost }] = await Promise.all([
+      import("../../sdk/platform/files.ts"),
+      import("../../sdk/system/files/internal/panel-file-host.ts"),
+    ]);
+    cleanups.push(bindFileHost(panelFileHost));
     cleanups.push(bindProfileMigrationHost(createNativeProfileMigrationHost(nativeHostDirectory)));
 
     const [{ bindPixelEncodingHost }, { createNativePixelEncoding }] = await Promise.all([
@@ -1082,15 +1077,7 @@ export async function startNativeDesktop(options: {
         },
       }),
     );
-    cleanups.push(
-      bindDesktopImageDecoder({
-        decode(bytes, width, height) {
-          return promiseFrom(() => {
-            return decodeNativeDesktopPng(renderer.native.kit, bytes, width, height);
-          });
-        },
-      }),
-    );
+    cleanups.push(bindDesktopImageDecoder(nativeDesktopImageDecoder(renderer.native.kit)));
     const [{ createSdlAudio }, { bindAudioHost }] = await Promise.all([
       import("../../sdk/platform/native/audio/sdl.ts"),
       import("../../sdk/platform/audio-host.ts"),
@@ -1135,11 +1122,11 @@ export async function startNativeDesktop(options: {
       nativeCursorArtwork(cursorArtwork, "default", cursorScheme()) ?? "default";
     cursor.apply(defaultCursor());
     cleanups.push(bindAudioHost(audio));
-    const [{ bindMidiSynthFactory }, { fluidSynthFactory }] = await Promise.all([
+    const [{ bindMidiSynthFactory }, { nativeMidiSynthFactory }] = await Promise.all([
       import("../../sdk/platform/midi-synth.ts"),
-      import("../../sdk/platform/vendors/fluid-synth.ts"),
+      import("../../sdk/platform/native/audio/midi-synth.ts"),
     ]);
-    cleanups.push(bindMidiSynthFactory(fluidSynthFactory));
+    cleanups.push(bindMidiSynthFactory(nativeMidiSynthFactory));
     const [{ bindSpeechAudio }, { createNativeSpeechAudio }] = await Promise.all([
       import("../../sdk/platform/speech.ts"),
       import("../../sdk/platform/native/audio/speech.ts"),
@@ -1262,11 +1249,17 @@ export async function startNativeDesktop(options: {
       ? { path: options.library }
       : nativeRtcLibrary(repository, options.rtcLibrary);
     let peerConnection: typeof RTCPeerConnection | null = null;
+    let missing = "path" in rtc ? "" : rtc.unavailable;
     if ("path" in rtc)
-      peerConnection = (
-        await import("../../sdk/platform/native/rtc/peer-connection.ts")
-      ).nativePeerConnectionClass(rtc.path);
-    else console.warn(`[native-rtc] YoreNet is unavailable: ${rtc.unavailable}`);
+      try {
+        peerConnection = (
+          await import("../../sdk/platform/native/rtc/peer-connection.ts")
+        ).nativePeerConnectionClass(rtc.path);
+      } catch (error) {
+        // An executable linked before the library had all this needs.
+        missing = error instanceof Error ? error.message : String(error);
+      }
+    if (missing) console.warn(`[native-rtc] YoreNet is unavailable: ${missing}`);
     cleanups.push(bindPeerConnectionProvider(() => peerConnection));
     cleanups.push(
       bindNetworkHost(
@@ -1338,6 +1331,7 @@ export async function startNativeDesktop(options: {
       { desktopHostServices },
       { DESKTOP_BACKGROUND_SERVICES },
       { DESKTOP_BOOT_SERVICES },
+      { bindWebEngines },
       { endSession },
       { nativeFaultHost },
     ] = await Promise.all([
@@ -1346,6 +1340,7 @@ export async function startNativeDesktop(options: {
       import("../../shell/desktop-host-services.ts"),
       import("../../shell/background-services.ts"),
       import("../../shell/boot-services-full.ts"),
+      import("../../shell/platforms/engines/all.ts"),
       import("../../sdk/platform/session.ts"),
       import("./faults.ts"),
     ]);
@@ -1354,6 +1349,7 @@ export async function startNativeDesktop(options: {
       backgroundServices: DESKTOP_BACKGROUND_SERVICES,
       services: desktopHostServices(),
       bundledWaps: SHIPPED_WRAP_PROJECTS,
+      bindEngines: bindWebEngines,
       environment: renderer.host.environment,
       vfs,
       platform: {
@@ -1443,7 +1439,7 @@ export async function startNativeDesktop(options: {
     const externalDrop = createExternalFileDrop({
       mimeOf: (path) => Bun.file(path).type || "application/octet-stream",
       over: (x, y) => renderer.host.renderer.externalFileOver(x, y),
-      accept: (x, y) => renderer.host.renderer.acceptExternalFileDrop(x, y),
+      hold: (x, y) => renderer.host.renderer.holdFileDrop(x, y),
       cancel: () => {
         renderer.host.renderer.cancelExternalFileDrag();
       },
@@ -1454,6 +1450,14 @@ export async function startNativeDesktop(options: {
     let inputFocused = previous.focused;
     let lastTick = performance.now();
     const admission = { current: () => lifetime.active };
+    /** Text for the focused widget, unless its key was taken. */
+    const typeText = (input: TypedText, admits: boolean) => {
+      const { renderer: skia } = renderer.host;
+      const admitted = admittedText(input, admits, skia.editingTarget()?.composing ?? false);
+      if (admitted) skia.textInput(admitted);
+    };
+    /** Whether the input observers took the key now held. */
+    let keyStopped = false;
     const remotePointers = new Set<number>();
     cleanups.push(
       bindDesktopRemoteInput({
@@ -1474,10 +1478,10 @@ export async function startNativeDesktop(options: {
           router.key(sample, admission, "remote");
         },
         text: (value) => {
-          renderer.host.renderer.textInput({ type: "text", text: value, source: "paste" });
+          typeText({ type: "text", text: value, source: "paste" }, router.admitsText("remote"));
         },
         preedit: (value, start, length) => {
-          renderer.host.renderer.textInput({ type: "preedit", text: value, start, length });
+          typeText({ type: "preedit", text: value, start, length }, router.admitsText("remote"));
         },
         cancelComposition: () => {
           renderer.host.renderer.textInput({ type: "cancel-composition" });
@@ -1555,15 +1559,7 @@ export async function startNativeDesktop(options: {
         const eventValue = (index: number): number =>
           requiredValue(v[index], `native event slot ${String(index)}`);
         const kind = eventValue(0);
-        if (kind >= 22 && kind <= 25) {
-          nativeGamepadEvent(
-            kind === 22 ? "added" : kind === 23 ? "removed" : kind === 24 ? "button" : "axis",
-            eventValue(2),
-            eventValue(3),
-            eventValue(4),
-          );
-          continue;
-        }
+        if (hearNativeGamepad(v)) continue;
         if (kind === 20 || kind === 21) {
           renderer.accessibilityTree.event(kind, eventValue(1), eventValue(2));
           continue;
@@ -1591,6 +1587,7 @@ export async function startNativeDesktop(options: {
           return;
         }
         if (kind === 10) {
+          keyStopped = false;
           renderer.releasePointerLock();
           inputFocused = false;
           renderer.host.renderer.textInput({ type: "focus", focused: false });
@@ -1669,10 +1666,9 @@ export async function startNativeDesktop(options: {
           continue;
         }
         if (kind >= 2 && kind <= 4) {
-          const button = eventValue(4) === 3 ? 2 : eventValue(4) === 2 ? 1 : 0;
-          const bit = button === 1 ? 4 : button === 2 ? 2 : 1;
-          if (kind === 2)
-            buttons = (eventValue(5) & 1) | ((eventValue(5) & 2) << 1) | ((eventValue(5) & 4) >> 1);
+          const button = pointerButtonOfSdl(eventValue(4));
+          const bit = pointerButtonBit(button);
+          if (kind === 2) buttons = pointerButtonsOfSdl(eventValue(5));
           if (kind === 3) buttons |= bit;
           if (kind === 4) buttons &= ~bit;
           const at = { x: eventValue(2), y: eventValue(3) };
@@ -1823,6 +1819,8 @@ export async function startNativeDesktop(options: {
             },
           };
           observeInput({ type: "key", sample });
+          // The observers took it (it woke a saver): its text is nobody's.
+          keyStopped = kind === 6 && wasStopped();
           if (!wasStopped()) {
             if (mapped.value.kind === "down") revokeRemoteDesktopControl();
             router.key({ ...mapped.value, composing: sample.composing }, admission);
@@ -1832,7 +1830,7 @@ export async function startNativeDesktop(options: {
           if (!inputFocused) continue;
           const offset = (count: number) =>
             Array.from(text).slice(0, Math.max(0, count)).join("").length;
-          renderer.host.renderer.textInput(
+          typeText(
             kind === 8
               ? { type: "text", text }
               : {
@@ -1842,6 +1840,7 @@ export async function startNativeDesktop(options: {
                   length:
                     offset(eventValue(13) + Math.max(0, eventValue(14))) - offset(eventValue(13)),
                 },
+            !keyStopped && router.admitsText(),
           );
         }
         options.trace?.({
@@ -1896,11 +1895,8 @@ export async function startNativeDesktop(options: {
         if (pending.length > 0 && lifetime.active) {
           const names = pending.map((grant) => grant.name).join(", ");
           notify({
-            title: "Imported Folder Grants",
-            body:
-              pending.length === 1
-                ? `Reauthorize “${names}” in Settings ▸ Security ▸ Profile Transfer.`
-                : `${String(pending.length)} imported folders (${names}) need reauthorization in Settings ▸ Security ▸ Profile Transfer.`,
+            title: "Imported Folders",
+            body: `Choose them again in Settings ▸ Security ▸ Profile Transfer: ${names}`,
           });
         }
       });

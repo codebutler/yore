@@ -22,6 +22,7 @@ import { TINYEMU_PROFILES, type TinyEmuConfig } from "./tinyemu-catalog.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
+import { unlessAborted } from "./backend-lifetime.ts";
 import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { TerminalSurface, rgbColor as rgb } from "../../../sdk/gui/toolkit.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
@@ -97,7 +98,16 @@ export const tinyemuBackend: Backend = {
   catalog(): Profile[] {
     return TINYEMU_PROFILES;
   },
-  async boot(container: Box, profile, _savedState, onProgress, diskOverlay): Promise<VmHandle> {
+  async boot(
+    container: Box,
+    profile,
+    _savedState,
+    onProgress,
+    diskOverlay,
+    _nvram,
+    _vmId,
+    signal,
+  ): Promise<VmHandle> {
     const config = profile.config as unknown as TinyEmuConfig;
 
     // Native virtio-9p pc-VFS bridge (#658): raw 9P T-messages from the
@@ -140,7 +150,7 @@ export const tinyemuBackend: Backend = {
     });
     container.child(terminal);
     terminal.focusTerminal();
-    const initialSize = await ready;
+    const initialSize = await unlessAborted(signal, ready);
 
     const worker = new Worker(new URL("./tinyemu-worker.ts", import.meta.url), { type: "module" });
 
@@ -165,6 +175,11 @@ export const tinyemuBackend: Backend = {
     makeNinepBridge?.((id, bytes) => {
       worker.postMessage({ type: "9p-reply", id, bytes }, [bytes.buffer]);
     });
+
+    const release = () => {
+      ninepBridge?.close(); // late 9P server replies drop, don't post to a dead worker
+      worker.terminate();
+    };
 
     let bootResolve!: () => void;
     let bootReject!: (err: Error) => void;
@@ -253,7 +268,12 @@ export const tinyemuBackend: Backend = {
       transfer,
     );
 
-    await booted;
+    try {
+      await unlessAborted(signal, booted);
+    } catch (error) {
+      release();
+      throw error;
+    }
 
     // ── vnet: bridge the guest NIC onto the virtual LAN (qemu.ts's shape) ────
     // Bring the LAN up transiently (persist:false) so a VM boot never clobbers
@@ -265,7 +285,7 @@ export const tinyemuBackend: Backend = {
     if (netBridge) {
       try {
         const stream = createV86NetworkStream(netBridge.netShim);
-        if (!vnet.isEnabled()) await vnet.enable({ persist: false });
+        if (!vnet.isEnabled()) await unlessAborted(signal, vnet.enable({ persist: false }));
         netMac = nextMac();
         netPort = vnet.addPort(stream, { mac: netMac });
         // VM DNS label (plan L6): <label>.<host>-<key>.<zone> resolves to this
@@ -329,10 +349,9 @@ export const tinyemuBackend: Backend = {
         return promiseFrom(() => {
           if (destroyed) return;
           destroyed = true;
-          ninepBridge?.close(); // late 9P server replies drop, don't post to a dead worker
           unregisterVmDns?.();
           netPort?.detach();
-          worker.terminate();
+          release();
           terminal.dispose();
         });
       },

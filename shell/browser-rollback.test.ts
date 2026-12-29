@@ -40,6 +40,8 @@ module("sdk/platform/lifecycle.ts", {
   isPageHidden: () => false,
   onPageHide: () => () => {},
   onVisibilityChange: () => () => {},
+  isOnScreen: () => true,
+  onScreenChange: () => () => {},
 });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
@@ -105,12 +107,18 @@ module("sdk/platform/lifecycle.ts", {
   isPageHidden: () => false,
   onPageHide: () => () => {},
   onVisibilityChange: () => () => {},
+  isOnScreen: () => true,
+  onScreenChange: () => () => {},
 });
 module("sdk/system/environment/internal/boot-flags.ts", { desktopRendererChoice: () => "dom" });
 module("shell/browser-host-platform.ts", { browserHostPlatform: {} });
+module("shell/design-notes/index.ts", { initDesignNotes: () => () => {} });
+let started = false;
 module("shell/desktop-runtime.ts", { createDesktopRuntime: async () => {
   if (mode === "acquisition-error") throw failures[0];
   return { runtime: {}, windows: {}, dispose: async () => {
+    // A start that failed is rolling back: hold nothing, so its error is seen.
+    if (!started) { finishApps(); finishIdentity(); }
     calls.push("apps"); await apps; calls.push("apps-done");
     if (mode === "cleanup-error") throw failures[0];
   } };
@@ -133,6 +141,7 @@ let disposal;
 if (mode === "acquisition-error") disposal = import(root + "shell/bootstrap-ui.ts");
 else {
   const { desktopUi } = await import(root + "shell/bootstrap-ui.ts");
+  started = true;
   disposal = desktopUi.dispose();
   assert.equal(desktopUi.dispose(), disposal);
 }

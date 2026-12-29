@@ -6,6 +6,8 @@ export interface HttpRequest {
   method: string;
   path: string;
   query: Record<string, string>;
+  /** The query as it was written, without its "?". */
+  search: string;
   headers: Record<string, string>;
   body: Uint8Array;
 }
@@ -67,7 +69,7 @@ export async function readHttpRequest(
       headers[key] = val;
     }
 
-    const { path, query } = splitUrl(rawUrl);
+    const { path, query, search } = splitUrl(rawUrl);
     const contentLength = parseInt(headers["content-length"] || "0", 10) || 0;
     if (contentLength > maxBody) throw new Error("HTTP body too large");
 
@@ -85,7 +87,7 @@ export async function readHttpRequest(
     if (contentLength > 0) body = body.subarray(0, contentLength);
     else body = new Uint8Array(0);
 
-    return { method, path, query, headers, body };
+    return { method, path, query, search, headers, body };
   } finally {
     reader.releaseLock();
   }
@@ -107,7 +109,9 @@ export async function writeHttpResponse(
     ...res.headers,
   };
   if (!headers["content-type"] && bodyBytes.length) {
-    headers["content-type"] = "text/html; charset=utf-8";
+    // What nobody called a page is not shown as one.
+    headers["content-type"] = "text/plain; charset=utf-8";
+    headers["x-content-type-options"] = "nosniff";
   }
   const statusText = res.statusText || statusTextFor(res.status);
   let head = `HTTP/1.1 ${String(res.status)} ${statusText}\r\n`;
@@ -136,8 +140,10 @@ function statusTextFor(code: number): string {
     307: "Temporary Redirect",
     400: "Bad Request",
     403: "Forbidden",
+    414: "URI Too Long",
     404: "Not Found",
     405: "Method Not Allowed",
+    429: "Too Many Requests",
     421: "Misdirected Request",
     500: "Internal Server Error",
     503: "Service Unavailable",
@@ -146,15 +152,15 @@ function statusTextFor(code: number): string {
   return map[code] || "OK";
 }
 
-function splitUrl(raw: string): { path: string; query: Record<string, string> } {
+function splitUrl(raw: string): Pick<HttpRequest, "path" | "query" | "search"> {
   const q = raw.indexOf("?");
   const pathPart = q < 0 ? raw : raw.slice(0, q);
-  const queryStr = q < 0 ? "" : raw.slice(q + 1);
+  const search = q < 0 ? "" : raw.slice(q + 1);
   const path = pathPart.startsWith("/") ? pathPart : "/" + pathPart;
   const query: Record<string, string> = {};
-  for (const [key, value] of new URLSearchParams(queryStr)) query[key] = value;
+  for (const [key, value] of new URLSearchParams(search)) query[key] = value;
 
-  return { path, query };
+  return { path, query, search };
 }
 
 function indexOfHeaderEnd(buf: Uint8Array): number {

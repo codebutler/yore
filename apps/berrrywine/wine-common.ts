@@ -6,6 +6,7 @@
 
 import type { GuestFs } from "./mirror.ts";
 import type { WineDecorations } from "./settings.ts";
+import type { EmulatedAccess } from "../../sdk/system/emulated.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WineLaunchSetup } from "./worker/protocol.ts";
 
@@ -34,6 +35,13 @@ export interface WineBootInput {
    *  persist, visible in Filer). Undefined → transient in-memory C:\ only
    *  (read-only locations, e.g. a mounted disc). */
   mirrorDir?: string;
+  /** What the program may have (sdk/system/emulated.ts): "files", the whole
+   *  file tree as Z:, the clipboard, the network and web links; "own", the
+   *  program's folder and what the user pastes, copies, opens or saves. */
+  access: EmulatedAccess;
+  /** Whose registry and INI values it keeps. Left out: those the programs of
+   *  the catalog share. */
+  registry?: string;
 }
 
 export interface WineDriver {
@@ -374,7 +382,8 @@ export function contentCrop(
 export function cleanErrorLine(line: string): string {
   const base = /^ERROR:\s*(.*?)\s*@ EIP=/.exec(line)?.[1] ?? line.replace(/^ERROR:\s*/, "");
   const unimpl = /\[unimplemented:\s*([^\]]+)\]/.exec(line)?.[1];
-  if (unimpl) return `${base || "The program crashed"} (unimplemented Windows API: ${unimpl}).`;
+  if (unimpl)
+    return `${base || "The program stopped"}. It needs “${unimpl}”, which is not supported yet.`;
   return base || "The program crashed at startup.";
 }
 
@@ -391,13 +400,8 @@ export function cleanErrorLine(line: string): string {
 export function unimplementedApiMessage(exeName: string, api: string): string {
   const name = (api || "").trim();
   const named = name && name !== "(null/ordinal)" && !name.startsWith("(ordinal");
-  const what = named
-    ? `a Windows function Berrrywine doesn’t implement yet:\n\n${name}`
-    : `a Windows function Berrrywine doesn’t implement yet — imported by ordinal, so the program doesn’t name it${name ? ` (${name})` : ""}.`;
-  return (
-    `${exeName} stopped: it called ${what}\n\n` +
-    `Please report it at github.com/codebutler/pc/issues — the browser console has the full register dump.`
-  );
+  const what = named ? `“${name}”` : "a Windows function";
+  return `${exeName} stopped. It needs ${what}, which is not supported yet.`;
 }
 
 // ── Exe / guest-VFS loading ────────────────────────────────────────────────

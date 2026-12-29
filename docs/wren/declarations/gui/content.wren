@@ -883,6 +883,17 @@ class MarkdownView is Widget {
   // The resources the document's resource-keyed images resolve to.
   getResources() as List(of DocumentResource)
 
+  // For a document somebody else wrote: from now on its pictures from the web
+  // are not loaded, and this is the bar that says so. It shows only while the
+  // document has some; its Show Pictures loads them in this view from then on
+  // (`documentFrom`: whose). Place it above the view.
+  pictureBar() as Notice
+
+  // Whose the documents given from now on are, for the picture bar: `key`
+  // tells people apart and `name` is shown. A yes there covers the documents
+  // of that one only. Say it before the document.
+  documentFrom(key as String, name as String) as MarkdownView
+
   // Fills the `embed` blocks with `key` with a widget (null leaves them
   // empty). The view owns the widget from then on: it disposes the one a key
   // held before, and every one when it is itself disposed.
@@ -1176,7 +1187,8 @@ class RichTextEditor is Widget {
 }
 
 // A web page in a box: an address or an HTML document. Links and form
-// submissions come back as events instead of navigating the desktop.
+// submissions come back as events instead of navigating the desktop; a link
+// nobody listens for opens as one in a text does.
 class WebView is Widget {
   // An empty view.
   construct new()
@@ -1189,12 +1201,12 @@ class WebView is Widget {
 
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
-  // runs the page with the desktop's own permissions.
+  // lets the page run scripts and submit forms.
   sandbox as WebViewSandbox or Null
 
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
-  // runs the page with the desktop's own permissions.
+  // lets the page run scripts and submit forms.
   sandbox=(value as WebViewSandbox)
 
   // Draws the frame around the page (true, the default) or none, for a page
@@ -1204,6 +1216,18 @@ class WebView is Widget {
   // Draws the frame around the page (true, the default) or none, for a page
   // that sits flush in its pane.
   bordered=(value as Bool)
+
+  // For documents somebody else wrote (`document`): from now on nothing in
+  // them is loaded from the web, and this is the bar that says so. It shows
+  // only while the document has something there; its Show Pictures loads it
+  // in this view from then on. Place it above the view. A page shown by its
+  // address (`source`) is not held.
+  pictureBar() as Notice
+
+  // Whose the documents given from now on are, for the picture bar: `key`
+  // tells people apart and `name` is shown. A yes there covers the documents
+  // of that one only. Say it before the document.
+  documentFrom(key as String, name as String) as WebView
 
   // Shows the page at an address (null: nothing).
   source() as WebView
@@ -1229,11 +1253,11 @@ class WebView is Widget {
 
   // Sandboxes the page: it may do only what `permits` allows (`{}` allows
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
-  // runs the page with the desktop's own permissions.
+  // lets the page run scripts and submit forms.
   sandbox(permits as WebViewSandbox) as WebView
 
-  // What the page may do, or null where the view was never sandboxed (the
-  // desktop's own permissions).
+  // What the page may do, or null where the view was never sandboxed (it may
+  // run scripts and submit forms).
   getSandbox() as WebViewSandbox or Null
 
   // Draws the frame around the page (true, the default) or none, for a page
@@ -1257,9 +1281,9 @@ class WebView is Widget {
   // The page finished loading.
   onLoad(fn as Fn(WebViewLoadEvent))
 
-  // A message from the page's own document (same origin only): a String, Num,
-  // Bool, null, List or Map. A message carrying binary data is not reported
-  // here.
+  // A message from the page (`parent.postMessage(value, "*")`): a String,
+  // Num, Bool, null, List or Map. A message carrying binary data is not
+  // reported here.
   onMessage(fn as Fn(WebViewMessageEvent))
 }
 
@@ -2151,11 +2175,12 @@ class RichTextEmbedGeometry(of T as RichTextEditor) {
 
 // What a sandboxed page may do. Every permission is off unless given.
 class WebViewSandbox {
-  // The page may run scripts.
+  // The page may run scripts, in an origin of its own.
   scripts as Bool or Null
 
-  // The page keeps its own origin, so it can read its own storage and its
-  // document can be reached (`postMessage`); off, it is a unique origin.
+  // A page that runs no scripts has the desktop's origin, so its links are
+  // reported (`onLink`). With `scripts` it does nothing: a page that runs
+  // scripts always has an origin of its own.
   sameOrigin as Bool or Null
 
   // The page may submit forms (reported through `onForm`).
@@ -2626,9 +2651,9 @@ class WebViewLoadEvent(of T as WebView) {
 
 // What a WebView's Message event carries.
 class WebViewMessageEvent(of T as WebView) {
-  // A message from the page's own document (same origin only): a String, Num,
-  // Bool, null, List or Map. A message carrying binary data is not reported
-  // here.
+  // A message from the page (`parent.postMessage(value, "*")`): a String,
+  // Num, Bool, null, List or Map. A message carrying binary data is not
+  // reported here.
   message as Any
 
   // The object the event happened to: the one whose handler or block it is.

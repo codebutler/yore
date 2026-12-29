@@ -130,7 +130,7 @@ class TooltipController {
       try {
         mount.flush();
         // Inside the area it may lie in, in its own coordinates.
-        const area = floatingArea(surface, this.environment);
+        const area = floatingArea(surface, this.environment, anchor);
         const inArea = tooltipPlacement(
           {
             ...anchor,

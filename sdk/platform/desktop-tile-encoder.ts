@@ -1,5 +1,5 @@
 import { createModuleWorker } from "./make-worker.ts";
-import type { DesktopCaptureBitmap } from "./desktop-capture.ts";
+import type { DesktopCaptureBitmap, DesktopCapturePart } from "./desktop-capture.ts";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 
 /** One session's off-thread tile comparison. A failed worker degrades to PNG keyframes. */
@@ -71,7 +71,13 @@ export class DesktopTileEncoder {
     return this.#compressed;
   }
 
-  encode(pixels: CanvasPixels, compress = false): Promise<Uint8Array | null> {
+  /** `parts`: what alone differs from the picture encoded before, when that is
+   *  known. */
+  encode(
+    pixels: CanvasPixels,
+    compress = false,
+    parts: readonly DesktopCapturePart[] | null = null,
+  ): Promise<Uint8Array | null> {
     const data =
       pixels.data.byteOffset === 0 &&
       pixels.data.byteLength === pixels.data.buffer.byteLength &&
@@ -80,7 +86,12 @@ export class DesktopTileEncoder {
         : new Uint8ClampedArray(pixels.data);
     return this.#request(
       "tiles",
-      (id) => ({ id, pixels: { width: pixels.width, height: pixels.height, data }, compress }),
+      (id) => ({
+        id,
+        pixels: { width: pixels.width, height: pixels.height, data },
+        compress,
+        parts,
+      }),
       [data.buffer as ArrayBuffer],
     );
   }

@@ -356,7 +356,9 @@ export class Slirp {
 
     if (tcp.syn && !tcp.ack) {
       // A fresh SYN for a tuple we still hold means the old conn is stale.
-      if (this.tcpConn.has(tuple)) this.tcpConn.delete(tuple);
+      const stale = this.tcpConn.get(tuple);
+      stale?.release();
+      stale?.onClose();
 
       const conn = new TCPConnection(this, v6 ? 6 : 4);
       conn.state = TCP_STATE_SYN_RECEIVED;
@@ -738,10 +740,9 @@ export class TCPConnection {
   }
 
   release(): void {
-    if (this.net.tcpConn.has(this.tuple)) {
-      this.state = TCP_STATE_CLOSED;
-      this.net.tcpConn.delete(this.tuple);
-    }
+    this.state = TCP_STATE_CLOSED;
+    // A new connection may have the same two ends by now
+    if (this.net.tcpConn.get(this.tuple) === this) this.net.tcpConn.delete(this.tuple);
   }
 
   private pump(): void {

@@ -30,10 +30,9 @@ import {
   remove as removePackage,
   type PackageInfo,
 } from "../../sdk/system/packages.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { persisted, requestPersistence } from "../../sdk/system/storage.ts";
 import { itemAt } from "../../sdk/std/array.ts";
-import { removalMessage, packageRowStatus } from "./status.ts";
+import { packageRowStatus } from "./status.ts";
 
 export interface PackagesView {
   refresh(): void;
@@ -52,7 +51,6 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   async function refreshProtection(): Promise<void> {
     if (requestingProtection.get()) return;
-    protection.set(undefined);
     const current = await persisted();
     protection.set(current);
     if (current) requestDenied.set(false);
@@ -94,33 +92,17 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
 
   async function doUninstall(pkg: PackageInfo): Promise<void> {
     if (busy.get()) return;
-    // Remove-while-running guard (#401): removing a package out from under
-    // its running owner (linux's resident kernel) is surprising — offer to
-    // shut the app down as part of the removal instead of silently yanking it.
-    const owner = pkg.running;
-    const label = pkg.ownerTitle;
-    const ok = await confirmDialog(removalMessage(pkg), {
-      parent: cx.window,
-      title: "Remove Package",
-      okLabel: owner ? "Shut Down & Remove" : "Remove",
-      cancelLabel: "Cancel",
-    });
-    if (!ok) return;
     busy.set(true);
+    let outcome: string;
     try {
-      // remove() shuts the owner down first; if it won't stop (a vetoed close
-      // prompt), nothing is touched.
-      if (!(await removePackage(pkg.id))) {
-        status.set(`${label} is still running — ${pkg.title} was not removed.`);
-        return;
-      }
-      status.set(`${pkg.title} removed.`);
+      const removed = await removePackage(pkg.id, { confirm: true, parent: cx.window });
+      outcome = `${pkg.title} was ${removed ? "" : "not "}removed.`;
     } catch (err) {
-      status.set(`Couldn't remove ${pkg.title}: ${(err as Error).message}`);
-    } finally {
-      busy.set(false);
-      void refresh();
+      outcome = `Couldn't remove ${pkg.title}: ${(err as Error).message}`;
     }
+    busy.set(false);
+    await refresh();
+    status.set(outcome);
   }
 
   // Standard Button face; danger rows tint the label accent.
@@ -188,16 +170,6 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
   root.title("Packages").fill().background(bgWindow());
   root
     .child(
-      new Text()
-        .padY(10)
-        .padX(12)
-        .foreground(fg(0.75))
-        .borderBottom(fg(0.2))
-        .text(
-          "Currently available packages. Install a package to download and mount it; remove one to free its storage.",
-        ),
-    )
-    .child(
       new Box()
         .flexCol()
         .items("start")
@@ -205,28 +177,28 @@ function packagesView(cx: ViewCx): { root: Window } & Omit<PackagesView, "dispos
         .padY(8)
         .padX(12)
         .borderBottom(fg(0.2))
+        // Only while the browser may delete files: on a real disk, or once
+        // they are protected, there is nothing to say or press.
+        .bindVisible(
+          computed(() => {
+            const state = protection.get();
+            return requestingProtection.get() || state === false || state === null;
+          }),
+        )
         .child(
           new Text().bindText(
             computed(() => {
-              if (requestingProtection.get()) return "Requesting storage protection…";
-              switch (protection.get()) {
-                case true:
-                  return "Your files are protected from automatic removal.";
-                case false:
-                  return requestDenied.get()
-                    ? "Storage protection was denied. The browser may remove your files when storage is low."
-                    : "The browser may remove your files when storage is low.";
-                case null:
-                  return "Storage protection is unavailable.";
-                case undefined:
-                  return "Checking storage protection…";
-              }
+              if (requestingProtection.get()) return "Asking the browser…";
+              if (protection.get() === null) return "This browser can’t protect your files.";
+              return requestDenied.get()
+                ? "Your browser refused. It may delete your files when storage is low."
+                : "The browser may delete your files when storage is low.";
             }),
           ),
         )
         .child(
           new Button()
-            .text("Keep my files when storage is low")
+            .text("Protect My Files")
             .bindEnabled(computed(() => protection.get() === false && !requestingProtection.get()))
             .onClick(() => void keepFiles()),
         ),

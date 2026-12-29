@@ -12,6 +12,7 @@ import {
 
 import createV86 from "../../../vendor/v86/libv86.mjs";
 import { SoftwareCanvas } from "../../std/software-canvas2d.ts";
+import { BlobFileReader } from "./blob-file-reader.ts";
 import { FetchXmlHttpRequest } from "./fetch-xml-http-request.ts";
 
 const noop = () => {};
@@ -218,6 +219,8 @@ export function installV86WorkerHost(): V86WorkerHost {
   });
   if (typeof XMLHttpRequest === "undefined")
     installWorkerGlobal("XMLHttpRequest", FetchXmlHttpRequest);
+  // It reads a downloaded disk with one.
+  if (typeof FileReader === "undefined") installWorkerGlobal("FileReader", BlobFileReader);
   if (typeof OffscreenCanvas === "undefined")
     installWorkerGlobal("OffscreenCanvas", SoftwareCanvas);
   const Canvas = typeof OffscreenCanvas === "undefined" ? SoftwareCanvas : OffscreenCanvas;

@@ -188,7 +188,11 @@ describe("inspect", () => {
     const blob = new Blob([bytes]);
     const det = (await inspect(
       { path: "/Discs/CD/TeachText.bin", name: "TeachText.bin" },
-      { ...io, readBlob: () => fixturePromise(() => blob) },
+      {
+        ...io,
+        readBlob: () => fixturePromise(() => blob),
+        readHead: () => fixturePromise(() => bytes.slice(0, 128)),
+      },
     )) as DetLike;
     expect(det.mime).toBe("application/x-macbinary");
     expect(det.openWith).toBe("executor");

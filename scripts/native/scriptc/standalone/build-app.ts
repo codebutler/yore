@@ -13,7 +13,6 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
-import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { madeAppRegistryFields } from "../../../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -21,14 +20,20 @@ import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
-import { bundleApp, bundleManifest, bundleVersion } from "./bundle.ts";
+import {
+  bundleApp,
+  bundleManifest,
+  bundleVersion,
+  manifestOnLinux,
+  packagedApp,
+} from "./bundle.ts";
 import { bundleIosApp, iosIconLibrary, type IosTarget } from "./ios-bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { ALLOW_STALE_FLAG, requireCurrentTemplate } from "../../bun-ios/template-stamp.ts";
 import { preparedYogaLibrary } from "../yoga/library.ts";
-import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
+import { packageRows, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWren } from "./wren-modules.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { audioTaskModules } from "./audio-tasks.ts";
@@ -74,6 +79,9 @@ export interface WrittenPackage {
  *  made app (sdk/wren/runtime/made-app.ts). */
 const WREN_RUN_ENTRIES = ["shell/wrap-app-manifest.ts"];
 
+/** The id of the package that runs any `.wap` (writeWapRunner). */
+export const WAP_RUNNER = "wap";
+
 /** Why a `.wap` entry is not packaged. */
 const APPS_ONLY = "standalone packages run apps only";
 
@@ -101,6 +109,9 @@ async function writeWapPackage(
   for (const entry of entries)
     if (entry.kind === "wallpaper" || entry.kind === "saver")
       console.log(`skipped ${entry.id} (${entry.kind}): ${APPS_ONLY}`);
+  // Trusted as a native app is: the desktop's own, and its text is in the
+  // program, where only what may replace the program can change it.
+  const shipped = SHIPPED_WRAP_PROJECTS.includes(wap);
   const reached = await programWren(
     project,
     Object.fromEntries(
@@ -147,9 +158,13 @@ async function writeWapPackage(
       "",
     ].join("\n"),
   );
+  const entryModules = [...hosts, ...WREN_RUN_ENTRIES];
+  const companions = await companionApps(entryModules, [INSTALLING]);
+  const beside = companionSource(companions);
   writeFileSync(
     destination,
     [
+      ...beside.imports,
       "import { parseProject } from " +
         JSON.stringify(join(repository, "sdk/wren/runtime/project-model.ts")) +
         ";",
@@ -166,11 +181,14 @@ async function writeWapPackage(
       "const carried = { text: () => Promise.resolve(body), libraries };",
       "export const appPackage: AppPackage = {",
       `  initialApp: ${JSON.stringify(id)},`,
-      "  catalog: Object.fromEntries(",
-      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), carried).filter(`,
-      `      ([entry]) => entry === ${JSON.stringify(id)},`,
+      "  catalog: {",
+      "    ...Object.fromEntries(",
+      `      installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), carried, ${String(shipped)}).filter(`,
+      `        ([entry]) => entry === ${JSON.stringify(id)},`,
+      "      ),",
       "    ),",
-      "  ),",
+      ...beside.rows.map((row) => `    ${row},`),
+      "  },",
       "};",
       "",
     ].join("\n"),
@@ -189,16 +207,71 @@ async function writeWapPackage(
         ),
       ]),
     ].sort(),
-    bindingEntries: [...hosts, ...WREN_RUN_ENTRIES],
+    bindingEntries: [...entryModules, ...companions.map((companion) => manifestPath(companion))],
   };
 }
 
-/** The apps a package carries beside `manifest`'s own, by what the manifest
- *  declares: one that installs disc packages carries Setup, the installer
- *  that ensureDisc opens (packages/internal/install.ts). */
-export function companionApps(manifest: AppManifest): string[] {
-  return manifest.packages?.length ? ["installer"] : [];
+/** The package that runs any `.wap` file (`yore-wap`, Linux): the project is
+ *  read when it starts, from the file `$YORE_WAP` names, so it carries the
+ *  whole desktop library. */
+function writeWapRunner(destination: string): WrittenPackage {
+  const module = (path: string) => JSON.stringify(join(repository, path));
+  writeFileSync(
+    join(dirname(destination), "wren-bindings.ts"),
+    `export { fullGeneratedBindings as wrenBindings } from ${module("sdk/wren/full-generated-bindings.ts")};\n`,
+  );
+  writeFileSync(
+    destination,
+    [
+      `import { readWapPackage } from ${module("scripts/native/linux/wap-package.ts")};`,
+      `import { manifest as setup } from ${module(manifestPath("installer"))};`,
+      "export const appPackage = readWapPackage(process.env, { installer: setup });",
+      "",
+    ].join("\n"),
+  );
+  return {
+    id: WAP_RUNNER,
+    kind: "wap",
+    assets: [
+      "vendor/wren/wren.wasm",
+      ...STDLIB_FILES,
+      ...Object.values(STDLIB_MODULE_FILES),
+    ].sort(),
+    bindingEntries: ["sdk/wren/generated/host.ts", ...WREN_RUN_ENTRIES, manifestPath("installer")],
+  };
 }
+
+/** What installs disc packages: Setup does it, which ensureDisc opens. */
+const INSTALLING = "sdk/system/packages/internal/install.ts";
+/** The Wren library, whole: a script may ask for a package
+ *  (`Packages.install`, `Program.disc`). A Wrench package carries only the
+ *  modules its program imports. */
+const WREN_LIBRARY = "sdk/wren/generated-bindings-source.ts";
+
+/** The apps a package carries beside its own, by what its code reaches from
+ *  `entries`: one that reaches any of `services` carries Setup. */
+async function companionApps(
+  entries: readonly string[],
+  services: readonly string[],
+): Promise<string[]> {
+  const setup = services.map((service) => ({ service, binding: "setup" }));
+  return (await reachedBindings(entries, setup)).length ? ["installer"] : [];
+}
+
+/** The emitted imports of `companions`' manifests, and their catalog rows. */
+function companionSource(companions: readonly string[]): { imports: string[]; rows: string[] } {
+  return {
+    imports: companions.map(
+      (companion, i) =>
+        `import { manifest as companion${String(i)} } from ${JSON.stringify(join(repository, manifestPath(companion)))};`,
+    ),
+    rows: companions.map((companion, i) => `${JSON.stringify(companion)}: companion${String(i)}`),
+  };
+}
+
+/** Where app `id`'s manifest is, in the repository. */
+const manifestPath = (id: string, linux = false) =>
+  `${packagedApp(id, linux)?.folder ?? `apps/${id}`}/manifest.ts`;
 
 /** Writes the package module of app `id` to `destination`: a native app's
  *  manifest from the desktop catalog, or a Wrench app's `.wap` (from
@@ -206,12 +279,16 @@ export function companionApps(manifest: AppManifest): string[] {
 export async function writeAppPackage(
   id: string,
   destination: string,
-  { waps = SHIPPED_WRAP_PROJECTS }: { waps?: readonly PackagedWapFile[] } = {},
+  {
+    waps = SHIPPED_WRAP_PROJECTS,
+    linux = false,
+  }: { readonly waps?: readonly PackagedWapFile[]; readonly linux?: boolean } = {},
 ): Promise<WrittenPackage> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error("Invalid app ID: " + id);
-  const manifest = APP_TABLE[id];
+  const manifest = packagedApp(id, linux)?.manifest;
   if (manifest) {
-    const source = join(repository, "apps", id, "manifest.ts");
+    const path = manifestPath(id, linux);
+    const source = join(repository, path);
     const candidate: unknown = await import(pathToFileURL(source).href);
     if (
       !candidate ||
@@ -220,26 +297,26 @@ export async function writeAppPackage(
       candidate.manifest !== manifest
     )
       throw new Error("Manifest does not match the desktop catalog: " + id);
-    const companions = companionApps(manifest);
+    const differs = linux && manifest.onLinux !== undefined;
+    const here = differs ? manifestOnLinux(manifest) : manifest;
+    const companions = await companionApps([path], [INSTALLING, WREN_LIBRARY]);
+    const beside = companionSource(companions);
     writeFileSync(
       destination,
       [
         "import { manifest } from " + JSON.stringify(source) + ";",
-        ...companions.map(
-          (companion, i) =>
-            `import { manifest as companion${String(i)} } from ${JSON.stringify(join(repository, "apps", companion, "manifest.ts"))};`,
-        ),
+        ...beside.imports,
         "import type { AppPackage } from " +
           JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
           ";",
         `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${[
-          `${JSON.stringify(id)}:manifest`,
-          ...companions.map((companion, i) => `${JSON.stringify(companion)}:companion${String(i)}`),
-        ].join(",")}}};`,
+          `${JSON.stringify(id)}: ${differs ? "{ ...manifest, ...manifest.onLinux }" : "manifest"}`,
+          ...beside.rows,
+        ].join(", ")}}};`,
         "",
       ].join("\n"),
     );
-    const carried = [manifest, ...companions.map((companion) => APP_TABLE[companion])];
+    const carried = [here, ...companions.map((companion) => APP_TABLE[companion])];
     const assets = [
       ...new Set([
         ...carried.flatMap((each) =>
@@ -252,9 +329,10 @@ export async function writeAppPackage(
       id,
       kind: "manifest",
       assets,
-      bindingEntries: [id, ...companions].map((app) => `apps/${app}/manifest.ts`),
+      bindingEntries: [path, ...companions.map((companion) => manifestPath(companion))],
     };
   }
+  if (id === WAP_RUNNER) return writeWapRunner(destination);
   const wap = findWap(id, waps);
   if (wap) return writeWapPackage(id, destination, wap);
   throw new Error("Unknown packaged app: " + id);
@@ -323,10 +401,15 @@ export function stageBundleAssets(
 /** Where a Bun-compiled app's bundle keeps its parts: a macOS `.app`
  *  (`Contents/MacOS/<id>`, `Contents/Resources/app`, the Skia library in
  *  `Contents/Resources/native`), an iOS `.app`, flat (`<App>.app/<id>`,
- *  `<App>.app/app`, Skia linked into the executable), or a single macOS
+ *  `<App>.app/app`, Skia linked into the executable), a single macOS
  *  executable (`single`): the resources embedded in it (`/$bunfs/root/app`,
- *  beside its compiled entries) and every native library linked into it. */
-export type PackagedLayout = "macos" | "ios" | "single";
+ *  beside its compiled entries) and every native library linked into it, or
+ *  Linux's shared runtime, where no executable is compiled: one Bun
+ *  (`<root>/bun`) runs each app, from the one program compiled ahead of time
+ *  (`<root>/yore.aot`) or a bundle of its own (`<root>/apps/<id>/main.mjs`),
+ *  and every app reads the same resources (`<root>/assets`) and native
+ *  library (`<root>/libyore-skia.so`), beside that Bun. */
+export type PackagedLayout = "macos" | "ios" | "single" | "linux";
 
 /** Prelude emitted at the top of Bun-compiled standalone entries (main.ts and
  *  each worker's entry): installs the bundle's resource folder (`layout`'s)
@@ -338,6 +421,11 @@ export type PackagedLayout = "macos" | "ios" | "single";
  *  entry there, compiled-resource-paths.mjs). Every entry sits at that root,
  *  and `Bun.main` is the running realm's entry. */
 export function packagedResourceRootLines(layout: PackagedLayout = "macos"): string[] {
+  if (layout === "linux")
+    return packagedRootLines(
+      '__yoreJoin(__yoreDirname(process.execPath), "assets")',
+      '__yoreJoin(__yoreDirname(process.execPath), "libyore-skia.so")',
+    );
   const resources =
     layout === "single"
       ? '__yoreJoin(__yoreDirname(Bun.main), "app")'
@@ -348,6 +436,11 @@ export function packagedResourceRootLines(layout: PackagedLayout = "macos"): str
     layout === "ios" || layout === "single"
       ? "process.execPath"
       : '__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/native/libyore-skia.dylib")';
+  return packagedRootLines(resources, native);
+}
+
+/** The prelude itself, over the expressions of the two paths. */
+function packagedRootLines(resources: string, native: string): string[] {
   return [
     'import { dirname as __yoreDirname, join as __yoreJoin, resolve as __yoreResolve } from "node:path";',
     'import { pathToFileURL as __yorePathToFileURL } from "node:url";',
@@ -491,10 +584,11 @@ export async function mainEntrySource(
   const wren = written.kind === "wap";
   const bindings = [
     ...new Set(
-      (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS))
-        // A ScriptC executable cannot run a Bun-only row.
-        .filter((row) => bun || !row.bunOnly)
-        .map((row) => join(repository, row.binding)),
+      packageRows(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS), {
+        kind: written.kind,
+        bun,
+        linux: layout === "linux",
+      }).map((row) => join(repository, row.binding)),
     ),
   ];
   return bun
@@ -522,13 +616,17 @@ export async function mainEntrySource(
                 ");",
             ]
           : []),
-        layout === "ios"
-          ? "const { runBunIosPackagedApp: runBunPackagedApp } = await import(" +
-            JSON.stringify(fileURLToPath(new URL("./bun-ios-launcher.ts", import.meta.url))) +
+        layout === "linux"
+          ? "const { runLinuxPackagedApp: runBunPackagedApp } = await import(" +
+            JSON.stringify(join(repository, "scripts/native/linux/launcher.ts")) +
             ");"
-          : "const { runBunPackagedApp, linkedLibraries } = await import(" +
-            JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
-            ");",
+          : layout === "ios"
+            ? "const { runBunIosPackagedApp: runBunPackagedApp } = await import(" +
+              JSON.stringify(fileURLToPath(new URL("./bun-ios-launcher.ts", import.meta.url))) +
+              ");"
+            : "const { runBunPackagedApp, linkedLibraries } = await import(" +
+              JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
+              ");",
         "const bindings = (await Promise.all([" +
           bindings.map((path) => `import(${JSON.stringify(path)})`).join(",") +
           "])).map((module) => module.default);",
@@ -683,7 +781,8 @@ export async function bundleBunModuleWorkers(
       entry,
       [
         'import "./packaged-roots.ts";',
-        ...(served.get(program) ?? [`import ${JSON.stringify(join(root, program))};`]),
+        // A worker may import it instead (`workerModule`).
+        ...(served.get(program) ?? [`export * from ${JSON.stringify(join(root, program))};`]),
         "",
       ].join("\n"),
     );
@@ -819,11 +918,18 @@ export function scriptcRefusal(
  *  files staged beside it (`assets`, repo-relative): the shared UI assets,
  *  the package's own (credits, declared content, the Wren stdlib), and what
  *  its code names by URL. */
-export async function packageContents(selected: WrittenPackage) {
-  const graph = [
-    ...selected.bindingEntries,
-    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map((row) => row.binding),
-  ];
+export async function packageContents(
+  selected: WrittenPackage,
+  { bun = true, linux = false }: { readonly bun?: boolean; readonly linux?: boolean } = {},
+) {
+  const services = packageRows(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS), {
+    kind: selected.kind,
+    bun,
+    linux,
+  });
+  const graph = [...selected.bindingEntries, ...services.map((row) => row.binding)];
+  // Its launcher gives an app's workers WebGL (linux/launcher.ts).
+  if (linux) graph.push("sdk/platform/native/linux/webgl-surfaces.ts");
   // The painter worker's programs: every app has one at least (the
   // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
   // names).
@@ -838,6 +944,7 @@ export async function packageContents(selected: WrittenPackage) {
   const named = [
     ...new Set([
       ...selected.assets,
+      ...services.flatMap((row) => row.assets?.() ?? []),
       ...packaged.files,
       ...packaged.folders.flatMap((folder) => folder.files),
     ]),
@@ -848,7 +955,7 @@ export async function packageContents(selected: WrittenPackage) {
 
 /** Writes the app's source tree (its package, workers and entry) under
  *  `<destination>/source`; returns where it is and what it holds. */
-async function writeSource(
+export async function writeSource(
   id: string,
   destination: string,
   bun: boolean,
@@ -862,7 +969,9 @@ async function writeSource(
   const entry = join(source, "main.ts");
   if (!installedNodeTypes(source))
     symlinkSync(join(repository, "node_modules"), join(source, "node_modules"), "dir");
-  const selected = await writeAppPackage(id, join(source, "package.ts"));
+  const selected = await writeAppPackage(id, join(source, "package.ts"), {
+    linux: layout === "linux",
+  });
   const wren = selected.kind === "wap";
   const worker = fileURLToPath(new URL("./bidi-worker.ts", import.meta.url));
   execFileSync(
@@ -894,7 +1003,7 @@ async function writeSource(
     packaged,
     named: packagedNames,
     assets,
-  } = await packageContents(selected);
+  } = await packageContents(selected, { bun, linux: layout === "linux" });
   let workers: ReadonlyMap<string, string> = new Map();
   // The staged files the app's code names (its WebAssembly goes in the image).
   let named: string[] = [];
@@ -946,7 +1055,7 @@ async function writeSource(
       files: ["main.ts"],
     }),
   );
-  return { resources, entry, wren, assets: selected.assets, workers, named };
+  return { resources, entry, wren, assets: selected.assets, workers, named, painters, tasks };
 }
 
 /** Whether the Bun whose `build --help` this is compiles ahead of time
@@ -973,13 +1082,32 @@ function bunHasIdleWaitHook(bin: string): boolean {
 
 /** The workers a packaged app's launcher starts by name (bun-launcher.ts),
  *  bundled beside its main.ts. */
-function launcherWorkers(wren: boolean): string[] {
+export function launcherWorkers(wren: boolean): string[] {
   return [
     "bidi-worker.mjs",
     "svg-raster-worker.mjs",
     "painter-worker.mjs",
     ...(wren ? ["wren-worker.mjs"] : []),
   ];
+}
+
+const SCRIPT = /\.[cm]?js$/;
+
+/** The WebAssembly modules a script carries as `data:` URLs. */
+function embeddedWebAssembly(script: string): Buffer[] {
+  // The magic number and the version, in base64.
+  return [...script.matchAll(/data:[a-z/-]+;base64,(AGFzbQEA[A-Za-z0-9+/]+=*)/g)].map((found) =>
+    Buffer.from(found[1] ?? "", "base64"),
+  );
+}
+
+/** Whether a repository file holds WebAssembly: a module, or a script that
+ *  carries one. */
+export function holdsWebAssembly(path: string, root = repository): boolean {
+  return (
+    path.endsWith(".wasm") ||
+    (SCRIPT.test(path) && embeddedWebAssembly(readFileSync(join(root, path), "latin1")).length > 0)
+  );
 }
 
 /** The WebAssembly modules an executable compiled ahead of time puts in its
@@ -999,18 +1127,30 @@ function launcherWorkers(wren: boolean): string[] {
  *  bun-ios compiler compiles one module at a time and bounds B3's SSA for
  *  QEMU's Asyncify functions (codebutler/WebKit#1), so all 53 (250 MB,
  *  QEMU's three included) peak at a 6.1 GB footprint. Before those fixes the
- *  same set took 50.7 GB and crashed, and one QEMU module alone 17.9 GB. */
+ *  same set took 50.7 GB and crashed, and one QEMU module alone 17.9 GB.
+ *
+ *  A script that carries its module as text (libfluidsynth) has it written out
+ *  beside the entry, for the entry to name. Measured on an M1 Pro: loading the
+ *  MIDI synthesizer's SoundFont takes 76 s interpreted, 2 s from the image. */
 export function webAssemblyImage(
   entryDir: string,
   resources: string,
   staged: readonly string[],
 ): { lines: string[]; modules: number; bytes: number } {
-  const modules = [...new Set(staged.filter((path) => path.endsWith(".wasm")))].sort();
-  const bytes = modules.reduce((sum, path) => sum + statSync(join(resources, path)).size, 0);
+  const files = [...new Set(staged)].sort();
+  const modules = files.filter((path) => path.endsWith(".wasm"));
   const names = modules.map((path) => {
     const named = relative(entryDir, join(resources, path));
     return named.startsWith(".") ? named : `./${named}`;
   });
+  let bytes = modules.reduce((sum, path) => sum + statSync(join(resources, path)).size, 0);
+  for (const path of files.filter((name) => SCRIPT.test(name)))
+    for (const module of embeddedWebAssembly(readFileSync(join(resources, path), "latin1"))) {
+      const name = `embedded-${String(names.length)}.wasm`;
+      writeFileSync(join(entryDir, name), module);
+      names.push(`./${name}`);
+      bytes += module.length;
+    }
   if (!names.length) return { lines: [], modules: 0, bytes: 0 };
   return {
     lines: [

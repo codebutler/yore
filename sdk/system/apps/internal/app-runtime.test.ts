@@ -27,6 +27,7 @@ import {
   launchFailureReported,
   type LaunchFailureNotice,
 } from "./launch-failure.ts";
+import { forgetStart, startFrom, startWindow } from "./start-window.ts";
 import { CancelError } from "../../packages/cancel.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
 import { noteWindowDeparture } from "../../windows/internal/window-departures.ts";
@@ -172,6 +173,7 @@ function harness(
     processChanged?: () => void;
     close?: (window: Window) => Promise<boolean>;
     launchFailed?: AppRuntimeOptions["events"]["launchFailed"];
+    playSaver?: (id: string) => void;
     createFactoryContext?: (
       scope: AppProcessScope,
       catalog: AppCatalogContext,
@@ -199,6 +201,7 @@ function harness(
         return () => closed.delete(callback);
       },
       ...(options.launchFailed ? { launchFailed: options.launchFailed } : {}),
+      ...(options.playSaver ? { playSaver: options.playSaver } : {}),
     },
     scheduling: scheduler.scheduling,
     windows: {
@@ -1270,6 +1273,38 @@ describe("launch transactions", () => {
     }
   });
 
+  test("an app that quits forgets the window it was started from", async () => {
+    const owned = harness({
+      probe: manifest(() => fixturePromise(() => ({ create: () => ({}) }))),
+    });
+    const folder = windowFixture("folder", false);
+    const never = () => new Promise<void>(() => {});
+    const ends: Record<string, () => unknown> = {
+      killApp: () => {
+        owned.runtime.killApp("probe");
+      },
+      maybeQuit: () => {
+        owned.runtime.maybeQuit("probe");
+      },
+      quitApp: () => {
+        void owned.runtime.quitApp("probe").catch(() => {});
+      },
+    };
+    for (const [name, end] of Object.entries(ends)) {
+      await owned.runtime.loadAppModule("probe");
+      void startFrom(folder.semantic, "probe", never);
+      expect([name, startWindow("probe")]).toEqual([name, folder.semantic]);
+      end();
+      expect([name, startWindow("probe")]).toEqual([name, null]);
+    }
+    // A start that waits for that quit is a new one, and keeps its window.
+    void startFrom(folder.semantic, "probe", never);
+    await owned.runtime.dispose();
+    expect(startWindow("probe")).toBe(folder.semantic);
+    forgetStart("probe");
+    folder.environment.dispose();
+  });
+
   test("graceful quit owns close notifications, awaits lifecycle and preserves falsey failures", async () => {
     for (const failure of [undefined, new Error("owned quit failed")]) {
       const release = deferred<undefined>();
@@ -2161,6 +2196,32 @@ test("stopping a visual cancels its pending module before it can start, without 
   expect(runtime.currentVisualId()).toBe("probe");
   await runtime.dispose();
   expect(active).toBe(false);
+});
+
+test("a saver is started by the host's runner alone, whoever asks for it", async () => {
+  let active = false;
+  const played: string[] = [];
+  const instance = () => ({
+    create: () => ({
+      start: () => void (active = true),
+      stop: () => void (active = false),
+      isActive: () => active,
+    }),
+  });
+  const { runtime } = harness(
+    { probe: manifest(() => fixturePromise(instance), "saver") },
+    { playSaver: (id) => void played.push(id) },
+  );
+  await runtime.openApp("probe");
+  await runtime.toggleAppVisibility("probe");
+  await runtime.startApp("probe");
+  expect([played, active]).toEqual([["probe", "probe", "probe"], false]);
+  await runtime.startVisual("probe");
+  expect(active).toBe(true);
+  // One that plays can still be switched off.
+  await runtime.toggleAppVisibility("probe");
+  expect([played.length, active]).toEqual([3, false]);
+  await runtime.dispose();
 });
 
 test("a cancelled visual's late start rejection cannot retire its replacement", async () => {

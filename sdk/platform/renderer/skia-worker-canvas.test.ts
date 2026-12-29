@@ -1053,3 +1053,77 @@ test("a worker canvas nobody adopts from an unmounted root is still closed", asy
     current.dispose();
   }
 });
+
+for (const scale of [1.25, 1.5])
+  test(`a picture as large as its box is shown pixel for pixel at ${String(scale * 100)} %`, () => {
+    // One the size a program draws for a box of 18 by 13, each pixel its own.
+    const width = Math.round(18 * scale),
+      height = Math.round(13 * scale);
+    const pixels = new Uint8Array(width * height * 4);
+    for (let i = 0; i < width * height; i++)
+      pixels.set([(i % width) * 8, Math.floor(i / width) * 8, 77, 255], i * 4);
+    const info = {
+      width,
+      height,
+      alphaType: kit.AlphaType.Unpremul,
+      colorType: kit.ColorType.RGBA_8888,
+      colorSpace: kit.ColorSpace.SRGB,
+    };
+    const size = 60;
+    for (const at of [0, 1, 2, 3, 5, 10]) {
+      const frames = [requireFixture(kit.MakeImage(info, pixels, width * 4), "a picture")];
+      const canvas = new Canvas().w(18).h(13);
+      const inner = new Box().absolute().left(at).top(at).w(18).h(13).child(canvas);
+      const root = new Box().w(48).h(48).child(inner);
+      const surface = requireFixture(kit.MakeSurface(size, size), "a surface");
+      const text = new SkiaText(kit, {});
+      const renderer = new SkiaWidgetRenderer();
+      const mounted = root.mount(renderer, {
+        kit,
+        surface,
+        text,
+        palette: themePalette("light"),
+        scale,
+        workerSurfaces: {
+          open: (w, h) => ({
+            transfer: {
+              type: "canvas-worker-transfer",
+              width: w,
+              height: h,
+              displayPaced: true,
+            },
+            take: () => frames.shift() ?? null,
+            close() {},
+          }),
+        },
+        environment: {
+          metrics: {
+            viewportWidth: 48,
+            viewportHeight: 48,
+            containingWidth: 48,
+            containingHeight: 48,
+            fontSize: 14,
+            characterWidth: 7,
+            safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+          },
+          typography: { family: "ui", size: 14 },
+        },
+      });
+      try {
+        transferCanvasToWorker(canvas, 18, 13);
+        commitCanvasWorkerFrame(canvas);
+        renderer.draw(renderer.tree(root.id));
+        const shown = surface.makeImageSnapshot();
+        const corner = Math.round(at * scale + 1e-3);
+        const read = requireFixture(shown.readPixels(corner, corner, info), "pixels");
+        shown.delete();
+        expect(Buffer.from(read.buffer, read.byteOffset, read.byteLength).equals(pixels)).toBe(
+          true,
+        );
+      } finally {
+        mounted.dispose();
+        text.dispose();
+        surface.dispose();
+      }
+    }
+  });

@@ -63,6 +63,10 @@
 //   stable id (store.ts VmRecord.id): a backend that gives its guest NIC a
 //   hardware address derives it from this (ethernet-address.ts), so the
 //   machine keeps its address across boots the way real hardware does.
+//   `signal` aborts when the machine's window closes while it starts: boot()
+//   ends its downloads and rejects. An engine that is already starting may go
+//   on, and boot() resolve; the manager then ends the machine (after persist(),
+//   where the handle has it).
 //
 // Threading: emulation MUST run off the main thread (the workers rule —
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
@@ -142,6 +146,14 @@
 // after the backend has accepted the swap, and reject when the backend reports a
 // failure. insertCd TAKES OWNERSHIP of the ArrayBuffer (it may be transferred to
 // a worker) — pass a buffer you won't reuse.
+//
+// insertCdFile(path) is OPTIONAL: the native backend (native.ts) gives QEMU the
+// file itself, so a disc of any size goes in without being read into memory.
+//
+// persist() is OPTIONAL: a backend whose emulator writes the machine's disk and
+// state to files itself (native.ts: a qcow2 disk, a migration file) does it
+// here, at the paths store.ts names, so that Reset Hard Disk and Remove find
+// them. boot() is still handed what is there, to look at.
 //
 // onPowerOff(cb) is OPTIONAL: the backend calls cb once when the emulator
 // stops by itself. Normally the guest turned the machine off (a classic Mac's
@@ -281,6 +293,8 @@ export interface ImageAsset {
   size: number;
   /** the part scheme's fixed chunk size */
   chunkSize: number;
+  /** the server has it in one piece only: `chunkSize` is all of it */
+  whole?: boolean;
   /** display name (basename of the URL) */
   name: string;
 }
@@ -319,7 +333,10 @@ export interface VmHandle {
   /** optional human-monitor / debug console byte channel (see header) */
   monitor?: SerialChannel | null;
   /** optional: hot-insert a CD image (takes buffer ownership; see header) */
-  insertCd?(image: ArrayBuffer): Promise<void>;
+  readonly insertCd?: (image: ArrayBuffer) => Promise<void>;
+  /** optional: the same with an image that is a file of the computer's, by
+   *  its path (see header) */
+  readonly insertCdFile?: (path: string) => Promise<void>;
   /** optional: eject the CD (see header) */
   ejectCd?(): Promise<void>;
   /** optional: notified once when the guest powers the machine off by
@@ -341,6 +358,9 @@ export interface VmHandle {
    *  currently owns the guest clipboard hub (qemu clipboard peer). Proves the
    *  browser→hub path without a GUI guest; backends without clipboard omit it. */
   clipboardOwnsProbe?(): Promise<boolean>;
+  /** optional: keeps what the machine is by itself, in its own folder; called
+   *  on power-off in place of saveDisk, saveNvram and saveState (see header) */
+  persist?(): Promise<void>;
   /** snapshot for persistence (RAM / device state — not the hard disk) */
   saveState(): Promise<Blob>;
   /** optional: sparse dirty-block overlay for the guest hard disk (CBHD).
@@ -365,6 +385,8 @@ export interface Backend {
   settingsFields?(profile: Profile): SettingsField[];
   /** optional: the profile's downloadable part-streamed OS images (see header) */
   imageAssets?(profile: Profile): ImageAsset[];
+  /** optional: the packages (by id) a machine of this profile runs from */
+  packages?(profile: Profile): readonly string[];
   boot(
     container: Box,
     profile: Profile,
@@ -373,5 +395,6 @@ export interface Backend {
     diskOverlay?: Blob,
     nvram?: Blob,
     vmId?: string,
+    signal?: AbortSignal,
   ): Promise<VmHandle>;
 }

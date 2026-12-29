@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { compileSyncIgnore, EMPTY_SYNC_IGNORE } from "./ignore.ts";
+import { compileSyncIgnore, EMPTY_SYNC_IGNORE, letOut } from "./ignore.ts";
 
 describe(".syncignore pattern matching", () => {
   test("empty or comment-only files ignore nothing", () => {
@@ -70,5 +70,23 @@ describe(".syncignore pattern matching", () => {
     expect(m.isIgnored("spaced ")).toBe(true);
     expect(m.isIgnored("trim.txt")).toBe(true);
     expect(m.isIgnored("trim.txt   ")).toBe(false);
+  });
+
+  test("names are one where the disk takes them for one", () => {
+    expect(compileSyncIgnore("Private/").isIgnored("private/a.txt")).toBe(false);
+    expect(compileSyncIgnore("Private/", true).isIgnored("PRIVATE/a.txt")).toBe(true);
+    // "é" as one letter, and as "e" with an accent.
+    expect(compileSyncIgnore("caf\u00e9.txt").isIgnored("cafe\u0301.txt")).toBe(true);
+  });
+
+  test("letOut names the rules by which a list may ignore less", () => {
+    // Another order counts as a change: the last rule that fits decides.
+    expect(letOut("a\nb/\n", "# more\nb/\nx\na\n")).toEqual(["a"]);
+    expect(letOut("a\nb/\n", "a\nx\nb/\nc\n")).toEqual([]);
+    expect(letOut("a\n!b\n", "a\n")).toEqual([]);
+    expect(letOut("*.log\n", "!x.log\n*.log\n")).toEqual([]);
+    expect(letOut("*.log\n", "*.log\n!x.log\n")).toEqual(["!x.log"]);
+    expect(letOut("*.log\n", "")).toEqual(["*.log"]);
+    expect(letOut("", "!x\n")).toEqual([]);
   });
 });

@@ -70,8 +70,9 @@ import { richTextColorAttribute } from "../rich-text-color-value.ts";
 // ── Sanitizing is not optional ──
 // `attachRichText` REQUIRES an `HtmlPolicy`. Every markup entry point —
 // `setHtml`, `insertHtml`, `insertInline`, `replaceEmbed`, and the paste
-// verdict — runs it. There is no unsanitized path and "forgot the policy" is
-// not expressible.
+// verdict — runs it, through the shared codec that admits a document's own
+// words only (`rich-text-admission.ts`). There is no unsanitized path and
+// "forgot the policy" is not expressible.
 //
 // ── Deviations from the design doc, called out rather than buried ──
 //  * `attachRichText(host: HTMLElement, …)` takes a REAL `HTMLElement`, not the doc's
@@ -122,6 +123,7 @@ import type {
   RichTextHtmlPolicy as HtmlPolicy,
   RichTextTreeNode,
 } from "../rich-text-contract.ts";
+import { parseRichHtml } from "../rich-text-html.ts";
 import type { ThemeColor } from "../types.ts";
 import { cssColor } from "./css-color.ts";
 import { RICH_TEXT_PAGE_BLOCKS } from "../rich-text-profiles.ts";
@@ -1043,33 +1045,11 @@ export class RichTextSurface {
     }
   }
 
-  // ── sanitize ───────────────────────────────────────────────────────────
-  private sanitize(body: HTMLElement, policy: HtmlPolicy): void {
-    if (policy.dropTags.length) {
-      for (const node of body.querySelectorAll(policy.dropTags.join(", "))) node.remove();
-    }
-    if (policy.dropElement) {
-      for (const el of Array.from(body.querySelectorAll("*"))) {
-        if (policy.dropElement(el.tagName, (n) => el.getAttribute(n))) el.remove();
-      }
-    }
-    for (const el of body.querySelectorAll("*")) {
-      for (const attr of Array.from(el.attributes)) {
-        const name = attr.name.toLowerCase();
-        if (policy.dropAttrPrefixes.some((p) => name.startsWith(p))) {
-          el.removeAttribute(attr.name);
-          continue;
-        }
-        if (policy.urlAttrs.includes(name) && !policy.allowUrl(name, attr.value)) {
-          el.removeAttribute(attr.name);
-        }
-      }
-    }
-  }
-
   private parse(html: string, policy?: HtmlPolicy): DocumentFragment {
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    this.sanitize(doc.body, policy ?? this.policy);
+    // The shared codec admits it (`rich-text-html.ts`); a document of its own,
+    // which runs and loads nothing, makes the nodes.
+    const admitted = parseRichHtml(html, policy ?? this.policy).html;
+    const doc = new DOMParser().parseFromString(admitted, "text/html");
     for (const element of doc.body.querySelectorAll(`[${richTextColorAttribute}]`))
       applyRichTextColor(element);
     const frag = document.createDocumentFragment();

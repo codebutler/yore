@@ -27,6 +27,7 @@ import { manifest as stickiesManifest } from "../../../apps/stickies/manifest.ts
 import { stickiesDir } from "../../../apps/stickies/store.ts";
 import { testHostPlatform } from "../../test-host-platform.ts";
 import { startPackagedSession } from "./session.ts";
+import type { SkiaApi } from "../../../sdk/platform/renderer/skia-api.ts";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -107,6 +108,7 @@ async function stickiesSession() {
   const files = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
     appDataRoot: support,
+    closed: { yore: [] },
   });
 
   const session = await startPackagedSession(
@@ -114,6 +116,8 @@ async function stickiesSession() {
     files,
     {
       environment: screen.environment,
+      // Nothing here reads a picture.
+      kit: {} as SkiaApi,
       platform: testHostPlatform({ isApple: true }).platform,
       onSuspend: () => () => {},
       preferences,
@@ -260,6 +264,6 @@ test("folders and binary files are refused cleanly instead of opening garbled st
     openFile: (entry: { path?: string }) => Promise<void> | undefined;
   };
   expect(await rejectionMessage(mod.openFile({ path: folderPath }))).toMatch(/Folders/i);
-  expect(await rejectionMessage(mod.openFile({ path: pngPath }))).toMatch(/plain text/i);
+  expect(await rejectionMessage(mod.openFile({ path: pngPath }))).toMatch(/Only text files/);
   expect(appWindows("stickies")).toHaveLength(0);
 });

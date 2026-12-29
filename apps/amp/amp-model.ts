@@ -47,6 +47,18 @@ export function isAudioEntry(entry: MusicEntry): boolean {
   return entry.kind === "audio" || /^audio\//i.test(entry.mime ?? "");
 }
 
+/** Whether what starts with `head` is a list of addresses and no sound. A media
+ *  player goes through such a list, whatever the file is called, and asks each
+ *  of its addresses for the sound. */
+export function isStreamList(head: string): boolean {
+  return /^\uFEFF?\s*(?:#EXT|\[playlist\]|<)/i.test(head);
+}
+
+/** Whether a file is opened as a list, by its name. */
+export function isListName(name: string): boolean {
+  return /\.(m3u8?|pls)$/i.test(name);
+}
+
 /** Shape /Home/Music entries into Amp's historical { file, "Artist · Title" }. */
 export function libraryFromEntries(entries: MusicEntry[]): Track[] {
   return entries.flatMap((e): Track[] => {

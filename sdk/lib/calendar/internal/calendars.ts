@@ -70,6 +70,7 @@ export function parseCalendarInfo(text: string): CalendarInfo | null {
     return {
       v: 1,
       id: info.id,
+      // As it is in the file: a change of colour writes it back.
       name: info.name,
       color: info.color,
       ...(isSubscription(info.subscription) ? { subscription: info.subscription } : {}),
@@ -124,12 +125,23 @@ export function serializeEvent(event: Record<string, unknown>): string {
   );
 }
 
+/** The most of a title a file's name takes, in bytes: a disk allows 255 for
+ *  the whole name, and a number or an id may follow. */
+const TITLE_BYTES = 180;
+
 export function fileNameFor(title: unknown, id: string, shared: boolean): string {
   const importedTitle: unknown = title || "event";
-  const safe =
-    String(importedTitle)
-      .replace(/[/\\:*?"<>|\n\r\t]+/g, " ")
-      .trim() || "event";
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  let cut = "";
+  // oxlint-disable-next-line no-control-regex -- a disk takes no control character in a name
+  for (const character of String(importedTitle).replace(/[/\\:*?"<>|\u0000-\u001f\u007f]+/g, " ")) {
+    bytes += encoder.encode(character).length;
+    if (bytes > TITLE_BYTES) break;
+    cut += character;
+  }
+  // A name that begins with a dot is a hidden file's, or a folder's own.
+  const safe = cut.replace(/^[\s.]+/, "").trim() || "event";
   return shared ? `${safe} ${id.slice(0, 8)}` : safe;
 }
 

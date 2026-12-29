@@ -151,6 +151,11 @@ export function readExistingProperty(
   return cell ? { found: true, value: cell.value } : { found: false };
 }
 
+/** The topics of the properties this bus holds. */
+export function propertyTopics(): string[] {
+  return [...propertyCells.keys()];
+}
+
 const signalHandlers = new Map<string, Set<SignalHandler>>(); // topic → Set<fn>
 const propertyCells = new Map<string, { value: unknown; handlers: Set<PropertyHandler> }>(); // topic → { value, handlers: Set<fn> }
 const anyHandlers = new Set<AnyHandler>(); // fn(topic, payload, kind)

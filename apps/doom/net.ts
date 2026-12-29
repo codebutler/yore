@@ -14,9 +14,11 @@ import { promiseFrom } from "../../sdk/std/promise.ts";
 //      runs on main where this polyfill lives — no extra plumbing needed.
 //      (Trystero/WebRTC can't run in the sandbox, so this path is verified
 //      on the PR preview deploy, not in headless tests.)
-//   2. Per match, one peer is elected "router" (lowest pubkey wins).
-//      The router maintains a `UID → Trystero peerId` table and does
-//      the dispatch doom-workers would normally do.
+//   2. Per match, the host is the "router". It maintains a
+//      `UID → Trystero peerId` table and does the dispatch doom-workers
+//      would normally do. The lobby lists a match once its host has proven
+//      the key it goes by, and in the match a client's router is the peer
+//      that proves that same key (sdk/net/peer-keys.ts).
 //   3. All peers (router included) install the same polyfill; the
 //      router's WebSocket loops packets through the in-memory routing
 //      function; client peers' WebSocket bridges to Trystero, sending
@@ -36,7 +38,9 @@ import {
   type Room,
   type RoomChannel,
 } from "../../sdk/net/rooms.ts";
-import { currentIdentity } from "../../sdk/system/identity.ts";
+import { peerKeys, type PeerKeys } from "../../sdk/net/peer-keys.ts";
+import { shownName } from "../../sdk/std/shown-name.ts";
+import { currentIdentity, publicIdentity } from "../../sdk/system/identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
 import type { WorkerSocket } from "../../sdk/lib/worker-websocket.ts";
 
@@ -69,10 +73,25 @@ type MatchAnnouncePayload = {
   ts: number;
 };
 
+/** A match as the Join list shows it. */
+export interface ListedMatch {
+  matchId: string;
+  hostPubkey: string;
+  hostPeerId: string;
+  label: string;
+  currentPlayers: number | null;
+  maxPlayers: number | null;
+  /** Why it cannot be joined: its host has not proven who it is. "" when it has. */
+  unproven: string;
+}
+
 interface LobbyState {
   room: Room;
   matchChannel: RoomChannel;
-  matches: Map<string, MatchAnnouncePayload & { hostPeerId: string }>;
+  /** The match each peer says it hosts, by peer id. */
+  matches: Map<string, Omit<ListedMatch, "unproven">>;
+  /** The matches to show: a host still proving itself is not among them. */
+  listed(): ListedMatch[];
   presence: Announcement | null;
   peers: Map<string, PresencePayload & { peerId: string }>;
 }
@@ -81,8 +100,11 @@ interface MatchState {
   matchId: string;
   room: Room;
   packets: ByteChannel;
+  keys: PeerKeys;
   role: "router" | "client";
   routerPubkey: string | null;
+  /** The computer that listed the match: the host may have others. */
+  hostPeerId: string | null;
   routerPeerId: string | null;
   uidMap: Map<number, string>;
   localUid: number | null;
@@ -201,12 +223,21 @@ function routeOutbound(bytes: Uint8Array) {
   if (match.role === "router") {
     routerDispatch(toIp, fromIp, payload);
   } else {
-    if (match.routerPeerId) {
-      match.packets.send(bytes, match.routerPeerId);
+    const router = routerOf(match);
+    if (router) {
+      match.packets.send(bytes, router);
     } else {
       console.warn("[doom-net] no router peer yet; dropping outbound packet");
     }
   }
+}
+
+/** A client's router: the peer that proved the host's key and still has that
+ *  proof, or, where no key is known, the first one that was there. */
+function routerOf(session: MatchState): string | null {
+  const { routerPeerId, routerPubkey, keys } = session;
+  if (routerPeerId === null || routerPubkey === null) return routerPeerId;
+  return keys.keyOf(routerPeerId) === routerPubkey ? routerPeerId : null;
 }
 
 // Router-side dispatch: decide who gets a packet and in what shape.
@@ -253,33 +284,46 @@ export async function hostMatch(matchId: string) {
   // so Join peers' scan can see the match. Without this, the lobby
   // matches map stays empty even though the match room exists.
   await joinLobby();
-  startAnnouncingMatch(matchId);
+  // A match is announced under the key its host proves.
+  startAnnouncingMatch(matchId, await publicIdentity());
   // syncBuzzRoom catches the entire best-effort presence operation internally.
   // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-match");
   return match;
 }
 
-export async function joinMatch(matchId: string, routerPubkey?: string | null) {
-  await beginMatch(matchId, /* asRouter */ false, routerPubkey);
+export async function joinMatch(
+  matchId: string,
+  routerPubkey?: string | null,
+  hostPeerId?: string | null,
+) {
+  await beginMatch(matchId, /* asRouter */ false, routerPubkey, hostPeerId);
   // syncBuzzRoom catches the entire best-effort presence operation internally.
   // oxlint-disable-next-line typescript/no-floating-promises
   syncBuzzRoom("in-match");
   return match;
 }
 
-async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: string | null = null) {
+async function beginMatch(
+  matchId: string,
+  asRouter: boolean,
+  routerPubkey: string | null = null,
+  hostPeerId: string | null = null,
+) {
   if (match) await leaveMatch();
 
   const room = await join(MATCH_ROOM_PREFIX + matchId, { app: APP_ID });
   const packets = room.byteChannel("p");
+  const keys = peerKeys(room);
 
   const session: MatchState = {
     matchId,
     room,
     packets,
+    keys,
     role: asRouter ? "router" : "client",
     routerPubkey, // who we expect to be the router (clients only)
+    hostPeerId,
     routerPeerId: null, // peer id of the router (clients only)
     uidMap: new Map(), // UID → peer id. UID 1 lives on router.
     localUid: asRouter ? 1 : null,
@@ -296,31 +340,41 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
       const toIp = readU32LE(data, 0);
       const fromIp = readU32LE(data, 4);
       const payload = data.subarray(8);
+      // A UID is the peer's that used it first, and the router's own are nobody else's.
+      if (fromIp === 1 || (fromIp !== 0 && fromIp === session.localUid)) return;
+      if ((session.uidMap.get(fromIp) ?? peerId) !== peerId) return;
       if (fromIp !== 0) session.uidMap.set(fromIp, peerId);
       routerDispatch(toIp, fromIp, payload);
     } else {
-      // We're a client. Bytes are already `[from][payload]` — only the
-      // router talks to us, so peerId === routerPeerId. Hand to wasm.
-      deliverLocal(data);
+      // We're a client. Bytes are already `[from][payload]`, and only the
+      // router talks to us. Hand to wasm.
+      if (peerId === routerOf(session)) deliverLocal(data);
     }
   });
 
-  // Track who's in the room. For clients, the router is whichever peer's
-  // pubkey matches routerPubkey (announced ahead of time via the lobby).
-  // For routers, every peer is a client to learn UIDs for.
-  if (!asRouter && !session.routerPeerId && typeof room.peers === "function") {
-    const existing = room.peers().find((id) => id !== room.peerId);
-    if (existing) session.routerPeerId = existing;
-  }
+  // Track who's in the room. For clients, the router is whichever peer
+  // proves routerPubkey (announced ahead of time via the lobby); without one,
+  // the first peer there. For routers, every peer is a client to learn UIDs for.
+  const considerRouter = (id: string) => {
+    if (asRouter || match !== session || id === room.peerId) return;
+    if (routerPubkey === null) session.routerPeerId ??= id;
+    else if (
+      keys.keyOf(id) === routerPubkey &&
+      // The host may be in its own match with a second computer, as a player.
+      (id === hostPeerId || routerOf(session) === null)
+    )
+      session.routerPeerId = id;
+  };
+  const meet = (id: string) => {
+    if (!asRouter && routerPubkey !== null) keys.ask(id, routerPubkey);
+    considerRouter(id);
+  };
+  keys.onChange(considerRouter);
+  for (const id of room.peers()) meet(id);
   room.onJoin((id) => {
     if (match !== session) return;
     console.log("[doom-net] peer joined match:", id);
-    if (!asRouter && !session.routerPeerId) {
-      // Simplification for first cut: assume the first peer we see IS
-      // the router. Phase D will improve this by passing pubkey + doing
-      // the proper election.
-      session.routerPeerId = id;
-    }
+    meet(id);
   });
   room.onLeave((id) => {
     if (match !== session) return;
@@ -355,14 +409,13 @@ export function leaveMatch() {
 // heartbeat, only while we're hosting. 3s matches the cadence the
 // lobby-side scan poll uses for the matches list (every 500ms).
 let matchAnnouncer: Announcement | null = null;
-function startAnnouncingMatch(matchId: string) {
+function startAnnouncingMatch(matchId: string, id: { pubkey: string; screenName: string | null }) {
   stopAnnouncingMatch();
-  if (!lobby) return;
-  const id = currentIdentity();
+  if (!lobby || match?.matchId !== matchId) return;
   const announce: MatchAnnouncePayload = {
     matchId,
-    hostPubkey: id?.pubkey || null,
-    label: id?.screenName ? id.screenName + "'s game" : "DOOM match",
+    hostPubkey: id.pubkey,
+    label: id.screenName ? id.screenName + "'s game" : "DOOM match",
     currentPlayers: 1,
     maxPlayers: 4,
     ts: Date.now(),
@@ -393,11 +446,23 @@ export async function joinLobby() {
   // startAnnouncingMatch when entering host mode.
   const matchChannel = room.channel("match");
 
+  const keys = peerKeys(room);
+
   const session: LobbyState = {
     room,
     matchChannel,
     peers: new Map(),
     matches: new Map(),
+    listed() {
+      const shown: ListedMatch[] = [];
+      for (const [peer, game] of session.matches) {
+        const unproven = keys.unproven(peer, game.hostPubkey);
+        if (!unproven && keys.keyOf(peer) !== game.hostPubkey) continue;
+        // Nobody else's name is shown for a host that has not proven its own.
+        shown.push({ ...game, label: unproven ? "DOOM match" : game.label, unproven });
+      }
+      return shown;
+    },
     presence: null, // set below
   };
   lobby = session;
@@ -405,8 +470,18 @@ export async function joinLobby() {
   matchChannel.onMessage(({ from, data }) => {
     if (lobby !== session) return;
     const p = data as Partial<MatchAnnouncePayload> | null;
-    if (!p || typeof p !== "object" || !p.matchId) return;
-    session.matches.set(p.matchId, { ...(p as MatchAnnouncePayload), hostPeerId: from });
+    if (!p || typeof p !== "object" || typeof p.matchId !== "string" || !p.matchId) return;
+    if (typeof p.hostPubkey !== "string" || !p.hostPubkey) return;
+    const count = (value: unknown) => (typeof value === "number" ? value : null);
+    keys.ask(from, p.hostPubkey);
+    session.matches.set(from, {
+      matchId: p.matchId,
+      hostPubkey: p.hostPubkey,
+      hostPeerId: from,
+      label: (typeof p.label === "string" && shownName(p.label)) || "DOOM match",
+      currentPlayers: count(p.currentPlayers),
+      maxPlayers: count(p.maxPlayers),
+    });
   });
 
   // Each side announces who it is on 'presence' and hears the others'.
@@ -420,7 +495,8 @@ export async function joinLobby() {
 
   room.onLeave((id) => {
     if (lobby !== session) return;
-    return session.peers.delete(id);
+    session.matches.delete(id);
+    session.peers.delete(id);
   });
 
   // syncBuzzRoom catches the entire best-effort presence operation internally.

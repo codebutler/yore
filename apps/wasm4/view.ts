@@ -210,7 +210,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
         .h(32)
         .bindHidden(computed(() => store.mode.get() !== "error")),
       new Text().bindText(store.message).size(14).textAlign("center"),
-      new Button("Back to Launcher").onClick(back).tooltip("Cancel and return to games"),
+      new Button("Back to Launcher").onClick(back),
     ]);
   const diskError = (error: unknown) => {
     console.warn("[wasm4] file action failed", error);
@@ -247,9 +247,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
   };
   const clearDisk = async () => {
     if (
-      !(await confirmDialog("Clear this cartridge's saved disk?", {
-        title: "Clear WASM-4 Disk",
-        okLabel: "Clear Disk",
+      !(await confirmDialog("Erase what this cartridge saved?", {
+        title: "Erase Disk",
+        okLabel: "Erase",
         cancelLabel: "Cancel",
         parent: cx.window,
       }))
@@ -287,8 +287,8 @@ function wasm4View(cx: ViewCx): Wasm4View {
     }
   };
   const joinNetplay = async () => {
-    const code = await promptDialog("Enter a WASM-4 netplay room code:", {
-      title: "Join Netplay Room",
+    const code = await promptDialog("Room code:", {
+      title: "Join Room",
       okLabel: "Join",
       cancelLabel: "Cancel",
       trim: true,
@@ -303,8 +303,9 @@ function wasm4View(cx: ViewCx): Wasm4View {
     }
   };
   const leaveNetplay = () => {
+    const guest = netplay.status().role === "guest";
     netplay.leave();
-    showNotice("Left netplay room");
+    showNotice(guest ? "Left the room. Restart to use your own saved game." : "Left the room");
   };
   // Save/Load/Restart were text buttons: no glyph, so the toolbar shows their
   // label as before. They (and the disk commands) need a running cartridge.
@@ -314,8 +315,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
     open: new Command("wasm4.open", "Open Cartridge…")
       .group("File")
       .icon("folder")
-      .shortcut("mod+o")
-      .tooltip("Open a cartridge from Files"),
+      .shortcut("mod+o"),
     launcher: new Command("wasm4.launcher", "Back to Launcher")
       .group("File")
       .icon("arrow-left")

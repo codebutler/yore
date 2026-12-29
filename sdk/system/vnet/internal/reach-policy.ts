@@ -13,10 +13,11 @@
 // (de)serialize) is bun-tested; the storage wrapper degrades to in-memory
 // when localStorage is absent (headless).
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
-export const REACH_STORE_KEY = "yore.vnet.reach";
+export const REACH_STORE_KEY = systemPreference("yore.vnet.reach");
 export const TOPIC_REACH_CHANGED = "yore.vnet.reach-changed";
 
 export interface ReachPolicy {

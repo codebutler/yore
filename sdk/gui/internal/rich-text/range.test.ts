@@ -33,8 +33,8 @@ test("programmatic replacement preserves partial paragraphs without inventing a 
   expect(replace("<p>ab</p><p>cd</p>", 1, 4, "X")).toEqual({ html: "<p>a</p>X<p>d</p>", caret: 3 });
   expect(replace("<p>ab</p><p>cd</p>", 0, 6, "")).toEqual({ html: "<p></p>", caret: 0 });
 });
-test("comments and empty elements have structural boundaries despite zero text length", () => {
-  expect(replace("<p>a<!--inside--><span></span>b</p>", 0, 2, "X")).toEqual({
+test("empty elements have structural boundaries despite zero text length", () => {
+  expect(replace("<p>a<span></span>b</p>", 0, 2, "X")).toEqual({
     html: "<p>X</p>",
     caret: 1,
   });

@@ -16,12 +16,15 @@ import { isDeepStrictEqual } from "node:util";
 import {
   inspectBrowserProfileOwners,
   parseProfileBundle,
+  type ProfileBundleEvent,
   type BrowserHostMountInventory,
   type BrowserProfileInventory,
   type ProfileBundleHeader,
   type ProfileBundleSection,
   validateBrowserHostMountInventory,
 } from "../../sdk/platform/profile-bundle.ts";
+import { openIdentityTransfer } from "../../sdk/system/identity/internal/identity-transfer.ts";
+import { profileBundleSigner } from "../../sdk/system/profile-migration/internal/bundle-signature.ts";
 import { NATIVE_HOST_MOUNTS_FILE } from "./host-directory.ts";
 import { promoteNewProfile } from "./exclusive-profile-rename.ts";
 import { stageDiskJournalTransfer } from "./stage-disk-journal-transfer.ts";
@@ -56,6 +59,8 @@ export interface ProfileTransferSources {
     readonly bundleSha256: string;
     readonly homeBackend: "opfs" | "indexeddb";
     readonly exportedAt: number;
+    /** Null: the archive is not signed. */
+    readonly signedBy: string | null;
   };
 }
 
@@ -386,7 +391,7 @@ export async function composeNativeProfileTransfer(
 }
 
 /** Stream-unpack a unified single-file `.yoreprofile` archive into a private
- * temporary directory, verify its chained bundle hash and section hashes, and
+ * temporary directory, verify its hashes and its signature, and
  * atomically compose a new native profile directory. */
 export async function composeNativeProfileBundle(
   bundleFile: string,
@@ -406,7 +411,7 @@ export async function composeNativeProfileBundle(
   let failed = false;
   try {
     let header: ProfileBundleHeader | null = null;
-    let bundleEnd: { bundleId: string; sha256: string } | null = null;
+    let bundleEnd: Extract<ProfileBundleEvent, { kind: "end" }> | null = null;
     for await (const event of parseProfileBundle(source.stream())) {
       if (event.kind === "head") {
         header = event.header;
@@ -425,10 +430,21 @@ export async function composeNativeProfileBundle(
           currentHandle = null;
         }
       } else {
-        bundleEnd = { bundleId: event.bundleId, sha256: event.sha256 };
+        bundleEnd = event;
       }
     }
     if (!header || !bundleEnd) throw new TypeError("Profile bundle is incomplete");
+    const signer = await profileBundleSigner(bundleEnd);
+    if (signer) {
+      const envelope = await readFile(join(unpackDir, BUNDLE_SECTION_FILES.identity), "utf8");
+      const { identity } = await openIdentityTransfer(envelope, options.identityPassphrase);
+      if (signer !== identity.nostrPubkey)
+        throw new Error("This profile archive is signed by somebody else than the identity in it.");
+    } else {
+      console.warn(
+        "This profile archive is not signed, as one from an older Yore: nothing shows that what is in it is as it was exported. Go on only with an archive you kept yourself, or export the profile again.",
+      );
+    }
     await composeNativeProfileTransfer(
       {
         inventory: header.inventory,
@@ -446,6 +462,7 @@ export async function composeNativeProfileBundle(
           bundleSha256: bundleEnd.sha256,
           homeBackend: header.homeBackend,
           exportedAt: header.exportedAt,
+          signedBy: signer,
         },
       },
       destination,

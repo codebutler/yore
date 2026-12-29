@@ -1,0 +1,73 @@
+// What ScummVM sees of the computer. Its own window looks for games in the
+// user's folders, so they are there, under the names they have, and nobody can
+// write to them: not a strange game's data either, should it get the better of
+// the engine that reads it. Hidden folders, where programs keep passwords and
+// settings, what they are links to, and Yore's own are not there; one deeper
+// down, in a folder that is shown, is there with it.
+import { readdir, realpath } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
+import type { SandboxFolder } from "../../../../sdk/platform/native/linux/programs/bubblewrap.ts";
+import { isIn } from "../shelf/folders.ts";
+
+/** Where games are that came with the system, or on a disk that was put in. */
+const DISKS = ["/usr", "/opt", "/srv", "/mnt", "/media", "/run/media"];
+
+export interface Room {
+  /** The user's folders. */
+  readonly shown: readonly SandboxFolder[];
+  /** The folder a game is in, for one that is nowhere in `shown`. Null: it is
+   *  not there, or not to be shown. ScummVM writes these places itself, so one
+   *  may name a folder that nobody chose. */
+  readonly besides: (place: string) => Promise<SandboxFolder[] | null>;
+}
+
+/** What is shown, as the home folder is at this moment. `hidden`: Yore's
+ *  folders. */
+export async function roomIn(
+  home: string,
+  hidden: readonly string[],
+  disks: readonly string[] = DISKS,
+): Promise<Room> {
+  const own = await realpath(home);
+  const names = await readdir(home);
+  const behind = await Promise.all(
+    names
+      .filter((name) => name.startsWith("."))
+      .map((name) => realpath(join(home, name)).catch(() => null)),
+  );
+  const secret = [
+    ...(await Promise.all(hidden.map((path) => realpath(path).catch(() => path)))),
+    // What a hidden file of the home folder is a link to is as private. A link to
+    // all of that folder hides itself and no more.
+    ...behind.flatMap((it) => (it === null || isIn(it, own) ? [] : [it])),
+  ];
+
+  /** Where `path` leads, if that may be shown: something in the home folder or
+   *  on a disk, not hidden, and with nothing in it that is. */
+  const leads = async (path: string): Promise<string | null> => {
+    const from = await realpath(path).catch(() => null);
+    if (from === null || isIn(from, own)) return null;
+    const top = [own, ...disks].find((folder) => from !== folder && isIn(folder, from));
+    if (top === undefined || from.slice(top.length).includes("/.")) return null;
+    return secret.some((it) => isIn(from, it) || isIn(it, from)) ? null : from;
+  };
+
+  const shown = await Promise.all(
+    names.map(async (name): Promise<SandboxFolder[]> => {
+      const to = join(home, name);
+      const from = name.startsWith(".") ? null : await leads(to);
+      return from === null ? [] : [{ from, to }];
+    }),
+  );
+  const all = shown.flat();
+  return {
+    shown: all,
+    async besides(place) {
+      if (!isAbsolute(place)) return null;
+      const to = resolve(place);
+      if (all.some((folder) => isIn(folder.to, to))) return [];
+      const from = await leads(to);
+      return from === null ? null : [{ from, to }];
+    },
+  };
+}

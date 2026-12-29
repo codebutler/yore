@@ -1,8 +1,9 @@
 # Surf
 
 Surf is the browser for the **YoreNet** web — pages other people publish
-from their own machines, local files, and the wider web. All pages render in
-Gecko (Firefox compiled to WebAssembly). The engine installs on first use.
+from their own machines, local files, and the wider web. A full browser engine
+draws every page. Where Yore itself runs in a browser, that engine installs on
+first use; the Linux app uses the system's.
 
 ## Addresses
 
@@ -37,6 +38,8 @@ open in Surf.
 Each page is a tab. The address bar, the arrows and the window title follow
 the tab in front.
 
+- A page that wants to open an app, or to send a form to another site as you, asks
+  first. After **Cancel** that site cannot ask again for five minutes.
 - `+` at the end of the tab strip opens a new tab. A link that asks for a new
   window opens a tab right after the current one, in the background.
 - Links from other apps, files you open and `yore://` addresses open as a new
@@ -68,7 +71,7 @@ so, open the page and choose View Source.
 ## Markdown & HTML
 
 `.md` files are rendered as formatted documents; `.html` files are shown as
-written. JavaScript runs inside Gecko on published YoreNet pages, local files,
+written. JavaScript runs in the page on published YoreNet pages, local files,
 and internet pages. YoreNet Wren scripts run on the publisher. Form controls
 follow your theme and accent.
 
@@ -76,3 +79,22 @@ follow your theme and accent.
 
 Surf exposes navigation verbs (`open`, `back`, `forward`, `reload`,
 `currentUrl`) — see the [Scripting Reference](help://scripting-ref).
+
+## Web pages can't be shown safely (Linux)
+
+Surf keeps each web page in a sandbox: a page that breaks out of its program
+still cannot reach your files. The system has to allow programs to make one
+(*unprivileged user namespaces*). Where it does not, Surf shows no pages.
+
+An administrator can allow it in Terminal. Which line helps depends on the
+system; one that says "No such file or directory" is not for yours:
+
+```sh
+sudo sysctl kernel.unprivileged_userns_clone=1
+sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+sudo sysctl user.max_user_namespaces=15000
+```
+
+It lasts until the computer restarts. To keep it, put the same line, without
+`sudo sysctl`, into a file in `/etc/sysctl.d/`. Every program can then make
+sandboxes, which some administrators do not want.

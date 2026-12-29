@@ -17,7 +17,7 @@ windows:
       name: Match
       text: Tic-Tac-Toe
       width: 300
-      height: 470
+      height: 480
       resizable: false
       maximizable: false
       handlers:
@@ -287,17 +287,17 @@ windows:
         type: Text
         name: people
         x: 10
-        y: 408
+        y: 404
         width: 280
-        height: 24
+        height: 36
         tabIndex: 20
         props:
           text: ""
       - id: c_local
         type: Button
         name: localButton
-        x: 16
-        y: 390
+        x: 10
+        y: 442
         width: 120
         height: 28
         tabIndex: 21

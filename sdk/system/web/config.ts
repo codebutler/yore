@@ -3,18 +3,18 @@
 // (Surf's `yore://<pubkey>/…` scheme). A future "ports" concept could allow
 // multiple sites; for now there is exactly one.
 //
-// The one knob is a master on/off (servingEnabled, default on) — parity with
-// file-sharing's toggle. When off we don't announce and the host refuses
-// requests (EDISABLED), so peers see a real "not sharing" error.
+// The one knob is a master on/off (servingEnabled) — parity with file-sharing's
+// toggle, and on at first where that is. When off we don't announce and the
+// host refuses requests (EDISABLED), so peers see a real "not sharing" error.
 //
 // The machine identity peers see (hostname for display, pubkey for address)
 // is shared with file-sharing via sdk/system/neighbors/identity.js. The sandboxed
 // page-script Store lives in the yore-netweb `kv` store (see storage.js).
 
-import { property as busProperty } from "../bus.ts";
+import { hasRealFiles } from "../../platform/real-files.ts";
 import { getIdentity } from "../neighbors/identity.ts";
-import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
 import { appDataFolder, folder } from "../files.ts";
+import { servingSwitch } from "../sharing/internal/serving-switch.ts";
 
 // Both folders are asked of the bound filesystem at call time (it binds after
 // this module loads).
@@ -36,33 +36,23 @@ export function publicRoot(): string {
   return `${appDataFolder("web")}/Public`;
 }
 
-// Master switch, persisted in localStorage so it's a synchronous read (the
-// lobby presence builder, the host, and Task Manager all need it sync).
-const SERVING_KEY = "yore.netweb.serving";
-export const TOPIC_SERVING_ENABLED = "yore.netweb.enabled";
-
-function readServing() {
-  try {
-    return readLocalStorage(SERVING_KEY) !== "0";
-  } catch {
-    return true;
-  }
+/** Whether a path is in the user's own site: what Spin edits, or its published
+ *  copy. Its folder itself is with a slash behind it. */
+export function isOfOwnSite(path: string): boolean {
+  return [siteRoot(), publicRoot()].some((root) => path.startsWith(`${root}/`));
 }
 
-export const servingEnabledProp = busProperty(TOPIC_SERVING_ENABLED, readServing());
+export const TOPIC_SERVING_ENABLED = "yore.netweb.enabled";
+
+/** Yore's own files in a browser hold what was put there to be found; the
+ *  computer's real files are opened to others only when asked. */
+const serving = servingSwitch("yore.netweb.serving", TOPIC_SERVING_ENABLED, () => !hasRealFiles());
+export const servingEnabledProp = serving.state;
+export const setServingEnabled = serving.set;
+export const followServing = serving.follow;
 
 export function getServingEnabledSync() {
   return servingEnabledProp.get();
-}
-
-export function setServingEnabled(on: boolean) {
-  try {
-    writeLocalStorage(SERVING_KEY, on ? "1" : "0");
-  } catch {
-    /* private mode */
-  }
-  servingEnabledProp.set(on);
-  return on;
 }
 
 // Machine identity for presence + self-detection. Thin pass-through to

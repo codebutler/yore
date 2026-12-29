@@ -10,7 +10,7 @@ export const Security = defineService("Security", {
   wire: "system/security.Security",
   description:
     "A program's own permissions: what the user has said it may (or may not) do as them.",
-  docs: 'The first time a program signs, sends mail, posts to Nostr, chats or\nshares a session as the user, the user is asked; "Always" and "Never" are\nremembered by the program\'s name and folder. A program can read its own\nanswers and give one up (the next use asks again), never grant itself one\nor see another program\'s. A program with no file yet is asked every run,\nso it has none saved.\n\n```wren\nimport "system/security" for Security\nfor (grant in Security.grants()) System.print("%(grant.action): %(grant.value)")\nSystem.print(Security.revoke("mail")) //> false\n```',
+  docs: 'The first time a program signs, sends mail, posts to Nostr, chats or\nshares a session as the user, the user is asked; "Always" and "Never" are\nremembered by the program\'s name and folder. A program can read its own\nanswers and give an Always up (the next use asks again), never grant itself one\nor see another program\'s. A program with no file yet is asked every run,\nso it has none saved.\n\n```wren\nimport "system/security" for Security\nfor (grant in Security.grants()) System.print("%(grant.action): %(grant.value)")\nSystem.print(Security.revoke("mail")) //> false\n```',
   methods: {
     grants: method(
       {},
@@ -20,7 +20,8 @@ export const Security = defineService("Security", {
     revoke: method(
       { action: t.string },
       t.bool,
-      "Gives up this program's saved answer for `action`, so the next use asks again; false when it had none.",
+      "Gives up this program's Always for `action`, so the next use asks again; false when it had none.",
+      { docs: "A Never stays: only the user takes it back, in Settings ▸ Security." },
     ),
   },
 });

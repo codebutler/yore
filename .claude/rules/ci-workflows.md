@@ -1,5 +1,40 @@
 # CI workflows — pin Node 22 for any ambient-node step
 
+## What runs when (2026-12-24)
+
+One shared Mac runs every job, so CI does less, less often. In one day 117 PR
+pushes and 24 merges had each started everything; 36 of main's last 62 full
+runs were cancelled by the next merge.
+
+| Event | Runs |
+|---|---|
+| Push to a **draft** PR | nothing (a preview, with the label `preview`) |
+| Push to a **ready** PR, or making one ready | `ci.yml` with a selection of the unit tests; the preview |
+| Merge to `main` | catalogs, bindings and preview base where their paths changed; both deployments. **No tests, no E2E** |
+| Night, 09:07 UTC, if main changed since the last green night | `nightly.yml`: all of `ci.yml`, then every `e2e.yml` scenario, then `linux-debian-e2e.yml` and `linux-persistence-e2e.yml`, each only if something it covers changed (`GUEST_PATHS` in `scripts/nightly.mjs`) |
+| `gh workflow run nightly.yml\|ci.yml\|e2e.yml --ref <ref>` | that one, in full |
+
+- **Keep a PR a draft until it should be checked.** A push to a ready PR costs
+  the whole queue its run.
+- **A skipped job must not carry the required check's name.** GitHub reports a
+  job skipped by `if:` as a SUCCESS, so a draft's skipped `check (checks, xs)`
+  would satisfy the ruleset: with auto-merge on, the PR would merge unchecked
+  as soon as it was made ready. `ci.yml` names the skipped job `checks not
+  run`; `scripts/workflows.test.mjs` holds it to that. The same goes for a
+  required check behind `needs:` or a path filter.
+- **A red night** opens or rewrites one issue ("The nightly run is red",
+  `scripts/nightly.mjs`) with the failing jobs and test files and the commits
+  since the last green night. A green night closes it. Two green PRs that break
+  each other are found there, not on merge: the ruleset does not ask for an
+  up-to-date branch.
+- **A PR of only prose and workflow files** (`scripts/ci-scope.mjs`: `blog/`,
+  `.github/`, `.claude/`, root and `docs/` Markdown that no test reads) skips
+  lint, typecheck and tests, and runs `bun run check:workflows` instead.
+- A workflow called by `nightly.yml` may not ask for a permission the caller
+  does not grant: the run fails before it starts. Workflow changes here cannot
+  be tried on a PR (`pull_request_target` runs main's copy); dispatch them on
+  the branch, once main's copy has the trigger.
+
 ## The trap (issue #297 fallout)
 
 `bunx wrangler deploy` / `bunx wrangler r2 object put` started failing on `main`
@@ -97,11 +132,13 @@ reruns, once and serially, the files of tests that
 failed ONLY by Bun's `^ this test timed out after Nms.`, and annotates each
 retry; an assertion failure is never retried, however slow.
 
-The `checks` jobs across PRs and `main` use a job-level concurrency group
+The `checks` jobs across PRs and the night use a job-level concurrency group
 with `queue: max`. This runs one at a time on the shared Lima host without
 canceling other PRs waiting for a check. Format runs first in the same job,
-sharing checkout and dependency install with the other gates. Workflow-level
-per-PR concurrency continues to cancel superseded commits.
+and the policy gates before the compilers in `typecheck.mjs`, sharing checkout and dependency install with the other gates. Workflow-level
+per-PR concurrency continues to cancel superseded commits. Lint runs in parts,
+one after another (`scripts/lint.mjs`): the whole tree at once needs 4.4 GB, and
+the container's 4500 MiB killed it.
 
 **Queue depth on a shared profile matters more than any individual job's
 runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
@@ -151,9 +188,9 @@ provisions.
 
 Pinned to Node 22:
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
-  install, Atlas streaming edition, Machines guest-services). Push to `main`
-  + `workflow_dispatch` (every scenario); the catalog commit is skipped at
-  job level (see "Catalog rebuild")
+  install, Atlas streaming edition, Machines guest-services, two computers
+  sharing files: `neighbors`). Nightly (`workflow_call`) +
+  `workflow_dispatch`; every run runs every scenario
 - `deploy-preview-worker.yml` — `bunx wrangler deploy`
 - `gecko-disc.yml`, `gecko-promote.yml` — provenance validation, candidate packaging, and serialized promotion/rollback
 - `omnia-disc.yml` — `bunx wrangler r2 object put` + several `node -e` steps
@@ -248,9 +285,16 @@ Pinned to Node 22:
   has none and builds at the row's `dpMeters`.
 
 No pin needed (no ambient-node step):
+- `linux-desktop.yml` (bun + Docker: builds and runs the Linux desktop with no
+  screen, `scripts/native/linux/check-desktop.sh`). Manual only, on the heavy
+  pool. It needs Docker on the runner, which nothing else
+  here does; it has not run in CI yet.
+  The pacman packages that are published are not built by any workflow, and no
+  runner may ever get their key: the Docker daemon is shared with jobs that run
+  pull request code (docs/linux-packages.md).
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
-  `pull_request_target`, push to `main`/`wrench-integration`,
-  `workflow_dispatch`; the catalog commit is skipped at job level),
+  ready PRs on `pull_request_target`, nightly, `workflow_dispatch`),
+  `nightly.yml` (`bun scripts/nightly.mjs`),
   `rebuild-catalogs.yml` (bun builders), `regenerate-wren-bindings.yml`
   (bun + the repo's native oxfmt), `deploy.yml` (JS action),
   `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml` (rclone),
@@ -259,11 +303,10 @@ No pin needed (no ambient-node step):
 
 ## PR queue cleanup and changed-file test selection
 
-`ci.yml` also listens for `pull_request_target: closed`. That event shares the
-PR's workflow concurrency group and cancels its queued/running checks; the
-`checks` job skips the close event before acquiring a runner or entering
-`ci-checks-lima`. Merges still get the normal push-to-main check. Do not give
-close events a separate concurrency group or move cancellation into a job
+`ci.yml` also listens for `pull_request_target: closed` and
+`converted_to_draft`. Those events share the PR's workflow concurrency group
+and cancel its queued/running checks; the `checks` job skips them before
+acquiring a runner or entering `ci-checks-lima`. Do not give close events a separate concurrency group or move cancellation into a job
 behind the same queue it is supposed to clear.
 
 On open PRs, `ci.yml` fetches the PR's changed file list (including
@@ -283,16 +326,15 @@ the subset of the suite transitively affected by the changed files:
   `sdk/gui/focus-ring-rule.test.ts`, `sdk/gui/setter-readers.test.ts`,
   `sdk/wren/corpus.test.ts`, `sdk/wren/gen/{no-hidden,not-generated}.test.ts`,
   `apps/help/*-examples.test.ts`, `scripts/toolkit-migration-contract.test.js`,
-  `scripts/lint-config.test.mjs`, `scripts/e2e/check-guest-filter.test.js`,
+  `scripts/lint-config.test.mjs`, `scripts/workflows.test.mjs`,
   native Rust/Objective-C subtrees, etc.) and falls back to the owning subtree
   for deleted files or unreferenced non-JS assets.
-- **Fail-open full suite**: local runs, branch pushes (`main`,
-  `wrench-integration`), manual dispatches, API failures, truncated diffs
+- **Fail-open full suite**: local runs, the night, manual dispatches, API failures, truncated diffs
   (`>= 3000` files), global config/runner changes (`package.json`, `bun.lock`,
   `bunfig.toml`, `tsconfig*.json`, `jsconfig.json`, `patches/**`,
-  `.github/workflows/ci.yml`, `scripts/test*.mjs`, `scripts/test-preload.js`),
+  `scripts/test*.mjs`, `scripts/test-preload.js`),
   and broad changes hitting `>= 75%` of the suite all run the full 4-shard
-  suite. Format, lint, and full typecheck still run unconditionally on every PR.
+  suite. Format, lint, and full typecheck run on every PR with code in it.
 - **Dynamic sharding**: `scripts/test-sharded.mjs` skips `bun test` when zero
   unit tests are affected (e.g. docs/blog-only PRs) and scales shard count
   (`1..4`, ~250 files per shard) for scoped PR runs so small PRs pay one Bun
@@ -321,48 +363,13 @@ so a main → wrench-integration sync can conflict on it: take either side —
 the job regenerates it after the merge is pushed. The feed stays `main`-only
 so it never conflicts.
 
-The catalog-only follow-up push is skipped in `ci.yml` and `e2e.yml` by a
-JOB-level `if:` on the push payload, not a trigger-level filter:
-
-```yaml
-if: >-
-  github.event_name != 'push' ||
-  github.event.head_commit.message != 'chore: regenerate blog feed and help index'
-```
-
-(`ci.yml`'s `checks` job; `e2e.yml`'s `changes` job, whose dependents are
-skipped with it.) The message is matched exactly, the string
-`rebuild-catalogs.yml` commits with on both branches; change one, change all
-three. The bot's push is only ever that one commit (it resets to the branch
-before committing, and stages only the catalogs), so any push whose head is
-a human commit — source and catalogs together included — still runs. The
-run is recorded as "skipped", where the old `push.paths-ignore` left no run
-at all and put GitHub's diff evaluation in the trigger path. That skipped
-run would cancel the in-flight run of the merge it follows (both workflows
-use `cancel-in-progress` per branch), so each workflow's `concurrency.group`
-gives a catalog push a group of its own (`ci-catalog-<run_id>`,
-`e2e-catalog-<run_id>`). Keep that when touching the concurrency block.
-PR checks still run through `pull_request_target`; production deployment
-still publishes the regenerated catalogs. Do NOT put `[skip ci]` on the bot
-commit: it also skips `deploy.yml`, which must publish them.
-`regenerate-wren-bindings.yml` still skips the catalog push with a
-`push.paths-ignore` of its own (and an `if:` on its own bot message).
-
-**Re-running main after GitHub drops a push event.** An outage can deliver a
-merge with no CI or E2E run at all. Both workflows take `workflow_dispatch`:
-
-```sh
-gh workflow run ci.yml --ref main
-gh workflow run e2e.yml --ref main
-```
-
-A dispatch runs the workflow file and code at that ref (`github.sha` is its
-head, which `ci.yml`'s checkout falls back to when there is no
-`pull_request`), with the same read-only token and no secrets, and joins the
-branch's concurrency group. In `e2e.yml` a dispatch has no push range for
-`dorny/paths-filter` (`base: github.ref` would compare the ref with itself),
-so the `changes` job skips the filter and reports every output `'true'`: a
-dispatch runs every scenario.
+The job runs only for what the catalogs are built from (`on.push.paths`) and
+skips its own follow-up commit by an exact match of that commit's message in
+its `if:`. No other workflow needs to know that commit: `ci.yml` and `e2e.yml`
+do not run on pushes, `regenerate-wren-bindings.yml` and
+`preview-base-sync.yml` leave its files out of their paths. The deployments
+do run for it and must: they publish the catalogs. So do NOT put `[skip ci]`
+on it.
 
 PRs must **not** commit those files, and PR CI must **not** fail when they
 are stale. The old `check:blog-feed` / `check:help-index` matrix gates are
@@ -438,34 +445,12 @@ the job log shows) — that reproduces the runner's apt view.
 workflow file with the PR head's scripts. That is why every `bun test` in
 `ci.yml` goes through a package script (`bun run test`, `bun run test:renderer`,
 both `scripts/test.mjs`): the PR controls the script, not the step. Anything a
-PR must control goes in a checked-out file, not the workflow. The main E2E
-workflow now runs only after a push to `main` (or a `workflow_dispatch`, which
-runs every scenario); its path filter selects heavy scenarios from the push's
-changed files. A change to `e2e.yml` is exercised after it reaches `main`, or
-by dispatching it on its branch (`gh workflow run e2e.yml --ref <branch>`)
-once `main`'s copy has the dispatch trigger.
+PR must control goes in a checked-out file, not the workflow. A change
+to `e2e.yml` is exercised the next night, or by dispatching it on its branch
+(`gh workflow run e2e.yml --ref <branch>`).
 
 **When you add a new workflow or a new `run: node …` / `bunx wrangler …` step,
 add the `setup-node@v4` pin and update this audit list.**
-
-## paths-filter `!` negations need `predicate-quantifier: some-with-excludes`
-
-`dorny/paths-filter`'s default predicate is `some`: a file matches a filter if it
-matches **any** rule. A rule like `!shell/tray/yorenet.ts` therefore matches
-*every file that isn't that path* — blog markdown, CSS, docs, the lot. Combined
-with a real glob (`sdk/system/**`), the filter still lights up for unrelated
-changes because the negated rule alone is enough.
-
-That bug kept E2E `guest-services` running on essentially every PR after #843
-added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
-is either:
-
-1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
-   `guest` filter does now: `sdk/system/yorenet.ts` + `sdk/system/yorenet/internal/**` (the fabric moved there in G6b) + `sdk/system/presence/internal/protocol.ts`), or
-2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
-   `!` rules actually exclude.
-
-Never add a `!` pattern to a filter under the default `some` predicate.
 
 ## Run an e2e suite in parallel, not as N serial steps
 

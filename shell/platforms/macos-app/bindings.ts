@@ -5,15 +5,14 @@
 // YoreOS root for a Wrench package) binds the shared seams and the app's
 // files, which are built over the real file operations bound here.
 
-import { bindSeam } from "../seams.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { bindSeam, SEAMS, type SeamName } from "../seams.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
-import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
 import { bindDisplayHost } from "../../../sdk/platform/display.ts";
+import { createWorkContext } from "../../../sdk/platform/native/work-context.ts";
 import { bindFrameProfileSwitch } from "../../../sdk/platform/native/window-host/frame-profile.ts";
-import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
-import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindFlushDebugSwitch } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 import { bindLayoutVerifySwitch } from "../../../sdk/platform/renderer/skia-layout-verify.ts";
 import {
@@ -32,6 +31,8 @@ import {
   bindIdentityPersistence,
   type IdentityPersistence,
 } from "../../../sdk/system/identity/internal/identity-persistence.ts";
+import { bindCallingContext } from "../../../sdk/system/program/internal/calling.ts";
+import { bindShareKeeping } from "../../../sdk/system/sync/internal/keeping.ts";
 import { bindStoragePersistence, nativeStoragePersistence } from "../../../sdk/system/storage.ts";
 
 /** Binds the macOS app's seams; the returned function releases them. */
@@ -60,13 +61,21 @@ export function bindStandaloneAppPlatform(
       missing(feature);
     });
   const releases: Array<() => void> = [];
+  /** Whether `platform` provides the seam itself: its own root then binds it. */
+  const provides = (seam: SeamName) =>
+    SEAMS.find((entry) => entry.seam === seam)?.owner[platform] === "platform";
   try {
     releases.push(bindSeam("bindStorageHost", () => bindStorageHost(storage)));
     releases.push(
       bindSeam("bindStoragePersistence", () => bindStoragePersistence(nativeStoragePersistence)),
     );
     releases.push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(identity)));
+    // On Linux `yore-netd` follows them, whatever app runs.
+    releases.push(
+      bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: platform === "linux-app" })),
+    );
     releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
+    releases.push(bindSeam("bindCallingContext", () => bindCallingContext(createWorkContext())));
     // The output-damage kill switches, read per frame from the environment
     // as the full-screen Bun desktop reads them (scripts/native/desktop.ts):
     // YORE_SKIA_OUTPUT_DAMAGE=0 draws every frame in full, and
@@ -112,43 +121,28 @@ export function bindStandaloneAppPlatform(
     releases.push(
       bindSeam("bindDisplayHost", () =>
         bindDisplayHost({
-          onWindowResize: () => missing("Display observation"),
-          controlBounds: () => missing("Display observation"),
+          onWindowResize: (changed) => desktopEnvironment().services.geometry.subscribe(changed),
+          // The controls asked for are the taskbar's, which an app has none of.
+          controlBounds: () => null,
         }),
       ),
     );
-    releases.push(
-      bindSeam("bindImageScalingHost", () =>
-        bindImageScalingHost({
-          scaleImage: () => missingLater("Image scaling"),
-          sampleImage: () => missingLater("Image sampling"),
-        }),
-      ),
-    );
-    releases.push(
-      bindSeam("bindMidiSynthFactory", () =>
-        bindMidiSynthFactory(() => missing("The MIDI synthesizer")),
-      ),
-    );
-    releases.push(
-      bindSeam("bindNetworkHost", () =>
-        bindNetworkHost({
-          read: () => missing("Network status"),
-          subscribe: () => missing("Network status"),
-          probe: () => missingLater("Network status"),
-        }),
-      ),
-    );
-    releases.push(
-      bindSeam("bindPixelEncodingHost", () =>
-        bindPixelEncodingHost({ encodePixels: () => missingLater("Image encoding") }),
-      ),
-    );
-    releases.push(
-      bindSeam("bindServiceStorageHost", () =>
-        bindServiceStorageHost({ transaction: () => missingLater("Service storage") }),
-      ),
-    );
+    if (!provides("bindNetworkHost"))
+      releases.push(
+        bindSeam("bindNetworkHost", () =>
+          bindNetworkHost({
+            read: () => missing("Network status"),
+            subscribe: () => missing("Network status"),
+            probe: () => missingLater("Network status"),
+          }),
+        ),
+      );
+    if (!provides("bindServiceStorageHost"))
+      releases.push(
+        bindSeam("bindServiceStorageHost", () =>
+          bindServiceStorageHost({ transaction: () => missingLater("Service storage") }),
+        ),
+      );
     // An alert with Talking Alerts on says why it is silent; with them off
     // the announcer is never asked.
     releases.push(

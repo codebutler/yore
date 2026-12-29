@@ -6,7 +6,10 @@
 // by a previous 9P root worker within the same page session).
 
 import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/index.ts";
-import { createNinePPortFs } from "../../../platform/vendors/unkernel/ninep-port-fs.ts";
+import {
+  createNinePPortFs,
+  type NinePPortFs,
+} from "../../../platform/vendors/unkernel/ninep-port-fs.ts";
 import type { BootMirrorManifest } from "./linux-store.ts";
 import type { NixWasmMode } from "./mode.ts";
 import { createNinePRootClient, type NinePRootClientOptions } from "./ninep-root-client.ts";
@@ -95,6 +98,97 @@ export async function readNinePRootProfile(
   } finally {
     await rootFs.close().catch(() => undefined);
     await nixFs.close().catch(() => undefined);
+    await session.dispose().catch(() => undefined);
+  }
+}
+
+/** The name of a store path in the store. */
+export function storeEntry(storePath: string): string {
+  return storePath.slice(storePath.lastIndexOf("/") + 1);
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+/** Whether a path is there; rejects when that cannot be told. */
+async function isThere(look: Promise<unknown>): Promise<boolean> {
+  try {
+    await look;
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
+}
+
+/** In a root whose first system has not come up yet: the guest links the
+ *  profile before it knows whether the system starts. */
+const FIRST_START_PATH = "/.yore-first-start";
+/** The generation a guest links on its first start. */
+const FIRST_LINK = "system-1-link";
+/** A link that a system makes as it starts, and that a login shell follows
+ *  (`NinePRootServerStats.shells`). */
+const SHELL_PROFILE_PATH = "/etc/profile";
+
+/** Whether a root has a system that has come up at least once. One that cannot
+ *  be read counts as having one: it is left to its guest. */
+export async function hasSystemProfile(root: NinePPortFs): Promise<boolean> {
+  try {
+    if (!(await isThere(root.readlink(SYSTEM_LINK_PATH)))) return false;
+    if (!(await isThere(root.getattr(FIRST_START_PATH)))) return true;
+    // Only a running system links another generation.
+    return (await root.readlink(SYSTEM_LINK_PATH)) !== FIRST_LINK;
+  } catch {
+    return true;
+  }
+}
+
+/** Marks a root before its first start, and lets the guest choose the system
+ *  anew when an earlier first start linked one. The shell's profile goes too:
+ *  a guest that finds no system looks at it, which is not a system that is up.
+ *  A plain file there is the user's and stays. Rejects, with nothing removed,
+ *  when the mark cannot be read. */
+export async function beginFirstStart(root: NinePPortFs): Promise<void> {
+  if (await isThere(root.getattr(FIRST_START_PATH))) {
+    for (const link of [SYSTEM_LINK_PATH, `${PROFILES_DIR}/${FIRST_LINK}`]) {
+      if (await isThere(root.readlink(link))) await root.remove(link, false);
+    }
+    const profile = await root.getattr(SHELL_PROFILE_PATH).catch((error: unknown) => {
+      if (isMissing(error)) return null;
+      throw error;
+    });
+    if (profile?.type === "symlink") await root.remove(SHELL_PROFILE_PATH, false);
+    return;
+  }
+  await (await root.create(FIRST_START_PATH, 0o644)).close();
+}
+
+export async function endFirstStart(root: NinePPortFs): Promise<void> {
+  if (await isThere(root.getattr(FIRST_START_PATH))) await root.remove(FIRST_START_PATH, false);
+}
+
+/** Whether this computer has a system for `mode`: one its root starts, or
+ *  `system` itself in the store. Fetches nothing. */
+export async function hasNinePRootSystem(
+  mode: NixWasmMode,
+  system: string,
+  options: NinePRootProfileOptions = {},
+): Promise<boolean> {
+  const startSession = options.startSession ?? startNinePRootSession;
+  const session = await startSession({ engine: mode, perArchStore: options.perArchStore });
+  const root = createNinePPortFs(session.rootChannel.port, { aname: "/", readOnly: true });
+  const store = createNinePPortFs(session.nixStoreChannel.port, { aname: "/", readOnly: true });
+  try {
+    if (await hasSystemProfile(root)) return true;
+    await store.getattr(`/${storeEntry(system)}`);
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  } finally {
+    await root.close().catch(() => undefined);
+    await store.close().catch(() => undefined);
     await session.dispose().catch(() => undefined);
   }
 }

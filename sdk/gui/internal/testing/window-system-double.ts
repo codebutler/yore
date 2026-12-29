@@ -16,6 +16,8 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     isGroupLead: overrides.isGroupLead ?? missing("isGroupLead"),
     showsInTaskbar: overrides.showsInTaskbar ?? missing("showsInTaskbar"),
     isAlwaysOnTop: overrides.isAlwaysOnTop ?? missing("isAlwaysOnTop"),
+    isQuestion: overrides.isQuestion ?? (() => false),
+    markQuestion: overrides.markQuestion ?? missing("markQuestion"),
     usesIndependentStack: overrides.usesIndependentStack ?? missing("usesIndependentStack"),
     isGroupDetached: overrides.isGroupDetached ?? missing("isGroupDetached"),
     isDocument: overrides.isDocument ?? missing("isDocument"),
@@ -58,6 +60,7 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     applyWorkerToolbar: overrides.applyWorkerToolbar ?? missing("applyWorkerToolbar"),
     removeWorkerToolbarItem:
       overrides.removeWorkerToolbarItem ?? missing("removeWorkerToolbarItem"),
+    focusToolbar: overrides.focusToolbar ?? missing("focusToolbar"),
     canCollapse: overrides.canCollapse ?? missing("canCollapse"),
     setTiled: overrides.setTiled ?? missing("setTiled"),
     openCommandPalette: overrides.openCommandPalette ?? missing("openCommandPalette"),
@@ -87,13 +90,16 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     frameState: overrides.frameState ?? missing("frameState"),
     frameStateRevision: overrides.frameStateRevision ?? missing("frameStateRevision"),
     applyFrameState: overrides.applyFrameState ?? missing("applyFrameState"),
+    outOfSight: overrides.outOfSight ?? missing("outOfSight"),
     deferReveal: overrides.deferReveal ?? missing("deferReveal"),
     captureFrameTransition: overrides.captureFrameTransition ?? missing("captureFrameTransition"),
     reveal: overrides.reveal ?? missing("reveal"),
     toggleCollapse: overrides.toggleCollapse ?? missing("toggleCollapse"),
+    setPacer: overrides.setPacer ?? missing("setPacer"),
     setDragClamp: overrides.setDragClamp ?? missing("setDragClamp"),
     setSnapToGrid: overrides.setSnapToGrid ?? missing("setSnapToGrid"),
     setCarried: overrides.setCarried ?? missing("setCarried"),
+    beginDrag: overrides.beginDrag ?? missing("beginDrag"),
     settleGeometry: overrides.settleGeometry ?? missing("settleGeometry"),
   };
 }

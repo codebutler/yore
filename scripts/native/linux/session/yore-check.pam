@@ -1,0 +1,16 @@
+#%PAM-1.0
+# Whether a password is the login's, asked by a window of the user's own
+# (`yore-pam-helper check`): before it shows a saved password, or changes the
+# keyring's. It lets nobody in.
+#
+# So this is no login, and leaves pam_faillock out: three typing errors there
+# would lock the user out of the lock screen for ten minutes. It gives a program
+# nothing new, as any may ask PAM's unix_chkpwd the same, uncounted. pam_unix
+# takes its two seconds over a wrong one here too.
+#
+# Where logins are checked by something else (LDAP, a domain), its module goes
+# here as in system-auth, or no password is right here.
+-auth [success=done default=ignore] pam_systemd_home.so
+auth required pam_unix.so try_first_pass nullok
+-account [success=done default=ignore] pam_systemd_home.so
+account required pam_unix.so

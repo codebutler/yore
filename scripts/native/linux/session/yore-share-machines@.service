@@ -1,0 +1,34 @@
+# As the user, and no more: it reads and changes files, and opens no port itself.
+[Unit]
+Description=Yore's file server for the machines of user %i
+Documentation=https://yore.computer/
+Requires=yore-share-machines@%i.socket
+After=yore-share-machines@%i.socket user@%i.service
+BindsTo=sys-subsystem-net-devices-yore\x2dmachines.device
+
+[Service]
+ExecStart=/usr/bin/yore-share machines
+User=%i
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+LimitNOFILE=8192
+MemoryMax=1G
+TasksMax=256

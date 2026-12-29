@@ -3,6 +3,15 @@
 Configure the desktop's self-contained virtual network — this machine is the
 LAN router for attached guests (Linux, Machines / v86).
 
+On Yore for Linux this panel is the computer's real network instead:
+
+- **Connections** — each cable and radio, with its address, router and name
+  servers. A cable is connected and disconnected here.
+- **Chooser…** — turn Wi-Fi on or off there, and join, leave or forget a
+  network. The globe in the taskbar's tray leads there too.
+
+The rest of this page is about the virtual network.
+
 ## Enabling the network
 
 - The virtual network is enabled by default.
@@ -43,9 +52,13 @@ with the two addresses it answers on:
   the same key shown as this desktop's npub in YoreNet settings. Bare hostnames
   without a key do not resolve.
 
-These services are for this computer and the guests on its LAN. Other computers
-on YoreNet reach only the web addresses (ports 80 and 443), where they get your
-published site and nothing else.
+These services are for the Linux and Machines guests on this computer's LAN.
+Terminal reaches the site, chat and the shell; Surf's Gecko engine reaches the
+site; Wine and Executor programs reach chat, unless you run them without your
+files, and never the shell.
+Other programs do not reach them: only the ports programs listen on themselves
+are open to everything on this computer. Other computers on YoreNet reach only the web addresses (ports 80 and
+443), where they get your published site and nothing else.
 
 A dash in the YoreNet column means that service is gateway-only — 9P and /Ctl
 register a listener but declare no proxy, so they have no keyed address.
@@ -92,7 +105,8 @@ To trust `Yore Local CA` inside a guest OS:
 - A Wisp uplink carries off-LAN IPv4 and IPv6. It is on by default through
   the first demo relay; turn it off here and the desktop asks before the next
   guest reaches the Internet. Demo relays may only dial IPv4; a dual-stack
-  self-hosted Wisp works with both.
+  self-hosted Wisp works with both. The provider carries the traffic: it can see
+  which sites your machines visit, but not what goes over https.
 - **Provider** — two public demo relays, Puter (paste an API token), or
   **Custom relay**: your own gateway. Pick that and enter its WebSocket URL
   (`wss://relay.example.com/`; an `https://` address is upgraded for you) plus

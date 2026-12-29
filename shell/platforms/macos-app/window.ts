@@ -1,3 +1,5 @@
+import { observeInput } from "../observed-input.ts";
+import { programPointerActionService } from "../../../sdk/platform/input.ts";
 import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { Window } from "../../../sdk/gui/toolkit.ts";
@@ -23,10 +25,16 @@ import {
   type SkiaTree,
 } from "../../../sdk/platform/renderer/skia-renderer-core.ts";
 import { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
+import { createAudioMedia } from "../../../sdk/platform/media.ts";
+import { boundVideoMedia } from "../../../sdk/platform/video-media.ts";
 import type { StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { createAppearancePreferences } from "../../../sdk/system/appearance/internal/preferences.ts";
 import type { AppearancePreferences } from "../../../sdk/platform/preferences.ts";
+import { imageDataUrl } from "../../../sdk/platform/native/canvas-image-host.ts";
+import { readWebAsset } from "../../../sdk/platform/native/web-asset.ts";
 import { createExternalFileDrop } from "../../../sdk/platform/native/external-file-drop.ts";
+import type { MadePictures } from "../../../sdk/platform/native/pixels/made-pictures.ts";
+import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
@@ -60,14 +68,17 @@ import { createLoopTrace, nearestVsync, type LoopWaitReason } from "./loop-trace
 import { writeFileSync } from "node:fs";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
 import { basename } from "node:path";
+import { pathToFileURL } from "node:url";
 import { UiEnvironment, type UiEnvironmentServices } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
+import type { PrintDocument } from "../../../sdk/platform/renderer/document-pages.ts";
 import { createSkiaWindowRenderer } from "../../../sdk/platform/native/window-host/skia-window-renderer.ts";
 import {
   createNativeWindowHost,
   type NativeWindowHost,
   type NativeWindowPolicy,
+  type PopupRoom,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import { launchTrace } from "./launch-trace.ts";
 
@@ -98,7 +109,8 @@ function optionalNumber(value: string | undefined): number | null {
 function installLoopWait(app: NativeSkiaApp, wake: () => void): NativeLoopWait | null {
   try {
     const wait = app.installLoopWait(wake);
-    console.error("[native-loop] appkit: the idle wait sleeps in AppKit's run loop");
+    if (APPKIT_LOOP)
+      console.error("[native-loop] appkit: the idle wait sleeps in AppKit's run loop");
     return wait;
   } catch (error) {
     console.error(
@@ -197,6 +209,15 @@ export function assetService(readAsset: AssetReader): UiEnvironmentServices["ass
   return {
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
+      if (path.startsWith("data:")) return imageDataUrl(path).bytes;
+      // One on the web, as in a post Beacon reads.
+      if (/^https?:/i.test(path)) return readWebAsset(path, signal);
+      // A picture in a file, whose Blob the VFS gives an address (readURL).
+      if (path.startsWith("blob:")) {
+        const reply = await fetch(path, signal ? { signal } : {});
+        if (!reply.ok) throw new Error(`${path}: HTTP ${String(reply.status)}`);
+        return new Uint8Array(await reply.arrayBuffer());
+      }
       const bytes = await readAsset(path);
       signal?.throwIfAborted();
       return new Uint8Array(bytes);
@@ -544,15 +565,47 @@ export interface StandaloneAppSpec {
   /** Where the user's appearance choices are (accent, Light/Dark); the rest
    *  follows macOS (`app.status()`). */
   readonly storage: Pick<StorageHost, "local" | "onLocalChange">;
+  /** Prints for a window, where the OS has no print panel. */
+  readonly print?: (win: Window) => PrintDocument;
   /** Saves every print to this PDF instead of showing the print panel. */
   readonly printDestination?: string;
+  /** Whose editing keys text fields answer to ("mac" when absent). */
+  readonly keyboardPlatform?: "mac" | "other";
+  /** The window system moves and resizes windows from their frames' hit
+   *  regions, as a Wayland compositor does (a client there cannot place its
+   *  own windows). On macOS Yore does it itself, and
+   *  `YORE_NATIVE_OS_DRAG=1` hands it back to measure AppKit's stall. */
+  readonly osFrameGestures?: boolean;
+  /** What is behind a window shows where it draws nothing, and the OS gives
+   *  a popup no shadow, so its own is drawn (Wayland). macOS's popups are
+   *  opaque and have the system's. */
+  readonly seeThroughPopups?: boolean;
+  /** `createNativeWindowHost`'s: the largest a popup may be, where the OS does
+   *  not say (Wayland). */
+  readonly popupRoom?: () => PopupRoom | null;
+  /** `SkiaWindowRendererOptions.atSpi`. */
+  readonly atSpi?: boolean;
+  /** The app's files are the machine's own, at their own paths (Linux): what
+   *  is dragged between programs is the files, not copies of them. */
+  readonly sharesFiles?: boolean;
+  /** Its bindings bring what an AudioPlayer and a VideoPlayer play with
+   *  (Linux). Without, a window that has one is refused by name. */
+  readonly playsMedia?: boolean;
+  /** The native library wakes an idle loop when input arrives, on any
+   *  runtime (Linux); the loop then does not poll for it. */
+  readonly inputWakes?: boolean;
+  /** Canvases that show pictures made elsewhere in this process (a web
+   *  engine's), beside those a worker draws. */
+  readonly pictures?: MadePictures;
   openLink(url: string): void;
   /** Starts the app's session: its windows mount through `root`, and
-   *  `preferences` is the appearance the windows paint with. */
+   *  `preferences` is the appearance the windows paint with, `text` the text
+   *  they draw. */
   mount(
     environment: UiEnvironment,
     root: NativeWindowHost,
     preferences: AppearancePreferences,
+    text: SkiaText,
   ): Promise<StandaloneSession>;
   /** Starts the app's menu bar over its native app and windows: refreshed
    *  after every pump, its chosen items (app event 38) run through it. */
@@ -597,11 +650,21 @@ export async function runStandaloneApp(
   // frame and on every pump, with the user's own choices over it.
   const preferences = createAppearancePreferences(spec.storage, app.status());
   let environment: UiEnvironment | undefined;
+  // An engine's worker draws in software and its pixels come here.
+  const pixels = createNativePixelWorkerSurfaces(native.kit);
+  const workerSurfaces =
+    spec.pictures?.over(pixels, (handle) => native.adoptImage(handle)) ?? pixels;
   const render = createSkiaWindowRenderer({
+    ...(spec.atSpi ? { atSpi: true } : {}),
     kit: native.kit,
+    workerSurfaces,
+    ...(spec.playsMedia
+      ? { audioMedia: createAudioMedia, videoMedia: boundVideoMedia(native.kit) }
+      : {}),
     text,
     layout,
     keyboard,
+    ...(spec.keyboardPlatform ? { keyboardPlatform: spec.keyboardPlatform } : {}),
     clock: scheduler,
     assets,
     palette: () => preferences.read().palette,
@@ -617,6 +680,7 @@ export async function runStandaloneApp(
     cursor: (value) => {
       cursor.apply(value);
     },
+    ...(spec.print ? { print: spec.print } : {}),
     ...(spec.printDestination ? { printDestination: spec.printDestination } : {}),
     // Files dropped where no window takes them open as if dropped on the
     // app's Dock icon.
@@ -624,10 +688,17 @@ export async function runStandaloneApp(
       createExternalFileDrop({
         ...drop,
         mimeOf: (path) => mimeForName(basename(path)),
+        byPath: spec.sharesFiles === true,
         unclaimed: (paths) => {
           for (const path of paths) spec.policy.open({ kind: "file", value: path });
         },
       }),
+    ...(spec.sharesFiles
+      ? {
+          dragPaths: (os, paths) =>
+            os.dragFiles(paths.map((path) => `${pathToFileURL(path).href}\r\n`).join("")),
+        }
+      : {}),
     onError: (error) => {
       console.error("[native-file-transfer]", error);
       notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -673,15 +744,21 @@ export async function runStandaloneApp(
       return all;
     };
   }
+  // Of its own windows: none of it is the bare desktop's.
+  const observed = observeInput({ background: () => false, inText: () => false });
+  const input = render.input.bind(render);
+  render.input = (win, event) => {
+    observed.event(event);
+    input(win, event);
+  };
   const host = createNativeWindowHost(app, render, spec.policy, {
     revealReady: () => fontsReady(["ui", "mono", "display"]),
     menuCommand: (id) => {
       menuBar?.run(id);
     },
-    // Yore moves and resizes the windows. `YORE_NATIVE_OS_DRAG=1` hands that
-    // back to AppKit (hit regions, a resizable window) to measure its
-    // tracking loops' stall.
-    osFrameGestures: process.env["YORE_NATIVE_OS_DRAG"] === "1",
+    osFrameGestures: spec.osFrameGestures ?? process.env["YORE_NATIVE_OS_DRAG"] === "1",
+    seeThroughPopups: spec.seeThroughPopups === true,
+    ...(spec.popupRoom ? { popupRoom: spec.popupRoom } : {}),
   });
   environment = new UiEnvironment(
     {
@@ -694,6 +771,7 @@ export async function runStandaloneApp(
         floatingArea: (root) => host.floatingArea(root),
         scaleOf: (root) => host.scaleOf(root),
       },
+      pointerAction: programPointerActionService((heard) => observed.observers.onInput(heard)),
       assets,
       fonts: { ready: fontsReady },
       preferences: {
@@ -742,7 +820,7 @@ export async function runStandaloneApp(
   let session: StandaloneSession | undefined;
   try {
     menuBar = spec.menuBar?.(app, host) ?? null;
-    session = await spec.mount(environment, host, preferences);
+    session = await spec.mount(environment, host, preferences, text);
     let started = false;
     const start: { failure: { error: unknown } | null } = { failure: null };
     // `YORE_NATIVE_PERF_DRIVE`: a measuring script's input, one step a pump.
@@ -774,7 +852,7 @@ export async function runStandaloneApp(
     const period = createDisplayPeriod(() => host.refreshRate());
     // The native idle wait wakes the loop when input arrives while the
     // runtime sleeps; the idle check then finds the input.
-    const wait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
+    const wait = APPKIT_LOOP || spec.inputWakes ? installLoopWait(app, wake.wake) : null;
     loopWait = wait;
     // Tick turns that left a window's draw for later because two of its
     // frames were still in flight (design §4, "Backpressure"): no catch-up
@@ -887,8 +965,9 @@ export async function runStandaloneApp(
       tick = null;
       // The display paces the turns while the native wait is installed; a
       // wait that failed gave the idle wait back, so no tick could wake it.
-      const linkable = wait !== null && LOOP_SLEEP_MS === null && wait.stats().installed;
-      if (wait && !linkable) host.frameRate("paused");
+      const linkable =
+        APPKIT_LOOP && wait !== null && LOOP_SLEEP_MS === null && wait.stats().installed;
+      if (APPKIT_LOOP && wait && !linkable) host.frameRate("paused");
       if (linkable) {
         // The display paces the turns while anything needs a frame
         // (loop-pacing.ts `nextLinkRate`): a tick wakes the native wait.
@@ -979,7 +1058,7 @@ export async function runStandaloneApp(
       due = performance.now();
     }
     trace?.dispose();
-    if (wait) {
+    if (APPKIT_LOOP && wait) {
       const drained = host.drained();
       console.error(
         `[native-loop] appkit wait ${JSON.stringify({ ...wait.stats(), linkSkip: linkSkips, drainSkip: drained.skips, drainGap: drained.gaps })}`,
@@ -1026,6 +1105,7 @@ export async function runStandaloneApp(
         stopTicker();
         stopRepaint();
         preferences.dispose();
+        pixels.dispose();
         host.dispose(session?.quit() ?? false);
         app.dispose();
         scheduler.dispose();

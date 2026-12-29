@@ -13,6 +13,14 @@ type ChunkMeta = Parameters<typeof net.send.xfChunk>[1];
 async function fixture() {
   await transfer.cancelAll();
   peers.upsert("peer", { pubkey: "pubkey", screenName: "Peer" });
+  peers.prove({
+    keyOf: (peer) => (peer === "peer" ? "pubkey" : null),
+    linkOf: () => 1,
+    unproven: () => "",
+    ask() {},
+    proves: () => Promise.resolve(true),
+    onChange: () => () => {},
+  });
   const chunks: { bytes: Uint8Array; meta: ChunkMeta; peer: string }[] = [];
   const queued: Parameters<typeof net.send.xfQueued>[0][] = [];
   const errors: Parameters<typeof net.send.xfErr>[0][] = [];
@@ -514,6 +522,18 @@ test("Wire completed-row clearing cannot resurrect an admitted partial after fin
   }
 });
 
+test("Wire refuses to send what a symbolic link leads to", async () => {
+  const f = await fixture();
+  const link = spyOn(library, "isThroughLink").mockResolvedValue(true);
+  try {
+    await transfer.handleIncomingRequest(request("key"), "peer");
+    expect(f.errors.map((each) => each.error)).toEqual(["EFORBIDDEN"]);
+  } finally {
+    link.mockRestore();
+    await f.dispose();
+  }
+});
+
 test("Wire canceled returned reads preserve their native failure once through their caller", async () => {
   const f = await fixture();
   const pending = Promise.withResolvers<FileEntry>();
@@ -601,6 +621,65 @@ test("Wire hash refusal remains refused when removing its partial fails", async 
     );
     expect(dl.status).toBe("failed");
     expect(dl.errorCode).toBe("EHASH");
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("Wire checks a file without a hash by its length, and says so", async () => {
+  const f = await fixture();
+  /** A finished download: of `size` bytes, says its listing, `sent` its sender. */
+  const finished = async (size: number, sent: number | undefined, hash?: string) => {
+    const reqId = required(
+      transfer.download({ peerPubkey: "pubkey", path: "/Shared/file", name: "a", size, hash }),
+      "download",
+    );
+    const bytes = new TextEncoder().encode("abc");
+    transfer.handleIncomingChunk(bytes, "peer", {
+      reqId,
+      seq: 0,
+      total: 1,
+      done: true,
+      size: sent,
+    });
+    const done = required(
+      transfer.snapshot().downloads.find((row) => row.reqId === reqId),
+      "row",
+    );
+    for (let n = 0; n < 200 && done.status === "transferring"; n++) await Bun.sleep(1);
+    return [done.status, done.errorCode ?? done.checkedBy];
+  };
+  const hash = new Bun.CryptoHasher("sha256").update("abc").digest("hex");
+  try {
+    expect(await finished(3, 3, hash)).toEqual(["complete", "hash"]);
+    expect(await finished(3, undefined)).toEqual(["complete", "size"]);
+    // A link says no length: the sender does.
+    expect(await finished(0, 3)).toEqual(["complete", "size"]);
+    expect(await finished(0, undefined)).toEqual(["complete", null]);
+    // An older Yore says none, and its listing may have guessed.
+    expect(await finished(4, undefined)).toEqual(["complete", null]);
+    f.write.mockClear();
+    expect(await finished(3, 4)).toEqual(["failed", "ESIZE"]);
+    expect(await finished(0, 2)).toEqual(["failed", "ESIZE"]);
+    expect(f.write).not.toHaveBeenCalled();
+  } finally {
+    await f.dispose();
+  }
+});
+
+test("Wire says a file's whole length with every part of it, and drops what is taken back", async () => {
+  const f = await fixture();
+  try {
+    await transfer.handleIncomingRequest({ ...request("part"), offset: 1 }, "peer");
+    expect(f.chunks.map(({ bytes, meta }) => [bytes.byteLength, meta.size])).toEqual([[2, 3]]);
+    f.chunks.length = 0;
+    const running = ["a", "b"].map((id) => transfer.handleIncomingRequest(request(id), "peer"));
+    await transfer.handleIncomingRequest(request("c"), "peer");
+    expect(f.queued.map(({ reqId }) => reqId)).toEqual(["c"]);
+    transfer.handleIncomingError({ reqId: "c", error: "ECANCELLED" }, "peer");
+    await Promise.all(running);
+    await drain();
+    expect(f.chunks.map(({ meta }) => meta.reqId)).toEqual(["a", "b"]);
   } finally {
     await f.dispose();
   }

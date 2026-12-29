@@ -58,7 +58,7 @@ test("caret underline removal preserves inline CSS strike-through and link attri
   owner.input({ type: "typing-mark", mark: "underline", enabled: false });
   const result = owner.input({ type: "insert-text", text: "X" });
   expect(result.document.current.html).toContain(
-    'text-decoration-line: line-through !important">X</a>',
+    'text-decoration-line:line-through!important">X</a>',
   );
   expect(result.document.current.html.match(/href=/g)).toHaveLength(3);
   expect(result.document.current.html).not.toContain("<span");
@@ -87,4 +87,40 @@ test("unresolved decoration removal rejects atomically instead of silently retai
   );
   expect(owner.snapshot().document).toBe(before.document);
   expect(owner.snapshot().state).toEqual(before.state);
+});
+
+test("typing with a look switched on puts the letters in one span, typed or composed", () => {
+  for (const composed of [false, true]) {
+    const owner = new RichEditingSession("<p>ab</p>", options);
+    caret(owner, 1);
+    owner.input({ type: "format-font", mark: "bold" });
+    owner.input({ type: "typing-mark", mark: "underline", enabled: true });
+    for (const letter of "wxyz") {
+      if (composed) {
+        owner.input({ type: "preedit", text: letter, start: 1, length: 0 });
+        owner.input({ type: "commit-composition", text: letter });
+      } else owner.input({ type: "insert-text", text: letter });
+    }
+    const typed = owner.snapshot();
+    expect(typed.document.current.html).toBe(
+      '<p>a<span style="font-weight:bold"><u>wxyz</u></span>b</p>',
+    );
+    expect(typed.state.selection).toEqual({ anchor: 5, focus: 5 });
+    expect(typed.document.undo).toHaveLength(4);
+    expect(owner.input({ type: "undo" }).document.current.html).toBe(
+      '<p>a<span style="font-weight:bold"><u>wxy</u></span>b</p>',
+    );
+  }
+});
+
+test("a look switched off again while typing ends there", () => {
+  const owner = new RichEditingSession("<p></p>", options);
+  owner.input({ type: "format-font", mark: "bold" });
+  owner.input({ type: "insert-text", text: "a" });
+  owner.input({ type: "insert-text", text: "b" });
+  owner.input({ type: "format-font", mark: "bold" });
+  owner.input({ type: "insert-text", text: "c" });
+  expect(owner.input({ type: "insert-text", text: "d" }).document.current.html).toBe(
+    '<p><span style="font-weight:bold">ab<span style="font-weight:normal">cd</span></span></p>',
+  );
 });

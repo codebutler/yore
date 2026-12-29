@@ -9,9 +9,9 @@ import type {
   VfsWriteRecord,
   VfsWriter,
 } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { MAX_BYTES } from "./protocol.ts";
 
 const enc = new TextEncoder();
-const dec = new TextDecoder();
 
 export interface NetFsProxyEntry {
   name: string;
@@ -94,11 +94,47 @@ function toVfsRecord(pubkey: string, entry: NetFsProxyEntry, fallbackPath: strin
   };
 }
 
+/** The text of a file that is written here, which is what this door sends. Other
+ *  bytes, and more of them than one request carries, are refused as they come:
+ *  a guest hears of an error at a write, and not at the close. */
+class TextToSend {
+  readonly #decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  size = 0;
+  text = "";
+
+  add(bytes: Uint8Array): void {
+    const size = this.size + bytes.byteLength;
+    if (size > MAX_BYTES) throw fsError("ETOOBIG", "Too long for one request");
+    // A copy: a decoder takes no shared memory.
+    this.#take(() => this.#decoder.decode(Uint8Array.from(bytes), { stream: true }));
+    this.size = size;
+  }
+
+  whole(): string {
+    this.#take(() => this.#decoder.decode());
+    return this.text;
+  }
+
+  #take(decode: () => string): void {
+    let more: string | null = null;
+    try {
+      more = decode();
+    } catch {
+      // Not text.
+    }
+    // Words that would be taken for a data URL are not sent as words.
+    if (more === null || more.includes("\0") || (this.text + more).startsWith("data:"))
+      throw fsError("ENOTSUP", "Only text can be written here");
+    this.text += more;
+  }
+}
+
 async function writeRecordToText(rec: VfsWriteRecord): Promise<string> {
   if (typeof rec.body === "string") return rec.body;
-  if (rec.bytes) return dec.decode(rec.bytes);
-  if (rec.blob) return await rec.blob.text();
-  return "";
+  const bytes = rec.bytes ?? (rec.blob && new Uint8Array(await rec.blob.arrayBuffer()));
+  const file = new TextToSend();
+  if (bytes) file.add(bytes);
+  return file.whole();
 }
 
 /**
@@ -109,7 +145,7 @@ async function writeRecordToText(rec: VfsWriteRecord): Promise<string> {
  */
 export function createPeerNinePVfs(facade: NetFsProxyFacade, pubkey: string): NinePVfs {
   const key = pubkey.toLowerCase();
-  const pendingWrites = new Map<string, { chunks: Uint8Array[]; size: number }>();
+  const pendingWrites = new Map<string, TextToSend>();
 
   const vfs: NinePVfs = {
     async stat(rawPath: string): Promise<VfsRecord | null> {
@@ -169,7 +205,8 @@ export function createPeerNinePVfs(facade: NetFsProxyFacade, pubkey: string): Ni
         // net-fs host.ts enforces no-overwrite (EEXIST) and read-only updates.
         throw fsError(opts.append ? "EROFS" : "EEXIST", `Cannot overwrite ${path}`);
       }
-      const state = { chunks: [] as Uint8Array[], size: 0 };
+      let state = new TextToSend();
+      let failure: Error | null = null;
       pendingWrites.set(path, state);
       let closed = false;
       return {
@@ -178,16 +215,20 @@ export function createPeerNinePVfs(facade: NetFsProxyFacade, pubkey: string): Ni
         },
         write(bytes: Uint8Array): Promise<void> {
           if (closed) return Promise.reject(fsError("EBADF", "Writer closed"));
-          const copy = new Uint8Array(bytes.byteLength);
-          copy.set(bytes);
-          state.chunks.push(copy);
-          state.size += copy.byteLength;
-          return Promise.resolve();
+          try {
+            if (failure) throw failure;
+            state.add(bytes);
+            return Promise.resolve();
+          } catch (error) {
+            failure = error as Error;
+            return Promise.reject(failure);
+          }
         },
         truncate(size: number): Promise<void> {
           if (size !== 0) return Promise.reject(fsError("EROFS", "Partial truncate unsupported"));
-          state.chunks.length = 0;
-          state.size = 0;
+          state = new TextToSend();
+          failure = null;
+          pendingWrites.set(path, state);
           return Promise.resolve();
         },
         flush(): Promise<void> {
@@ -198,13 +239,8 @@ export function createPeerNinePVfs(facade: NetFsProxyFacade, pubkey: string): Ni
           if (closed) return;
           closed = true;
           pendingWrites.delete(path);
-          const merged = new Uint8Array(state.size);
-          let offset = 0;
-          for (const chunk of state.chunks) {
-            merged.set(chunk, offset);
-            offset += chunk.byteLength;
-          }
-          await facade.write(key, path, { type: "page", body: dec.decode(merged) });
+          if (failure) throw failure;
+          await facade.write(key, path, { type: "page", body: state.whole() });
         },
       };
     },

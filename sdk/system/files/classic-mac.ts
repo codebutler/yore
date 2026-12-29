@@ -3,3 +3,4 @@
  */
 
 export * from "./internal/plugins/classic-mac/index.ts";
+export * from "./internal/plugins/classic-mac/apple-double.ts";

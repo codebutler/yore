@@ -55,11 +55,16 @@ try {
   const join = win.getByPlaceholder("sync:join?s=…&k=…");
   await join.fill("not a sync link");
   await win.getByRole("button", { name: "Join", exact: true }).click();
-  await win.getByText("That doesn’t look like a sync:join link.", { exact: true }).waitFor();
+  await win.getByText("This is not an invite link.", { exact: true }).waitFor();
 
   await win.getByRole("button", { name: "Leave", exact: true }).click();
-  await win.getByText("No synced folders yet.", { exact: true }).waitFor();
-  await win.getByText("Left share.", { exact: true }).waitFor();
+  await page
+    .locator('.yore-window[app="dialog"]:visible')
+    .last()
+    .getByRole("button", { name: "Leave", exact: true })
+    .click();
+  await win.getByText("No synced folders", { exact: true }).waitFor();
+  await win.getByText("Left the folder.", { exact: true }).waitFor();
 
   await join.press("Escape");
   await win.waitFor({ state: "hidden" });
@@ -109,7 +114,7 @@ try {
   await statusWin.screenshot({ path: `${out}/${statusShot}` });
   await statusWin.getByRole("button", { name: "Sync Settings…", exact: true }).click();
   await win.waitFor({ state: "visible" });
-  await win.getByText("No synced folders yet.", { exact: true }).waitFor();
+  await win.getByText("No synced folders", { exact: true }).waitFor();
 
   assert.deepEqual(errors, []);
   console.log(

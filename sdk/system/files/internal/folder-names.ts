@@ -10,6 +10,7 @@ const NAMES: Readonly<Record<FolderName, true>> = {
   home: true,
   documents: true,
   desktop: true,
+  downloads: true,
   music: true,
   movies: true,
   pictures: true,

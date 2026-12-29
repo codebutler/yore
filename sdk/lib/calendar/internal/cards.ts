@@ -16,11 +16,13 @@ import {
   UPDATE_KIND,
 } from "./invite-protocol.ts";
 import { renderShareCard } from "./share-card.ts";
-import { loadAll } from "./store.ts";
+import { loadAll, watchVfs } from "./store.ts";
 
-/** Registers the calendar's cards (the store is read first, so a card knows the events already here). */
+/** Registers the calendar's cards (the store is read first and followed, so a card knows the events already here). */
 export async function registerCalendarCards(): Promise<void> {
   await loadAll();
+  // Calendar may be a program of its own, which changes the same files.
+  watchVfs();
   registerPreviewRenderer(INVITE_KIND, renderInviteCard);
   registerPreviewRenderer(SHARE_KIND, renderShareCard);
   for (const kind of [UPDATE_KIND, CANCEL_KIND, COUNTER_KIND, RSVP_KIND])

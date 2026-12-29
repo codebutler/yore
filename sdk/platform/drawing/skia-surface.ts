@@ -25,6 +25,7 @@ import {
   type Affine,
   type LayerGeometry,
 } from "./layers.ts";
+import type { ChangedBox } from "./picture-change.ts";
 import type { DrawingAppearance, DrawingSurfaceSize } from "./thread.ts";
 import {
   PATH_VERBS,
@@ -151,7 +152,9 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
 
   // ── DrawingSurface ─────────────────────────────────────────────────────
 
-  begin(frame: number): DrawingBackend {
+  /** `within`, in the canvas's own units: only that part of the last frame is
+   *  drawn anew, and the rest of it stays. */
+  begin(frame: number, within: ChangedBox | null = null): DrawingBackend {
     if (frame <= this.#presented)
       throw new Error(
         "Painter: this painter's frame has ended; draw in the Paint event it came with.",
@@ -175,6 +178,21 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
       this.#transform.reset([this.#size.density, 0, 0, this.#size.density, 0, 0]);
       const c = this.#c;
       c.restoreToCount(1);
+      if (within) {
+        // Whole pixels: a clip through one would leave some of the last frame.
+        const { density } = this.#size;
+        c.save();
+        c.clipRect(
+          this.#kit.LTRBRect(
+            Math.floor(within.left * density) - 1,
+            Math.floor(within.top * density) - 1,
+            Math.ceil(within.right * density) + 1,
+            Math.ceil(within.bottom * density) + 1,
+          ),
+          this.#kit.ClipOp.Intersect,
+          false,
+        );
+      }
       c.clear(this.#kit.TRANSPARENT);
       c.save();
       c.scale(this.#size.density, this.#size.density);

@@ -3,6 +3,7 @@ import { installBrowserInspection } from "./lib/browser-inspection.mjs";
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { startAndAnswer } from "./lib/emulated.mjs";
 
 const BASE = process.env.BASE || "http://localhost:8000";
 const EXE = process.argv[2] || "/tmp/putty/putty-0.60.exe";
@@ -95,19 +96,21 @@ await page.evaluate(
 );
 
 console.log("Launching via wine.openExe…");
-const launchResult = await page.evaluate(
-  async ({ name }) => {
-    const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
-    const wine = await loadWineApp();
-    const p = "/Home/Programs/PuTTY/" + name;
-    try {
-      await wine.openExe(p);
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, err: String(e instanceof Error && e.stack ? e.stack : e) };
-    }
-  },
-  { name: exeName },
+const launchResult = await startAndAnswer(page, () =>
+  page.evaluate(
+    async ({ name }) => {
+      const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+      const wine = await loadWineApp();
+      const p = "/Home/Programs/PuTTY/" + name;
+      try {
+        await wine.openExe(p);
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, err: String(e instanceof Error && e.stack ? e.stack : e) };
+      }
+    },
+    { name: exeName },
+  ),
 );
 console.log("launchResult", launchResult);
 

@@ -10,6 +10,7 @@ import {
   Box,
   Button,
   Checkbox,
+  FormRow,
   Badge,
   Icon,
   Input,
@@ -24,22 +25,18 @@ import {
   Frame,
 } from "../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../sdk/gui/view.ts";
-import {
-  networkState,
-  peerStats,
-  ensureOnline,
-  disconnect,
-  getRelayCount,
-  getAutoConnect,
-  setAutoConnect,
-} from "../../sdk/system/yorenet.ts";
+import { getAutoConnect, setAutoConnect } from "../../sdk/system/yorenet.ts";
 import { getTurnServer, setTurnServer, clearTurnServer } from "../../sdk/system/yorenet-turn.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
+import { yoreNetAway, yoreNetConnection } from "../../sdk/system/yorenet-connection.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
 import { setComputerName as saveComputerName } from "../../sdk/system/sharing.ts";
 import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
 import { confirmSmbWritesStop } from "../../sdk/system/smb.ts";
+
+/** The TURN relay's rows: the fields start at one line. */
+const TURN_ROW = { labelWidth: 72 };
 
 export interface StatusViewHandle {
   widget: Box;
@@ -54,19 +51,13 @@ export interface StatusViewHandle {
 
 export function buildStatusView(): StatusViewHandle {
   // ── fabric state (live, bus-fed) ──
-  const fabricState = signal(networkState.get());
-  const stats = signal(peerStats.get());
-  const relayCount = signal(getRelayCount());
+  const connection = yoreNetConnection();
+  const now = signal(connection.read());
+  const fabricState = computed(() => now.get().state);
+  const relayCount = computed(() => now.get().relays);
   onCleanup(
-    networkState.on((next) => {
-      fabricState.set(next);
-      relayCount.set(getRelayCount());
-    }),
-  );
-  onCleanup(
-    peerStats.on((next) => {
-      stats.set(next);
-      relayCount.set(getRelayCount());
+    connection.subscribe(() => {
+      now.set(connection.read());
     }),
   );
 
@@ -75,18 +66,20 @@ export function buildStatusView(): StatusViewHandle {
     switch (fabricState.get()) {
       case "online": {
         const r = relayCount.get();
-        return r ? `Online — ${String(r)} signaling relay${r === 1 ? "" : "s"}` : "Online";
+        return r
+          ? `Online — ${String(r)} signaling relay${r === 1 ? "" : "s"}`
+          : "Reconnecting — no signaling relay answers";
       }
       case "connecting":
         return "Connecting…";
       default:
-        return "Offline — connects on demand";
+        return now.get().error ? `Offline — ${now.get().error}` : "Offline";
     }
   });
   const dotColor = computed(() => {
     switch (fabricState.get()) {
       case "online":
-        return success(1);
+        return relayCount.get() ? success(1) : warn(1);
       case "connecting":
         return warn(1);
       default:
@@ -106,11 +99,11 @@ export function buildStatusView(): StatusViewHandle {
 
   function onConnectToggle(): void {
     if (fabricState.get() === "offline") {
-      ensureOnline().catch(() => {
-        /* narrated on the bus (tray toast) */
+      connection.connect().catch(() => {
+        /* the state says why (and the tray's toast) */
       });
     } else {
-      void disconnect();
+      void connection.disconnect();
     }
   }
 
@@ -147,12 +140,19 @@ export function buildStatusView(): StatusViewHandle {
     .onEnter(() => void saveHostname());
 
   const turnUrl = new Input()
-    .wFull()
+    .grow()
+    .minW(0)
+    .ariaLabel("Address")
     .placeholder("turns:relay.example.com:443?transport=tcp")
     .spellcheck(false)
     .autocomplete("off");
-  const turnUser = new Input().wFull().placeholder("Username").autocomplete("off");
-  const turnPassword = new Input().wFull().password().placeholder("Password").autocomplete("off");
+  const turnUser = new Input().grow().minW(0).ariaLabel("Username").autocomplete("off");
+  const turnPassword = new Input()
+    .grow()
+    .minW(0)
+    .password()
+    .ariaLabel("Password")
+    .autocomplete("off");
   const turnConfigured = signal(false);
 
   function saveTurn(): void {
@@ -228,9 +228,6 @@ export function buildStatusView(): StatusViewHandle {
 
   // ── shared little builders ──
 
-  const hint = (text: string) =>
-    new Text().style("inline").size(14).foreground(fg(0.55)).lineHeight(1.35).text(text);
-
   // ── hero: fabric status (no stat tiles — the StatusBar carries those) ──
 
   const connectBtn = new Button()
@@ -270,35 +267,58 @@ export function buildStatusView(): StatusViewHandle {
       new Box()
         .flexCol()
         .gap(1)
-        .child(new Text().style("bold").size(18).letterSpacing(0.04).text("YoreNet Fabric"))
+        .child(new Text().style("bold").size(18).letterSpacing(0.04).text("YoreNet"))
         .child(new Text().style("inline").size(14).foreground(fg(0.6)).bindText(stateLabel)),
     )
     .child(new Spacer())
     .child(connectBtn);
 
-  const autoConnect = new Checkbox("Automatically connect to YoreNet on boot")
+  const autoConnect = new Checkbox("Connect to YoreNet at startup")
     .checked(getAutoConnect())
     .onChange(setAutoConnect);
 
-  const startupPanel = new Frame("Startup")
-    .gap(6)
-    .child(autoConnect)
-    .child(hint("Applies on the next boot. Apps can still connect when needed."));
+  const startupPanel = new Frame("Startup").gap(6).child(autoConnect);
+  const away = yoreNetAway();
+  if (away) {
+    const goOn = new Checkbox("Keep sync and the web site on after I log out").enabled(false);
+    const show = () =>
+      away.read().then(
+        (on) => {
+          goOn.checked(on).enabled(true);
+        },
+        (error: unknown) => {
+          console.warn("[settings-yorenet]", error);
+        },
+      );
+    goOn.onChange((on) => {
+      goOn.enabled(false);
+      away
+        .set(on)
+        .catch((error: unknown) => {
+          notify(error instanceof Error ? error.message : String(error));
+        })
+        .then(show)
+        .catch(() => {});
+    });
+    void show();
+    startupPanel.child(goOn);
+  }
 
   const turnPanel = new Frame("TURN relay")
     .gap(6)
-    .child(hint("Use your own TURN server when direct connections cannot reach another desktop."))
-    .child(turnUrl)
-    .child(turnUser)
-    .child(turnPassword)
+    .child(new FormRow("Address", turnUrl, TURN_ROW))
+    .child(new FormRow("Username", turnUser, TURN_ROW))
+    .child(new FormRow("Password", turnPassword, TURN_ROW))
     .child(
-      new Box()
-        .flexRow()
-        .gap(6)
-        .child(new Button().text("Save").tint().onClick(saveTurn))
-        .child(new Button().text("Remove").bindEnabled(turnConfigured).onClick(removeTurn)),
-    )
-    .child(hint("Stored on this computer. Reconnect YoreNet to apply changes."));
+      new FormRow(
+        "",
+        [
+          new Button().text("Save").tint().onClick(saveTurn),
+          new Button().text("Remove").bindEnabled(turnConfigured).onClick(removeTurn),
+        ],
+        TURN_ROW,
+      ),
+    );
 
   // ── computer name (folded in from the retired Sharing app) ──
   // hostInput + saveHostname are declared above, near refresh().
@@ -336,11 +356,6 @@ export function buildStatusView(): StatusViewHandle {
             .tint()
             .onClick(() => void saveHostname()),
         ),
-    )
-    .child(
-      hint(
-        "How this computer appears to peers — under /Neighbors, on your web " + "site, everywhere.",
-      ),
     );
 
   // ── identity panel ──
@@ -354,7 +369,7 @@ export function buildStatusView(): StatusViewHandle {
       copyText(npub.get(), copyNpubBtn);
     });
 
-  const identityPanel = new Frame("This desktop's identity")
+  const identityPanel = new Frame("Identity")
     .look("panel")
     .gap(8)
     .child(
@@ -376,36 +391,17 @@ export function buildStatusView(): StatusViewHandle {
         )
         .child(new Badge().text("mock").background(warn(0.3)).mT(2).bindVisible(npubMock))
         .child(copyNpubBtn.flexNone()),
-    )
-    .child(
-      hint(
-        "The system identity key, created at Log On. Everything this desktop " +
-          "publishes — presence, mail, posts — is signed by it; on Nostr it " +
-          "appears as this npub.",
-      ),
-    )
-    .child(
-      hint(
-        "It is also the machine's address: file sharing, your web site and " +
-          "Remote Shell all identify this computer by this one key. The hex " +
-          "form is what appears in YoreNet URLs and yore6 addresses.",
-      ),
-    )
-    .child(
-      hint(
-        "App-level Nostr settings (relays, Blossom media servers, uploads) " +
-          "live in Chirp: Profile → Settings…",
-      ),
     );
 
   // ── status bar text (the ONLY place peers/rooms/traffic figures render) ──
 
   const statusBarText = computed(() => {
-    const s = stats.get();
+    const s = now.get();
     if (fabricState.get() !== "online") {
-      return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Fabric offline";
+      return fabricState.get() === "connecting" ? "Connecting to YoreNet…" : "Offline";
     }
-    return `Online — ${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
+    const state = relayCount.get() ? "Online" : "Reconnecting";
+    return `${state} — ${String(s.peerCount)} peer${s.peerCount === 1 ? "" : "s"} · ${String(s.roomCount)} room${s.roomCount === 1 ? "" : "s"} · sent ${formatBytes(s.txBytes)} · received ${formatBytes(s.rxBytes)}`;
   });
 
   const widget = new Box()

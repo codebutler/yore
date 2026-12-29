@@ -29,11 +29,13 @@ import { propertyAt } from "../../../std/record.ts";
 // The opener uses the shared loadAppModule cache so opening a file
 // double-clicks the same module instance the Start menu would.
 
+import { fileOpenersHost } from "../../../platform/file-openers.ts";
 import { APPS, openApp } from "../../apps.ts";
+import { startFrom } from "../../apps/internal/start-window.ts";
 import { stat as vfsStat, resolveAlias } from "../../files.ts";
 import type { DialogParent } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
-import { MountableEntry } from "./iso-mount.ts";
+import type { VfsFileLike } from "./mounters.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { dropletOfFile } from "../../scripting/internal/droplet-files.ts";
@@ -120,9 +122,27 @@ function debugResolution(entry: OpenableEntry, app: string | null, detected: unk
   }
 }
 
+/** The apps the system says open `entry`, where it says (Linux); a document
+ *  marked with the app that made it opens in that one first. */
+async function systemOpeners(entry: OpenableEntry): Promise<string[]> {
+  const host = fileOpenersHost();
+  if (!host || entry.type !== "file" || !entry.path) return [];
+  const name = entry.origName || entry.name || "";
+  let ids = host.openers({ name });
+  // A name that says nothing: what is in it does.
+  if (!ids.length) {
+    const mime = (await sniffEntry(entry))?.mime ?? entry.mime;
+    if (mime) ids = host.openers({ name, mime });
+  }
+  const creator = creatorOf(entry);
+  return [...new Set([...(creator ? [creator] : []), ...ids])].filter((id) => propertyAt(APPS, id));
+}
+
 // One asynchronous default decision for both double-click and Open With.
 // The ordinary metadata route stays synchronous until it needs a sniff.
 async function resolvedDefaultAppFor(entry: OpenableEntry): Promise<string | null> {
+  const [systems] = await systemOpeners(entry);
+  if (systems) return systems;
   const metadataApp = defaultAppFor(entry);
   // The policy reads `creator` too.
   const file = { ...entry, creator: creatorOf(entry) };
@@ -177,9 +197,9 @@ async function mountAndOpenIso(
   entry: OpenableEntry,
   parent: DialogParent = null,
 ): Promise<unknown> {
-  const { mountIso } = await import("./iso-mount.ts");
+  const { mountEntry } = await import("./mounters.ts");
   try {
-    const volPath = await mountIso(entry as MountableEntry);
+    const volPath = await mountEntry(entry as VfsFileLike);
     const vol = await vfsStat(volPath);
     if (vol) return await openEntry(vol, parent);
   } catch (err) {
@@ -221,6 +241,7 @@ export async function candidateAppsFor(entry: OpenableEntry | null | undefined) 
     seen.add(entry.appId ?? "");
   }
   add(await resolvedDefaultAppFor(entry), true);
+  for (const id of await systemOpeners(entry)) add(id, false);
   if (entry.type === "file") {
     for (const id of extensionClaimants(entry.origName || entry.name || "", APPS)) add(id, false);
   }
@@ -250,8 +271,10 @@ async function readyNeighborTarget(path: string, parent: DialogParent): Promise<
 
 import { fileOpenerWorkerTransport } from "./opener-transport.ts";
 
+const startApp = (id: string, parent: DialogParent) => startFrom(parent, id, () => openApp(id));
+
 /** `parent` is the window the open was requested from (a Filer folder), so any
- *  chooser or failure it raises is a sheet on that window. Desktop icons, URL
+ *  chooser, question or failure it raises is a sheet on that window. Desktop icons, URL
  *  dispatch and droplets pass nothing and keep centered screen modals. */
 export async function openEntry(
   entry: OpenableEntry | null | undefined,
@@ -278,11 +301,11 @@ export async function openEntry(
 
   // 2-4. App-like entries — launch semantics, not file-open.
   if (entry.type === "app" || entry.type === "game") {
-    if (entry.appId) await openApp(entry.appId);
+    if (entry.appId) await startApp(entry.appId, parent);
     return;
   }
   if (entry.launchable) {
-    if (entry.appId) await openApp(entry.appId);
+    if (entry.appId) await startApp(entry.appId, parent);
     return;
   }
   if (entry.type === "wallpaper") {
@@ -303,15 +326,41 @@ export async function openEntry(
   // 5. Shortcuts: URLs go through the scheme dispatcher (including web
   // addresses claimed by Surf); VFS paths are resolved recursively.
   if (entry.type === "shortcut") {
-    if (!entry.target) return;
-    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
-    const parsed = parseSchemeUrl(entry.target);
-    if (parsed && hasScheme(parsed.scheme)) {
-      await dispatchUrl(entry.target);
+    // A listing from another computer tells no targets: the file itself does.
+    const target = entry.target || (entry.path && (await vfsStat(entry.path))?.target);
+    if (!target) {
+      showOpenError(
+        `Can’t open “${entryName(entry)}” — it does not say what it opens.`,
+        entry,
+        parent,
+      );
       return;
     }
-    if (!(await readyNeighborTarget(entry.target, parent))) return;
-    const resolved = await vfsStat(entry.target);
+    // A neighbor's leads to a place in its folders or to a web page, and a
+    // page goes to the browser: the dispatcher also opens apps, by an address
+    // of theirs or one inside a web address.
+    if (entry.path?.startsWith("/Neighbors/") && !target.startsWith("/")) {
+      const { protocol } = URL.canParse(target) ? new URL(target) : { protocol: "" };
+      if (protocol === "https:" || protocol === "http:") {
+        const { Surf } = await import("../../scripting/clients.ts");
+        await Surf.openTab({ url: target });
+      } else {
+        showOpenError(
+          `Can’t open “${entryName(entry)}” — it does not lead to a web page.`,
+          entry,
+          parent,
+        );
+      }
+      return;
+    }
+    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
+    const parsed = parseSchemeUrl(target);
+    if (parsed && hasScheme(parsed.scheme)) {
+      await dispatchUrl(target);
+      return;
+    }
+    if (!(await readyNeighborTarget(target, parent))) return;
+    const resolved = await vfsStat(target);
     if (resolved) return openEntry(resolved, parent);
     return;
   }
@@ -338,11 +387,7 @@ export async function openEntry(
     // host provides a chooser (the desktop's Open With dialog).
     const chooser = loadOpenWithChooser();
     if (!chooser) {
-      showOpenError(
-        `Can’t open “${entryName(entry)}” — no app handles this file, and choosing one is not available here.`,
-        entry,
-        parent,
-      );
+      showOpenError(`Can’t open “${entryName(entry)}” — no app opens this file.`, entry, parent);
       return;
     }
     return (await chooser)(entry, parent);
@@ -352,7 +397,7 @@ export async function openEntry(
   const appId = defaultAppFor(entry);
   if (!appId) {
     showOpenError(
-      `Can’t open “${entryName(entry)}” — no app handles files of type “${String(entry.type)}”.`,
+      `Can’t open “${entryName(entry)}” — no app opens this kind of file.`,
       entry,
       parent,
     );

@@ -223,7 +223,7 @@ windows:
         props:
           emptyAction: "Browse Network…"
           emptyIcon: user-plus
-          emptyText: Nobody on your list yet. Find people on Network, open their profile, and Follow.
+          emptyText: Not following anyone
           heightSizing: fill
           widthSizing: fill
       - id: c_networkFeed
@@ -239,7 +239,7 @@ windows:
           visible: "desk.value.isAt(\"Network\")"
         props:
           emptyIcon: globe
-          emptyText: "Listening to the relays… public notes show up here as they arrive."
+          emptyText: "Waiting for notes…"
           heightSizing: fill
           widthSizing: fill
       - id: c_mentionsPane
@@ -429,7 +429,7 @@ windows:
         tabIndex: 24
         parent: c_noMentions
         props:
-          text: Replies, mentions, likes and reposts of your chirps show up here.
+          text: No notifications
           foreground: foreground@0.6
           heightSizing: hug
           textAlign: center
@@ -448,19 +448,6 @@ windows:
           gap: 8
           heightSizing: fill
           padding: 8
-          widthSizing: fill
-      - id: c_messagesHint
-        type: Text
-        name: messagesHint
-        width: 392
-        height: 30
-        tabIndex: 26
-        parent: c_messagesPane
-        props:
-          text: "Private notes to an npub over Nostr relays (NIP-17). They arrive whenever the other side next looks — for live chat, use Buzz."
-          font: default 12px
-          foreground: foreground@0.7
-          heightSizing: hug
           widthSizing: fill
       - id: c_toBox
         type: Input
@@ -672,7 +659,7 @@ windows:
           visible: "true"
         props:
           emptyIcon: search
-          emptyText: "Find chirps by word or #tag — this desktop's cache first, then relays."
+          emptyText: Search notes
           heightSizing: fill
           widthSizing: fill
       - id: c_mePane
@@ -791,7 +778,7 @@ windows:
           visible: "desk.value.isMine(\"Bookmarks\")"
         props:
           emptyIcon: bookmark
-          emptyText: No bookmarks yet. The bookmark under a chirp saves it here.
+          emptyText: No bookmarks
           heightSizing: fill
           widthSizing: fill
       - id: c_listsPane
@@ -941,7 +928,7 @@ windows:
         tabIndex: 59
         parent: c_noLists
         props:
-          text: No lists yet. A list groups authors into a timeline of their own.
+          text: No lists
           foreground: foreground@0.6
           heightSizing: hug
           textAlign: center
@@ -1085,7 +1072,7 @@ windows:
           visible: "true"
         props:
           emptyIcon: message
-          emptyText: No notes from this author in the cache yet.
+          emptyText: No notes
           heightSizing: fill
           widthSizing: fill
       - id: c_threadPane
@@ -1187,7 +1174,7 @@ windows:
         binds:
           visible: "desk.value.list == null || desk.value.list.members.isEmpty"
         props:
-          text: "No members yet — add people from their profile's ⋯ menu."
+          text: No members
           foreground: foreground@0.7
           heightSizing: hug
           padding: "8 10"
@@ -1682,9 +1669,9 @@ windows:
         }
         deleteNoteRun(e as CommandRunEvent) {
           var id = target.value.noteId
-          var ok = Dialog.confirm("Publish a deletion request (NIP-09)?\n\nRelays and other clients may keep a copy. This does not guarantee erasure from the internet.",
-            {"title": "Request deletion", "okLabel": "Request delete"})
-          if (ok) ChirpDesk.attempt("Request deletion") { desk.value.reader.deleteNote(id) }
+          var ok = Dialog.confirm("Delete this note? Other servers may keep a copy.",
+            {"title": "Delete Note", "okLabel": "Delete"})
+          if (ok) ChirpDesk.attempt("Delete Note") { desk.value.reader.deleteNote(id) }
         }
 
         // ---- a person ----
@@ -1735,7 +1722,7 @@ windows:
         newListRun(e as CommandRunEvent) { askNewList_() }
         newListClick(e as PressSample(of Button)) { askNewList_() }
         askNewList_() as String {
-          var name = Dialog.prompt("Name the list:", {"title": "New List", "okLabel": "Create"})
+          var name = Dialog.prompt("Name:", {"title": "New List", "okLabel": "Create"})
           if (name == null || name.trim() == "") return ""
           return desk.value.reader.createList(name.trim())
         }
@@ -1744,13 +1731,13 @@ windows:
         renameListRun(e as CommandRunEvent) {
           var list = desk.value.list
           if (list == null) return
-          var name = Dialog.prompt("Name the list:", {"title": "Rename List", "defaultValue": list.name, "okLabel": "Rename"})
+          var name = Dialog.prompt("Name:", {"title": "Rename List", "defaultValue": list.name, "okLabel": "Rename"})
           if (name != null && name.trim() != "") desk.value.reader.renameList(list.id, name.trim())
         }
         deleteListRun(e as CommandRunEvent) {
           var list = desk.value.list
           if (list == null) return
-          var ok = Dialog.confirm("Delete the list \"%(list.name)\"? Its members aren't unfollowed — only the list is removed.",
+          var ok = Dialog.confirm("Delete the list “%(list.name)”? You still follow the people in it.",
             {"title": "Delete List", "okLabel": "Delete"})
           if (!ok) return
           desk.value.back()
@@ -2201,7 +2188,7 @@ windows:
         attachClick(e as PressSample(of Button)) {
           var path = Dialog.openFile({"title": "Attach", "fileAccept": "image/*,video/*,audio/*", "okLabel": "Attach"})
           if (path == null || _desk == null) return
-          ChirpDesk.attempt("Attach") {
+          ChirpDesk.attempt("Attach File", "Couldn’t attach this file. Try again.") {
             var got = _desk.reader.attach(path)
             source.set(_desk.reader.mediaSource(got))
             media.set(got)
@@ -2215,7 +2202,7 @@ windows:
           var note = _note
           if (_desk == null || !canSend.value) return
           sending.set(true)
-          var sent = ChirpDesk.attempt("Send") {
+          var sent = ChirpDesk.attempt("Not Sent", "Couldn’t send this note. Check your relays and try again.") {
             var said = text.value.trim()
             if (note != null && _kind == "reply") {
               _desk.reader.reply(note.id, said)
@@ -2808,19 +2795,6 @@ windows:
           foreground: accent
           heightSizing: hug
           widthSizing: fill
-      - id: r_relayHint
-        type: Text
-        name: relayHint
-        width: 420
-        height: 30
-        tabIndex: 15
-        parent: r_relayFrame
-        props:
-          text: Relays carry your posts and messages. The list is published as NIP-65 (kind 10002) so peers know where to reach you.
-          font: default 12px
-          foreground: foreground@0.55
-          heightSizing: hug
-          widthSizing: fill
       - id: r_serverFrame
         type: Box
         name: serverFrame
@@ -2880,19 +2854,6 @@ windows:
           padding: "2 0"
           style: code
           widthSizing: fill
-      - id: r_serverHint
-        type: Text
-        name: serverHint
-        width: 420
-        height: 30
-        tabIndex: 20
-        parent: r_serverFrame
-        props:
-          text: Media you attach to a post is uploaded to these servers (BUD-02), addressed by its content hash.
-          font: default 12px
-          foreground: foreground@0.55
-          heightSizing: hug
-          widthSizing: fill
       - id: r_uploadFrame
         type: Box
         name: uploadFrame
@@ -2931,7 +2892,7 @@ windows:
         binds:
           visible: uploads.value.isEmpty
         props:
-          text: No uploads yet.
+          text: No uploads
           foreground: foreground@0.5
           heightSizing: hug
           widthSizing: fill
@@ -3047,7 +3008,7 @@ windows:
         tabIndex: 31
         parent: r_uploadFrame
         props:
-          text: "Every media upload from this desktop is logged here. Delete asks the hosting server to drop its copy — best-effort; other servers may keep theirs."
+          text: Other servers may keep a deleted file.
           font: default 12px
           foreground: foreground@0.55
           heightSizing: hug
@@ -3145,7 +3106,7 @@ windows:
         add_() {
           var url = Nostr.normalizeRelayUrl(typed.value)
           if (url == null) {
-            relayNote.set("Enter a wss:// relay URL.")
+            relayNote.set("Enter an address that starts with wss://.")
           } else if (relays.value.contains(url)) {
             relayNote.set("That relay is already listed.")
           } else {
@@ -3171,16 +3132,16 @@ windows:
           var list = relays.value
           if (ChirpDesk.attempt("Relays") { _desk.reader.saveRelays(list) }) {
             saved.set(list)
-            relayNote.set("Saved & published to the network (NIP-65).")
+            relayNote.set("Saved.")
           }
         }
 
         deleteUploadClick(e as PressSample(of Button), item as NostrUpload, index as Num) {
-          var ok = Dialog.confirm("Ask the Blossom server to delete this blob?\n\nThis only removes the copy on that server. Other servers and notes that link the hash may keep it alive.",
-            {"title": "Delete upload", "okLabel": "Delete"})
+          var ok = Dialog.confirm("Delete this file from the server? Other servers may keep a copy.",
+            {"title": "Delete Upload", "okLabel": "Delete"})
           if (!ok) return
-          if (ChirpDesk.attempt("Delete upload") { Nostr.deleteUpload(item.id) }) {
-            uploadNote.set("Deleted on server (best-effort).")
+          if (ChirpDesk.attempt("Delete Upload") { Nostr.deleteUpload(item.id) }) {
+            uploadNote.set("The server was asked to delete it.")
           }
           uploads.set(Nostr.uploads(true))
         }
@@ -4018,11 +3979,15 @@ modules:
         }
 
         // Do something that may fail, and say so when it does.
-        static attempt(title as String, fn as Fn()) as Bool {
+        static attempt(title as String, fn as Fn()) as Bool { attempt(title, "", fn) }
+
+        // The same, with words of our own for a failure that is not the file's fault.
+        static attempt(title as String, words as String, fn as Fn()) as Bool {
           var fiber = Fiber.new { fn.call() }
           fiber.try()
           if (fiber.error == null) return true
-          Dialog.alert(fiber.error.toString, {"title": title})
+          var why = fiber.error.toString
+          Dialog.alert(words == "" || why.startsWith("This file") ? why : words, {"title": title})
           return false
         }
       }
@@ -4348,10 +4313,10 @@ tests:
           compose.click("sendButton")
           form.select("tabs", "Me")
           form.click(First.call("myFeed", "moreButton"))
-          Fake.dialogs.answer("Publish a deletion request", false)
+          Fake.dialogs.answer("Delete this note?", false)
           form.run("deleteNote")
           Expect.value(form["myFeed.nothing"].visible).toEqual(false)
-          Fake.dialogs.answer("Publish a deletion request", true)
+          Fake.dialogs.answer("Delete this note?", true)
           form.run("deleteNote")
           Expect.value(form["myFeed.nothing"].visible).toEqual(true)
         }
@@ -4411,13 +4376,13 @@ tests:
           form.select("tabs", "Me")
           form.select("panes", "Lists")
           Expect.value(form["noLists"].visible).toEqual(true)
-          Fake.dialogs.answer("Name the list:", "Engineers")
+          Fake.dialogs.answer("Name:", "Engineers")
           form.click("newListButton")
           Expect.value(form["listRows[0].listName"].text).toEqual("Engineers")
           Expect.value(form["listRows[0].listCount"].text).toEqual("0 people")
           form.click("listRows[0].listRow")
           Expect.value(form["listHint"].visible).toEqual(true)
-          Fake.dialogs.answer("Name the list:", "Compilers")
+          Fake.dialogs.answer("Name:", "Compilers")
           form.run("renameList")
           Expect.value(form["crumbTitle"].text).toEqual("Compilers")
           Fake.dialogs.answer("Delete the list", true)
@@ -5211,7 +5176,7 @@ userControls:
         binds:
           text: note.value
         props:
-          text: Nothing here yet.
+          text: Nothing here
           foreground: foreground@0.6
           heightSizing: hug
           textAlign: center

@@ -277,7 +277,7 @@ export const REGISTRY_LARGE_THRESHOLD = 50 * 1024;
  *  otherwise pretty-printed JSON when the value parses as JSON, else raw. */
 export function registryValuePreview(raw: string): string {
   if (raw.length > REGISTRY_LARGE_THRESHOLD) {
-    return `(large value — ${raw.length.toLocaleString()} chars; click Edit to inspect)`;
+    return `(${raw.length.toLocaleString()} characters)`;
   }
   const parsed = tryParseJson(raw);
   return parsed !== undefined ? JSON.stringify(parsed, null, 2) : raw;

@@ -4,6 +4,7 @@
 // (the Dock, ⌘W) quits it through the app runtime, as its close box would.
 
 import { expect, spyOn, test } from "bun:test";
+import { drawnNotices } from "../../../../sdk/system/notify/internal/drawn.ts";
 import * as notifications from "../../../../sdk/system/notify.ts";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,7 +25,9 @@ import { appWindows, getProc } from "../../../../sdk/system/apps.ts";
 import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
 import { hostServicesOf } from "../../../../sdk/gui/internal/host-services.ts";
-import { Menu } from "../../../../sdk/gui/toolkit.ts";
+import { Button, Menu } from "../../../../sdk/gui/toolkit.ts";
+import type { WidgetNode } from "../../../../sdk/gui/widget-kernel.ts";
+import { install, packages, remove } from "../../../../sdk/system/packages.ts";
 import { openContextMenu } from "../../../../sdk/gui/menu.ts";
 import {
   setWindowCloseAction,
@@ -170,8 +173,13 @@ async function session(
     native,
     { engine: wasmYogaEngine, threaded: false },
     readAsset,
-    { appDataRoot: join(root, "support") },
-    options.bindings ?? (await appBindings(app)),
+    { appDataRoot: join(root, "support"), closed: { yore: [] } },
+    // As the Bun build gives them: with its native library.
+    (options.bindings ?? (await appBindings(app))).map(
+      (bind): SingleAppBinding =>
+        (host) =>
+          bind({ ...host, ffiLibrary: join(root, "libyore-skia.dylib") }),
+    ),
     observe,
   ).then(() => {
     returned = true;
@@ -194,6 +202,10 @@ async function session(
       await rm(root, { recursive: true, force: true });
     },
   };
+}
+
+function descendants(node: WidgetNode): WidgetNode[] {
+  return [node, ...node.childNodes.flatMap(descendants)];
 }
 
 /** Quits the app as the Dock's Close does, and waits for it to end. */
@@ -780,14 +792,14 @@ async function promptTitled(s: Awaited<ReturnType<typeof session>>, title: strin
   return sheet;
 }
 
-/** The Close Draft sheet the quit has up, once it shows. */
+/** The Save Draft sheet the quit has up, once it shows. */
 async function closeDraftPrompt(s: Awaited<ReturnType<typeof session>>, count: number) {
   await until(
-    () => s.recorded.windows.filter((w) => w.title === "Close Draft").length === count,
-    `Close Draft prompt ${String(count)}`,
+    () => s.recorded.windows.filter((w) => w.title === "Save Draft").length === count,
+    `Save Draft prompt ${String(count)}`,
   );
-  const sheet = s.recorded.windows.filter((w) => w.title === "Close Draft").at(-1);
-  if (!sheet || sheet.disposed) throw new Error("no Close Draft prompt");
+  const sheet = s.recorded.windows.filter((w) => w.title === "Save Draft").at(-1);
+  if (!sheet || sheet.disposed) throw new Error("no Save Draft prompt");
   s.recorded.focus(sheet);
   await Bun.sleep(100);
   return sheet;
@@ -804,8 +816,19 @@ function press(
   s.recorded.push(os, 6, values);
   s.recorded.push(os, 7, values);
 }
-const RETURN = [13, 40] as const;
+const TAB = [9, 43] as const;
+const SPACE = [32, 44] as const;
 const ESCAPE = [27, 41] as const;
+
+/** Presses the button that gives the work up. The keys start at the default,
+ *  the last one, which keeps it: Tab goes on to the first. */
+function pressDiscard(
+  s: Awaited<ReturnType<typeof session>>,
+  sheet: Awaited<ReturnType<typeof closeDraftPrompt>>,
+) {
+  press(s, sheet, ...TAB);
+  press(s, sheet, ...SPACE);
+}
 
 test.skipIf(!onMac)(
   "⌘Q with two edited Drafts asks each through the real prompt; Cancel on the second stops the quit",
@@ -814,15 +837,15 @@ test.skipIf(!onMac)(
     try {
       await twoEditedDrafts(s);
       const [first, second] = textWindows();
-      // ⌘Q. The first Draft's own prompt: Delete (Return, its default).
+      // ⌘Q. The first Draft's own prompt: Delete.
       s.recorded.push(null, 1);
-      press(s, await closeDraftPrompt(s, 1), ...RETURN);
+      pressDiscard(s, await closeDraftPrompt(s, 1));
       await until(() => first?.lifecycle === "disposed", "the first Draft to close");
       expect(s.trashed()).toHaveLength(1);
       // The second's: Cancel (Escape). The quit stops; the second stays.
       press(s, await closeDraftPrompt(s, 2), ...ESCAPE);
       await until(
-        () => s.recorded.windows.filter((w) => w.title === "Close Draft").every((w) => w.disposed),
+        () => s.recorded.windows.filter((w) => w.title === "Save Draft").every((w) => w.disposed),
         "the prompt to go",
       );
       await Bun.sleep(500);
@@ -832,7 +855,7 @@ test.skipIf(!onMac)(
 
       // Asked again and answered Delete: the app quits.
       s.recorded.push(null, 1);
-      press(s, await closeDraftPrompt(s, 3), ...RETURN);
+      pressDiscard(s, await closeDraftPrompt(s, 3));
       await until(() => s.returned(), "the app to quit");
       await s.running;
       expect(s.trashed()).toHaveLength(2);
@@ -855,7 +878,7 @@ test.skipIf(!onMac)(
       await until(() => s.recorded.terminateReplies.length === 1, "the answer");
       expect(s.recorded.terminateReplies).toEqual([false]);
       expect(windows.map((win) => win.lifecycle)).toEqual(["mounted", "mounted"]);
-      expect(s.recorded.windows.filter((w) => w.title === "Close Draft")).toHaveLength(1);
+      expect(s.recorded.windows.filter((w) => w.title === "Save Draft")).toHaveLength(1);
       expect(s.trashed()).toEqual([]);
       for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
       for (const win of textWindows()) setWindowCloseAction(win, () => {});
@@ -880,7 +903,7 @@ test.skipIf(!onMac)(
       const notices = spyOn(notifications, "notify");
       try {
         s.recorded.push(null, 1);
-        press(s, await closeDraftPrompt(s, 1), ...RETURN);
+        pressDiscard(s, await closeDraftPrompt(s, 1));
         await until(() => notices.mock.calls.length > 0, "the failure to be shown");
         expect(String(notices.mock.calls[0]?.[0])).toContain("Could not quit");
         expect(String(notices.mock.calls[0]?.[0])).toContain("No trash in this test");
@@ -929,9 +952,14 @@ test.skipIf(!onMac)(
 test.skipIf(!onMac)(
   "launched from a document that will not open, the packaged app opens as it does by itself",
   async () => {
+    const drawn = spyOn(drawnNotices, "show");
     const s = await session(undefined, "text", { launchWith: { "gone.txt": null } });
     try {
       await until(() => textWindows().length === 1, "Text's first window");
+      // The user is told, in that window: there was none when the file failed.
+      await until(() => drawn.mock.calls.length > 0, "the notice");
+      expect(drawn.mock.calls).toHaveLength(1);
+      expect(drawn.mock.calls[0]?.[0]).toContain("gone.txt” is not there");
       expect(textWindows()[0]?.label()).toBe("Draft");
       expect(s.drafts()).toHaveLength(1);
       for (const win of textWindows()) setWindowClosePrompt(win, () => Promise.resolve(true));
@@ -939,6 +967,7 @@ test.skipIf(!onMac)(
       await until(() => s.returned(), "the app to quit");
       await s.running;
     } finally {
+      drawn.mockRestore();
       await s.dispose();
     }
   },
@@ -988,12 +1017,12 @@ test.skipIf(!onMac)(
       expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
       // Quitting asks before losing the edits; Cancel keeps the window.
       s.recorded.push(null, 1);
-      press(s, await promptTitled(s, "Unsaved changes", 1), ...ESCAPE);
+      press(s, await promptTitled(s, "Unsaved Changes", 1), ...ESCAPE);
       await Bun.sleep(500);
       expect(s.returned()).toBe(false);
       expect(textWindows()).toHaveLength(1);
       s.recorded.push(null, 1);
-      press(s, await promptTitled(s, "Unsaved changes", 2), ...RETURN);
+      pressDiscard(s, await promptTitled(s, "Unsaved Changes", 2));
       await until(() => s.returned(), "the app to quit");
       await s.running;
       expect(await readFile(doc, "utf8")).toBe("THEIRS\n");
@@ -1030,6 +1059,82 @@ test.skipIf(!onMac)(
       await until(() => s.returned(), "the app to quit");
       await s.running;
     } finally {
+      await s.dispose();
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!onMac)(
+  "Settings' Packages installs a disc through Setup into real files, and removes it",
+  async () => {
+    const carried = await reachedBindings(
+      ["apps/settings-packages/manifest.ts", "apps/installer/manifest.ts"],
+      SERVICE_BINDINGS,
+    );
+    const s = await session(undefined, "settings-packages", {
+      trash: true,
+      // Thumbnails are drawn by the native library, which no test loads.
+      bindings: await loadBindings(
+        carried.filter(({ binding }) => !binding.endsWith("/thumbnails.ts")),
+      ),
+    });
+    const disc = new Uint8Array(
+      await readFile(resolve(repository, "test-fixtures/sample-disc.iso")),
+    );
+    const fetched = spyOn(globalThis, "fetch").mockImplementation(((url: string | URL) =>
+      Promise.resolve(
+        String(url).endsWith("/sample/1.iso")
+          ? new Response(disc, { headers: { "content-length": String(disc.length) } })
+          : new Response(null, { status: 404 }),
+      )) as typeof fetch);
+    try {
+      await until(
+        () => s.recorded.windows.some((window) => window.ops.includes("show")),
+        "the Packages window",
+      );
+      const sample = async () => (await packages()).find(({ id }) => id === "sample");
+      expect(await sample()).toMatchObject({ state: "missing" });
+
+      const installed = install("sample");
+      const press = async (label: string) => {
+        const button = () => {
+          const [setup] = appWindows("installer");
+          return setup
+            ? descendants(setup).find(
+                (each): each is Button =>
+                  each instanceof Button &&
+                  each.getText() === label &&
+                  each.isEnabled() &&
+                  each.measure().width > 0,
+              )
+            : undefined;
+        };
+        await until(() => button() !== undefined, `Setup's ${label}`);
+        const found = button();
+        const os = s.recorded.windows.find(
+          (each) => each.title.includes("Setup") && !each.disposed,
+        );
+        if (!found || !os) throw new Error("no Setup window");
+        const at = found.measure();
+        const point = { 2: at.left + at.width / 2, 3: at.top + at.height / 2, 8: 0 };
+        s.recorded.push(os, 2, point);
+        s.recorded.push(os, 3, { ...point, 4: 1 });
+        s.recorded.push(os, 4, { ...point, 4: 1 });
+        await Bun.sleep(50);
+      };
+      await press("Install");
+      await press("Finish");
+      expect(await installed).toBe(true);
+      expect(await sample()).toMatchObject({ state: "current", installedVersion: "1" });
+      expect((await listFiles("/Discs/Sample Disc")).length).toBeGreaterThan(0);
+
+      expect(await remove("sample")).toBe(true);
+      expect(await sample()).toMatchObject({ state: "missing" });
+      expect(s.trashed()).toEqual(["sample.iso"]);
+      await quit(s);
+    } finally {
+      fetched.mockRestore();
       await s.dispose();
     }
   },

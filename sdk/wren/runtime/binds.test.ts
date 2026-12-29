@@ -244,15 +244,15 @@ describe("a command's rows", () => {
 });
 
 describe("a UserControl's rows", () => {
-  /** A Badge: `caption` forwarded to its label, `scores` a list its code takes. */
-  const withBadge = (binds: Record<string, string>) => {
+  /** A Tally: `caption` forwarded to its label, `scores` a list its code takes. */
+  const withTally = (binds: Record<string, string>) => {
     const { project, id } = addUserControl(blankProject());
-    let unit = setFormProp(project.userControls[0].doc, "name", "Badge");
+    let unit = setFormProp(project.userControls[0].doc, "name", "Tally");
     unit = addControl(unit, "Text", { rect: { x: 0, y: 0 }, id: "c_text", name: "words" }).doc;
     unit = setFormProp(unit, "exposed", [{ name: "caption", control: "c_text", prop: "text" }]);
     unit = setCode(
       unit,
-      `class Badge is UserControl {
+      `class Tally is UserControl {
   scores { _scores }
   scores=(list as List(of Num) or Null) {
     _scores = list
@@ -268,9 +268,9 @@ describe("a UserControl's rows", () => {
       controls: [
         ...doc.controls,
         {
-          id: "c_badge",
-          type: "Badge",
-          name: "badge",
+          id: "c_tally",
+          type: "Tally",
+          name: "tally",
           x: 10,
           y: 80,
           width: 100,
@@ -291,7 +291,7 @@ describe("a UserControl's rows", () => {
   test("a forwarded and a code property each follow a formula; null gives back what it was", async () => {
     const run = await startRun(
       wireByName(
-        withBadge({
+        withTally({
           caption: 'count.value > 9 ? null : "%(count.value) left"',
           scores: "[count.value]",
         }),
@@ -299,7 +299,7 @@ describe("a UserControl's rows", () => {
     );
     const caption = async () => {
       run.vm.reset();
-      await run.vm.interpret("System.print(Windows.Window1.badge.caption)");
+      await run.vm.interpret("System.print(Windows.Window1.tally.caption)");
       return run.vm.output().trim();
     };
     try {
@@ -367,7 +367,7 @@ describe("a UserControl's rows", () => {
 
   test("where it is stays the form's: a bound Left is left out", async () => {
     const { formBindings } = await import("./prelude.ts");
-    const controls = withBadge({ left: "count.value", visible: "done.value" }).forms[0].doc
+    const controls = withTally({ left: "count.value", visible: "done.value" }).forms[0].doc
       .controls;
     expect(formBindings(controls).map((b) => b.key)).toEqual(["visible"]);
   });

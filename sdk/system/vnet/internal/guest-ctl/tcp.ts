@@ -23,6 +23,7 @@ export function serveCtlTcp(
   return registerService({
     port,
     label: "/Ctl desktop control",
+    service: "ctl",
     onConnection(conn: TcpConn) {
       handleCtlConnection(connSurface(conn), seams);
     },

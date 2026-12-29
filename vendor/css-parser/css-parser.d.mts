@@ -13,7 +13,10 @@ export interface PropertyMatch {
   error: Error | null;
   getTrace(node: CssNode): MatchTrace[] | null;
 }
-export function parse(source: string, options?: { context?: string }): unknown;
+export function parse(
+  source: string,
+  options?: { context?: string; parseCustomProperty?: boolean },
+): unknown;
 export function generate(node: CssNode): string;
 export function walk(node: CssNode, visit: (node: CssNode) => void): void;
 export function decodeIdentifier(value: string): string;

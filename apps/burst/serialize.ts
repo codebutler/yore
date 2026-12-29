@@ -17,6 +17,16 @@ export function serialize(doc: BurstDoc | null) {
  * are migrated forward by `migrate`.
  * @param {string} [body]
  */
+/** Whether `body` is a drawing, or a new file's nothing. */
+export function isBurstBody(body: string): boolean {
+  if (!body.trim()) return true;
+  try {
+    return isRawBurstDoc(JSON.parse(body));
+  } catch {
+    return false;
+  }
+}
+
 export function parse(body?: string | null) {
   if (!body || !body.trim()) return newDoc();
   let raw: unknown;

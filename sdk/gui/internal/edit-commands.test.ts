@@ -280,6 +280,58 @@ test("an Input with a selection offers cut and copy, and copies through the clip
   }
 });
 
+test("a password is not copied, and what it was is not brought back", async () => {
+  bindClipboard();
+  const input = new Input().type("password");
+  const { inputs, focus, enabled, dispose } = setup(input);
+  const press = (key: string, shift = false) =>
+    inputs.editing(input.id, {
+      input: {
+        type: "key",
+        key,
+        modifiers: { shift, ctrl: true, alt: false, meta: false },
+        platform: "other",
+      },
+    });
+  const offered = () =>
+    ["undo", "redo", "cut", "copy", "paste", "select-all"].filter((each) => enabled(each));
+  try {
+    focus(input);
+    inputs.editing(input.id, { input: { type: "text", text: "secret" } });
+    expect(offered()).toEqual(["paste", "select-all"]);
+    press("a");
+    expect(press("c").clipboard).toBeNull();
+    expect(press("x").clipboard).toBeNull();
+    expect(inputs.editing(input.id, { input: { type: "copy" } }).result).toEqual({
+      type: "string",
+      value: "",
+    });
+    press("z");
+    expect(input.getValue()).toBe("secret");
+    // Taken out by the program.
+    input.value("");
+    press("z");
+    press("z", true);
+    expect(input.getValue()).toBe("");
+    // The next question is one whose answer is shown.
+    inputs.editing(input.id, { input: { type: "text", text: "secret" } });
+    input.type("text").value("");
+    press("z");
+    expect(input.getValue()).toBe("");
+    inputs.editing(input.id, { input: { type: "text", text: "shown" } });
+    expect(enabled("undo")).toBe(true);
+    press("a");
+    expect(offered()).toContain("copy");
+    // Shown, and hidden again.
+    input.type("password");
+    expect(offered()).toEqual(["paste", "select-all"]);
+    await settle();
+    expect(clipboard.writes).toBe(0);
+  } finally {
+    dispose();
+  }
+});
+
 test("a read-only Input offers copy only", () => {
   bindClipboard();
   const input = new Input().value("hello").readOnly();
@@ -601,6 +653,10 @@ test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All
       'a natively edited field (the DOM\'s) offers Copy, Cut, Paste and Select All, but not Undo requires win.command("edit.select-all")',
     ).run();
     expect(selection).toEqual({ start: 0, end: 5 });
+    input.password();
+    expect([enabled("cut"), enabled("copy"), enabled("paste")]).toEqual([false, false, true]);
+    input.password(false);
+    expect(enabled("copy")).toBe(true);
     // An empty field has nothing to copy.
     input.value("");
     expect(enabled("copy")).toBe(false);

@@ -49,7 +49,7 @@ const bindExternalFiles: SingleAppBinding = (host) =>
     reportError(error) {
       console.error("[macos-app] could not read the dropped files", error);
       notify(
-        `Couldn’t read dropped files: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn’t read these files: ${error instanceof Error ? error.message : String(error)}`,
       );
     },
   });

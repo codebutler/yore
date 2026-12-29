@@ -28,12 +28,25 @@ disallows objects and base URL changes. Wren runs only on the publisher.
 
 ## Files opened as pages
 
-`file://` addresses are served by the gateway at `local.<zone>`. A page in the
-user's own site (the folder Spin edits and its published copy) has that address
-as its origin. Every other file has an origin of its own: it is answered with
+The gateway serves `file://` addresses at two hosts. The user's own site (the
+folder Spin edits and its published copy) is alone at `site.<zone>`: its pages
+share that origin, and a script in one reads the site and no other file. Every
+other file is at `local.<zone>` and has an origin of its own. It is answered with
 `LOCAL_PAGE_CSP`, a sandbox that allows scripts, forms, dialogs, new windows and
 downloads but not `allow-same-origin`. A PDF is the exception: an engine shows
 it in its own viewer or, as this build does, offers to save it.
+
+Surf asks for every file at `local.`. Each host sends a request for what belongs to
+the other there, so links, pictures, styles and scripts lead from one to the
+other, with the query as it was written. A page of the site shows a file outside of
+it and cannot read it. `site.` says nothing of that file; that it is there the page
+can tell, since it can show it.
+
+A Yore alias in the site leads to where the file is, so to `local.` when that is
+outside. On a disk of real files a symbolic link in the site is part of the site,
+as with other web servers.
+
+For a page at `local.`:
 
 - Its pictures, styles and scripts load, and its links open other local pages.
   A page it opens in a new window has its own rights, not this one's.
@@ -60,19 +73,36 @@ it in its own viewer or, as this build does, offers to save it.
   number, a key or a name of Yore's gets the start of the computer's key behind
   it, after a mark (`·`) that no announced name keeps. The first computer to
   announce a name keeps it until it has been gone for a day; another that wants it
-  gets the same ending. Names come from file sharing's signed announcements only.
+  gets the same ending. Names come only from computers that have proven their key in
+  file sharing's lobby ([peer proofs](../yorenet-peer-proof.md)); one that has not
+  is listed with the start of its key and leads nowhere.
 - **Sites:** the site lobby lists sites; its announcements are not signed. A site
-  has its computer's name there when file sharing's lobby has a signed announcement
-  of its key from a peer of the same id, and otherwise reads "Unverified" with the
-  start of its key, to which no name leads. A peer id is what the other side says,
-  so this is a label and no proof. Nothing is sent to a site because it is listed:
-  a page or a form goes to the key's own room, where the host signs for the key.
+  has its computer's name there when the peer of that id has proven the site's key
+  in file sharing's lobby, and otherwise reads "Unverified" with the start of its
+  key, to which no name leads. This is a label: nothing is sent to a site because
+  it is listed. A page or a form goes to the key's own room, to the peer there that
+  proves the key on its connection. When somebody there only says so, the page
+  tells the reader that the site's computer needs a newer Yore, or did not prove
+  that the site is its own.
 - **App links** (`/.yore/open/`): only for a page the tab goes to, never for what
   a page shows, frames or fetches (`isPageNavigation`). Engines send no
   `Sec-Fetch-*` to plain http addresses, so the gateway reads the other marks of a
-  navigation. A script that goes to the address looks the same as a press. Old
-  browsers in guests send no such mark, and their app links do nothing. A link
-  that holds another one (`#link=`) is refused.
+  navigation, and the page has to be one of the site itself. Old browsers in
+  guests send no such mark, and their app links do nothing. A link that holds
+  another one (`#link=`) is refused.
+- **Forms:** a form is signed as the user. Within a site it is sent; to another
+  site only after a question; from the Internet, or from a page that does not say
+  where it is, never (`mayPost`).
+- **Questions** (`askForSite`): a script that goes to an app link looks the same as
+  a press, so the user is always asked. The question names the site and the start
+  of its key, the app or the other site, and the whole address; one too long to be
+  shown is refused. Enter and Escape answer Cancel, and the button that agrees is
+  greyed until the question has been in front for a second (`agree` of
+  `messageDialog`, for any question the user's own act did not open). One question
+  is open at a time, and a site that was refused does not ask again for five
+  minutes.
+- **Errors** are plain text in the gateway's own words: the error of a page may be
+  another computer's (`PAGE_ERRORS`).
 
 ## Navigation and forms
 
@@ -107,7 +137,7 @@ Set `YORE_PROBE_PEERS=1` to run the same checks with an independent publisher
 browser. This mode uses real network probes and relay discovery, checks that the
 two identities differ and the reader has no local fixture, and verifies
 GET/HEAD/POST entries in the publisher's web request log. Gecko connects to the
-publisher’s HTTP gateway, which serves its own files through SELF. Both browser processes
+reader's own HTTP gateway, which asks the publisher over YoreNet. Both browser processes
 run on the test host; this does not exercise a connection across different NATs.
 
 The probe records computed styles and screenshots. The earlier
@@ -126,8 +156,15 @@ passed; the isolated test suite passed 6,528 tests with 31 skipped.
 
 A gateway takes forms (POST) and the reserved link and form addresses only from
 its own computer and that computer's guests: it looks sites up and signs what it
-sends on as its user. A neighbor's direct request for one gets 403, so a
-`yore://` link or a form in a neighbor's page needs the visitor's own gateway.
+sends on as its user. A neighbor's direct request for one gets 403.
+
+Surf therefore visits every YoreNet site through the visitor's own gateway,
+which fetches the page over YoreNet, takes its links and signs its forms as the
+visitor. A form sent from a page of the Internet, or with no Origin, is refused.
+
+`scripts/e2e/surf-local-pages-probe.mjs BASE OUT_DIR` checks both kinds of page in
+one browser with the shipped disc: what each shows and is refused, links,
+forms at a local address and at a YoreNet one, saves, and a PDF.
 
 ## HTTP addresses and the socket bridge
 
@@ -158,7 +195,7 @@ YORE_PROBE_PEERS=1 node scripts/e2e/surf-ipv6-probe.mjs \
 
 The second command publishes from an independent browser profile and confirms
 the reader has no local fixture. By default both modes skip connectivity preflight with
-`mocknet=1`; the peer mode still uses actual relay discovery, WebRTC and virtual
+`mocknet=1`; the peer mode starts a relay on this computer and uses real WebRTC and virtual
 TCP. Set `YORE_PROBE_PREFLIGHT=1` to exercise the ordinary connectivity probes
 and assert that probe-room cleanup finishes before application rooms join. No HTTP response is mocked. This is not a cross-NAT test. The optional
 `GECKO_PROBE_ISO_URL` serves the exact hash-verified candidate from a local URL.

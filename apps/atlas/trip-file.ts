@@ -290,9 +290,7 @@ export function decodeTrip(
   if (keys.length === 0) return emptyTrip(defaults.settings, defaults.map);
   if (value.format !== TRIP_FORMAT) throw new TripFormatError("This file is not an Atlas trip.");
   if (finite(value.version) && value.version > TRIP_VERSION) {
-    throw new TripFormatError(
-      `This trip was saved by a newer Atlas (version ${String(value.version)}).`,
-    );
+    throw new TripFormatError("This trip needs a newer Atlas.");
   }
   const base = emptyTrip(defaults.settings, defaults.map);
   const pins: TripPin[] = [];

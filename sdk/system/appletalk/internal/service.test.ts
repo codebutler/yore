@@ -391,9 +391,7 @@ test("Macs connected: warned with the reason, given a grace period, and the user
   h.sessions([mac(1, 123, 1000), mac(2, 43, 2000)]); // the server's own list wins
   await h.setSharing({ on: false });
   expect(h.stops).toEqual([[1, "File Sharing is off."]]);
-  expect(h.notices).toEqual([
-    "2 Macs are connected to “Loft” and being disconnected. File Sharing is off.",
-  ]);
+  expect(h.notices).toEqual(["2 Macs are being disconnected from “Loft”. File Sharing is off."]);
   expect(h.state).toMatchObject({ state: "off", macs: [] });
 }, 15_000);
 
@@ -405,7 +403,7 @@ test("a rename tells the Macs the new name", async () => {
   await h.setSharing({ name: "Studio" });
   expect(h.stops).toEqual([[1, "This computer is now named “Studio”."]]);
   expect(h.notices).toEqual([
-    "1 Mac is connected to “Loft” and being disconnected. This computer is now named “Studio”.",
+    "1 Mac is being disconnected from “Loft”. This computer is now named “Studio”.",
   ]);
   expect(h.state).toMatchObject({ state: "serving", serverName: "Studio" });
 }, 15_000);
@@ -417,9 +415,17 @@ test("the network off with Macs connected: stopped at once (nothing would reach 
   h.sessions([mac(1, 123, 1000)]);
   await h.setLan({ enabled: false, guests: 1 });
   expect(h.stops).toEqual(["at once"]);
-  expect(h.notices).toEqual([
-    "1 Mac is connected to “Loft” and was disconnected. The virtual network is off.",
-  ]);
+  expect(h.notices).toEqual(["1 Mac was disconnected from “Loft”. The virtual network is off."]);
+});
+
+test("the last Mac switched off by its user: no notice", async () => {
+  const h = harness();
+  h.service.start();
+  await h.setLan({ enabled: true, guests: 1 });
+  h.sessions([mac(1, 123, 1000)]);
+  await h.setLan({ enabled: true, guests: 0 });
+  expect(h.stops).toEqual(["at once"]);
+  expect(h.notices).toEqual([]);
 });
 
 /** A client role that records what it hears. */

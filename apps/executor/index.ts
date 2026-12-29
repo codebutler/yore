@@ -24,9 +24,12 @@ import { signal } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type * as VfsModule from "../../sdk/system/files.ts";
 import { writeImportedRecord } from "../../sdk/system/files/import.ts";
+import { BUNDLED_APPS, type BundledApp } from "./bundled.ts";
 import type { HubApp } from "./hub-view.ts";
 import { buildExecutorView } from "./view.ts";
 import { createExecutorDriver, type ExecutorInstance } from "./executor-window.ts";
+import type { MacRecord } from "./mac-volume-backing.ts";
+import { createMacGate, type MacGate, type MacStart } from "./may-start.ts";
 import {
   executorDecorations,
   setExecutorDecorations,
@@ -60,9 +63,7 @@ import { readLocalStorageResult, writeLocalStorage } from "../../sdk/system/pref
 // ticket); the file is still delivered live via the mirror, so the user
 // opens it from the Browser.
 
-function isDiskImage(entry: { origName?: string; name?: string }): boolean {
-  return /\.(img|dsk|hfv)$/i.test(entry.origName || entry.name || "");
-}
+const isDiskImage = (name: string): boolean => /\.(img|dsk|hfv)$/i.test(name);
 
 interface PlaceResult {
   /** false = the user cancelled the move/copy prompt (don't boot). */
@@ -105,7 +106,7 @@ async function bringFileToMac(
   const path = entry.path;
 
   const vfs = await import("../../sdk/system/files.ts");
-  const diskImage = isDiskImage(entry);
+  const diskImage = isDiskImage(entry.origName || entry.name || "");
   const inside = path === macDir() || path.startsWith(macDir() + "/");
 
   let dst = path;
@@ -116,10 +117,11 @@ async function bringFileToMac(
     // Screen modal on purpose: this runs on an open-file intent that can come
     // from Filer or the desktop, before Executor has a window of its own.
     const ok = await confirmDialog(
-      movable
-        ? `Move “${displayName}” into the Mac and open it there?`
-        : `Copy “${displayName}” into the Mac and open it there?`,
-      { title: "Executor", okLabel: movable ? "Move" : "Copy", cancelLabel: "Cancel" },
+      `${movable ? "Move" : "Copy"} “${displayName}” to the Mac disk to open it? ` +
+        (diskImage
+          ? "Its programs can change everything on the Mac disk."
+          : "Mac programs can change it there."),
+      { title: "Open on the Mac", okLabel: movable ? "Move" : "Copy", cancelLabel: "Cancel" },
     );
     if (!ok) return { placed: false, startupApp: null };
 
@@ -183,10 +185,13 @@ async function switchDecorations(
   if (mode === current) return mode;
   if (opts?.hasRunningEngine) {
     // Raised from the hub window's Settings — a sheet on that window.
-    const ok = await confirmDialog(
-      "Switching the window mode restarts the Mac. Unsaved work in Mac programs will be lost. Restart now?",
-      { parent: opts.from ?? null, title: "Executor", okLabel: "Restart", cancelLabel: "Cancel" },
-    );
+    const ok = await confirmDialog("Restart the Mac? Unsaved work in Mac programs will be lost.", {
+      parent: opts.from ?? null,
+      title: "Restart Mac",
+      okLabel: "Restart",
+      cancelLabel: "Cancel",
+      defaultButton: "cancel",
+    });
     if (!ok) return current;
   }
   setExecutorDecorations(mode);
@@ -251,25 +256,31 @@ const FRAMED_KEY = "framed";
 function createManager() {
   interface Instance {
     driver: ExecutorInstance;
+    /** What it was started with: BROWSER_KEY, or the program's file. */
+    program: string;
   }
   // Read live — Settings can flip the mode while the hub is open with no
   // engine running; a create()-time capture would ignore that until relaunch.
   const isFrameless = (): boolean => executorDecorations() === "frameless";
-  // Keyed by launch id: BROWSER_KEY for the fileless Browser instance, the
-  // app's VFS path for a Filer launch (so relaunching focuses the running one
-  // instead of spawning a duplicate), FRAMED_KEY for the lone framed Mac.
+  // Keyed by whose System Folder it uses (two Macs never share one):
+  // BROWSER_KEY for the Browser, a MacStart's profile for a program, and
+  // FRAMED_KEY for the lone framed Mac.
   const instances = new Map<string, Instance>();
 
-  const idbfsDirFor = (key: string): string =>
-    key === BROWSER_KEY || key === FRAMED_KEY
-      ? "/home/web_user/.executor"
-      : "/home/web_user/.executor-" + instanceToken(key);
+  // Where an engine keeps its System Folder and preferences. No Mac starts
+  // from what another program, or the same with less access, left there.
+  const idbfsDirFor = ({ profile }: MacStart): string =>
+    "/home/web_user/.executor" + (profile ? `-${profile}` : "");
+
+  // Engines that are off, still storing what they wrote.
+  const ending = new Set<Promise<void>>();
 
   function onInstanceExit(key: string): void {
     const inst = instances.get(key);
     if (!inst) return;
     instances.delete(key);
-    void inst.driver.teardown();
+    const ended = inst.driver.teardown().finally(() => ending.delete(ended));
+    ending.add(ended);
     // Last engine out: maybeQuit (not killApp) so an open hub window keeps
     // Executor alive (keepsRunning sees the hub) — the app only fully quits
     // when nothing, hub included, is left.
@@ -282,31 +293,64 @@ function createManager() {
   // second app, the same #638 in-guest limit) or cold-boots it with
   // `startupApp`. Mode is read live (`isFrameless`) so a Settings flip with
   // no engine running takes effect.
-  function launch(key: string, startupApp: string | null, appLabel: string, appIcon: string): void {
-    if (!isFrameless()) {
-      const running = instances.get(FRAMED_KEY);
-      if (running) running.driver.raise();
-      else void mountFramedInstance(startupApp);
+  // A program that did not come with Yore is asked about first (may-start.ts);
+  // null is the Browser.
+  async function launch(
+    key: string,
+    program: string | null,
+    appLabel: string,
+    appIcon: string,
+  ): Promise<void> {
+    if (raise(key)) return;
+    await Promise.all(ending);
+    const gate = await macGate();
+    let start: MacStart | null;
+    try {
+      start = program ? await gate.mayStart(program) : gate.browser();
+    } catch (error) {
+      await alertDialog(error instanceof Error ? error.message : String(error), {
+        title: "Executor",
+      });
       return;
     }
-    const existing = instances.get(key);
-    if (existing) {
-      existing.driver.raise();
+    if (start) await run(key, start, appLabel, appIcon);
+  }
+
+  /** Brings a running Mac to the front, by its key or what it was started with. */
+  function raise(key: string): boolean {
+    const running = isFrameless()
+      ? (instances.get(key) ?? [...instances.values()].find(({ program }) => program === key))
+      : instances.get(FRAMED_KEY);
+    running?.driver.raise();
+    return running !== undefined;
+  }
+
+  async function run(
+    program: string,
+    start: MacStart,
+    appLabel: string,
+    appIcon: string,
+  ): Promise<void> {
+    const key = start.profile ?? program;
+    // Started meanwhile by a second double-click.
+    if (raise(key)) return;
+    if (!isFrameless()) {
+      await mountFramedInstance(program, start);
       return;
     }
     const driver = createExecutorDriver(null, {
       onGuestExit: () => {
         onInstanceExit(key);
       },
-      startupApp: () => startupApp,
-      appBpp: () => bundledAppBpp(startupApp),
+      start,
+      appBpp: () => bundledAppBpp(start.path),
       instanceKey: key,
       group: "executor-" + instanceToken(key),
       appLabel,
       appIcon,
-      idbfsDir: idbfsDirFor(key),
+      idbfsDir: idbfsDirFor(start),
     });
-    instances.set(key, { driver });
+    instances.set(key, { driver, program });
     void driver.boot().catch((err: unknown) => {
       console.error("[executor] boot failed:", err);
       onInstanceExit(key);
@@ -316,7 +360,7 @@ function createManager() {
   // Framed: mount the single 640×480 Mac-screen window and boot the engine
   // into its canvas body (host != null → the driver renders framed, not
   // rootless). One instance; closing the window or a guest quit tears it down.
-  async function mountFramedInstance(startupApp: string | null): Promise<void> {
+  async function mountFramedInstance(program: string, start: MacStart): Promise<void> {
     let driver: ExecutorInstance | null = null;
     const readDriver = () => driver;
     const { win } = await mountToolkitWindow(
@@ -337,19 +381,19 @@ function createManager() {
           onGuestExit: () => {
             onInstanceExit(FRAMED_KEY);
           },
-          startupApp: () => startupApp,
+          start,
           instanceKey: FRAMED_KEY,
           group: "executor-framed",
           appLabel: "Executor",
           appIcon: BROWSER_ICON,
-          idbfsDir: idbfsDirFor(FRAMED_KEY),
+          idbfsDir: idbfsDirFor(start),
         });
         return null;
       },
     );
     const readyDriver = readDriver();
     if (!readyDriver) return;
-    instances.set(FRAMED_KEY, { driver: readyDriver });
+    instances.set(FRAMED_KEY, { driver: readyDriver, program });
     win.onUnload(() => {
       onInstanceExit(FRAMED_KEY);
     });
@@ -367,63 +411,6 @@ function createManager() {
   let hubWin: Promise<{ win: Window }> | null = null;
 
   type VfsMod = typeof VfsModule;
-
-  // Seed the bundled classic Mac apps (vendor/executor/apps/*.bin) into the
-  // Mac folder ONE TIME each, so the hub's Applications tab offers real
-  // apps next to the Browser out of the box. One-shot by per-app localStorage
-  // flag: deleting an app deletes it — that seed never resurrects. Adding a
-  // new bundled app just needs a new row here (and its own seed key) so
-  // existing installs still pick it up once.
-  //
-  //   TeachText — Apple's System 6 editor (from vendor/minivmac/System-6.0.8.dsk)
-  //   Flynn     — Telnet/Finger client (https://github.com/ecliptik/flynn);
-  //               the showcase for Executor's MacTCP `.IPP` veneer (#711)
-  //   MacPaint  — Bill Atkinson's bitmap editor (CHM / Gryphel 1.3 rebuild)
-  //   Geomys    — Gopher browser (https://github.com/ecliptik/geomys); another
-  //               MacTCP showcase next to Flynn
-  // `bpp` is a per-app boot override consulted when the Screen depth pref is
-  // "auto": MacPaint is a B&W screen-smasher that needs the screen-backed
-  // 1-bit path (#792) rather than the color default.
-  type BundledApp = {
-    name: string;
-    bin: string;
-    seedKey: string;
-    bpp?: "1" | "32";
-    previousSeedKeys?: string[];
-    upgradeFromRsrcSha256?: string[];
-  };
-  const BUNDLED_APPS: BundledApp[] = [
-    {
-      name: "TeachText",
-      bin: "TeachText.bin",
-      // Legacy key from the TeachText-only seed — keep reading it so installs
-      // that already got TeachText don't get a second copy under a new key.
-      seedKey: "yore.executor.defaultAppsSeeded",
-    },
-    { name: "Flynn", bin: "Flynn.bin", seedKey: "yore.executor.seed.Flynn" },
-    {
-      name: "MacPaint",
-      bin: "MacPaint.bin",
-      seedKey: "yore.executor.seed.MacPaint",
-      bpp: "1",
-    },
-    { name: "Geomys", bin: "Geomys.bin", seedKey: "yore.executor.seed.Geomys" },
-    // Wallops — IRC client (https://jcs.org/wallops); MacTCP IRC showcase.
-    // ISC. The Yore package defaults to the Buzz gateway instead of Libera.
-    // Upgrade the exact prior seed in place, but preserve a deletion or a
-    // user-supplied app with the same name. This is package migration metadata,
-    // not an engine/host runtime carve-out.
-    {
-      name: "Wallops",
-      bin: "Wallops.bin",
-      seedKey: "yore.executor.seed.WallopsOriginalCode",
-      previousSeedKeys: ["yore.executor.seed.WallopsBuzz", "yore.executor.seed.Wallops"],
-      upgradeFromRsrcSha256: [
-        "d19d505441df55818c7450d233d438e0e42b9be3d067916b4cf5ab1ae7d9612c",
-        "a7332c039677e14ea756e390cef9db84a54ea916ede32ddef65f64e2215903f3",
-      ],
-    },
-  ];
 
   /** The manifest's screen-depth override for the app being launched (by its
    *  seeded name), or null when the app declares none. */
@@ -443,6 +430,22 @@ function createManager() {
     if (!plan) throw new Error("not MacBinary");
     return plan.record;
   }
+
+  let gate: Promise<MacGate> | null = null;
+  const macGate = (): Promise<MacGate> =>
+    (gate ??= import("../../sdk/system/files.ts").then((vfs) =>
+      createMacGate(
+        vfs,
+        { disk: macDir, data: executorDataDir, home: () => vfs.folder("home") },
+        () =>
+          Promise.all(
+            BUNDLED_APPS.map(async (app) => {
+              const { blob, forks } = (await bundledRecord(app)) as MacRecord & { blob?: Blob };
+              return [blob ?? "", forks?.rsrc ?? ""];
+            }),
+          ),
+      ),
+    ));
 
   async function blobSha256(blob: Blob): Promise<string> {
     const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
@@ -562,7 +565,7 @@ function createManager() {
         buildExecutorHubView(window, {
           apps,
           onLaunch: (a) => {
-            launch(a.key, a.startupApp, a.name, a.icon);
+            void launch(a.key, a.startupApp, a.name, a.icon);
           },
           onGet: (a) => {
             const bundled = BUNDLED_APPS.find(
@@ -615,31 +618,26 @@ function createManager() {
     });
   }
 
-  async function openFileImpl(entry: object): Promise<void> {
+  async function openFileImpl(opened: object): Promise<void> {
     // Run-from-anywhere (#660): a classic APPLICATION living OUTSIDE the Mac
-    // folder runs IN PLACE. The guest sees the WHOLE Yore VFS at /yore (one root
-    // mount — see executor-window.ts), so any path is directly launchable; no
-    // extra mount, no forced copy/move into the Mac disk. (Documents + disk
-    // images still take the organize-into-Mac path below, and "Move to Mac"
-    // stays available as an explicit choice.)
-    const e = entry as { path?: string; name?: string };
-    const path = e.path;
+    // folder is not moved into it. (Documents + disk images still take the
+    // organize-into-Mac path below.)
+    const entry = opened as { path?: string; name?: string; origName?: string };
+    const { path } = entry;
     const inside = !path || path === macDir() || path.startsWith(macDir() + "/");
     if (path && !inside) {
       const vfs = await import("../../sdk/system/files.ts");
       const rec = await vfs.stat(path).catch(() => null);
       if (rec && (rec as { macType?: string }).macType === "APPL") {
         const appIcon = await iconForApp(path);
-        // The instance key is the source path (dedup); startupApp is the VFS
-        // path (the driver translates it onto the /yore root mount).
-        launch(path, path, appNameFromPath(path), appIcon);
+        await launch(path, path, appNameFromPath(path), appIcon);
         return;
       }
     }
 
     let result: PlaceResult;
     try {
-      result = await bringFileToMac(entry as Parameters<typeof bringFileToMac>[0]);
+      result = await bringFileToMac(entry);
     } catch (err) {
       console.warn("[executor] openFile move failed:", err);
       // Same as the placement confirm above — no Executor window to sheet onto.
@@ -652,10 +650,15 @@ function createManager() {
       // A classic application → its own instance (dedup by path), labelled +
       // iconned with the app's own name/icon.
       const appIcon = await iconForApp(result.startupApp);
-      launch(result.startupApp, result.startupApp, appNameFromPath(result.startupApp), appIcon);
+      await launch(
+        result.startupApp,
+        result.startupApp,
+        appNameFromPath(result.startupApp),
+        appIcon,
+      );
     } else {
       // A document / disk image → the Browser (opened from there for now).
-      launch(BROWSER_KEY, null, "Browser", BROWSER_ICON);
+      await launch(BROWSER_KEY, null, "Browser", BROWSER_ICON);
     }
   }
 

@@ -3,6 +3,7 @@ import { prefersReducedMotion, textCaretStyle, onTextCaretStyleChange } from "..
 import { textCaretRect, textCaretCharacter } from "../text-caret.ts";
 import { caretDebug } from "../caret-debug.ts";
 import { prepareCopiedText, preparePastedText } from "../../clipboard.ts";
+import { TAB_SIZE } from "../../../std/tabs.ts";
 import type { EditorChrome } from "../editor-chrome-contract.ts";
 import { editorClipboardChord, editorKey, editorTypesText } from "../editor-key.ts";
 import { EditorInputPending, EditorInputQueue } from "../editor-input-queue.ts";
@@ -48,6 +49,7 @@ import {
   textareaWindowEdit,
 } from "./textarea-edit.ts";
 import type { TextareaWindow } from "./textarea-edit.ts";
+import { focusOnRightPress } from "./right-press-focus.ts";
 import type { DesktopKeySample, DesktopPointerSample } from "../../desktop-input-routing.ts";
 
 type EditorKeyObservation = Pick<
@@ -264,7 +266,7 @@ export class CodeEditorSurface {
       minWidth: "100%",
       boxSizing: "border-box",
       padding: `${String(EDITOR.contentInsetY)}px ${String(EDITOR.contentInsetX)}px`,
-      tabSize: "4",
+      tabSize: String(TAB_SIZE),
       cursor: "text",
       userSelect: "none",
     });
@@ -470,9 +472,18 @@ export class CodeEditorSurface {
       },
       options,
     );
+    focusOnRightPress(this.#frame, this.#input, this.#abort.signal);
     this.#text.addEventListener(
       "pointerdown",
       (event) => {
+        if (event.button === 2)
+          this.#apply({
+            type: "pointer",
+            phase: "context",
+            offset: this.#hit(event.clientX, event.clientY),
+            extend: false,
+            add: false,
+          });
         if (event.button !== 0) return;
         this.#pointerEpoch++;
         event.preventDefault();

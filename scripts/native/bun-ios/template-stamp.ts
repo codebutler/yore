@@ -43,6 +43,7 @@ export const MACOS_ONLY_MODULES: readonly string[] = [
   "src/bin",
   "src/macos",
   "src/probes",
+  "src/webgl",
   "src/webgl.rs",
 ];
 

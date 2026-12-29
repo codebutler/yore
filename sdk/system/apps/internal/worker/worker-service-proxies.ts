@@ -45,6 +45,7 @@ import type {
   WorkerDocumentCallback,
   WorkerDocumentCfg,
   WorkerMailPeer,
+  WorkerPeerStanding,
   WorkerPublicIdentity,
   WorkerRemoteDesktopState,
   WorkerScreensaverState,
@@ -110,7 +111,8 @@ import {
 import { setPackagesWorkerTransport } from "../../../packages/internal/transport.ts";
 import { CancelError } from "../../../packages/cancel.ts";
 import { setSyncWorkerTransport } from "../../../sync/internal/transport.ts";
-import { getSyncStatus } from "../../../sync/internal/status.ts";
+import { statusProp } from "../../../sync/internal/status.ts";
+import { propertyAt } from "../../../../std/record.ts";
 import { setTrayWorkerTransport } from "../../../tray/internal/transport.ts";
 import type { TrayClickSample, TrayContextSample } from "../../../tray/internal/model.ts";
 import { setIdentityWorkerTransport } from "../../../identity/internal/transport.ts";
@@ -142,6 +144,7 @@ import {
 } from "../../../web/internal/transport.ts";
 import { saverOptedOut } from "../../../environment/internal/boot-flags.ts";
 import type { PackageInfo } from "../../../packages.ts";
+import type { RemovalQuestion } from "../../../packages/internal/removal.ts";
 import type { SyncDevice, SyncShare } from "../../../sync.ts";
 import type { NostrAccount } from "../../../nostr.ts";
 import type { NetFsIdentity } from "../../../neighbors/identity.ts";
@@ -163,6 +166,7 @@ export interface WorkerServiceProxyController {
   updateIdentity(identity: WorkerPublicIdentity | null): void;
   updateMailPeers(peers: readonly WorkerMailPeer[]): void;
   handleRoomEvent(roomId: number, event: "join" | "leave", peerId: string): void;
+  handleRoomProof(roomId: number, peerId: string, proof: WorkerPeerStanding): void;
   handleRoomMessage(
     roomId: number,
     channel: string,
@@ -257,6 +261,7 @@ export function installWorkerServiceProxies(options: {
       readImage: () => call<Uint8Array | null>("clipboard", "readImage", []),
       writeImage: (png) => call<boolean>("clipboard", "writeImage", [png]),
       readData: () => call<ClipboardData | null>("clipboard", "readData", []),
+      holdsSecret: () => call<boolean>("clipboard", "holdsSecret", []),
       writeData: (data) => call<boolean>("clipboard", "writeData", [data]),
     }),
   );
@@ -270,7 +275,7 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     bindPdfExportHost({
       text: (text) => call<Blob>("pdfExport", "text", [text]),
-      sheet: (sheet, opts) => call<Blob>("pdfExport", "sheet", [sheet, opts ?? {}]),
+      sheet: (sheet) => call<Blob>("pdfExport", "sheet", [sheet]),
       imageSources: (sources) => call<Blob>("pdfExport", "imageSources", [[...sources]]),
     }),
   );
@@ -307,6 +312,8 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setUrlsWorkerTransport({
       dispatchUrl: (raw) => call<boolean>("urls", "dispatchUrl", [raw]),
+      openWebUrl: (raw) => call<boolean>("urls", "openWebUrl", [raw]),
+      openLinkUrl: (href) => call<boolean>("urls", "openLinkUrl", [href]),
     }),
   );
   cleanups.push(
@@ -327,9 +334,12 @@ export function installWorkerServiceProxies(options: {
       noteScriptEdited: async (fileId, from, to, libraries) => {
         await call("droplets", "noteScriptEdited", [fileId, from, to, libraries]);
       },
-      noteAppMade: async (id, project, libraries) => {
-        await call("droplets", "noteAppMade", [id, project, libraries]);
+      noteAppMade: async (id, project, libraries, from) => {
+        await call("droplets", "noteAppMade", [id, project, libraries, from]);
       },
+      // Not known is not written here: the user is asked.
+      wasWrittenHere: (source) =>
+        call<boolean>("droplets", "wasWrittenHere", [source]).catch(() => false),
     }),
   );
 
@@ -649,10 +659,12 @@ export function installWorkerServiceProxies(options: {
   let screensaverState: {
     timeoutSec: number | null;
     enabled: Record<string, boolean>;
+    locks: boolean;
     active: boolean;
   } = {
     timeoutSec: environment.screensaver.config.timeoutSec,
     enabled: { ...environment.screensaver.config.enabled },
+    locks: environment.screensaver.config.locks,
     active: environment.screensaver.active,
   };
   cleanups.push(
@@ -660,9 +672,11 @@ export function installWorkerServiceProxies(options: {
       getConfig: (): SaverConfig => ({
         timeoutSec: screensaverState.timeoutSec,
         enabled: { ...screensaverState.enabled },
+        locks: screensaverState.locks,
       }),
       setConfig: (partial) => {
         if (partial.timeoutSec !== undefined) screensaverState.timeoutSec = partial.timeoutSec;
+        if (partial.locks !== undefined) screensaverState.locks = partial.locks;
         if (partial.enabled) {
           for (const [id, on] of Object.entries(partial.enabled)) screensaverState.enabled[id] = on;
         }
@@ -681,6 +695,7 @@ export function installWorkerServiceProxies(options: {
         if (screensaverState.active || saverOptedOut()) return;
         void call("screensaver", "lock", []).catch(() => undefined);
       },
+      allowSaver: (id, ask) => call<boolean>("screensaver", "allow", [id, ask]),
     }),
   );
 
@@ -700,7 +715,7 @@ export function installWorkerServiceProxies(options: {
     setPackagesWorkerTransport({
       packages: () => call<PackageInfo[]>("packages", "list", []),
       install: (id) => call<boolean>("packages", "install", [id]),
-      remove: (id) => call<boolean>("packages", "remove", [id]),
+      remove: (id, told) => call<boolean | RemovalQuestion>("packages", "remove", [id, told]),
       ensureDisc: async (id) =>
         checkPackageCancel(await call("packages", "ensureDisc", [id])) as string,
       ensurePackage: async (id) =>
@@ -730,6 +745,8 @@ export function installWorkerServiceProxies(options: {
         call<string>("sync", "invite", opts?.readOnly ? [id, { readOnly: true }] : [id]),
       leaveShare: (id) => callVoid("sync", "leaveShare", [id]),
       setSharePaused: (id, paused) => callVoid("sync", "setSharePaused", [id, paused]),
+      answer: (id, question, answer) => callVoid("sync", "answer", [id, question, answer]),
+      moveShare: (id, folder) => callVoid("sync", "moveShare", [id, folder]),
       setShareOfflineRelay: (id, enabled) =>
         callVoid("sync", "setShareOfflineRelay", [id, enabled]),
       devices: () => call<SyncDevice[]>("sync", "devices", []),
@@ -739,7 +756,7 @@ export function installWorkerServiceProxies(options: {
           roomId,
           opts?.localRoot ? { localRoot: opts.localRoot } : {},
         ]),
-      pathState: (path) => getSyncStatus(path),
+      pathState: (path) => propertyAt(statusProp.get().pathStates, path) ?? "idle",
     }),
   );
 
@@ -858,11 +875,13 @@ export function installWorkerServiceProxies(options: {
   cleanups.push(
     setAppleTalkWorkerTransport({
       confirmMacWritesStop: (action) => call<boolean>("appletalk", "confirmWritesStop", [action]),
+      storeMacWrites: () => callVoid("appletalk", "storeWrites", []),
     }),
   );
   cleanups.push(
     setSmbWorkerTransport({
       confirmSmbWritesStop: (action) => call<boolean>("smb", "confirmWritesStop", [action]),
+      storeSmbWrites: () => callVoid("smb", "storeWrites", []),
     }),
   );
 
@@ -892,7 +911,6 @@ export function installWorkerServiceProxies(options: {
       getIdentity: () => call<NetFsIdentity>("neighbors", "getIdentity", []),
       setHostname: (name) => call<NetFsIdentity>("neighbors", "setHostname", [name]),
       getSharedPaths: () => call<string[]>("neighbors", "getSharedPaths", []),
-      setSharedPaths: (paths) => call<string[]>("neighbors", "setSharedPaths", [paths]),
       getSharingEnabled: () => call<boolean>("neighbors", "getSharingEnabled", []),
       setSharingEnabled: (enabled) => call<boolean>("neighbors", "setSharingEnabled", [enabled]),
       mountVolume: (path, opts) =>
@@ -916,7 +934,7 @@ export function installWorkerServiceProxies(options: {
       setComputerName: (name) => call<"saved" | "empty">("sharing", "setComputerName", [name]),
       setFileSharing: (on) => callVoid("sharing", "setFileSharing", [on]),
       shareFolder: (path) =>
-        call<"added" | "reserved" | "duplicate">("sharing", "shareFolder", [path]),
+        call<"added" | "reserved" | "duplicate" | "unshared">("sharing", "shareFolder", [path]),
       unshareFolder: (path) => callVoid("sharing", "unshareFolder", [path]),
       setWebServing: (on) => callVoid("sharing", "setWebServing", [on]),
       setShellServing: (on) => callVoid("sharing", "setShellServing", [on]),
@@ -1007,6 +1025,7 @@ export function installWorkerServiceProxies(options: {
     setWebStorageWorkerTransport({
       kvGet: (key) => call("webStorage", "kvGet", [key]),
       kvSet: (key, value) => callVoid("webStorage", "kvSet", [key, value]),
+      kvKeep: (writes) => callVoid("webStorage", "kvKeep", [writes]),
       kvDelete: (key) => callVoid("webStorage", "kvDelete", [key]),
       kvClear: () => callVoid("webStorage", "kvClear", []),
       kvSnapshot: () => call<Record<string, unknown>>("webStorage", "kvSnapshot", []),
@@ -1213,8 +1232,9 @@ export function installWorkerServiceProxies(options: {
   let nextDocCallbackId = 0;
   const docOpenHandlers = new Map<number, (path: string) => unknown>();
   const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
-  const docBeforeCloseHandlers = new Map<number, (win: Window) => void | Promise<void>>();
-  const docBeforeCloseByFn = new WeakMap<(win: Window) => void | Promise<void>, number>();
+  type BeforeClose = NonNullable<DocumentCfg["beforeClose"]>;
+  const docBeforeCloseHandlers = new Map<number, BeforeClose>();
+  const docBeforeCloseByFn = new WeakMap<BeforeClose, number>();
   const docExportBuildHandlers = new Map<
     number,
     (win: Window, format: string) => Promise<unknown>
@@ -1849,6 +1869,8 @@ export function installWorkerServiceProxies(options: {
     readonly joinHandlers: Set<(peerId: string) => void>;
     readonly leaveHandlers: Set<(peerId: string) => void>;
     readonly channels: Map<string, Set<(data: unknown, peerId: unknown, meta: unknown) => void>>;
+    readonly proofs: Map<string, WorkerPeerStanding>;
+    readonly proofHandlers: Set<(peerId: string) => void>;
   }
   const activeRooms = new Map<number, WorkerRoomState>();
   cleanups.push(
@@ -1866,6 +1888,8 @@ export function installWorkerServiceProxies(options: {
           joinHandlers: new Set(),
           leaveHandlers: new Set(),
           channels: new Map(),
+          proofs: new Map(),
+          proofHandlers: new Set(),
         };
         activeRooms.set(roomId, state);
         return {
@@ -1917,11 +1941,40 @@ export function installWorkerServiceProxies(options: {
               for (const peerId of state.peers) out[peerId] = true;
               return out;
             },
+            prove() {
+              const prove = (peerId?: string, key?: string) => {
+                void call("rooms", "prove", [roomId, peerId ?? null, key ?? null]).catch(
+                  (error: unknown) => {
+                    console.warn("[rooms] no proofs in this room:", error);
+                  },
+                );
+              };
+              prove();
+              return {
+                keyOf: (peerId) => state.proofs.get(peerId)?.key ?? null,
+                standing: (peerId) => state.proofs.get(peerId)?.standing ?? "waiting",
+                linkOf: (peerId) => state.proofs.get(peerId)?.link ?? null,
+                ask(peerId, key) {
+                  const known = state.proofs.get(peerId);
+                  if (!known || known.standing !== "proven" || (key && known.key !== key))
+                    prove(peerId, key);
+                },
+                onChange(fn) {
+                  state.proofHandlers.add(fn);
+                  return () => state.proofHandlers.delete(fn);
+                },
+                stop: () => {
+                  state.proofHandlers.clear();
+                },
+              };
+            },
             leave() {
               activeRooms.delete(roomId);
               state.joinHandlers.clear();
               state.leaveHandlers.clear();
               state.channels.clear();
+              state.proofs.clear();
+              state.proofHandlers.clear();
               void call("rooms", "leave", [roomId]).catch(() => undefined);
             },
           },
@@ -1974,8 +2027,15 @@ export function installWorkerServiceProxies(options: {
         for (const fn of Array.from(state.joinHandlers)) fn(peerId);
       } else {
         state.peers.delete(peerId);
+        state.proofs.delete(peerId);
         for (const fn of Array.from(state.leaveHandlers)) fn(peerId);
       }
+    },
+    handleRoomProof(roomId, peerId, proof) {
+      const state = activeRooms.get(roomId);
+      if (!state) return;
+      state.proofs.set(peerId, proof);
+      for (const fn of Array.from(state.proofHandlers)) fn(peerId);
     },
     handleRoomMessage(roomId, channel, _binary, from, data, meta) {
       const state = activeRooms.get(roomId);
@@ -2027,7 +2087,7 @@ export function installWorkerServiceProxies(options: {
         case "before-close": {
           const handler = docBeforeCloseHandlers.get(callback.callbackId);
           const win = windowByRef(callback.window);
-          if (handler && win) await handler(win);
+          if (handler && win) await handler(win, { discards: callback.discards });
           return undefined;
         }
         case "export-build": {
@@ -2094,6 +2154,7 @@ export function installWorkerServiceProxies(options: {
       screensaverState = {
         timeoutSec: next.config.timeoutSec,
         enabled: { ...next.config.enabled },
+        locks: next.config.locks,
         active: next.active,
       };
     },

@@ -6,6 +6,10 @@
 // prelude's Chat.on subscribes via the stdlib Bus bridge to the buzz.*
 // topics rooms.js emits, and the bridge delivers each payload directly to
 // the handler closure inside the VM.
+//
+// The VM is a worker's: a script that loops holds up neither Buzz nor another
+// script. The Console says which one is not responding and offers to end what
+// it is doing (docs/wren-watchdog.md).
 
 import { createVM } from "../../../sdk/wren/index.ts";
 import { currentIdentity } from "../../../sdk/system/identity.ts";
@@ -16,7 +20,7 @@ import { join as joinChatRoom, rooms as chatRooms, type ChatRoom } from "../../.
 import { getRoster } from "../../../sdk/system/presence.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/system/prefs/storage.ts";
 import { BUZZ_MODULE, missingBuzzImport, PRELUDE } from "./prelude.ts";
-import { append as consoleAppend } from "./console.ts";
+import { append as consoleAppend, noteNotResponding } from "./console.ts";
 import { hostRecord, hostString, hostStringJson, hostNumber, hostBoolean } from "./host-input.ts";
 import { parse } from "../../../sdk/std/json.ts";
 
@@ -40,6 +44,10 @@ const SEND_BUDGET = 5;
 // script may hold at once. All of a script's timers are cleared on dispose.
 const MIN_TIMER_MS = 50;
 const MAX_TIMERS = 25;
+
+// Chat does not stop while a script is busy. What waits for it is limited: the
+// events over it are missed, and the script's transcript says how many.
+const MAX_WAITING_EVENTS = 100;
 
 // Per-script persistent storage budget. localStorage is a shared, smallish
 // quota; cap a single script's blob so one can't starve the rest (or the
@@ -97,11 +105,18 @@ function wrenJsonLiteral(value: { chan: string; text?: string; args?: readonly s
  * @param {string} source Wren source to run after the prelude
  * @param {(chan: string) => void} requestAttentionForChannel window-attention
  *   seam for Chat.flash, injected by the app-level index.ts
+ * @param {string} folder the folder its file is in
+ * @param makeVM tests: a VM that is asked about sooner
+ *
+ * Answers once the VM is there; `loaded` settles when the source has run, so a
+ * script that loops while it loads does not hold up the ones after it.
  */
 export async function loadScript(
   name: string,
   source: string,
   requestAttentionForChannel: (chan: string) => void,
+  folder = "",
+  makeVM: typeof createVM = createVM,
 ) {
   const aliases = new Set<string>();
   const sendTimes: number[] = []; // sliding window for shouldRateLimit
@@ -130,6 +145,8 @@ export async function loadScript(
   // Active timers for this script: id -> { handle, repeat }. Cleared wholesale
   // on dispose so a torn-down script leaves nothing firing.
   const timers = new Map<number, { handle: ReturnType<typeof setTimeout>; repeat: boolean }>();
+  /** The repeating timers whose last tick has not run yet: they skip this one. */
+  const ticking = new Set<number>();
   let nextTimerId = 1;
 
   // Per-script persistent KV, backed by one localStorage blob per script
@@ -279,10 +296,14 @@ export async function loadScript(
       const delay = Math.max(MIN_TIMER_MS, Math.floor(ms) || 0);
       const id = nextTimerId++;
       const fire = () => {
-        if (!repeat) timers.delete(id);
+        if (ticking.has(id)) return;
+        if (repeat) ticking.add(id);
+        else timers.delete(id);
         vm.interpret(
           `import "${BUZZ_MODULE}" for Sys\nSys.runTimer_(${String(id)}, ${repeat ? "true" : "false"})`,
-        ).catch((e: unknown) => console.warn(`[script:${name}] timer ${String(id)} failed:`, e));
+        )
+          .catch((e: unknown) => console.warn(`[script:${name}] timer ${String(id)} failed:`, e))
+          .finally(() => ticking.delete(id));
       };
       const handle = repeat ? setInterval(fire, delay) : setTimeout(fire, delay);
       timers.set(id, { handle, repeat });
@@ -322,11 +343,57 @@ export async function loadScript(
     "storage.keys": () => JSON.stringify(Object.keys(loadStorage())),
   };
 
-  vm = await createVM({
+  /** The script computes and does not answer. */
+  let hung = false;
+  /** What waits on the script (a line being sent) and then goes on without it. */
+  const waiting = new Set<() => void>();
+  /** Waits for `run`, but not for a script that does not respond. */
+  const unlessHung = async (run: () => Promise<unknown>) => {
+    if (hung) return;
+    let goOn = () => {};
+    const stuck = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    waiting.add(goOn);
+    try {
+      await Promise.race([run(), stuck]);
+    } finally {
+      waiting.delete(goOn);
+    }
+  };
+  let missed = 0;
+
+  vm = await makeVM({
+    thread: "worker",
+    watchdog: {
+      onNotResponding(control) {
+        hung = true;
+        for (const goOn of waiting) goOn();
+        noteNotResponding(name, () => {
+          control.end();
+        });
+      },
+      onResponding() {
+        hung = false;
+        noteNotResponding(name, null);
+      },
+    },
+    onDeath: (error) => {
+      consoleAppend(name, `stopped: ${error.message}`, true);
+    },
+    hosts: {
+      bindings: [],
+      waitingBlocks: { limit: MAX_WAITING_EVENTS, onDropped: () => missed++ },
+      onBlockSettled({ idle }) {
+        if (!idle || !missed) return;
+        consoleAppend(name, `${String(missed)} events were missed while the script was busy`);
+        missed = 0;
+      },
+    },
     stdlib: true,
     // The module reaches the host through the stdlib's bridge in "main".
     modules: { [BUZZ_MODULE]: `import "main" for Host\n${PRELUDE}` },
-    program: { title: () => name },
+    program: { title: () => name, path: () => folder, source: () => ({ text: source }) },
     methods,
     write: (s) => {
       const trimmed = s.replace(/\n$/, "");
@@ -341,9 +408,11 @@ export async function loadScript(
   // import is told the line to add.
   const missing = missingBuzzImport(source);
   if (missing) consoleAppend(name, missing, true);
-  await vm.interpret(source);
+  const loaded = vm.interpret(source);
 
   return {
+    /** Settles when the source has run, and fails when the VM ended first. */
+    loaded,
     name,
     source,
     vm,
@@ -353,17 +422,24 @@ export async function loadScript(
     },
     // Run this script's transform chain over `text`. Returns the rewritten
     // string, or null if a transform cancelled the send. On error or if the
-    // VM wrote nothing, returns the input unchanged.
+    // VM wrote nothing, returns the input unchanged; so it does when the
+    // script does not respond.
     applyTransform: async (chan: string, text: string): Promise<string | null> => {
       lastTransformResult = text;
-      await vm.interpret(
-        `import "${BUZZ_MODULE}" for Chat\nChat.runTransform_(${wrenJsonLiteral({ chan, text })})`,
+      await unlessHung(() =>
+        vm.interpret(
+          `import "${BUZZ_MODULE}" for Chat\nChat.runTransform_(${wrenJsonLiteral({ chan, text })})`,
+        ),
       );
-      return lastTransformResult;
+      if (!hung) return lastTransformResult;
+      consoleAppend(name, "does not respond: a line was sent without it", true);
+      return text;
     },
     runAlias: (aliasName: string, chan: string, args: readonly string[]) =>
-      vm.interpret(
-        `import "${BUZZ_MODULE}" for Chat\nChat.runAlias_(${wrenString(aliasName)}, ${wrenJsonLiteral({ chan, args })})`,
+      unlessHung(() =>
+        vm.interpret(
+          `import "${BUZZ_MODULE}" for Chat\nChat.runAlias_(${wrenString(aliasName)}, ${wrenJsonLiteral({ chan, args })})`,
+        ),
       ),
     dispose: async () => {
       for (const t of timers.values()) {

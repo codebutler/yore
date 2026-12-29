@@ -160,9 +160,23 @@ export class NewsReader {
   }
 
   /**
+   * The feed that opening a `beacon:` link would start to follow, or null when it follows none (the user's own, one followed already, a post that is here).
+   *
+   * @example
+   * ```wren
+   * import "net/yorenews" for YoreNews
+   * var news = YoreNews.open()
+   * System.print(news.linkFollows(news.feedLink()) == null) //> true
+   * ```
+   */
+  linkFollows(url: string): string | null {
+    return this.#core.linkFollows(url);
+  }
+
+  /**
    * What a `beacon:` link names: `beacon:post?k=…&id=…` (a post, caught up from its author when it is not here yet) or `beacon:follow?k=…` (a feed, followed).
    *
-   * Following the link's author is part of opening it.
+   * Following the link's author is part of opening it: ask first when `linkFollows` names one.
    */
   async openLink(url: string): Promise<NewsLinkTarget> {
     return this.#core.openLink(url);

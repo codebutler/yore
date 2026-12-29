@@ -18,6 +18,11 @@ import {
 import { decodeUtf16Le } from "./types.ts";
 
 describe("SPNEGO + NTLMSSP handshake codec", () => {
+  test("a length of four gigabytes is not read as a step back", () => {
+    const token = Uint8Array.from([0x60, 6, 1, 0x84, 0xff, 0xff, 0xff, 0xfa]);
+    expect(unwrapSpnegoOrRawNtlm(token).ntlm).toBeNull();
+  });
+
   test("full Type 1 -> Type 2 -> Type 3 round-trip inside SPNEGO wrapper", () => {
     // Server init hint (SMB2 NEGOTIATE SecurityBuffer)
     const serverInit = encodeSpnegoServerInit();
@@ -109,6 +114,24 @@ describe("SPNEGO + NTLMSSP handshake codec", () => {
     expect(parsed3.isAnonymous).toBe(true);
     expect(parsed3.user).toBe("");
     expect(parsed3.ntResponse.length).toBe(0);
+  });
+
+  test("signing and sealing are granted to a client that asks for them, and to no other", () => {
+    const wanted = NTLM_FLAG.NEGOTIATE_SIGN | NTLM_FLAG.NEGOTIATE_SEAL;
+    const granted = (clientFlags: number): number => {
+      const answer = parseNtlmMessage(
+        buildNtlmChallenge({
+          serverName: "YORE",
+          domainName: "WORKGROUP",
+          serverChallenge: new Uint8Array(8).fill(7),
+          clientFlags,
+          timestamp: 0n,
+        }),
+      );
+      return answer?.type === 2 ? answer.flags & wanted : -1;
+    };
+    expect(granted(NTLM_FLAG.NEGOTIATE_UNICODE | wanted)).toBe(wanted);
+    expect(granted(NTLM_FLAG.NEGOTIATE_UNICODE)).toBe(0);
   });
 
   test("raw (non-SPNEGO) NTLMSSP token unwraps directly", () => {

@@ -7,6 +7,7 @@ Yore imagines another way personal computing could have turned out. It is not no
 - Use history for *divergence points* ("what if X had gone further / merged with Y"), not as a catalogue of dead tools to revive.
 - A modern feature behind a CRT filter fails this test. So does a pixel-perfect copy of a 1995 app.
 - When two designs are otherwise equal, pick the one a visitor from our timeline would find most surprising yet most obviously right.
+- This applies to features and visuals, not to interface text. Write interface text in plain, modern English (`.claude/rules/copy.md`).
 
 ## Workflow
 - **Verify visually before reporting done.** Reload the running agent-browser session and reproduce the original failure case. Type-clean and lint-clean ≠ feature works. When Eric says "still broken", the previous fix didn't land or didn't address the case — re-reproduce, don't re-theorize.
@@ -87,7 +88,7 @@ What an app may `import`. The tree is organized by area, and **public vs private
 | `apps/<id>/` | The programs | |
 | `shell/` | The desktop session (boot, desktop, taskbar, file-manager chrome, tray chrome); the composition root, private | |
 
-**Platforms.** The desktop runs as one of two roots, `yoreos` and `macos-app` (`shell/platforms/`). `shell/platforms/seams.ts` lists every host `bind*` seam and how each root binds it (`scripts/check-platform-seams.mjs` gates it); a feature a platform lacks is bound to `unavailable()`, and macOS native code goes in `sdk/platform/native/macos/`. See "Platforms" in `.claude/rules/platform-layering.md`.
+**Platforms.** The desktop runs as one of four roots, `yoreos`, `macos-app`, `ios-app` and `linux-app` (`shell/platforms/`); on Linux Yore is a Wayland desktop environment whose apps are processes of their own (`docs/linux-desktop.md`). `shell/platforms/seams.ts` lists every host `bind*` seam and how each root binds it (`scripts/check-platform-seams.mjs` gates it); a feature a platform lacks is bound to `unavailable()`, and macOS native code goes in `sdk/platform/native/macos/`. See "Platforms" in `.claude/rules/platform-layering.md`.
 
 Cross-app launch handoffs go through the generated typed clients in `sdk/system/scripting/clients.ts` (`Mail.compose`, `Buzz.openIm`, `Surf.openTab`, … — over `tellApp` in `sdk/system/scripting.ts`), never `import()` of another app or direct `loadAppModule("<other>")`. By topic:
 - **Windows & lifecycle.** `sdk/system/windows/mount.ts` (`mountWindow`, `getSingletonWindow`, `getAllInstanceWindows`), `sdk/system/windows/toolkit-app.ts` (`toolkitApp`), `sdk/system/apps.ts` (`loadAppModule`, `quitApp`/`killApp`, `appWindows`, `appsByKind`), `sdk/system/windows.ts` (`showWindowGroup`/`hideWindowGroup`/`closeWindow`, `TOPIC_BEFORE_CLOSE`), `sdk/system/documents.ts` (opt-in `document:` manifest, `markDocumentEdited`, `restoreDrafts`, `createDraft`), `sdk/system/files/follow.ts` (`followById` — cross-app rename detection), `sdk/system/prefs/app-state.ts`. Covered in "App model" + "Document windows".
@@ -122,6 +123,9 @@ For documents stored as one value per file (text or JSON), `sdk/lib/documents.ts
 
 ## Sharing / collaboration
 Real-time multiplayer for document apps (Text, Paint) is a **host/server model** layered on Yjs over Trystero, in `sdk/net/yorelink/doc.ts` (`joinSession`, editors' own Y.Doc) and `sdk/net/yorelink.ts` (`Session`: shared maps, lists and texts of plain values — what programs, and G7's document share, build on). An invite IS an internal URL (`<app>:join?s=<secret>&k=<hostpubkey>`, routed via `sdk/system/urls.ts`); trust = whoever holds the link, and peers are read-only until a verified host is present. Full spec + the share.js/retitle gotchas: `.claude/rules/yorelink.md`.
+
+## Copy style
+Every text a user reads follows `.claude/rules/copy.md`: one short question, plain words, verbs on the buttons, no explaining how it works inside. Read it before writing or reviewing a dialog, label, error or notification.
 
 ## UI primitives — never use browser-native
 Browser-native chrome breaks the desktop illusion. Every one of these has a toolkit or system equivalent; the authoritative widget list is the exports of `sdk/gui/toolkit.ts` (`.claude/rules/gui-apps.md` documents each).
@@ -181,7 +185,7 @@ A program reads what another module owns through that owner's API (`appWindows(i
 - `python3 dev-server.py <port>` remains the exact production-shaped path for service-worker transpilation tests, reference renders, and existing e2e scripts. It sends no-store + COOP/COEP directly. Do **not** use stock `python3 -m http.server`, which caches ES modules and lacks the isolation headers.
 - Third-party JS is **vendored locally** (see "No remote dependencies") and referenced with a relative path — a UMD global goes in as `<script src="vendor/…">` in `index.html`, an ES module is bun-bundled and imported from `vendor/<name>/<name>.mjs`. **Never** load it from a CDN (`<script src="https://unpkg…">`, `esm.run`/`esm.sh`/`jsdelivr` dynamic `import()`): it breaks offline use + privacy, and is blocked under cross-origin isolation. Has bitten the project before.
 - **Use Bun, not `npx`.** `npx` hits an `EPERM` on the user's root-owned npm cache. For direct typechecking: `bun --bun tsc -p tsconfig.json` (and `-p jsconfig.json` for the few `.js` files). The `--bun` flag is required because TypeScript 7's launcher is an ES module and the system Node may be too old to run it. There is no TS compile step.
-- **Before pushing, run all four CI gates — not just tsc + tests.** PR CI (`.github/workflows`) runs `bun run typecheck`, `bun run lint` (oxlint, **zero warnings tolerated**), `bun run format:check` (oxfmt), and `bun run test` in one job; any one red blocks the merge. `bunx tsc` + raw `bun test` passing is **not** enough — lint and format are separate gates, and `bun run test` uses the CI wrapper's worker limit, timeout, and retry policy. Run `bun run lint && bun run format:check && bun run typecheck && bun run test` locally first; `bun run format` (no `:check`) auto-fixes formatting, `bun run lint:fix` auto-fixes lint. These gates run for PRs and again after merging to `main`. **Do not commit `blog/feed.xml` or `apps/help/sdk-index.json`** — `rebuild-catalogs.yml` regenerates them on `main` (and `wrench-integration`) after merge.
+- **Before pushing, run all four CI gates — not just tsc + tests.** PR CI (`.github/workflows`) runs `bun run typecheck`, `bun run lint` (oxlint, **zero warnings tolerated**), `bun run format:check` (oxfmt), and `bun run test` in one job; any one red blocks the merge. `bunx tsc` + raw `bun test` passing is **not** enough — lint and format are separate gates, and `bun run test` uses the CI wrapper's worker limit, timeout, and retry policy. Run `bun run lint && bun run format:check && bun run typecheck && bun run test` locally first; `bun run format` (no `:check`) auto-fixes formatting, `bun run lint:fix` auto-fixes lint. They run for ready PRs, with the unit tests near the change; a draft PR runs nothing, and the full suite and the browser E2E run once a night, not after each merge (`.claude/rules/ci-workflows.md` § "What runs when"). Keep a PR a draft until it should be checked. **Do not commit `blog/feed.xml` or `apps/help/sdk-index.json`** — `rebuild-catalogs.yml` regenerates them on `main` (and `wrench-integration`) after merge.
 - **Authoring/editing a workflow: pin Node 22 for any ambient-node step.** Any `.github/workflows` `run:` step that calls `node`/`npx`/`bunx <node-CLI>` (notably `wrangler`) inherits the runner's ambient Node v20 and breaks when the tool needs newer (wrangler now requires ≥22). Add `actions/setup-node@v4` with `node-version: "22"` before `setup-bun`. JS `uses:` actions and pure-bun/rclone steps don't need it. Full rule + per-workflow audit: `.claude/rules/ci-workflows.md`.
 
 ## Type-aware lint
@@ -192,11 +196,13 @@ The gate covers `apps`, `sdk`, `shell`, and `scripts`, including tests, with zer
 warnings and no existing-debt baseline. `oxlint-tsgolint` supplies the type-aware
 backend; keep it installed alongside Oxlint.
 
-The lint commands use two Oxlint workers, `GOMAXPROCS=2`, and
-`GOMEMLIMIT=2GiB` so type-aware analysis fits the CI runner's 4500 MiB memory
-cap. The Go memory setting is a soft GC target, leaving room for Oxlint, Node,
-and the runner; it does not skip files or rules. Keep these settings in the
-package scripts: PR CI uses the base branch's workflow but the PR's scripts.
+The lint commands run `scripts/lint.mjs`: Oxlint over seven parts of the tree,
+one after another, so type-aware analysis fits the CI runner's 4500 MiB memory
+cap (the whole tree at once needs 4.4 GB, the largest part 2.7 GB). Every part
+runs and the worst exit code counts; no file or rule is skipped. Each part gets
+two Oxlint workers, `GOMAXPROCS=2` and `GOMEMLIMIT=2GiB`, a soft GC target and
+not a cap. Keep this in the scripts: PR CI uses the base branch's workflow but
+the PR's scripts. When a part nears 3 GB, split it in `lintParts`.
 
 Fix the producer contract when an erased or inaccurate type causes a finding.
 Decode external data as `unknown` and validate the fields that are consumed.

@@ -1,5 +1,5 @@
-// The window switcher: hold Option and tap Tab (on a Mac), or hold ⌘/Ctrl
-// and tap `, and a panel of live window thumbnails comes up in the middle of
+// The window switcher: hold Option and tap Tab (on a Mac; Alt where Yore is
+// the computer's own desktop), or hold ⌘/Ctrl and tap `, and a panel of live window thumbnails comes up in the middle of
 // the screen. Each tap steps the highlight through the windows, most
 // recently used first; letting go of the held key switches to the highlighted
 // one. Shift steps back, Escape lets go without switching, and a press quick
@@ -99,7 +99,8 @@ interface Session {
   pointerLive: boolean;
 }
 
-export function initWindowSwitcher(): () => void {
+/** `ownsAltTab`: see `DesktopPresentation`. */
+export function initWindowSwitcher(ownsAltTab?: boolean): () => void {
   let session: Session | null = null;
 
   const teardown = () => {
@@ -264,7 +265,7 @@ export function initWindowSwitcher(): () => void {
   };
 
   const keyDown = (e: KeyInput): boolean => {
-    const trigger = switcherTrigger(e, shortcutPlatform());
+    const trigger = switcherTrigger(e, shortcutPlatform(), ownsAltTab);
     const s = session;
     if (!s) {
       if (!trigger || e.composing) return false;

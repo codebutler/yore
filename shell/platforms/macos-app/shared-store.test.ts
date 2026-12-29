@@ -7,6 +7,13 @@ import { bunSqliteFileHost } from "../../../sdk/system/files/internal/backends/b
 import type { IdentityRecord } from "../../../sdk/system/identity/internal/identity-storage.ts";
 import { createNativeStorage } from "../../../scripts/native/storage.ts";
 import type { StorageChange } from "../../../sdk/platform/storage-host.ts";
+import { bindStorageHost } from "../../../sdk/platform/storage-host.ts";
+import {
+  onPowerSettingsChange,
+  powerSettings,
+  setPowerSettings,
+} from "../../../sdk/system/power.ts";
+import "../../../sdk/system/appearance/internal/accent-prefs.ts";
 import { openSharedYoreStore, withSharedPreferences } from "./shared-store.ts";
 import { bindIdentityPersistence } from "../../../sdk/system/identity/internal/identity-persistence.ts";
 import { current, loadOrCreate, setPref } from "../../../sdk/system/identity/internal/keys.ts";
@@ -210,6 +217,36 @@ test("system preferences go to the shared store; the app's own keys stay in its 
     appB.dispose();
     sharedA.dispose();
     sharedB.dispose();
+  }
+});
+
+test("what the Power panel sets is what the desktop, another program, goes by", async () => {
+  const root = await tempRoot();
+  const stores = [open(root), open(root)] as const;
+  const folders = ["panel", "desktop"].map((name) => join(root, name));
+  for (const folder of folders) await mkdir(folder);
+  const apps = folders.map((folder) => createNativeStorage(folder));
+  const [panel, desktop] = stores.map((shared, i) => {
+    const app = apps[i];
+    if (!app) throw new Error("no storage");
+    return withSharedPreferences(app, shared);
+  });
+  if (!panel || !desktop) throw new Error("no storage");
+  let release = bindStorageHost(desktop);
+  try {
+    let heard = 0;
+    const stop = onPowerSettingsChange(() => heard++);
+    release();
+    release = bindStorageHost(panel);
+    setPowerSettings({ screenOffSec: 60, batterySleepSec: 300 });
+    release();
+    release = bindStorageHost(desktop);
+    expect(powerSettings()).toEqual({ screenOffSec: 60, batterySleepSec: 300 });
+    await within(2000, () => heard > 0);
+    stop();
+  } finally {
+    release();
+    for (const each of [panel, desktop, ...apps, ...stores]) each.dispose();
   }
 });
 

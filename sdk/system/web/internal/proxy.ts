@@ -1,3 +1,4 @@
+import { quotedName } from "../../../std/shown-name.ts";
 import { requiredValue as checkedInvariant } from "../../../platform/required-value.ts";
 // proxy.ts — Server's HTTP plugin: guest HTTP ↔ net-web webReq.
 // Loads without opening Server/Surf windows. Key-bearing DNS labels are
@@ -26,7 +27,7 @@ import {
   resolveGatewayCidr6,
   DEFAULT_CONFIG,
 } from "../../vnet/internal/config.ts";
-import { WEB_DOCUMENT_CSP, WEB_DOCUMENT_SANDBOX, WEB_ASSET_ROOT } from "../document.ts";
+import { WEB_ASSET_ROOT } from "../document.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
 import { getLocalCaPem, LOCAL_CA_HTTP_PATH } from "../../vnet/internal/proxy/local-ca.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
@@ -40,11 +41,15 @@ import {
 // path is dynamically imported only when Host is local.<zone> — a static
 // import of local-gateway.ts pulls vfs and breaks proxy-*.test.ts via a
 // circular export (subscribe not yet bound).
-import { answersLocalRequest, matchLocalFileHost } from "./local-gateway-host.ts";
+import {
+  answersLocalRequest,
+  isSameLocalOrigin,
+  matchLocalFileHost,
+} from "./local-gateway-host.ts";
+import { answerLocalFile, answerPeerPage, type PeerPages } from "./answers.ts";
+import { askForSite, shownAddress } from "./ask.ts";
 import { isPageNavigation } from "./navigation.ts";
 import { isNamed } from "../../neighbors/internal/peer-names.ts";
-import { signPost } from "../post-signature.ts";
-import { PAGE_FAILED, SITE_UNREACHABLE } from "../protocol.ts";
 import { webDocumentHost } from "../../../platform/web-document-host.ts";
 
 /** The Host without its port and the dot that may end a full name. */
@@ -155,18 +160,65 @@ function selfKeyForAddress(hostHeader: string | undefined, destAddr: string): st
   return null;
 }
 
-function bodyToPostFields(body: Uint8Array): Record<string, string> {
-  return Object.fromEntries(new URLSearchParams(new TextDecoder().decode(body)));
+/** Who asks, when it is a page from the user's files and not a site with a key. */
+const FILES = "files";
+
+/** The site a request's Origin or Referer names: `key` for the one asked itself,
+ *  FILES or another site's key; null for what is no page of Yore's. */
+function pageSite(from: string | undefined, host: string | undefined, key: string): string | null {
+  if (!from) return null;
+  if (host && isSameLocalOrigin(host, from)) return key;
+  let name: string;
+  try {
+    name = new URL(from).hostname;
+  } catch {
+    return null;
+  }
+  return matchLocalFileHost(name, listProxyDnsZones()) ? FILES : peerKeyFromHost(name);
 }
 
-/** App links are handled by the host, without navigating the Gecko tab. */
-let appLinkHandlerOverride: ((url: string) => Promise<unknown>) | null = null;
-export function setAppLinkHandlerForTests(handler: ((url: string) => Promise<unknown>) | null) {
-  appLinkHandlerOverride = handler;
+/** What a question calls a site. `from`: the address of the page that asks, if it
+ *  says it. */
+async function siteName(site: string, from?: string): Promise<string> {
+  if (site === FILES) {
+    const page = from ? new URL(from).pathname : "/";
+    const shown = page === "/" ? null : shownAddress(page);
+    return shown ? `a page from your files (${shown})` : "a page from your files";
+  }
+  if (site === ownKey()) return "your own site";
+  const start = site.slice(0, 8);
+  const server = (await loadNetWeb()).getServers().find(({ pubkey }) => pubkey === site);
+  // A name it gave itself: it cannot end the quotation.
+  const name = quotedName(server?.hostname);
+  return name ? `the site of ${name} (${start})` : `the site ${start}…`;
 }
 
+/** What is asked of a site: the path, and the query as it is sent on. */
+function addressOf({ path, query }: { path: string; query: Record<string, string> }): string {
+  const asked = new URLSearchParams(query).toString();
+  return asked ? `${path}?${asked}` : path;
+}
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Answers a page whose question got no yes: it stays as it is, or says why. */
+async function answerUnagreed(
+  answer: "no" | "busy" | "refused",
+  writable: WritableStream<Uint8Array>,
+): Promise<void> {
+  await writeHttpResponse(
+    writable,
+    answer === "refused"
+      ? { status: 429, body: "You said no to this site. Try again in five minutes." }
+      : { status: 204, statusText: "No Content", body: "" },
+  );
+}
+
+/** An app link is opened here, without navigating the engine's tab. `site` is
+ *  whose page has it. */
 async function handleAppLink(
   { path, method, headers }: { path: string; method: string; headers: Record<string, string> },
+  site: string,
   writable: WritableStream<Uint8Array>,
 ): Promise<boolean> {
   const match = /^\/\.yore\/open\/(.+)$/.exec(path);
@@ -177,7 +229,7 @@ async function handleAppLink(
   } catch {
     return false;
   }
-  const { parseSchemeUrl, dispatchUrl, hasScheme, fromExternalLink } =
+  const { parseSchemeUrl, dispatchUrl, appForScheme, fromExternalLink } =
     await import("../../urls.ts");
   const parsed = parseSchemeUrl(target);
   if (!parsed || parsed.scheme === "yore") return false;
@@ -185,9 +237,13 @@ async function handleAppLink(
     await writeHttpResponse(writable, { status: 405, body: "Method Not Allowed" });
     return true;
   }
-  // What a page only shows or fetches opens no app.
-  if (!isPageNavigation(headers)) {
-    await writeHttpResponse(writable, { status: 403, body: "Forbidden" });
+  // What a page only shows or fetches opens no app, and neither does a link to
+  // another site's app link: the question names the site it is on.
+  if (!isPageNavigation(headers) || pageSite(headers["referer"], headers["host"], site) !== site) {
+    await writeHttpResponse(writable, {
+      status: 403,
+      body: "Open this link from its own page, in the same tab.",
+    });
     return true;
   }
   // The dispatcher would open the address inside, and the question below is
@@ -196,40 +252,80 @@ async function handleAppLink(
     await writeHttpResponse(writable, { status: 400, body: "Bad Request" });
     return true;
   }
-  if (appLinkHandlerOverride) {
-    await appLinkHandlerOverride(target);
-  } else if (hasScheme(parsed.scheme)) {
-    const { confirmDialog } = await import("../../dialog.ts");
-    if (
-      await confirmDialog(`Open “${parsed.scheme}:” in an app?`, {
-        title: "Open in app?",
-        okLabel: "Open app",
-      })
-    )
-      await dispatchUrl(target);
-  } else {
-    // Unknown schemes still get the dispatcher's visible no-app message.
-    await dispatchUrl(target);
+  const appId = appForScheme(parsed.scheme);
+  if (!appId) {
+    await writeHttpResponse(writable, {
+      status: 404,
+      body: `No app opens “${parsed.scheme}:” addresses.`,
+    });
+    return true;
   }
+  const address = shownAddress(target);
+  if (address === null) {
+    await writeHttpResponse(writable, {
+      status: 414,
+      body: "This link is too long to open.",
+    });
+    return true;
+  }
+  const { APPS } = await import("../../apps.ts");
+  const app = APPS[appId]?.label || appId;
+  const answer = await askForSite(site, {
+    title: "Open in App",
+    message: `${sentence(await siteName(site, headers["referer"]))} wants to open ${app} with this address:\n\n${address}`,
+    yes: `Open ${app}`,
+  });
+  if (answer !== "yes") {
+    await answerUnagreed(answer, writable);
+    return true;
+  }
+  await dispatchUrl(target);
   await writeHttpResponse(writable, { status: 204, statusText: "No Content", body: "" });
   return true;
 }
 
+/** Whether a form may be sent to `address` on `key`'s site, signed as the user.
+ *  Within a site it may; to another one the user is asked. Answers the request
+ *  when not. */
+async function mayPost(
+  headers: Record<string, string>,
+  address: string,
+  host: string | undefined,
+  key: string,
+  writable: WritableStream<Uint8Array>,
+): Promise<boolean> {
+  // A browser too old to send an Origin with a form sends a Referer.
+  const page = headers["origin"] ?? headers["referer"];
+  const from = pageSite(page, host, key);
+  if (from === key) return true;
+  if (from === null) {
+    await writeHttpResponse(writable, {
+      status: 403,
+      body: "This form was not sent. It is not from a Yore site.",
+    });
+    return false;
+  }
+  const shown = shownAddress(address);
+  if (shown === null) {
+    await writeHttpResponse(writable, {
+      status: 414,
+      body: "This form was not sent. Its address is too long.",
+    });
+    return false;
+  }
+  const answer = await askForSite(from, {
+    title: "Send Form",
+    message: `${sentence(await siteName(from, headers["referer"]))} wants to send a form to ${await siteName(key)}, to this address:\n\n${shown}\n\nIt will be signed as you.`,
+    yes: "Send",
+  });
+  if (answer === "yes") return true;
+  await answerUnagreed(answer, writable);
+  return false;
+}
+
 /** The subset of the net-web façade the proxy uses (mockable in tests). */
-interface NetWebFacade {
+interface NetWebFacade extends PeerPages {
   ensureNetworkForBrowse(): void | Promise<void>;
-  fetchPage(
-    pubkey: string,
-    path: string,
-    query: Record<string, string>,
-  ): Promise<{ body?: string }>;
-  fetchPost(
-    pubkey: string,
-    path: string,
-    body: Record<string, string>,
-    query?: Record<string, string>,
-  ): Promise<{ body?: string }>;
-  fetchHead(pubkey: string, path: string): Promise<{ body?: string }>;
   getServers(): DirectoryServer[];
 }
 
@@ -340,13 +436,14 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
-  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
-  // Checked before peer-key / directory routing so the reserved label never
-  // falls through as an unknown Host.
-  if (matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
+  // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875), and
+  // http://site.<zone>/… for the user's own site. Checked before peer-key /
+  // directory routing so the reserved labels never fall through as an unknown
+  // Host.
+  if (effectiveHost && matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
     if (
       neighbor ||
-      !answersLocalRequest(checkedInvariant(effectiveHost, "required effectiveHost"), {
+      !answersLocalRequest(effectiveHost, {
         method: req.method,
         path: req.path,
         origin: req.headers.origin,
@@ -356,23 +453,9 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       await writeHttpResponse(conn.socket.writable, { status: 403, body: "Forbidden" });
       return;
     }
-    if (await handleAppLink(req, conn.socket.writable)) return;
-    const { serveLocalFileRequest } = await import("./local-gateway.ts");
-    const post = req.method === "POST" ? bodyToPostFields(req.body) : undefined;
-    const auth = post
-      ? await signPost(
-          (await (await import("../config.ts")).getWebIdentity()).pubkey,
-          req.path,
-          req.query,
-          post,
-        )
-      : undefined;
-    const local = await serveLocalFileRequest({
-      path: req.path,
-      method: req.method,
-      query: req.query,
-      post,
-      auth,
+    if (await handleAppLink(req, FILES, conn.socket.writable)) return;
+    const local = await answerLocalFile({
+      ...req,
       host: effectiveHost,
       origin: req.headers.origin,
       referer: req.headers.referer,
@@ -382,7 +465,9 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       typeof local.body === "string" &&
       local.headers?.["content-type"]?.startsWith("text/html")
     ) {
-      local.body = await webDocumentHost().rewriteLinks(local.body);
+      const body = await webDocumentHost().rewriteLinks(local.body);
+      await writeHttpResponse(conn.socket.writable, { ...local, body });
+      return;
     }
     await writeHttpResponse(conn.socket.writable, local);
     return;
@@ -416,10 +501,17 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   if (neighbor && req.method === "POST") {
     await writeHttpResponse(conn.socket.writable, {
       status: 403,
-      body: "This site takes a form only through the sender's own Yore computer.",
+      body: "Open this site in Yore to send the form.",
     });
     return;
   }
+
+  // The visitor signs the form, so a page of the Internet cannot send one.
+  if (
+    req.method === "POST" &&
+    !(await mayPost(req.headers, addressOf(req), effectiveHost, key, conn.socket.writable))
+  )
+    return;
 
   // The addresses links to apps and other sites are rewritten to act here.
   if (neighbor && /^\/\.yore\/(open|submit)(\/|$)/.test(req.path)) {
@@ -429,7 +521,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
 
   conn.peerKey = key;
 
-  if (!neighbor && (await handleAppLink(req, conn.socket.writable))) return;
+  if (!neighbor && (await handleAppLink(req, key, conn.socket.writable))) return;
 
   const nw = await loadNetWeb();
   const targetPath = /^\/\.yore\/(open|submit)\/(.+)$/.exec(req.path);
@@ -488,46 +580,17 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     /* best-effort */
   }
 
-  try {
-    const page =
-      req.method === "POST"
-        ? await nw.fetchPost(key, req.path, bodyToPostFields(req.body), req.query)
-        : req.method === "HEAD"
-          ? await nw.fetchHead(key, req.path)
-          : await nw.fetchPage(key, req.path, req.query);
-    const html =
-      req.method === "HEAD"
-        ? ""
-        : documentRendererOverride
-          ? documentRendererOverride(page.body ?? "")
-          : await webDocumentHost().prepare(page.body ?? "");
-    await writeHttpResponse(conn.socket.writable, {
-      status: 200,
-      headers: {
-        "content-type": "text/html; charset=utf-8",
-        "content-security-policy": `${WEB_DOCUMENT_CSP}; sandbox ${WEB_DOCUMENT_SANDBOX}`,
-      },
-      body: html,
-    });
-  } catch (err) {
-    const code =
-      (err as { code?: string } | null | undefined)?.code ||
-      (err instanceof Error ? err.message : String(err));
-    const failed = code === "ERENDER";
-    const status = failed ? 500 : code === "ETIMEDOUT" ? 504 : code === "ENOENT" ? 404 : 503;
-    await writeHttpResponse(conn.socket.writable, {
-      status,
-      // The error may say why, which is for this computer's own side to know.
-      body:
-        code === "EOFFLINE"
-          ? SITE_UNREACHABLE
-          : !failed
-            ? code
-            : !neighbor && err instanceof Error
-              ? err.message
-              : PAGE_FAILED,
-    });
-  }
+  const render = documentRendererOverride;
+  await writeHttpResponse(
+    conn.socket.writable,
+    await answerPeerPage(
+      nw,
+      key,
+      req,
+      (html) => (render ? render(html) : webDocumentHost().prepare(html)),
+      !neighbor,
+    ),
+  );
 }
 
 /**

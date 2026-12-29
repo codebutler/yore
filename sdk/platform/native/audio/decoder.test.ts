@@ -60,3 +60,20 @@ native(
     await closing;
   },
 );
+native("a jump lands on the frame asked for", async () => {
+  const bytes = await readFile(
+    new URL("../../../../blog/assets/2026-10-05-one-speech-pipeline/sam.wav", import.meta.url),
+  );
+  const decoder = createAudioDecoder(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  );
+  try {
+    const { sampleRate } = await decoder.ready;
+    const [whole] = await decoder.read(8192);
+    await decoder.seek(3000 / sampleRate);
+    const [after] = await decoder.read(1024);
+    expect(after).toEqual(whole.slice(3000, 4024));
+  } finally {
+    await decoder.dispose();
+  }
+});

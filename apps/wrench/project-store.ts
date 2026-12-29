@@ -27,6 +27,7 @@ import type { Library, ResolvedLibraries } from "../../sdk/wren/runtime/librarie
 import { packImport } from "./library-watch.ts";
 import type { ControlRegistry } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
+  batch,
   computed,
   root,
   signal,
@@ -332,9 +333,14 @@ export interface ProjectStore {
   /** Fires after every change, with the new project and what kind it was
    *  (store.ts EditInfo): a preview, or one from the shared session. */
   onEdit(fn: (project: ProjectDoc, info: EditInfo) => void): () => void;
+  /** Fires when another person's change is about to come in, before anything
+   *  here can see it: whose the project is follows from that. */
+  onRemote(fn: () => void): () => void;
+  /** Another person's change is about to come in. */
+  remoteComing(): undefined;
 }
 
-const READ_ONLY = "This copy is read only until the host is back.";
+const READ_ONLY = "This copy is read-only until the host is back.";
 
 /** A project store's options: its forms' stores', and its file. */
 export interface ProjectStoreOptions extends WrenchStoreOptions {
@@ -425,6 +431,10 @@ export function createProjectStore(
   const unlistens = new Map<string, () => void>();
   const runningFlag = signal(false);
   const readOnlyFlag = signal(false);
+  const remoteListeners = new Set<() => void>();
+  function remoteComing(): undefined {
+    for (const fn of remoteListeners) fn();
+  }
   // While applySynced reconciles several form stores, their own edits are
   // reported once, together.
   let batching = false;
@@ -1026,8 +1036,12 @@ export function createProjectStore(
       const current = untrack(assemble);
       const next = shareProject(current, incoming);
       if (next === current) return;
-      reconcile(next, (store, doc) => {
-        store.applySynced(doc, kind);
+      if (kind.remote) remoteComing();
+      // Nothing sees a project that is half the one before.
+      batch(() => {
+        reconcile(next, (store, doc) => {
+          store.applySynced(doc, kind);
+        });
       });
       emit({ synced: true, ...kind });
     },
@@ -1082,6 +1096,13 @@ export function createProjectStore(
       listeners.add(fn);
       return () => {
         listeners.delete(fn);
+      };
+    },
+    remoteComing,
+    onRemote(fn) {
+      remoteListeners.add(fn);
+      return () => {
+        remoteListeners.delete(fn);
       };
     },
   };

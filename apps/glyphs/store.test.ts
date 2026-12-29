@@ -1,6 +1,13 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { admitGlyphData, filterPairs, joinPairs, loadGlyphData, ALL_SET_ID } from "./store.ts";
+import {
+  admitGlyphData,
+  filterPairs,
+  joinPairs,
+  loadGlyphData,
+  ALL_SET_ID,
+  SETS,
+} from "./store.ts";
 
 const asset = (path: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../img/icons/${path}`, import.meta.url), "utf8"));
@@ -62,7 +69,10 @@ test("the host reader loads the actual corpus, emoji mapping and attribution", a
     "img/icons/noun-project/attribution.json",
     "img/icons/yore/yoremoji/emoji-map.json",
   ]);
-  expect(joinPairs(data, ALL_SET_ID)).toHaveLength(6148);
+  // Every set is there. The number is a floor: icons are added all the time.
+  const pairs = joinPairs(data, ALL_SET_ID);
+  expect(new Set(pairs.map((pair) => pair.set.id))).toEqual(new Set(SETS.map((set) => set.id)));
+  expect(pairs.length).toBeGreaterThan(6000);
   expect(data.nounAttribution["cat.svg"]?.creator).toBe("Lisa Krymova");
   expect(Object.keys(data.yoremojiFileToEmoji).length).toBeGreaterThan(100);
 });

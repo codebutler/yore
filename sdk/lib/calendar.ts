@@ -344,6 +344,8 @@ export interface PublishState {
   readonly fileSharing: boolean;
   /** How many folders are shared. */
   readonly sharedFolders: number;
+  /** The folder publishing shares when none is, as neighbors see it (`/Shared`, `/Public` on Linux). */
+  readonly publicFolder: string;
   /** Whether the calendar is shared with other desktops (publishing shows their events too). */
   readonly shared: boolean;
 }

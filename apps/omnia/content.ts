@@ -79,7 +79,7 @@ export interface OmniaContent {
   setResources(state: ReadonlyMap<string, ReaderResource>): void;
   /** Render the Home splash with these Contents links. */
   loadHome(links: readonly HomeLink[]): void;
-  /** Hide the content, showing the "Select an entry to read." placeholder. */
+  /** Hide the content, showing the "No entry selected" placeholder. */
   showEmpty(): void;
 }
 
@@ -284,7 +284,7 @@ export function createOmniaContent(hooks: OmniaContentHooks): OmniaContent {
   // Matches the real OS empty-state inline recipe pixel-for-pixel; retained
   // visibility is renderer-owned, so the hidden state cannot lose to an
   // inline display declaration.
-  const empty = new EmptyState("Select an entry to read.").bindHidden(shown);
+  const empty = new EmptyState("No entry selected").bindHidden(shown);
 
   const pane = new Box()
     .relative()

@@ -3,6 +3,7 @@
 
 import {
   Box,
+  Icon,
   IconGrid,
   Image,
   Menu,
@@ -15,50 +16,67 @@ import {
   ToolbarItem,
   foregroundColor as fg,
 } from "../../sdk/gui/toolkit.ts";
-import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
+import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { Command } from "../../sdk/gui/commands.ts";
-import { signal, computed, effect } from "../../sdk/std/signal.ts";
-import { liveMenu } from "../../sdk/gui/menu.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import { signal, computed, effect, untrack, type ReadSignal } from "../../sdk/std/signal.ts";
+import { liveMenu, openContextMenu } from "../../sdk/gui/menu.ts";
+import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView } from "../../sdk/gui/view.ts";
 import type { WineDemo } from "./catalog.ts";
 
-export interface DemoRow {
-  demo: WineDemo;
-  installed: boolean;
+/** What the gallery has to know of a program. */
+export interface ListedProgram {
+  readonly id: string;
+  readonly label: string;
+  readonly group: string;
 }
 
-export interface DemosViewOpts {
+export interface DemoRow<P extends ListedProgram = WineDemo> {
+  demo: P;
+  installed: boolean;
+  /** Said in place of “Installed” or “Available”. */
+  status?: string;
+  /** A picture file, for a program that is not the catalog's; null: none. */
+  picture?: string | null;
+}
+
+export interface DemosViewOpts<P extends ListedProgram = WineDemo> {
   groups: string[];
-  onRun: (demo: WineDemo) => unknown;
-  onRemove: (demo: WineDemo) => unknown;
+  onRun: (demo: P) => unknown;
+  onRemove: (demo: P) => unknown;
   /** "Open…" — pick and run a local .exe from the VFS. */
   onOpen: () => unknown;
+  /** More that can be done with the program that is selected. */
+  actions?: (selected: ReadSignal<DemoRow<P> | null>) => readonly Command[];
 }
 
-export type DemosViewHandle = MountedView<DemosViewControls>;
+export type DemosViewHandle<P extends ListedProgram = WineDemo> = MountedView<DemosViewControls<P>>;
 
-interface DemosViewControls {
+interface DemosViewControls<P extends ListedProgram> {
   root: Window;
-  setRows(rows: DemoRow[]): void;
+  setRows(rows: DemoRow<P>[]): void;
   setStatus(msg: string): void;
   /** Download progress: 0..100, null hides the bar. */
   setProgress(pct: number | null): void;
-  selectedDemo(): WineDemo | null;
+  selectedDemo(): P | null;
 }
 
-function demoIcon(demo: WineDemo, size: number): Image {
-  return new Image()
-    .lazy()
-    .fill()
-    .pixelated()
-    .source(new URL(`./icons/${demo.id}.png`, import.meta.url).href)
-    .w(size)
-    .h(size);
+function demoIcon({ demo, picture }: DemoRow<ListedProgram>, size: number): Widget {
+  if (picture === null) return new Icon("wine").size(size);
+  const image = new Image().fill().pixelated().w(size).h(size);
+  return picture === undefined
+    ? image.lazy().source(new URL(`./icons/${demo.id}.png`, import.meta.url).href)
+    : image.file(picture);
 }
 
-function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
-  const rows = signal<DemoRow[]>([]);
+const statusOf = (row: DemoRow<ListedProgram>) =>
+  row.status ?? (row.installed ? "Installed" : "Available");
+
+function demosView<P extends ListedProgram>(
+  window: Window,
+  opts: DemosViewOpts<P>,
+): DemosViewControls<P> {
+  const rows = signal<DemoRow<P>[]>([]);
   function ownAction(start: () => unknown): void {
     const owner = mountedEnvironmentOf(window);
     const completion = start();
@@ -155,9 +173,18 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
       categories.find((category) => category.value === group.get())?.label ?? "All categories";
     categoryCommand.tooltip(`Category: ${label}`);
   });
-  for (const command of [openCommand, runCommand, removeCommand, categoryCommand])
+  const actions = opts.actions?.(selectedRow) ?? [];
+  for (const command of [openCommand, runCommand, removeCommand, categoryCommand, ...actions])
     window.addCommand(command);
-  window.titleCommands([]);
+  window.titleCommands(actions.map((command) => command.id));
+  /** The menu of a program, which is selected with it. */
+  const showMenu = (id: string, x: number, y: number) => {
+    selectedId.set(id);
+    const menu = new Menu();
+    for (const command of [runCommand, removeCommand, ...actions])
+      if (command.isVisible()) menu.add(command.menuItem());
+    openContextMenu(x, y, menu, environmentOf(window));
+  };
 
   const search = new SearchField({ placeholder: "Search programs…" })
     .bindValue(query)
@@ -201,7 +228,7 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
     { id: "main" },
   );
 
-  const byId = new Map<string, DemoRow>();
+  const byId = new Map<string, DemoRow<P>>();
   const table = new DataTable()
     .columns([
       { id: "name", header: "Program", sortable: true },
@@ -212,6 +239,9 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
     .rowSelection()
     .onRowClick(({ id }) => {
       selectedId.set(id);
+    })
+    .onRowContextMenu(({ id, x, y }) => {
+      showMenu(id, x, y);
     })
     .onRowDblClick((id) => {
       const row = byId.get(id);
@@ -236,10 +266,10 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
               .flexRow()
               .items("center")
               .gap(6)
-              .child(demoIcon(r.demo, 16))
+              .child(demoIcon(r, 16))
               .child(new Text(r.demo.label).style("inline").ellipsis()),
             r.demo.group,
-            r.installed ? "Installed" : "Available",
+            statusOf(r),
           ],
           sortKeys: [r.demo.label, r.demo.group, r.installed ? 0 : 1],
           selected: r.demo.id === current,
@@ -256,8 +286,14 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
     .grow()
     .minH(0)
     .alignContent("start")
+    .arrowKeys()
+    // The icons stay when another is chosen: a double-click is two presses on one.
+    .bindValue(computed(() => [selectedId.get()].filter((id) => id !== null)))
     .onSelectionChange((ids) => {
       selectedId.set(ids[0] ?? null);
+    })
+    .onTileContextMenu(({ id, x, y }) => {
+      showMenu(id, x, y);
     })
     .onOpen((id) => {
       const row = filtered.get().find((candidate) => candidate.demo.id === id);
@@ -266,7 +302,7 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
     .bindHidden(computed(() => viewMode.get() !== "icons"));
   effect(() => {
     const visible = filtered.get();
-    const current = selectedId.get();
+    const current = untrack(() => selectedId.get());
     grid.clear();
     for (const row of visible) {
       grid.tile(
@@ -276,13 +312,11 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
           .items("center")
           .gap(4)
           .size(15)
-          .child(demoIcon(row.demo, 32))
+          .child(demoIcon(row, 32))
           .child(new Text(row.demo.label).textAlign("center").wordBreak("break-word").maxW(100)),
         { id: row.demo.id, selected: row.demo.id === current },
       );
-      grid
-        .tileWidget(row.demo.id)
-        ?.tooltip(`${row.demo.label} · ${row.installed ? "Installed" : "Available"}`);
+      grid.tileWidget(row.demo.id)?.tooltip(`${row.demo.label} · ${statusOf(row)}`);
     }
   });
 
@@ -300,7 +334,9 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
     .padX(10)
     .padY(4)
     .borderBottom(fg(0.18))
-    .bindVisible(computed(() => /^(Downloading|Launching)/.test(statusMessage.get())))
+    .bindVisible(
+      computed(() => /^(Downloading|Launching|Preparing|Starting)/.test(statusMessage.get())),
+    )
     .child(new Text().style("caption").grow().bindText(statusMessage))
     .child(progress);
 
@@ -330,7 +366,10 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
   };
 }
 
-export function buildDemosView(window: Window, opts: DemosViewOpts): DemosViewHandle {
+export function buildDemosView<P extends ListedProgram = WineDemo>(
+  window: Window,
+  opts: DemosViewOpts<P>,
+): DemosViewHandle<P> {
   return mountView(window, () => demosView(window, opts));
 }
 

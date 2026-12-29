@@ -6,6 +6,7 @@
 // this window is a view onto them, so Text's Voice submenu and this panel
 // stay in sync.
 
+import { errorText } from "../../sdk/std/errors.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -86,7 +87,7 @@ function speechView(
     voice.unlock(); // button click = user gesture
     void voice.speak(text).catch((error: unknown) => {
       console.error("[speech] playback failed", error);
-      notify(String(error), { title: "Speech failed" });
+      notify(errorText(error), { title: "Speech failed" });
     });
   }
 
@@ -181,13 +182,6 @@ function speechView(
   const patchAlerts = (patch: Partial<ReturnType<typeof alertPrefs>>): void => {
     alerts.set(setAlertPrefs(patch));
   };
-
-  const alertsIntro = new Text()
-    .size(16)
-    .opacity(0.75)
-    .text(
-      "The Talking Alerts option allows alerts to be announced by speaking a phrase and/or the alert text.",
-    );
 
   const phraseSelect = new Select([
     { value: "random", label: "Random from the list" },
@@ -288,13 +282,7 @@ function speechView(
         .child(delaySliderCol)
         .child(delaySpeaker);
 
-  const alertsPage = new Box()
-    .flexCol()
-    .gap(12)
-    .child(alertsIntro)
-    .child(phraseRow)
-    .child(textRow)
-    .child(delayRow);
+  const alertsPage = new Box().flexCol().gap(12).child(phraseRow).child(textRow).child(delayRow);
 
   // ── Options popup + page switch ──
   const optionsSelect = new Select([

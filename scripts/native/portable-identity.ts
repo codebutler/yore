@@ -50,6 +50,9 @@ function identityPatch(value: unknown): value is IdentityPatch {
   );
 }
 
+/** The rows of who the user was before `replaceIdentity`, by public key. */
+const EARLIER = "earlier:";
+
 function neighbors(value: unknown): value is NetFsIdentity {
   if (!record(value)) return false;
   const paths = value.sharedPaths;
@@ -96,7 +99,7 @@ export function createPortableIdentity(options: {
     throw error;
   }
   function validate(key: string, value: unknown): void {
-    if (key === "identity" && !identity(value))
+    if ((key === "identity" || key.startsWith(EARLIER)) && !identity(value))
       throw new TypeError("Invalid portable identity record");
     if (key === "neighbors" && !neighbors(value))
       throw new TypeError("Invalid portable neighbor identity record");
@@ -145,6 +148,34 @@ export function createPortableIdentity(options: {
         });
       });
     },
+    replaceIdentity(value) {
+      return promiseFrom(() => {
+        const next = decodePortableValue(encodePortableValue(value));
+        if (!identity(next)) throw new TypeError("Invalid portable identity record");
+        records.transaction("readwrite", (tx) => {
+          const stored = tx.get([], "identity");
+          if (stored !== null && !identity(stored))
+            throw new TypeError("Invalid portable identity record");
+          if (stored?.nostrPubkey === next.nostrPubkey) return;
+          if (stored) tx.put([], EARLIER + stored.nostrPubkey, stored);
+          tx.delete([], EARLIER + next.nostrPubkey);
+          // What a program may do was allowed on this computer, by its user.
+          const { prefs: _theirs, ...who } = next;
+          tx.put([], "identity", { ...who, ...(stored?.prefs ? { prefs: stored.prefs } : {}) });
+        });
+      });
+    },
+    earlierIdentities() {
+      return promiseFrom(() =>
+        records.transaction("readonly", (tx) =>
+          tx
+            .entries([])
+            .filter(([key]) => key.startsWith(EARLIER))
+            .map(([, value]) => value)
+            .filter(identity),
+        ),
+      );
+    },
     readNeighborIdentity() {
       return promiseFrom(() => {
         const value = read("neighbors");
@@ -157,6 +188,19 @@ export function createPortableIdentity(options: {
       return promiseFrom(() => {
         write("neighbors", value);
       });
+    },
+    updateNeighborIdentity(change) {
+      return promiseFrom(() =>
+        records.transaction("readwrite", (tx) => {
+          const stored = tx.get([], "neighbors");
+          if (stored !== null && !neighbors(stored))
+            throw new TypeError("Invalid portable neighbor identity record");
+          const next = decodePortableValue(encodePortableValue(change(stored)));
+          if (!neighbors(next)) throw new TypeError("Invalid portable neighbor identity record");
+          tx.put([], "neighbors", next);
+          return next;
+        }),
+      );
     },
     dispose: () => {
       records.dispose();

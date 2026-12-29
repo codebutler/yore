@@ -1,7 +1,10 @@
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildSyncView, type SyncView } from "./view.ts";
-import { joinShare } from "../../sdk/system/sync.ts";
+import { failureText } from "./store.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import { parseSyncJoinParams } from "../../sdk/system/sync/invite.ts";
+import { joinFromLink } from "../../sdk/system/sync/join-link.ts";
 
 export function create(context: AppFactoryContext) {
   const app = toolkitApp<SyncView>(
@@ -40,11 +43,18 @@ export function create(context: AppFactoryContext) {
     async openUrl(url: unknown) {
       const href = typeof url === "string" ? url : url instanceof URL ? url.href : null;
       if (!href) return;
+      if (!URL.canParse(href) || !parseSyncJoinParams(new URL(href))) {
+        await alertDialog("This is not an invite link.", { title: "Sync" });
+        return;
+      }
       try {
-        await joinShare(href);
+        if (!(await joinFromLink(href))) return;
         await app.show();
       } catch (e) {
         console.warn("[settings-sync] openUrl failed:", e);
+        await alertDialog(failureText("Couldn’t join the folder.", e), {
+          title: "Sync",
+        });
       }
     },
   };

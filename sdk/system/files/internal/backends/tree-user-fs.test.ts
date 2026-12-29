@@ -1010,7 +1010,7 @@ describe("tree storage recovery at every kill point", () => {
         await fs.write("/dest", { type: "note", body: "dest" });
         return (await fs.write("/src", { type: "note", body: "src", icon: "px-src" })).id;
       },
-      run: (fs) => fs.move("/src", "/dest"),
+      run: (fs) => fs.move("/src", "/dest", { overwrite: true }),
       async check(fs, id, done) {
         const dest = await fs.stat("/dest");
         expect(dest?.body).toBe(done ? "src" : "dest");
@@ -1525,7 +1525,7 @@ test("replaces: null publishes only where nothing is there", async () => {
         record: { type: "file", versioning: false, sha256: "z" },
         replaces: null,
       }),
-    ).rejects.toMatchObject({ code: "EEXIST" });
+    ).rejects.toMatchObject({ code: intruder === "file" ? "EEXIST" : "EISDIR" });
     await new Promise((resolve) => setTimeout(resolve, 5));
     const still = await fs.stat("/Discs/a.iso");
     if (intruder === "file") expect(still?.body).toBe("mine");

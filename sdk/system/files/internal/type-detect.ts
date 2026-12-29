@@ -79,15 +79,25 @@ export function detectEntry(entry: DetectEntry | null | undefined): Promise<Dete
   return hit;
 }
 
+/** What is read of a file on another computer: past the deepest signature
+ *  told from (a disk volume's, at 64 KB), and sent in one answer. */
+const FAR_HEAD_BYTES = 128 * 1024;
+
 // The bounded readers handed to plugin inspect() — plugins never import
 // the VFS themselves (keeps them headless-importable for bun tests).
+const isFar = async (path: string) => (await boundFileSystem().readHead?.(path, 0)) !== undefined;
 const pluginIo: PluginIo = {
-  readBlob,
+  isFar,
+  // A file that is far away is told by its start alone: a plugin that wants
+  // all of it leaves it to the next in the chain.
+  readBlob: async (path) => ((await isFar(path)) ? null : readBlob(path)),
   readFork,
   /** First n bytes of the entry's main stream as a Uint8Array. */
   async readHead(path: string, n = SNIFF_HEAD_BYTES) {
     const length = Math.min(Math.max(0, n), SNIFF_HEAD_BYTES);
     if (!length) return null;
+    const far = await boundFileSystem().readHead?.(path, Math.min(length, FAR_HEAD_BYTES));
+    if (far !== undefined) return far?.length ? far : null;
     const source = await boundFileSystem().openReadSource(path);
     if (source instanceof Blob) {
       if (!source.size) return null;

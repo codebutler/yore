@@ -49,6 +49,7 @@ import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import type { CanvasPixels } from "../../sdk/gui/canvas.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 import { itemAt } from "../../sdk/std/array.ts";
+import type { KeyPress } from "../../sdk/system/emulated.ts";
 
 /** Where a pointer event landed, in page pixels. */
 interface ClientPoint {
@@ -192,6 +193,9 @@ export interface CompositorOpts {
   appIcon: string;
   /** Told the title of each guest window as it is mounted (boot timing). */
   onWindowMounted?: (title: string) => void;
+  /** The user pressed this key, or a mouse button (null), in one of its
+   *  windows; the guest has not been told yet. */
+  onUserInput?: (key: KeyPress | null) => void;
 }
 
 // Convert guest 32bpp pixels ([X,R,G,B] big-endian XRGB bytes) from a wasm
@@ -377,6 +381,7 @@ export function createRootlessCompositor(
   // ── input ring (SPSC: we write head, engine reads tail) ────────────────
 
   function pushInput(type: number, x: number, y: number, aux: number): void {
+    if (type === IN_DOWN || type === IN_UP) opts.onUserInput?.(null);
     const U = u32();
     const head = Atomics.load(U, ringW + 0);
     const tail = Atomics.load(U, ringW + 1);
@@ -1377,6 +1382,7 @@ export function createRootlessCompositor(
         if (mac == null) return;
         // Leave browser-critical chords alone (reload/devtools/window close).
         if (k.meta && (k.code === "KeyR" || k.code === "KeyW")) return;
+        if (k.kind === "down") opts.onUserInput?.(k);
         pushInput(k.kind === "down" ? IN_KEYDOWN : IN_KEYUP, 0, 0, mac);
         k.consume();
       });

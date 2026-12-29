@@ -18,7 +18,9 @@ import {
   appDataFolder,
   folder,
 } from "../../sdk/system/files.ts";
-import type { WineDemo } from "./catalog.ts";
+import { contentDigest } from "../../sdk/system/emulated.ts";
+import { WINE_DEMOS, type WineDemo } from "./catalog.ts";
+import { WINE_LOCAL_DEMOS } from "./catalog-local.ts";
 import type { WineLaunchSetup, WineMount } from "./worker/protocol.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
 import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
@@ -26,8 +28,10 @@ import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 // The upstream demo site sends neither CORS nor CORP headers, so the page
 // (COEP require-corp) can't fetch it directly — the Yore preview Worker proxies
 // it with both stamped on (infra/preview-worker). Overridable for tests/dev.
-const DEFAULT_BASE = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
+export const DEFAULT_BASE = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
 const BASE_OVERRIDE_KEY = "yore.berrrywineDemos.base";
+
+const CATALOG: readonly WineDemo[] = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
 
 /** Where the demos install: Berrrywine's data folder. */
 export function demosDir(): string {
@@ -104,11 +108,11 @@ function basename(p: string): string {
 }
 
 // A label is a display string ("Paint (NT/MFC)") — make it a safe folder name.
-function folderName(demo: WineDemo): string {
+function folderName(demo: { label: string }): string {
   return demo.label.replace(/[/\\:]/g, "-").trim();
 }
 
-export function demoDir(demo: WineDemo): string {
+export function demoDir(demo: { label: string }): string {
   return `${demosDir()}/${folderName(demo)}`;
 }
 
@@ -173,6 +177,36 @@ export function demoMounts(demo: WineDemo): WineMount[] {
     .map((p) => ({ rel: p.rel, guestPaths: p.guestPaths, decodeImage: p.decodeImage }));
 }
 
+/** Whether a folder is a catalog program's, or in one. */
+export function isCatalogFolder(dir: string): boolean {
+  return CATALOG.some((demo) => `${dir}/`.startsWith(`${demoDir(demo)}/`));
+}
+
+/** Whether these are the bytes of a program or library of the catalog. */
+export async function isCatalogCode(bytes: Uint8Array): Promise<boolean> {
+  const { WINE_CATALOG_CODE } = await import("./catalog-code.ts");
+  const digest = await contentDigest([bytes]);
+  return Object.values(WINE_CATALOG_CODE).some((known) => known?.includes(digest));
+}
+
+/**
+ * Whether `dir` is where a catalog program was installed and every file of
+ * code in it (`code`: their digests) is one the program came with. A file placed there, or one that
+ * was changed, makes it a program the catalog does not know.
+ */
+export async function isCatalogProgram(
+  dir: string,
+  code: readonly string[],
+  digests?: Readonly<Partial<Record<string, readonly string[]>>>,
+): Promise<boolean> {
+  const all = digests ?? (await import("./catalog-code.ts")).WINE_CATALOG_CODE;
+  const known = new Set(
+    CATALOG.filter((demo) => demoDir(demo) === dir).flatMap((demo) => all[demo.id] ?? []),
+  );
+  if (known.size === 0) return false;
+  return code.every((digest) => known.has(digest));
+}
+
 export async function isInstalled(demo: WineDemo): Promise<boolean> {
   await adoptLegacyData();
   return !!(await stat(exePath(demo)).catch(() => null));
@@ -210,14 +244,15 @@ function installBase(demo: WineDemo): string {
 // How the asset host publishes a file: a path with spaces under its
 // space-free name ("CnC-Red Alert Demo-SW" → "CnC-Red_Alert_Demo-SW"), and a
 // file over 10 MB as name.part000, name.part001, … Fetch it either way.
-function assetUrl(base: string, remote: string): string {
-  return base + remote.split("/").map(encodeURIComponent).join("/");
+export function assetNames(remote: string): string[] {
+  const names = remote.includes(" ") ? [remote, remote.replace(/ /g, "_")] : [remote];
+  return names.map((name) => name.split("/").map(encodeURIComponent).join("/"));
 }
 
-async function fetchParts(base: string, remote: string): Promise<Blob | null> {
+async function fetchParts(base: string, name: string): Promise<Blob | null> {
   const parts: Blob[] = [];
   for (let i = 0; ; i++) {
-    const resp = await fetch(assetUrl(base, `${remote}.part${String(i).padStart(3, "0")}`));
+    const resp = await fetch(`${base}${name}.part${String(i).padStart(3, "0")}`);
     if (resp.status === 404) break;
     if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
     parts.push(await resp.blob());
@@ -233,9 +268,8 @@ export async function fetchAssetBlob(base: string, remote: string): Promise<Blob
     if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
     return resp.blob();
   }
-  const names = remote.includes(" ") ? [remote, remote.replace(/ /g, "_")] : [remote];
-  for (const name of names) {
-    const resp = await fetch(assetUrl(base, name));
+  for (const name of assetNames(remote)) {
+    const resp = await fetch(base + name);
     if (resp.ok) return resp.blob();
     if (resp.status !== 404) throw new Error(`HTTP ${String(resp.status)}`);
     const joined = await fetchParts(base, name);

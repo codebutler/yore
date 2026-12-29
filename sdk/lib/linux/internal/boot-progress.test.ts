@@ -140,7 +140,7 @@ describe("Linux boot progress presentation", () => {
     expect(
       presentLinuxBootProgress({ stage: "error", mode: "nommu", message: "quota full" }),
     ).toMatchObject({
-      text: "Linux startup needs attention: quota full",
+      text: "quota full",
       finished: true,
       failed: true,
     });

@@ -4,11 +4,13 @@
 // operations to main over the worker RPC channel.
 
 import type { PackageInfo, PackageOptions } from "../../packages.ts";
+import type { RemovalQuestion, RemovalTold } from "./removal.ts";
 
 export interface PackagesWorkerTransport {
   packages(): Promise<PackageInfo[]>;
   install(id: string, options?: PackageOptions): Promise<boolean>;
-  remove(id: string, options?: PackageOptions): Promise<boolean>;
+  /** One try (`removeById`): the questions are asked where the caller is. */
+  remove(id: string, told: RemovalTold | null): Promise<boolean | RemovalQuestion>;
   ensureDisc(id: string, options?: PackageOptions): Promise<string>;
   ensurePackage(id: string, options?: PackageOptions): Promise<string | null>;
   ensureApp(appId: string, options?: PackageOptions): Promise<{ [id: string]: string }>;

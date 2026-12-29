@@ -240,6 +240,8 @@ test("mouse motion preserves middle and right buttons in both tracking modes", a
       [1, 0],
       [4, 1],
       [2, 2],
+      [8, 128],
+      [16, 129],
       [0, 3],
     ] as const) {
       events.length = 0;

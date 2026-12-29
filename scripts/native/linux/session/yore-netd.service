@@ -1,0 +1,29 @@
+[Unit]
+Description=YoreNet (the neighbors, and what this computer shares with them)
+Documentation=https://yore.computer/
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=computer.yore.YoreNet
+ExecStart=/usr/bin/yore-netd
+Restart=on-failure
+RestartSec=5
+# The user came or went (it begins again for what is right then), or nobody is
+# there and nothing goes on.
+RestartForceExitStatus=75
+RestartPreventExitStatus=76
+SuccessExitStatus=75 76
+# However it ended, the file server shares nothing until it says so again.
+ExecStopPost=-/usr/bin/rm -f %t/yore/sharing.json
+# Files on their way have 5 seconds, and shells and the site end.
+TimeoutStopSec=15
+# What strangers ask for costs no more than this. (Weights, and no nice level: a
+# visitor's shell, in a scope of its own, would inherit one.)
+MemoryHigh=1G
+MemoryMax=1536M
+# (A file that takes all of it costs only the process that draws it.)
+OOMPolicy=continue
+TasksMax=256
+CPUWeight=50
+IOWeight=50

@@ -43,7 +43,11 @@ import {
   slideWindowInstanceKey,
 } from "./slide-window.ts";
 import { pathLabel } from "./slide-model.ts";
-import { peerReadOnlyBanner, peerSessionEditable } from "../../sdk/net/yorelink/collab.ts";
+import {
+  peerReadOnlyBanner,
+  peerSessionEditable,
+  type LinkParticipant,
+} from "../../sdk/net/yorelink/collab.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import { type DocumentCfg } from "../../sdk/system/documents.ts";
@@ -59,7 +63,8 @@ interface SlideShareStatus {
   role: string;
   hostName: string;
   hostDocName: string;
-  participants: Array<{ name: string; role: string; isSelf: boolean }>;
+  hostProblem: string;
+  participants: LinkParticipant[];
 }
 
 // A join-link descriptor for a peer window (roomId derived from the
@@ -317,7 +322,7 @@ export function create() {
     // Hosts stay editable for the whole session. A peer authors only while a
     // verified host is connected; connecting and disconnected are read-only.
     entry.driver?.setAuthorEditable(peerSessionEditable(s.state));
-    entry.view.setBanner(peerReadOnlyBanner(s.state));
+    entry.view.setBanner(peerReadOnlyBanner(s.state, s.hostProblem));
   }
 
   function onShareStopped(entry: SlideEntry): void {
@@ -432,14 +437,14 @@ export function create() {
       await show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = parseJoinParams(u);
-    if (!params) {
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = await acceptInvite(u, "Slide");
+    if (invite === "declined") return;
+    if (!invite) {
       await show();
       return;
     }
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    await mountPeerWindow(invite);
   }
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────
@@ -542,6 +547,7 @@ export function create() {
         entry.driver?.abandonTextEdit();
         const rec = await readById(entry.id).catch(() => null);
         entry.stack = parseStack(rec?.body || "");
+        entry.driver?.loaded(rec);
         entry.driver?.gotoCard(entry.stack.current);
         entry.history?.sync();
       },

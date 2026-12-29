@@ -25,6 +25,7 @@ import type {
   DesktopPointerSample,
 } from "../../../platform/desktop-input-routing.ts";
 import type { ByteMessage, Room } from "../../rooms.ts";
+import { decidedProof } from "../../../system/yorenet/internal/testing/fake-connections.ts";
 import {
   BINDING_TAG,
   REQUEST_TAG,
@@ -173,6 +174,18 @@ async function runPhase7HostIntegration(): Promise<void> {
 
   await mock.module(roomsUrl, () => ({
     join: (name: string) => Promise.resolve(hub.join(name, "host-peer")),
+  }));
+  // Who has proven what is decided here, for every room of the host.
+  const keys = new Map<string, string>();
+  const proofs: ReturnType<typeof decidedProof>[] = [];
+  const roomProof = await import("../../internal/room-proof.ts");
+  await mock.module(new URL("../../internal/room-proof.ts", import.meta.url).href, () => ({
+    ...roomProof,
+    proveRoom: () => {
+      const proof = decidedProof(keys);
+      proofs.push(proof);
+      return proof;
+    },
   }));
   await mock.module(keysUrl, () => ({
     ...actualKeys,
@@ -529,7 +542,8 @@ async function runPhase7HostIntegration(): Promise<void> {
     config.setAllowPointerLock(true);
     config.setEnabled(true);
 
-    await server.start();
+    const { startOwnDesktop } = await import("./own-desktop.ts");
+    await startOwnDesktop();
 
     const v1 = createFakeViewer("viewer-1", "Alice");
     const v2 = createFakeViewer("viewer-2", "Bob");
@@ -543,6 +557,14 @@ async function runPhase7HostIntegration(): Promise<void> {
     const lobby1 = hub.join("desktop", v1.peerId);
     const lobby2 = hub.join("desktop", v2.peerId);
     const lobby3 = hub.join("desktop", v3.peerId);
+
+    // 0. A request signed by a trusted key, from a computer that proves none or
+    // another one, is denied without a question.
+    assert.equal((await v1.connect(lobby1)).reason, "denied");
+    keys.set(v1.peerId, v2.keypair.nostrPubkey);
+    assert.equal((await v1.connect(lobby1)).reason, "denied");
+    assert.equal(server.activeRemoteDesktopSessions().length, 0);
+    for (const v of [v1, v2, v3]) keys.set(v.peerId, v.keypair.nostrPubkey);
 
     // 1. Multiple simultaneous viewers + maxViewers limit
     const d1 = await v1.connect(lobby1, { codecs: ["test-vcodec"] });
@@ -670,8 +692,14 @@ async function runPhase7HostIntegration(): Promise<void> {
     await waitFor(() => v2.caps?.viewers === 1, "viewer count drops to 1");
     assert.equal(resetDisplayCalls, 0);
 
-    v2.close();
+    // 8. A viewer whose proof ends hears nothing more, and its session is over.
+    const before = v2.framesReceived;
+    keys.set(v2.peerId, v3.keypair.nostrPubkey);
+    triggerCapture();
+    v2.sendPointer({ type: "move", x: 1, y: 1 });
+    for (const proof of proofs) proof.changed(v2.peerId);
     await waitFor(() => server.activeRemoteDesktopSessions().length === 0, "all viewers closed");
+    assert.equal(v2.framesReceived, before);
     assert.equal(resetDisplayCalls, 1, "virtual display should reset when last viewer leaves");
 
     lobby1.leave();

@@ -256,7 +256,7 @@ function sheetView(window: Window, opts: SheetViewOpts): SheetViewHandle {
     .children([fxLabel, formula]);
 
   const banner = new Text()
-    .text("Read only — this file lives on another machine.")
+    .text("Read only")
     .padX(10)
     .padY(4)
     .size(12)

@@ -24,12 +24,12 @@
 //
 // Filesystem: MEMFS in the worker. ~/.executor (System Folder, prefs, cnid
 // map) is restored from IDBFS in browser workers or from a host-serviced VFSFS
-// profile in native workers. Yore's ENTIRE VFS appears to the
-// guest at /yore — ONE VFSFS root mount in the worker (Strategy A, #660/#711 —
+// profile in native workers. The folders the guest
+// may use (may-start.ts) appear at /yore — ONE VFSFS root mount in the worker (Strategy A, #660/#711 —
 // the worker's createVfsFs node_ops park in Atomics.wait on a standalone
 // futex SAB) serviced on THIS thread by mac-volume-servicer.ts against the
-// async VFS without ever blocking the page. A Mac app reads/writes exactly
-// where a native Yore app can (the VFS's own EROFS policy applies); every guest
+// async VFS without ever blocking the page. The VFS's own EROFS policy applies;
+// every guest
 // FS path — raw fopen/boost-stream syscalls included — is caught at the FS
 // layer; the old pc_vfs C bridge (libc-symbol overrides) is retired. Sidecar
 // (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
@@ -45,6 +45,7 @@ import {
   macDir,
   macDisksDir,
 } from "./settings.ts";
+import type { MacVfsApi } from "./mac-volume-backing.ts";
 import {
   createMacVolumeServicer,
   type MacVolumeServicer,
@@ -54,14 +55,31 @@ import {
 import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts";
 import { getSharedNetProvider } from "../../sdk/system/kernel/wasi.ts";
 import { DATA_OFFSET } from "../../sdk/system/kernel/futex.ts";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { notify } from "../../sdk/system/notify.ts";
+import { quotedName } from "../../sdk/std/shown-name.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
+import { MAC_ROOT, type MacStart } from "./may-start.ts";
+import { MovedAside, type PutBack } from "./moved-aside.ts";
+import {
+  OwnClipboard,
+  programView,
+  throwAway,
+  refuseNetwork,
+  type KeyPress,
+} from "../../sdk/system/emulated.ts";
+import { keepFiles } from "../../sdk/system/emulated/keep.ts";
 import { createPcmPlayer } from "../../sdk/system/audio/device.ts";
 import { workingArea } from "../../sdk/system/windows/state.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/system/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
-import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
+import {
+  readLocalStorage,
+  removeLocalStorage,
+  writeLocalStorage,
+} from "../../sdk/system/prefs/storage.ts";
 import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
@@ -108,13 +126,14 @@ const SCREEN_H = 480;
 // The Mac's disk (macDir() in settings.ts) lives in Executor's data folder,
 // writable so Filer drops keep working. Pre-#632 installs used Mac in the
 // home folder; migrateLegacyMacDir() moves it on boot.
-// The ONE guest mount: Yore's ENTIRE VFS appears at /yore (a VFSFS root mount).
-// No keyhole — a Mac app reads and writes exactly where a native Yore app can,
-// and the VFS's own policy decides writability (EROFS outside /Home + its
-// carve-outs), forwarded to the guest as real errnos. This replaced the old
-// /mac (Mac-disk-only) + read-only /ext (run-from-anywhere) mount pair.
-const GUEST_ROOT = "/yore";
+// The ONE guest mount (a VFSFS root mount): the user's home folder and the
+// program's own, by their VFS paths, or the one folder of a program that has no
+// more (may-start.ts). The VFS's own policy decides writability, forwarded to
+// the guest as real errnos.
 const IDBFS_DIR = "/home/web_user/.executor";
+
+/** The files the engine has moved aside, over all Macs: moved-aside.ts. */
+const ASIDE_KEY = "yore.executor.movedAside";
 // HFS disk images dropped in the Mac folder's Disks/ mount as real Mac volumes:
 // MacVolumes (env override, see fileMisc.cpp InitPaths) points at the guest
 // path of macDisksDir() under the root mount; the Browser's File >
@@ -165,11 +184,6 @@ export interface ExecutorDriver {
  *  Yore window/tray tear down cleanly. */
 export interface ExecutorDriverOptions {
   onGuestExit?: () => void;
-  /** Startup-app hook (issue #638): return the VFS path (anywhere — the guest
-   *  sees the whole VFS at /yore) of a classic application to launch as
-   *  Executor's startup app on THIS boot, or null for a normal Browser boot.
-   *  Called once at boot; the app clears its pending launch when read. */
-  startupApp?: () => string | null;
   /** The startup app's manifest-declared screen-depth override (index.ts's
    *  BUNDLED_APPS — e.g. "1" for MacPaint, a B&W screen-smasher that needs
    *  #792's screen-backed 1-bit path). Consulted only when the Screen depth
@@ -186,6 +200,11 @@ export interface ExecutorDriverOptions {
   appLabel?: string;
   appIcon?: string;
   idbfsDir?: string;
+  /** What is started, and what it may have (may-start.ts). The guest finds its
+   *  folders at /yore by their VFS paths; one with only its own finds that one
+   *  as /yore itself, reaches no network, and gets the clipboard as the user
+   *  pastes. */
+  start: MacStart;
 }
 
 /** The live handle the manager (index.ts) holds per running Mac app. */
@@ -205,7 +224,7 @@ function debugFlag(key: string): boolean {
  *  the worker; input arrives via the bridge ring, never a canvas). */
 export function createExecutorDriver(
   hostWidget: Box | null,
-  opts: ExecutorDriverOptions = {},
+  opts: ExecutorDriverOptions,
 ): ExecutorInstance {
   // Per-instance identity (docs/executor-per-instance-plan.md). The default
   // ("executor" group, IDBFS_DIR System Folder) reproduces the pre-plan single
@@ -222,6 +241,15 @@ export function createExecutorDriver(
       : null;
   const appLabel = opts.appLabel ?? "Executor";
   const appIcon = opts.appIcon ?? "px-apple-finder";
+  const { start } = opts;
+  const confined = start.access === "own";
+  const ownClipboard = new OwnClipboard();
+  /** The user pressed `key`, or a mouse button (null), in one of its windows. */
+  function onUserInput(key: KeyPress | null): void {
+    ownClipboard.touched();
+    if (confined && key && OwnClipboard.pastes(key))
+      worker?.postMessage({ type: "scrap", text: getClipboardText() });
+  }
 
   // Framed mode only: the visible screen canvas. Its rendering control is
   // transferred to the worker at boot (SDL's software blit paints it from
@@ -315,6 +343,27 @@ export function createExecutorDriver(
   }
   let sabModule: ReturnType<typeof makeSabModule> | null = null;
 
+  // What the engine has moved aside and not yet put away.
+  const aside = new MovedAside(
+    {
+      read: () => readLocalStorage(ASIDE_KEY),
+      write: (text) => {
+        if (text === null) removeLocalStorage(ASIDE_KEY);
+        else writeLocalStorage(ASIDE_KEY, text);
+      },
+    },
+    String(performance.timeOrigin),
+  );
+  /** One that has its own name again needs no word. */
+  const tellPutBack = (files: readonly PutBack[]) => {
+    for (const { name, now } of files)
+      if (name !== now)
+        void notify(
+          `${quotedName(name)} may not be complete. The version before it is ${quotedName(now)}.`,
+          { title: "File Kept", timeout: 0 },
+        );
+  };
+
   // ── servicers (page main thread; never block — Atomics.waitAsync drain) ──
   // The /yore servicer owns a STANDALONE SAB (created here, shared to the
   // worker in the boot message): the worker's VFSFS node_ops park in
@@ -322,18 +371,46 @@ export function createExecutorDriver(
   // Created BEFORE the worker spawns, so the mounts are serviceable the
   // moment main()'s MacVolumes scan touches them.
   function startMacServicer(vfs: VfsModule): SharedArrayBuffer {
-    const initial: MacMount[] = [{ prefix: GUEST_ROOT, rootDir: "/" }];
-    if (nativeProfileDir) initial.push({ prefix: idbfsDir, rootDir: nativeProfileDir });
-    macServicer = createMacVolumeServicer(vfs as unknown as SubscribableMacVfs, {
+    const all = { ...keepFiles(vfs), throwAway } as unknown as SubscribableMacVfs & MacVfsApi;
+    const initial: MacMount[] = start.mounts(all);
+    if (nativeProfileDir)
+      initial.push({
+        prefix: idbfsDir,
+        rootDir: nativeProfileDir,
+        files: programView(all, nativeProfileDir),
+      });
+    mountPrefixes = initial.map(({ prefix }) => prefix);
+    macServicer = createMacVolumeServicer(all, {
       mounts: initial,
       dataBytes: YORE_VFS_DATA_BYTES,
+      storage: {
+        aside,
+        onPutBack: tellPutBack,
+        onFailed: (isFull) =>
+          void notify(
+            `Some changes were not saved.${isFull ? " Delete files to make room." : ""}`,
+            { title: isFull ? "Storage Full" : "Not Saved", timeout: 0 },
+          ),
+        onUnsaved: ([name = "", ...others], isFull) =>
+          confirmDialog(
+            `The changes to ${quotedName(name) || "a file"}${others.length ? ` and ${String(others.length)} more` : ""} were not saved.${isFull ? " Delete files to make room." : ""}`,
+            {
+              title: isFull ? "Storage Full" : "Not Saved",
+              okLabel: "Try Again",
+              cancelLabel: "Don’t Save",
+            },
+          ),
+      },
     });
     return macServicer.sab;
   }
 
   function startMacTcpServicer(sab: SharedArrayBuffer, ringAddr: number): void {
     if (!ringAddr) return; // wasm predates #711
-    macTcpServicer = createMacTcpServicer(getSharedNetProvider().backend, {
+    const backend = confined
+      ? { connect: refuseNetwork, resolve: () => Promise.resolve(null) }
+      : getSharedNetProvider("emulated").backend;
+    macTcpServicer = createMacTcpServicer(backend, {
       ring: {
         buffer: sab,
         byteOffset: ringAddr,
@@ -343,9 +420,7 @@ export function createExecutorDriver(
   }
 
   // The worker FS.mounts a VFSFS at each of these guest prefixes in preRun.
-  function mountPrefixes(): string[] {
-    return nativeProfileDir ? [GUEST_ROOT, idbfsDir] : [GUEST_ROOT];
-  }
+  let mountPrefixes: string[] = [];
 
   // ── framed-mode input forwarding (retained events → worker injection) ───
   // SDL's listeners now live on the worker's stub canvas; the page forwards
@@ -407,6 +482,7 @@ export function createExecutorDriver(
       else if (sample.phase === "down") {
         if (!active) return;
         cv.focus();
+        onUserInput(null);
         if (p.button < 3) buttons[p.button] = true;
         bumpClickCount(p);
         sendMouse("mousedown", p, p.button, clickCount);
@@ -448,6 +524,7 @@ export function createExecutorDriver(
     // window-wide SDL behavior without exposing the native element.
     cv.onKeyStroke((k) => {
       if (!active) return;
+      if (k.kind === "down") onUserInput(k);
       w.postMessage({
         type: "input",
         ev: "key",
@@ -500,11 +577,18 @@ export function createExecutorDriver(
     while (cleanups.length) cleanups.pop()?.();
     compositor?.dispose();
     compositor = null;
-    macServicer?.stop();
-    macServicer = null;
+    filesClosed ??= closeFiles();
     macTcpServicer?.stop();
     macTcpServicer = null;
     sabModule = null;
+  }
+
+  /** Everything it wrote is stored, and its answer follows it. */
+  let filesClosed: Promise<void> | null = null;
+  async function closeFiles(): Promise<void> {
+    await macServicer?.stop();
+    macServicer = null;
+    await start.ended();
   }
 
   // One-time migration: a pre-#632 install's /Home/Mac moves (inode-
@@ -556,7 +640,9 @@ export function createExecutorDriver(
     // Mount HFS disk images from the mirrored Disks folder as Mac volumes
     // (boot scan + the Check For Disk rescan). The instance's own images dir
     // stays first so IDBFS-side images still work.
-    env.MacVolumes = idbfsDir + "/images:" + GUEST_ROOT + macDisksDir();
+    // Only the Browser's Mac has them: an image is never asked about.
+    env.MacVolumes = idbfsDir + "/images";
+    if (!start.path) env.MacVolumes += ":" + MAC_ROOT + macDisksDir().slice(macDir().length);
     // localStorage["yore.executor.netDebug"]="1" → the MacTCP `.IPP` driver
     // narrates every socket call it services ([mactcp] lines, #711).
     if (debugFlag("yore.executor.netDebug")) env.YORE_MACTCP_DEBUG = "1";
@@ -587,6 +673,7 @@ export function createExecutorDriver(
       await ensureVfsDir(macDir()).catch(() => {});
       await ensureVfsDir(macDisksDir()).catch(() => {});
       if (nativeProfileDir) await ensureVfsDir(nativeProfileDir);
+      tellPutBack(await aside.putBackEarlier(vfsMod));
 
       // Host provided → framed (the canvas IS the Mac screen), even when the
       // global decoration preference is frameless.
@@ -621,11 +708,9 @@ export function createExecutorDriver(
       // Mac application is what boots the Mac, hand Executor the app's guest
       // path as a positional argument. Executor's main() collects it into
       // remainingArgs → InitAppFiles → executor_main Launch()es the APPL
-      // instead of the Browser. The whole VFS is the /yore root mount, so ANY
-      // VFS path translates uniformly (run-from-anywhere is not a special
-      // case: /Home/Documents/Game.app → /yore/Home/Documents/Game.app).
-      const startVfs = opts.startupApp?.() ?? null;
-      if (startVfs) args.push(GUEST_ROOT + startVfs);
+      // instead of the Browser. /yore is the VFS root, or the one folder it
+      // sees (/Home/Documents/Game.app → /yore/Home/Documents/Game.app).
+      if (start.guestPath) args.push(start.guestPath);
 
       // Stand up the /yore servicer + its standalone futex SAB BEFORE the
       // worker exists — the worker's VFSFS mounts are serviceable from their
@@ -688,6 +773,7 @@ export function createExecutorDriver(
                 group,
                 appLabel,
                 appIcon,
+                onUserInput,
                 onWindowMounted: (title) => {
                   if (firstWindow) bootStage(`first window "${title}"`);
                   firstWindow = false;
@@ -704,7 +790,7 @@ export function createExecutorDriver(
             if (!exited) pcmPlayer.play(m.sampleRate, m.channels);
             break;
           case "scrap-put":
-            void copyText(m.text);
+            if (!confined || ownClipboard.mayCopy()) void copyText(m.text);
             break;
           case "exit":
             handleGuestExit();
@@ -734,12 +820,13 @@ export function createExecutorDriver(
         args,
         idbfsDir,
         nativeProfileDir,
+        endsWithProgram: start.access === "files",
         env: buildEnv(rootless),
-        mounts: mountPrefixes(),
+        mounts: mountPrefixes,
         vfsSab, // SHARED (a SharedArrayBuffer structured-clones, not transfers)
         vfsDebug: debugFlag("yore.executor.vfsDebug"),
         bootDebug,
-        scrapText: getClipboardText(),
+        scrapText: confined ? "" : getClipboardText(),
       };
       let canvasTransfer: ReturnType<typeof transferCanvasToWorker> | null = null;
       if (canvasEl) {
@@ -751,14 +838,16 @@ export function createExecutorDriver(
 
       // Yore clipboard → guest Scrap mirror: the guest's paste reads the
       // worker-cached text synchronously, so push it whenever it changes.
-      let lastScrap = getClipboardText();
-      scrapTimer = setInterval(() => {
-        const t = getClipboardText();
-        if (t !== lastScrap) {
-          lastScrap = t;
-          worker?.postMessage({ type: "scrap", text: t });
-        }
-      }, 1000);
+      if (!confined) {
+        let lastScrap = getClipboardText();
+        scrapTimer = setInterval(() => {
+          const t = getClipboardText();
+          if (t !== lastScrap) {
+            lastScrap = t;
+            worker?.postMessage({ type: "scrap", text: t });
+          }
+        }, 1000);
+      }
 
       if (canvasEl) {
         cleanups.push(wireFramedInput(canvasEl, w));
@@ -793,6 +882,7 @@ export function createExecutorDriver(
     compositor = null;
     if (!w) {
       pageTeardown();
+      await filesClosed;
       return;
     }
     // Ask the worker to flush IDBFS + terminate its pthreads; hard-kill it if
@@ -812,6 +902,7 @@ export function createExecutorDriver(
     // getting answered until the threads are dead).
     pageTeardown();
     w.terminate();
+    await filesClosed;
   }
 
   // Bring this instance's windows (and its menubar) to the front. Frameless:

@@ -33,7 +33,7 @@ type ConnectFn = (host: string, port: number) => Promise<HostSocket>;
 
 async function defaultConnect(host: string, port: number): Promise<HostSocket> {
   const { hostConnect } = await import("../../system/vnet.ts");
-  return hostConnect(host, port);
+  return hostConnect(host, port, "browser");
 }
 
 /**

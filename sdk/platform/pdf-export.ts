@@ -1,3 +1,5 @@
+import type { PrintableSheet } from "./printable-sheet.ts";
+
 export interface PdfImageSource {
   readonly img: string;
   readonly width: number;
@@ -8,8 +10,8 @@ export interface PdfImageSource {
  * a browser DOM rasterizer merely to export plain text. */
 export interface PdfExportHost {
   text(text: string): Promise<Blob>;
-  sheet?(sheet: unknown, opts?: unknown): Promise<Blob>;
-  imageSources?(sources: readonly PdfImageSource[]): Promise<Blob>;
+  sheet(sheet: PrintableSheet): Promise<Blob>;
+  imageSources(sources: readonly PdfImageSource[]): Promise<Blob>;
 }
 
 let current: PdfExportHost | null = null;
@@ -34,12 +36,12 @@ export async function pdfFromText(text: string): Promise<Blob> {
   return current.text(text);
 }
 
-export async function pdfFromSheet(sheet: unknown, opts?: unknown): Promise<Blob> {
-  if (!current?.sheet) throw new Error("unavailable: PDF sheet export host in this realm");
-  return current.sheet(sheet, opts);
+export async function pdfFromSheet(sheet: PrintableSheet): Promise<Blob> {
+  if (!current) throw new Error("unavailable: PDF export host in this realm");
+  return current.sheet(sheet);
 }
 
 export async function pdfFromImageSources(sources: readonly PdfImageSource[]): Promise<Blob> {
-  if (!current?.imageSources) throw new Error("unavailable: PDF image export host in this realm");
+  if (!current) throw new Error("unavailable: PDF export host in this realm");
   return current.imageSources(sources);
 }

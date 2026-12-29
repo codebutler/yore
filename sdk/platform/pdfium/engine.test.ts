@@ -126,3 +126,15 @@ test("bytes that are not a PDF, or a broken one, fail to open and leave the work
   expect((await doc.pageText(1)).length).toBeGreaterThan(0);
   doc.close();
 }, 60_000);
+
+test("ending an engine apart leaves the documents of the first open", async () => {
+  const shown = await owner.engine.open(welcome, { password: never });
+  const apart = owner.engine.apart?.();
+  if (!apart) throw new Error("PDFium makes no engine apart");
+  await apart.ready();
+  const doc = await apart.engine.open(welcome, { password: never });
+  await apart.dispose();
+  expect(apart.engine.rasterize(doc.id, 0, 0.1)).rejects.toThrow("not open");
+  expect((await owner.engine.rasterize(shown.id, 0, 0.1)).width).toBe(61);
+  shown.close();
+}, 60_000);

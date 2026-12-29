@@ -18,7 +18,7 @@
 // graph and decoder workers are compiled-in entries like the others.
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
@@ -33,9 +33,12 @@ import { runPackagedAppOn } from "../../../../shell/platforms/macos-app/run.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file-attributes.ts";
+import { withinFolders } from "../../../../sdk/platform/native/open-folders.ts";
+import { bunExchange, bunRenameNew } from "../../../../sdk/platform/native/real-file-rename.ts";
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
+import { createFileBlobs } from "../../../../sdk/platform/native/real-file-blobs.ts";
 import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
-import { createSdlAudio } from "../../../../sdk/platform/native/audio/sdl.ts";
+import { createSdlAudio, type SoundIdentity } from "../../../../sdk/platform/native/audio/sdl.ts";
 import { paceAudioOutput } from "../../../../sdk/platform/native/audio/pacer.ts";
 import type {
   PackagedAppPlatform,
@@ -89,8 +92,8 @@ function layoutEngine(bundled: string): LayoutYogaEngine {
  *  on a timer while something plays (the app's loop pumps nothing).
  *  `YORE_AUDIO_PACE_DEBUG=1` logs the pump's `[audio-pace]` lines: pumps,
  *  the longest gap between them, and pumps that found the queue empty. */
-function openAudio(sdl: string): PackagedAudio {
-  const output = createSdlAudio(sdl);
+function openAudio(sdl: string, as?: SoundIdentity): PackagedAudio {
+  const output = createSdlAudio(sdl, as);
   const stop = paceAudioOutput(output, {
     onError: (error) => {
       console.error("[audio] pump failed", error);
@@ -120,6 +123,16 @@ function resourceRoot(): string {
   const root: unknown = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));
   if (typeof root !== "string") throw new Error("The packaged resource root is not set");
   return fileURLToPath(root);
+}
+
+/** The file asset `path` names: a path from `root`, or the `file:` URL of a
+ *  file under it (a picture named with `new URL("./x.png",
+ *  import.meta.url)`). */
+export function assetFile(root: string, path: string): string {
+  const file = path.startsWith("file:") ? fileURLToPath(path) : join(root, path);
+  if (relative(root, file).startsWith(".."))
+    throw new Error(`No asset is outside the app: ${path}`);
+  return file;
 }
 
 export async function runBunPackagedApp(
@@ -194,8 +207,15 @@ export interface BunPackagedLibraries {
   readonly yoga: string;
   /** SDL, for the sound output. */
   readonly sdl: string;
+  /** Who plays, where the executable is not the app's own (Linux). */
+  readonly soundAs?: SoundIdentity;
   /** Where an inode is now (macOS's /.vol), or null where the OS cannot say. */
   readonly inodePath: PackagedAppPlatform["inodePath"];
+  /** It finds only files the app holds open (Linux's /proc). */
+  readonly inodePathNeedsHold?: boolean;
+  /** The folder the workers' entries are files in, for a shared runtime
+   *  (Linux). A compiled executable carries them, started by name. */
+  readonly workers?: string;
 }
 
 /** Runs `present` with a Bun-compiled app's platform over `paths`: FFI
@@ -208,8 +228,13 @@ export async function withBunPackagedPlatform(
 ) {
   const { library } = paths;
   const root = resourceRoot();
+  /** The worker `name`: its file, or `compiled`, which names it literally. */
+  const worker = (name: string, compiled: () => Worker) => {
+    const folder = paths.workers;
+    return started(name, folder === undefined ? compiled() : new Worker(join(folder, name)));
+  };
   const svgRaster = createSvgRasterThread(
-    () => nodeWorker(started("svg-raster-worker.mjs", new Worker("./svg-raster-worker.mjs"))),
+    () => nodeWorker(worker("svg-raster-worker.mjs", () => new Worker("./svg-raster-worker.mjs"))),
     library,
   );
   try {
@@ -218,22 +243,27 @@ export async function withBunPackagedPlatform(
         native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
         layout: { engine: layoutEngine(paths.yoga), threaded: false },
         async readAsset(path) {
-          const bytes = await readFile(join(root, path));
+          const bytes = await readFile(assetFile(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
         readAssetNow(path) {
-          const bytes = readFileSync(join(root, path));
+          const bytes = readFileSync(assetFile(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
         rasterizeSvg: (bytes, signal) => svgRaster.rasterize(bytes, signal),
         storage: createNativeStorage,
         sqlite: bunSqliteFileHost,
         attributes: bunRealFileAttributes(),
+        renameNew: bunRenameNew(),
+        exchange: bunExchange(),
+        within: withinFolders,
         inodePath: paths.inodePath,
+        ...(paths.inodePathNeedsHold ? { inodePathNeedsHold: true } : {}),
         openHeld: bunOpenHeld,
-        audio: () => openAudio(paths.sdl),
+        ...(process.platform === "linux" ? { openBlob: createFileBlobs().open } : {}),
+        audio: () => openAudio(paths.sdl, paths.soundAs),
         painterWorker() {
-          const raw = started("painter-worker.mjs", new Worker("./painter-worker.mjs"));
+          const raw = worker("painter-worker.mjs", () => new Worker("./painter-worker.mjs"));
           return nodeWorker<PainterWorkerInput, PainterWorkerResponse>(raw, (message, transfer) => {
             // worker_threads carries no OffscreenCanvas: the painter worker
             // draws with the bundle's Skia on a command stream.
@@ -249,7 +279,7 @@ export async function withBunPackagedPlatform(
         ...(bindWren
           ? {
               wren: () =>
-                bindWren(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))),
+                bindWren(() => worker("wren-worker.mjs", () => new Worker("./wren-worker.mjs"))),
             }
           : {}),
       },

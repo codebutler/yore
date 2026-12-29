@@ -15,6 +15,7 @@
 
 import type { FileEntry } from "../../entries.ts";
 import type { Inspection, IngestPlan } from "../../plugins.ts";
+import { doubleNames, parseAppleDouble } from "./apple-double.ts";
 import { parseMacBinary } from "./macbinary.ts";
 import { hasSelfIconType, resolveMacIcon } from "./mac-icons.ts";
 
@@ -132,6 +133,7 @@ interface InspectIo {
   readBlob(path: string): Promise<Blob | null>;
   readFork(path: string, name: string): Promise<Blob | null>;
   readHead(path: string, n?: number): Promise<Uint8Array | null>;
+  isFar?(path: string): Promise<boolean>;
 }
 
 // Minimal structural view of a VFS entry — typed at the seam instead of
@@ -199,6 +201,10 @@ async function forkIconGlyph(
   return url ? { fileImg: url } : null;
 }
 
+/** Whether a name ends in what says the file's kind. Mac programs have none;
+ *  what follows a dot in their names is a version. */
+export const hasExtension = (name: string) => /\.(?=[^.]*[a-z])[a-z0-9]{1,8}$/i.test(name);
+
 /** Provider hook for type-detect.js's chain. */
 export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspection | null> {
   // 1. A folded record or a file on a classic Mac volume (AFP).
@@ -260,9 +266,12 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
   // 2. A raw MacBinary container (e.g. on a read-only mount where ingest
   //    folding never ran).
   if (name.endsWith(".bin")) {
+    // The header first: most `.bin` files are not one, and some are huge.
+    const head = await io.readHead(entry.path, 128);
+    if (!head) return null;
+    if (entry.size !== undefined && !parseMacBinary(head, entry.size)) return null;
     const blob = await io.readBlob(entry.path);
     if (!blob) return null;
-    const head = new Uint8Array(await blob.slice(0, 128).arrayBuffer());
     const header = parseMacBinary(head, blob.size);
     if (!header) return null; // not MacBinary — libmagic's turn
     const fields: Record<string, string> = {
@@ -292,7 +301,39 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
     };
   }
 
-  // 3. StuffIt / BinHex — identify + describe. StuffIt opens in Archiver
+  // 3. A Mac program on a disk that knows no forks: what is not data is in an
+  //    AppleDouble file beside it. It takes all of that file, so one on another
+  //    computer is not asked about: each look would be a wait for nothing.
+  if (!hasExtension(name)) {
+    if (await io.isFar?.(entry.path)) return null;
+    const cut = entry.path.lastIndexOf("/") + 1;
+    for (const beside of doubleNames(entry.path.slice(cut))) {
+      const path = entry.path.slice(0, cut) + beside;
+      const head = await io.readHead(path, 1024).catch(() => null);
+      if (!head || parseAppleDouble(head)?.macType !== "APPL") continue;
+      const blob = await io.readBlob(path);
+      const double = blob && parseAppleDouble(new Uint8Array(await blob.arrayBuffer()));
+      if (!double) continue;
+      const { macType, macCreator, finderFlags = 0, rsrc } = double;
+      const fields: Record<string, string> = {
+        Type: macType,
+        Creator: macCreator,
+        Kind: kindFor(macType),
+        "Resource Fork": formatBytes(rsrc.length),
+      };
+      flagFields(finderFlags, fields);
+      return {
+        mime: "application/octet-stream",
+        description: describeMac(macType, macCreator),
+        icon: (await forkIconGlyph(rsrc, { finderFlags, macType })) ?? fallbackIconFor(macType),
+        openWith: "executor",
+        section: { title: "Classic Mac", fields },
+      };
+    }
+    return null;
+  }
+
+  // 4. StuffIt / BinHex — identify + describe. StuffIt opens in Archiver
   //    (which decodes it directly, preserving resource forks); BinHex is
   //    still an unpack-in-guest job.
   if (name.endsWith(".sit")) {
@@ -310,7 +351,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
     };
   }
 
-  // 4. Raw HFS disk images (.img/.dsk/.hfv) — verify the volume
+  // 5. Raw HFS disk images (.img/.dsk/.hfv) — verify the volume
   //    signature before claiming.
   if (/\.(img|dsk|hfv)$/.test(name)) {
     const head = await io.readHead(entry.path, 1536);

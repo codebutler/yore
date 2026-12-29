@@ -9,8 +9,9 @@ import { propertyAt } from "../std/record.ts";
 // Apps that want to consume the URL payload export an `openUrl(url,
 // parsed)` hook. Apps that don't get a default fall-through: the
 // dispatcher just launches them (mod.show() for windowed apps,
-// startApp() for visuals), so `cam:` opens Cam, `matrix:` activates
-// the Matrix wallpaper, etc. No per-app code required.
+// a question for visuals, since a link can come from anybody), so `notes:`
+// opens Notes, `matrix:` offers the Matrix wallpaper, etc. No per-app code
+// required.
 //
 // Scheme → app id is a flat global namespace. Explicit declarations
 // win over implicit (id-based) claims; explicit collisions log a
@@ -36,7 +37,7 @@ import { propertyAt } from "../std/record.ts";
 import { portableLinkBase } from "../platform/portable-link-base.ts";
 import { APPS, loadAppModule, openApp, startApp } from "./apps.ts";
 import { reportLaunchFailure } from "./apps/internal/launch-alert.ts";
-import { alertDialog } from "./dialog.ts";
+import { alertDialog, confirmDialog } from "./dialog.ts";
 import { urlsWorkerTransport } from "./urls/internal/transport.ts";
 
 const VISUAL_KINDS = new Set(["wallpaper", "saver"]);
@@ -94,6 +95,17 @@ function schemeIndex() {
   return idx;
 }
 
+/** The `file:///` URL of a VFS path. Opened, it shows the file in Filer,
+ *  selected, and runs nothing: what a link in somebody's document may do. */
+export function fileUrlForPath(absPath: string): string {
+  const normalized = absPath.startsWith("/") ? absPath : `/${absPath}`;
+  const encoded = normalized
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return `file://${encoded}`;
+}
+
 export function appForScheme(scheme: string) {
   if (!scheme) return null;
   return schemeIndex().get(scheme.toLowerCase()) || null;
@@ -117,18 +129,77 @@ export async function dispatchUrl(raw: string) {
   const remote = urlsWorkerTransport();
   if (remote) return remote.dispatchUrl(raw);
   const unwrapped = fromExternalLink(raw);
-  if (unwrapped) raw = unwrapped; // accept the web-link form too
+  if (unwrapped) {
+    // The web-link form is the address in it, with the same questions; one
+    // that looks like another site's page first says what it is.
+    if (!(await mayUnwrap(raw, unwrapped))) return true;
+    raw = unwrapped;
+  }
   const parsed = parseSchemeUrl(raw);
   if (!parsed) return false;
+  return route(raw, parsed);
+}
+
+/**
+ * Opens a web address in the program that opens web pages: for one that came
+ * from outside (a post, a guest's output). It never reaches an app's own
+ * scheme: an address of another scheme is refused, and the web form of an
+ * internal URL (`#link=`) opens as the page it is.
+ */
+export async function openWebUrl(raw: string): Promise<boolean> {
+  const remote = urlsWorkerTransport();
+  if (remote) return remote.openWebUrl(raw);
+  const parsed = parseSchemeUrl(raw);
+  if (parsed?.scheme !== "http" && parsed?.scheme !== "https") return false;
+  return route(raw, parsed);
+}
+
+/** Links made on the production site and in the native apps are Yore's too, on a
+ *  preview or a local copy, whose own base is another. */
+const PRODUCTION_LINK_BASE = "https://yore.computer/";
+
+/** Whether `url` is a link this deployment or the production site made
+ *  (`toExternalLink`), not a stranger's address with a `#link=` of its own: the
+ *  base says who made it. */
+function isOwnLink(url: URL): boolean {
+  if (!url.hash.startsWith("#link=")) return false;
+  const base = new URL(url);
+  base.hash = "";
+  return base.href === PRODUCTION_LINK_BASE || base.href === portableLinkBase();
+}
+
+/**
+ * Opens a link the user clicked in a text, which may be a stranger's: a
+ * document, a message, a stack's button. An internal URL goes to the app that
+ * claims its scheme, as does the one inside a link Yore made; any other web
+ * address opens as the page it is, whatever its `#link=` says. True when
+ * something opened it.
+ */
+export async function openLinkUrl(href: string): Promise<boolean> {
+  const remote = urlsWorkerTransport();
+  if (remote) return remote.openLinkUrl(href);
+  const url = URL.canParse(href) ? new URL(href) : null;
+  const web = url?.protocol === "https:" || url?.protocol === "http:";
+  return url && web && !isOwnLink(url) ? openWebUrl(url.href) : dispatchUrl(href);
+}
+
+type ParsedUrl = NonNullable<ReturnType<typeof parseSchemeUrl>>;
+
+/** Hands `raw` to the app that claims its scheme. */
+async function route(raw: string, parsed: ParsedUrl): Promise<boolean> {
   const appId = appForScheme(parsed.scheme);
   if (!appId) {
     // Screen modal: a yore: URL can be dispatched from anywhere (a link, a
     // script, the Run box) — there is no owning window.
     // The screen modal outlives this failed routing attempt.
-    void alertDialog(`No app handles “${parsed.scheme}:” URLs.`, { title: "Can’t open" });
+    void alertDialog(`No app opens “${parsed.scheme}:” links.`, { title: "Can’t Open Link" });
     return false;
   }
   const entry = propertyAt(APPS, appId);
+  if (entry && VISUAL_KINDS.has(entry.kind)) {
+    await offerVisual(appId, entry.kind, entry.label || appId);
+    return true;
+  }
   // A link is fired and forgotten (a click, the boot's invite link), so the
   // app that could not start or take the URL says so here; the rejection
   // still tells a caller that awaits it.
@@ -152,14 +223,44 @@ export async function dispatchUrl(raw: string) {
     await openApp(appId);
     return true;
   }
-  if (entry && VISUAL_KINDS.has(entry.kind)) {
-    await startApp(appId);
-    return true;
-  }
   console.warn(
     `[url-schemes] "${parsed.scheme}:" → "${appId}" has no openUrl and no launch surface`,
   );
   return false;
+}
+
+/** A link names a wallpaper or a screen saver: it plays when the user agrees. */
+async function offerVisual(id: string, kind: string, label: string): Promise<void> {
+  const saver = kind === "saver";
+  const yes = await confirmDialog(
+    saver ? `Play the screen saver “${label}”?` : `Change your wallpaper to “${label}”?`,
+    {
+      title: saver ? "Screen Saver" : "Change Wallpaper",
+      okLabel: saver ? "Play" : "Change",
+      defaultButton: "cancel",
+    },
+  );
+  if (!yes) return;
+  if (saver) {
+    const { previewSaver } = await import("./screensaver.ts");
+    previewSaver(id);
+  } else await startApp(id);
+}
+
+/** Yore's own site, whose links every desktop opens (toExternalLink). */
+const YORE_ORIGIN = "https://yore.computer";
+
+/** Asks about a web link that names another site and opens an app here. */
+async function mayUnwrap(link: string, inner: string): Promise<boolean> {
+  const { host, origin } = new URL(link);
+  if (origin === YORE_ORIGIN || origin === new URL(portableLinkBase()).origin) return true;
+  const appId = appForScheme(parseSchemeUrl(inner)?.scheme ?? "");
+  const app = (appId && propertyAt(APPS, appId)?.label) || "an app";
+  return confirmDialog(`Open this link in ${app}?\n\nIt looks like a link to ${host}.`, {
+    title: "Open in App",
+    okLabel: "Open",
+    defaultButton: "cancel",
+  });
 }
 
 // True when `raw` begins with a scheme this registry can route.
@@ -180,9 +281,11 @@ export function toExternalLink(internalUrl: string) {
 
 // Inverse of toExternalLink. Returns the inner internal URL, or null if
 // `raw` isn't one of our wrappers or the payload isn't a routable
-// internal URL (so unrelated #fragments are never mangled).
+// internal URL (so unrelated #fragments are never mangled). A web address in
+// a web address stays what it is: toExternalLink wraps none. Any site's address
+// can carry one, so dispatchUrl asks about those that are not Yore's own.
 export function fromExternalLink(raw: string) {
-  if (typeof raw !== "string") return null;
+  if (typeof raw !== "string" || !/^https?:\/\//i.test(raw) || !URL.canParse(raw)) return null;
   const hash = raw.indexOf("#link=");
   if (hash === -1) return null;
   let inner;
@@ -191,5 +294,5 @@ export function fromExternalLink(raw: string) {
   } catch {
     return null;
   }
-  return isInternalUrl(inner) ? inner : null;
+  return isInternalUrl(inner) && !/^https?:/i.test(inner) ? inner : null;
 }

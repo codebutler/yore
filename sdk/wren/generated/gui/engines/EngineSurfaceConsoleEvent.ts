@@ -16,8 +16,8 @@ export const EngineSurfaceConsoleEvent = defineValue("EngineSurfaceConsoleEvent"
     source: t.typeParam("T", t.optional(t.handle(classRef("EngineSurface")))),
   },
   fieldDocs: {
-    level: "Page console messages and engine diagnostics (Gecko).",
-    text: "Page console messages and engine diagnostics (Gecko).",
+    level: "Page console messages and engine diagnostics (a browser engine).",
+    text: "Page console messages and engine diagnostics (a browser engine).",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

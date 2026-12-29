@@ -17,6 +17,7 @@ import { manifest as spinManifest } from "../apps/spin/manifest.ts";
 import { manifest as buzzManifest } from "../apps/buzz/manifest.ts";
 import { manifest as butlerManifest } from "../apps/butler/manifest.ts";
 import { manifest as wireManifest } from "../apps/wire/manifest.ts";
+import { manifest as aftertalkManifest } from "../apps/aftertalk/manifest.ts";
 import { manifest as ampManifest } from "../apps/amp/manifest.ts";
 import { manifest as camManifest } from "../apps/cam/manifest.ts";
 import { manifest as grooveManifest } from "../apps/groove/manifest.ts";
@@ -63,6 +64,7 @@ import { manifest as machinesManifest } from "../apps/machines/manifest.ts";
 import { manifest as helpManifest } from "../apps/help/manifest.ts";
 import { manifest as tipsManifest } from "../apps/tips/manifest.ts";
 import { manifest as reactTodoManifest } from "../apps/react-todo/manifest.ts";
+import { manifest as designNotesManifest } from "../apps/design-notes/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
 import { manifest as matrixManifest } from "../apps/matrix/manifest.ts";
@@ -86,6 +88,7 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   buzz: buzzManifest,
   butler: butlerManifest,
   wire: wireManifest,
+  aftertalk: aftertalkManifest,
   amp: ampManifest,
   cam: camManifest,
   groove: grooveManifest,
@@ -109,6 +112,7 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   linux: linuxManifest,
   glyphs: glyphsManifest,
   "react-todo": reactTodoManifest,
+  "design-notes": designNotesManifest,
   "settings-screensaver": settingsScreensaverManifest,
   "settings-packages": settingsPackagesManifest,
   "settings-security": settingsSecurityManifest,

@@ -1,5 +1,7 @@
 // App-owned catalog, cartridge downloads and thumbnail lifetimes.
 import { computed, signal } from "../../sdk/std/signal.ts";
+const CATALOG = new URL("../../vendor/wasm4/catalog.json", import.meta.url).href;
+
 export interface CatalogGame {
   readonly label: string;
   readonly slug: string;
@@ -30,7 +32,7 @@ export function createWasm4Store(fetcher: typeof fetch = fetch) {
     message,
     async start(): Promise<void> {
       try {
-        const response = await fetcher("vendor/wasm4/catalog.json", { signal: lifetime.signal });
+        const response = await fetcher(CATALOG, { signal: lifetime.signal });
         if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
         const data = (await response.json()) as CatalogGame[];
         if (lifetime.signal.aborted) return;
@@ -60,7 +62,7 @@ export function createWasm4Store(fetcher: typeof fetch = fetch) {
         if (!request.signal.aborted && !lifetime.signal.aborted) {
           mode.set("error");
           message.set(
-            `Could not load “${game.label}”: ${error instanceof Error ? error.message : String(error)}`,
+            `Couldn’t load “${game.label}”: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
         return null;

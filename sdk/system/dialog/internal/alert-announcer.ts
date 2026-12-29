@@ -5,11 +5,12 @@
 // speech service); the macOS app binds it to `unavailable()`, so its graph
 // carries no speech, and an alert with Talking Alerts on says why it is
 // silent. This module imports nothing from the speech service.
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 
 /** Where Settings ▸ Speech ▸ Alerts keeps its choices (its own module,
  *  sdk/system/speech/internal/alerts.ts, reads and writes the whole record). */
-export const TALKING_ALERTS_KEY = "yore.tts.alerts";
+export const TALKING_ALERTS_KEY = systemPreference("yore.tts.alerts");
 
 /** Speaks `message` for an open alert; stops when `until` settles or
  *  `signal` aborts. */

@@ -1,6 +1,19 @@
 /** A complete Remote Desktop viewer session in one retained widget. */
-import { Widget, Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
+import { errorText } from "../std/errors.ts";
+import {
+  Widget,
+  Box,
+  Button,
+  Canvas,
+  Text,
+  effect,
+  windowColor,
+  type Window,
+} from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
+import type { KeyStrokeSample } from "../gui/internal/widgets/widget.ts";
+import { windowSystem } from "../gui/internal/window-system.ts";
+import { chordMatches, formatShortcut, parseChord } from "../gui/shortcuts.ts";
 import { createUntappedPcmStream, type PcmStream } from "../platform/audio.ts";
 import {
   getClipboardText,
@@ -9,8 +22,10 @@ import {
 } from "../system/clipboard.ts";
 import { promptDialog } from "../system/dialog.ts";
 import { isPageHidden, onPageHide, onVisibilityChange } from "../system/host-lifecycle.ts";
+import { UNPROVEN } from "../system/yorenet/internal/peer-proof.ts";
 import {
   type HostCaps,
+  type HostWaits,
   type RemoteAudioFrame,
   type RemoteDesktopConnection,
   type RemoteDesktopDirectory,
@@ -20,6 +35,17 @@ import {
 import { acquireRemoteDesktopDirectory } from "./remote-desktop-directory.ts";
 import { remotePoint } from "./remote-desktop/internal/geometry.ts";
 import { remoteKeyChord } from "./remote-desktop/internal/key-chord.ts";
+
+/** Leaves the picture. The one chord that is never sent as it is pressed: with
+ *  every other key, Escape and Tab included, going to the host, the keyboard
+ *  alone could not get out. */
+const LEAVE_CHORD = "ctrl+alt+home";
+const leaveChord = parseChord(LEAVE_CHORD);
+
+/** A key pressed this soon after the host's question came up was not meant for it. */
+const NOTICE_DELAY = 1000;
+
+type ScreenKey = Omit<KeyStrokeSample, "inLocalControl">;
 
 /**
  * Displays and controls one Yore desktop. Given only its pinned host key,
@@ -32,6 +58,14 @@ export class RemoteDesktopSurface extends Widget {
   readonly #invite?: string;
   readonly #acquireDirectory: typeof acquireRemoteDesktopDirectory;
   readonly #screen: Canvas;
+  /** Where the picture would be, while the host asks its user something that
+   *  is not shown. */
+  readonly #waiting: Box;
+  readonly #waitingText = new Text("").textAlign("center").maxW(320);
+  readonly #waitingCancel = new Button("Cancel").hidden();
+  #waits: HostWaits | null = null;
+  /** When the question that may be cancelled came up here. */
+  #waitsSince = 0;
   readonly #promptLifetime = new AbortController();
   readonly #heldPointers = new Map<number, { id: number; last: { x: number; y: number } }>();
   readonly #statusHandlers = new Set<(text: string) => void>();
@@ -45,11 +79,18 @@ export class RemoteDesktopSurface extends Widget {
   #pendingRequest: AbortController | null = null;
   #frame: RemoteFrame | null = null;
   #hostCaps: HostCaps | null = null;
-  #status = "Waiting for this desktop to advertise on YoreNet…";
+  #status = "Waiting for this desktop…";
   #connecting = false;
   #control = false;
+  /** Control was asked for, and is not answered yet. */
+  #asking = false;
   #fit = true;
   #pointerLocked = false;
+  #screenFocused = false;
+  /** Gives the keyboard back; set while the picture has it. */
+  #returnKeyboard: (() => void) | null = null;
+  /** The keys whose press was sent and whose release was not yet. */
+  readonly #heldKeys = new Map<string, ScreenKey>();
   #lastHostPoint: { x: number; y: number } = { x: 0, y: 0 };
   #clipboardSync = false;
   #audioEnabled = false;
@@ -76,6 +117,20 @@ export class RemoteDesktopSurface extends Widget {
       .objectFit("contain")
       .background(windowColor())
       .imageRendering("auto"));
+    this.#waiting = new Box()
+      .inset(0)
+      .flexCol()
+      .items("center")
+      .justify("center")
+      .gap(12)
+      .padding(20)
+      .background(windowColor())
+      .child(this.#waitingText)
+      .child(this.#waitingCancel)
+      .hidden();
+    this.#waitingCancel.onClick(() => {
+      this.#cancelQuestion();
+    });
     this.fill()
       .flexCol()
       .background(windowColor())
@@ -85,9 +140,18 @@ export class RemoteDesktopSurface extends Widget {
           .minW(0)
           .minH(0)
           .relative()
-          .scroll()
           .background(windowColor())
-          .child(screen),
+          .child(
+            new Box()
+              .fill()
+              .minW(0)
+              .minH(0)
+              .relative()
+              .scroll()
+              .background(windowColor())
+              .child(screen),
+          )
+          .child(this.#waiting),
       );
     this.#bindInput();
     this.own(
@@ -203,7 +267,11 @@ export class RemoteDesktopSurface extends Widget {
         this.#releaseDirectory = release;
         this.#stopHosts = directory.onHosts((hosts) => {
           const host = hosts.find((candidate) => candidate.pubkey === this.#pubkey);
-          if (host) this.#connectHost(directory, host);
+          if (!host) return;
+          if (!host.unproven) this.#connectHost(directory, host);
+          // It may prove its key yet: an update, or a reload.
+          else if (!this.#connection && !this.#connecting)
+            this.#reportStatus(UNPROVEN[host.unproven].reason);
         });
         return undefined;
       })
@@ -269,6 +337,9 @@ export class RemoteDesktopSurface extends Widget {
               this.#exitScreenPointerLock();
             }
           },
+          onWaits: (waits) => {
+            if (!this.#closed) this.#showWaits(waits);
+          },
           onAudio: (frame) => {
             this.#playRemoteAudio(frame);
           },
@@ -289,6 +360,33 @@ export class RemoteDesktopSurface extends Widget {
         if (this.#pendingRequest === request) this.#pendingRequest = null;
         this.#connecting = false;
       });
+  }
+
+  #cancelQuestion(): void {
+    const question = this.#waits?.question;
+    if (!question || !this.#control || !this.#connection?.dismiss(question)) return;
+    // Whoever sits there may have answered it meanwhile.
+    this.#waitingCancel.enabled(false);
+  }
+
+  #showWaits(waits: HostWaits): void {
+    if (waits.question !== (this.#waits?.question ?? null)) this.#waitsSince = performance.now();
+    this.#waits = waits.waits ? waits : null;
+    this.#waiting.hidden(!waits.waits);
+    // A desktop drawn by a compositor puts a canvas above what lies over it.
+    this.#screen.opacity(waits.waits ? 0 : 1);
+    if (!waits.waits) return;
+    const password = waits.question !== null;
+    this.#waitingText.text(
+      waits.refused
+        ? "Waiting for whoever is using that computer."
+        : password
+          ? "Type the password on that computer."
+          : this.#asking
+            ? "Waiting for permission on that computer."
+            : "This computer shows its user something private.",
+    );
+    this.#waitingCancel.enabled(true).hidden(!password || !this.#control);
   }
 
   #playRemoteAudio(frame: RemoteAudioFrame): void {
@@ -328,8 +426,102 @@ export class RemoteDesktopSurface extends Widget {
       return;
     }
     if (this.#suspended()) return;
-    if (this.#connection?.requestControl())
-      this.#reportStatus("Waiting for host to approve control…");
+    this.#asking = this.#connection?.requestControl() ?? false;
+    if (this.#asking) this.#reportStatus("Waiting for host to approve control…");
+  }
+
+  /**
+   * Keeps every key for the host while the picture has the focus and may use
+   * them: it is asked before the desktop's own shortcuts. What opens over it (a
+   * dialog, a menu) is asked before it, and takes the focus too.
+   */
+  #syncKeyboard(): void {
+    const has = this.#control && this.#screenFocused;
+    if (has === (this.#returnKeyboard !== null)) return;
+    if (has) {
+      this.#returnKeyboard =
+        this.environment?.services.keyboard.push(
+          "remote-desktop",
+          (event) => {
+            this.#key(event);
+            return true;
+          },
+          { keepsText: true },
+        ) ?? (() => {});
+    } else {
+      const back = this.#returnKeyboard;
+      this.#returnKeyboard = null;
+      back?.();
+      // Their releases are heard here no more.
+      const held = [...this.#heldKeys.values()];
+      this.#heldKeys.clear();
+      for (const key of held)
+        this.#sendKey({
+          ...key,
+          kind: "up",
+          repeat: false,
+          composing: false,
+          shift: false,
+          alt: false,
+          ctrl: false,
+          meta: false,
+        });
+    }
+    this.#reportView();
+  }
+
+  #key(event: ScreenKey): void {
+    const id = event.code || event.key;
+    if (event.kind === "down") {
+      if (!event.composing) {
+        if (chordMatches(leaveChord, event)) {
+          this.#leaveScreen();
+          return;
+        }
+        // Where the browser holds the pointer it takes this Escape itself.
+        if (event.key === "Escape" && this.#pointerLocked) {
+          this.#unlockPointer();
+          return;
+        }
+        // The notice's own, unless it was meant for what the notice covered.
+        if (event.key === "Escape" && this.#waits) {
+          if (!event.repeat && performance.now() - this.#waitsSince >= NOTICE_DELAY)
+            this.#cancelQuestion();
+          return;
+        }
+      }
+      // The rest of a press that was not sent.
+      if (event.repeat && !this.#heldKeys.has(id)) return;
+      this.#heldKeys.set(id, event);
+    } else if (!this.#heldKeys.delete(id) && event.code) return;
+    this.#sendKey(event);
+  }
+
+  #sendKey(event: ScreenKey): void {
+    this.#connection?.key({
+      kind: event.kind,
+      key: event.key,
+      code: event.code,
+      keyCode: event.keyCode,
+      location: event.location,
+      repeat: event.repeat,
+      composing: event.composing,
+      modifiers: { shift: event.shift, alt: event.alt, ctrl: event.ctrl, meta: event.meta },
+    });
+  }
+
+  #unlockPointer(): void {
+    if (!this.#pointerLocked) return;
+    this.#exitScreenPointerLock();
+    this.#pointerLocked = false;
+    this.#connection?.reportPointerLock(false);
+    this.#changed();
+  }
+
+  /** Lets the pointer go and gives the keyboard to the toolbar. */
+  #leaveScreen(): void {
+    this.#unlockPointer();
+    if (!windowSystem(this.#window).focusToolbar()) this.#screen.blur();
   }
 
   releaseControl(): void {
@@ -390,7 +582,7 @@ export class RemoteDesktopSurface extends Widget {
         this.#screen.focus();
       })
       .catch((error: unknown) => {
-        if (!this.#promptLifetime.signal.aborted) this.#reportStatus(String(error));
+        if (!this.#promptLifetime.signal.aborted) this.#reportStatus(errorText(error));
       });
   }
 
@@ -428,6 +620,8 @@ export class RemoteDesktopSurface extends Widget {
     this.#hostCaps = null;
     this.#control = false;
     this.#heldPointers.clear();
+    this.#heldKeys.clear();
+    this.#syncKeyboard();
     this.#changed();
     if (notify) for (const handler of this.#closeHandlers) handler(reason);
   }
@@ -438,6 +632,12 @@ export class RemoteDesktopSurface extends Widget {
     if (!this.#fit) this.#screen.w(frame.pixels.width).h(frame.pixels.height);
     blitCanvasPixels(this.#screen, frame.pixels, 0, 0);
     this.#changed();
+    this.#reportView();
+  }
+
+  #reportView(): void {
+    const frame = this.#frame;
+    if (!frame) return;
     const streamSize =
       frame.pixels.width === frame.logicalWidth && frame.pixels.height === frame.logicalHeight
         ? ""
@@ -446,8 +646,12 @@ export class RemoteDesktopSurface extends Widget {
       this.#hostCaps && this.#hostCaps.viewers > 1
         ? ` · ${String(this.#hostCaps.viewers)} viewers`
         : "";
+    // First, so that a narrow status bar does not cut it off.
+    const way = this.#returnKeyboard
+      ? ` · ${formatShortcut(LEAVE_CHORD)} returns the keyboard`
+      : "";
     this.#reportStatus(
-      `${this.#control ? "Controlling" : "Viewing"} · ${String(frame.logicalWidth)} × ${String(frame.logicalHeight)}${streamSize}${viewers} · frame ${String(frame.number)}`,
+      `${this.#control ? "Controlling" : "Viewing"}${way} · ${String(frame.logicalWidth)} × ${String(frame.logicalHeight)}${streamSize}${viewers} · frame ${String(frame.number)}`,
     );
   }
 
@@ -460,9 +664,15 @@ export class RemoteDesktopSurface extends Widget {
       for (const handler of this.#controlLostHandlers) handler();
     }
     this.#control = value;
-    if (!value) this.#heldPointers.clear();
+    this.#asking = false;
+    if (!value) {
+      this.#heldPointers.clear();
+      this.#heldKeys.clear();
+    }
+    if (this.#waits) this.#showWaits({ ...this.#waits, refused: false });
     this.#changed();
     this.#reportStatus(value ? "Controlling remote desktop" : "Viewing remote desktop");
+    this.#syncKeyboard();
   }
 
   #bindInput(): void {
@@ -545,29 +755,14 @@ export class RemoteDesktopSurface extends Widget {
       });
       return { type: "prevent-default" };
     });
+    screen.onFocusChange((focused) => {
+      this.#screenFocused = focused;
+      this.#syncKeyboard();
+    });
+    // Where the desktop's key stack is not asked first (`#syncKeyboard`).
     screen.onKeyStroke((event) => {
       if (!this.#control) return;
-      if (event.kind === "down" && event.key === "Escape" && !event.composing) {
-        if (this.#pointerLocked) {
-          this.#exitScreenPointerLock();
-          this.#pointerLocked = false;
-          this.#connection?.reportPointerLock(false);
-          this.#changed();
-          return { type: "consume" };
-        }
-        for (const handler of this.#controlLostHandlers) handler();
-        return { type: "consume" };
-      }
-      this.#connection?.key({
-        kind: event.kind,
-        key: event.key,
-        code: event.code,
-        keyCode: event.keyCode,
-        location: event.location,
-        repeat: event.repeat,
-        composing: event.composing,
-        modifiers: { shift: event.shift, alt: event.alt, ctrl: event.ctrl, meta: event.meta },
-      });
+      this.#key(event);
       return { type: "consume" };
     });
     screen.onTextInput((input) => {

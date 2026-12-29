@@ -3,6 +3,8 @@
 // Keeping the reader alive while offline makes overlay routes a deliberate sink
 // instead of allowing queued packets to grow or fall through to a default route.
 
+import { openWayIn } from "./services.ts";
+
 export interface YoreNetTunInterface {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;
@@ -23,12 +25,14 @@ export function attachYoreNetTun(tun: YoreNetTunInterface): YoreNetTunHandle {
   const reader = tun.readable.getReader();
   const writer = tun.writable.getWriter();
   let open = true;
+  const arrivals = openWayIn("neighbor");
   const isOpen = () => open;
 
   const handle: YoreNetTunHandle = {
     async inject(packet) {
       if (!open || current !== handle) return false;
       try {
+        arrivals.packet(packet);
         await writer.write(new Uint8Array(packet));
         return true;
       } catch {
@@ -38,6 +42,7 @@ export function attachYoreNetTun(tun: YoreNetTunInterface): YoreNetTunHandle {
     close() {
       if (!open) return;
       open = false;
+      arrivals.close();
       if (current === handle) current = null;
       reader.cancel().catch(() => {});
       writer.close().catch(() => {});

@@ -10,12 +10,16 @@
 //   evt   — a signed post, broadcast when published; followers verify and
 //           cache it.
 //   hello — `{ pubkey, screenName }`: who a peer is. Sent on joining and to
-//           each peer that comes in; builds the roster of reachable feeds.
+//           each peer that comes in. Once the peer has proven the key it is
+//           on the roster of reachable feeds: its name is shown, and it is
+//           asked for that person's posts.
 //   freq  — `{ reqId, sinceTs }`: "send me your posts since sinceTs".
-//   fresp — `{ reqId, events }`: the answer, each event checked like evt.
+//   fresp — `{ reqId, events }`: the answer, from the peer that was asked,
+//           each event checked like evt.
 // Posts are signed by the desktop (no program prefix), as native Beacon
 // signs them, so either version reads the other's.
 
+import { shownName } from "../../../std/shown-name.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { markdownDocument } from "../../../gui/styled-document.ts";
 import {
@@ -59,6 +63,12 @@ export interface NewsRoom {
   onMessage(channel: string, handler: (data: JsonValue, from: string) => void): void;
   onJoin(handler: (peer: string) => void): void;
   onLeave(handler: (peer: string) => void): void;
+  /** Asks `peer`, who says it goes by `pubkey`, to prove it. */
+  askKey(peer: string, pubkey: string): void;
+  /** The key `peer` has proven on its connection, or null. */
+  keyOf(peer: string): string | null;
+  /** `handler` hears of each peer whose proof came or went. */
+  onKey(handler: (peer: string) => void): void;
   leave(): void;
 }
 
@@ -117,6 +127,7 @@ export interface NewsCore {
   refresh(): Promise<number>;
   postLink(id: string): string;
   feedLink(): string;
+  linkFollows(url: string): string | null;
   openLink(url: string): Promise<NewsLinkTarget>;
 }
 
@@ -158,10 +169,10 @@ const HEX64 = /^[0-9a-f]{64}$/;
 export function createNewsCore(deps: NewsDeps): NewsCore {
   const known = new Map<string, StoredPost>();
   const readIds = new Set<string>();
-  const roster = new Map<string, RosterPeer>();
-  const pubkeyToPeer = new Map<string, string>();
+  /** Who each peer says it is, by peer id. */
+  const said = new Map<string, RosterPeer>();
   const backfilled = new Set<string>();
-  const pending = new Map<string, { resolve(n: number): void; count: number }>();
+  const pending = new Map<string, { resolve(n: number): void; count: number; from: string }>();
   const handlers = new Set<(change: NewsChange) => void>();
   let feeds: StoredFeed[] = [];
   let loading: string[] = [];
@@ -192,14 +203,17 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
 
   const subSet = () => new Set(feeds.map((f) => f.id));
   const posts = () => [...known.values()];
-  const rosterList = () => [...roster.values()];
+  /** The peers that have proven who they say they are. */
+  const rosterList = () => [...said.values()].filter((p) => room?.keyOf(p.peerId) === p.pubkey);
+  const peerOf = (pubkey: string) => rosterList().find((p) => p.pubkey === pubkey);
 
   function nameFor(feedId: string): string {
     if (me.pubkey && feedId === me.pubkey) return me.screenName || "You";
-    for (const peer of roster.values())
-      if (peer.pubkey === feedId && peer.screenName) return peer.screenName;
+    const screenName = shownName(peerOf(feedId)?.screenName);
+    if (screenName) return screenName;
     const feed = feeds.find((f) => f.id === feedId);
-    if (feed?.title) return feed.title;
+    const title = shownName(feed?.title, 120);
+    if (title) return title;
     // A peer feed is a pubkey (shown short); an RSS feed is its URL, whole.
     return isPeerFeedId(feedId) ? feedId.slice(0, 8) : feedId;
   }
@@ -247,11 +261,11 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
   }
 
   async function backfillFrom(pubkey: string, sinceTs: number): Promise<number> {
-    const peerId = pubkeyToPeer.get(pubkey);
+    const peerId = peerOf(pubkey)?.peerId;
     if (!room || !peerId) return 0;
     const reqId = deps.requestId();
     const done = new Promise<number>((resolve) => {
-      pending.set(reqId, { resolve, count: 0 });
+      pending.set(reqId, { resolve, count: 0, from: peerId });
     });
     room.send("freq", { reqId, sinceTs: sinceTs || 0 }, peerId);
     const count = await Promise.race([done, deps.wait(BACKFILL_TIMEOUT_MS).then(() => 0)]);
@@ -276,6 +290,12 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       });
   }
 
+  function rosterChanged(): void {
+    if (stopped) return;
+    changed({ feeds: true, posts: true });
+    background(catchUp(), "catching up");
+  }
+
   function wire(joined: NewsRoom): void {
     joined.onMessage("evt", (data) => {
       background(ingest(data), "receiving a post");
@@ -284,11 +304,14 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       const hi = asRecord(data);
       const pubkey = hi?.pubkey;
       if (typeof pubkey !== "string" || !HEX64.test(pubkey)) return;
-      const screenName = typeof hi?.screenName === "string" ? hi.screenName : "";
-      roster.set(peerId, { peerId, pubkey, screenName });
-      pubkeyToPeer.set(pubkey, peerId);
-      changed({ feeds: true, posts: true });
-      background(catchUp(), "catching up");
+      // As it was sent: following the person stores it.
+      const screenName = typeof hi?.screenName === "string" ? hi.screenName.slice(0, 256) : "";
+      said.set(peerId, { peerId, pubkey, screenName });
+      joined.askKey(peerId, pubkey);
+      rosterChanged();
+    });
+    joined.onKey((peerId) => {
+      if (said.has(peerId)) rosterChanged();
     });
     joined.onMessage("freq", (data, peerId) => {
       const req = asRecord(data);
@@ -301,11 +324,11 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
         "answering a backfill",
       );
     });
-    joined.onMessage("fresp", (data) => {
+    joined.onMessage("fresp", (data, peerId) => {
       const resp = asRecord(data);
       const reqId = typeof resp?.reqId === "string" ? resp.reqId : "";
       const waiting = pending.get(reqId);
-      if (!waiting) return;
+      if (!waiting || waiting.from !== peerId) return;
       deps.noteActivity();
       const listed = resp?.events;
       const events: readonly JsonValue[] = Array.isArray(listed) ? listed : [];
@@ -322,9 +345,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       hello(peerId);
     });
     joined.onLeave((peerId) => {
-      const peer = roster.get(peerId);
-      if (peer) pubkeyToPeer.delete(peer.pubkey);
-      roster.delete(peerId);
+      said.delete(peerId);
       changed({ feeds: true, posts: true });
     });
   }
@@ -411,8 +432,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
   }
 
   async function followPeer(pubkey: string): Promise<void> {
-    const peer = [...roster.values()].find((p) => p.pubkey === pubkey);
-    await subscribe(pubkey, peer?.screenName ?? "", "peer");
+    await subscribe(pubkey, peerOf(pubkey)?.screenName ?? "", "peer");
     backfilled.delete(pubkey);
     await catchUp();
   }
@@ -503,7 +523,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
           unread: unreadCountFor(all, f.id, me.pubkey, subs, readIds),
         })),
         discover,
-        online: roster.size,
+        online: rosterList().length,
         network: deps.networkState(),
         loading: loading.map(nameFor),
         loadingIds: [...loading],
@@ -532,6 +552,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
           id: post.id,
           feed: post.author,
           title: post.title || "(untitled)",
+          author: nameFor(post.author),
           byline: `${nameFor(post.author)} · ${peer ? fullTime(post.ts) : timeLabel(post)}`,
           mine,
           followable: peer && !mine && !subSet().has(post.author),
@@ -549,6 +570,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
           id: "",
           feed: me.pubkey,
           title: title.trim() || "(untitled)",
+          author: nameFor(me.pubkey),
           byline: nameFor(me.pubkey),
           mine: true,
           followable: false,
@@ -564,7 +586,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
       const text = target.trim();
       if (looksLikeFeedUrl(text)) return null;
       const pubkey = parseFollowTarget(text);
-      if (!pubkey) return "That doesn't look like a feed pubkey, follow link, or RSS URL.";
+      if (!pubkey) return "This is not a feed key, link or RSS address.";
       if (pubkey === me.pubkey) return "That's your own feed.";
       return null;
     },
@@ -576,8 +598,7 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
         return text;
       }
       const pubkey = parseFollowTarget(text);
-      if (!pubkey)
-        throw new Error("That doesn't look like a feed pubkey, follow link, or RSS URL.");
+      if (!pubkey) throw new Error("This is not a feed key, link or RSS address.");
       if (pubkey === me.pubkey) throw new Error("That's your own feed.");
       await followPeer(pubkey);
       return pubkey;
@@ -645,6 +666,12 @@ export function createNewsCore(deps: NewsDeps): NewsCore {
     },
     feedLink() {
       return me.pubkey ? deps.externalLink(`beacon:follow?k=${me.pubkey}`) : "";
+    },
+    linkFollows(url) {
+      const postId = /[?&]id=([0-9a-f]{64})/.exec(url)?.[1] ?? null;
+      if (postId && known.has(postId)) return null;
+      const author = parseFollowTarget(url);
+      return author && author !== me.pubkey && !subSet().has(author) ? author : null;
     },
     async openLink(url) {
       const postId = /[?&]id=([0-9a-f]{64})/.exec(url)?.[1] ?? null;

@@ -116,3 +116,11 @@ test("window-control marks: close glyph coloured by the frame state, rules for t
   );
   expect(frameControlMark("window-title", frame)).toBeNull();
 });
+
+test("a program that draws its frame without a shadow is given the desktop's", () => {
+  const frame = { options: {}, active: true, unsaved: false };
+  const shadow = FRAME_DEFAULTS.paint.shadow;
+  expect(shadow).toBeDefined();
+  expect(frameRootBase({ ...frame, clientDecorated: "no-shadow" }).paint).toEqual({ shadow });
+  expect(frameRootBase({ ...frame, clientDecorated: true }).paint).toEqual({});
+});

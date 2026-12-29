@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createOpenRequests } from "./open-requests.ts";
 
-function recorder() {
+function recorder(ending?: () => Promise<void> | null) {
   const opened: string[] = [];
   const reported: unknown[] = [];
   let fail = "";
@@ -15,10 +15,12 @@ function recorder() {
         opened.push("url " + url);
         return Promise.resolve();
       },
+      command: () => Promise.resolve(),
     },
     (error) => {
       reported.push(error);
     },
+    ending,
   );
   return {
     requests,
@@ -34,9 +36,9 @@ const settle = () => new Promise((done) => setTimeout(done, 0));
 
 test("files opened before the app is ready wait for it, then open in order", async () => {
   const r = recorder();
-  r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
-  r.requests.push({ kind: "url", value: "text:new" });
-  r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
+  void r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
+  void r.requests.push({ kind: "url", value: "text:new" });
+  void r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
   await settle();
   expect(r.opened).toEqual([]);
   r.requests.ready();
@@ -47,7 +49,7 @@ test("files opened before the app is ready wait for it, then open in order", asy
 test("a file opened once the app is ready opens at once", async () => {
   const r = recorder();
   r.requests.ready();
-  r.requests.push({ kind: "file", value: "/Users/a/three.txt" });
+  void r.requests.push({ kind: "file", value: "/Users/a/three.txt" });
   await settle();
   expect(r.opened).toEqual(["file /Users/a/three.txt"]);
 });
@@ -55,8 +57,8 @@ test("a file opened once the app is ready opens at once", async () => {
 test("an open that fails is reported and the next still opens", async () => {
   const r = recorder();
   r.failOn("/Users/a/bad.txt");
-  r.requests.push({ kind: "file", value: "/Users/a/bad.txt" });
-  r.requests.push({ kind: "file", value: "/Users/a/good.txt" });
+  void r.requests.push({ kind: "file", value: "/Users/a/bad.txt" });
+  void r.requests.push({ kind: "file", value: "/Users/a/good.txt" });
   r.requests.ready();
   await settle();
   await settle();
@@ -75,12 +77,13 @@ test("opens run one at a time: the second waits for the first to settle", async 
         return path === "/a" ? new Promise<void>((done) => (finish = done)) : Promise.resolve();
       },
       url: () => Promise.resolve(),
+      command: () => Promise.resolve(),
     },
     () => {},
   );
   requests.ready();
-  requests.push({ kind: "file", value: "/a" });
-  requests.push({ kind: "file", value: "/b" });
+  void requests.push({ kind: "file", value: "/a" });
+  void requests.push({ kind: "file", value: "/b" });
   await settle();
   expect(opened).toEqual(["/a"]);
   finish();
@@ -91,12 +94,12 @@ test("opens run one at a time: the second waits for the first to settle", async 
 test("a paused queue (a session restarting) keeps what it has not opened for the next session", async () => {
   const r = recorder();
   r.requests.ready();
-  r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
+  void r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
   await settle();
   // The session goes: nothing more runs against it, nothing is dropped.
   r.requests.pause();
-  r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
-  r.requests.push({ kind: "url", value: "text:new" });
+  void r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
+  void r.requests.push({ kind: "url", value: "text:new" });
   await settle();
   expect(r.opened).toEqual(["file /Users/a/one.txt"]);
   // The new session is ready: they open there, in order.
@@ -115,12 +118,13 @@ test("pausing while an open runs stops the queue after it", async () => {
         return path === "/a" ? new Promise<void>((done) => (finish = done)) : Promise.resolve();
       },
       url: () => Promise.resolve(),
+      command: () => Promise.resolve(),
     },
     () => {},
   );
   requests.ready();
-  requests.push({ kind: "file", value: "/a" });
-  requests.push({ kind: "file", value: "/b" });
+  void requests.push({ kind: "file", value: "/a" });
+  void requests.push({ kind: "file", value: "/b" });
   await settle();
   requests.pause();
   finish();
@@ -138,9 +142,100 @@ test("ready says how many requests waited for it, and idle settles once they hav
   await r.requests.idle();
   r.requests.pause();
   // A document came with it (a double-click launched the app).
-  r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
-  r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
+  void r.requests.push({ kind: "file", value: "/Users/a/one.txt" });
+  void r.requests.push({ kind: "file", value: "/Users/a/two.txt" });
   expect(r.requests.ready()).toBe(2);
   await r.requests.idle();
   expect(r.opened).toEqual(["file /Users/a/one.txt", "file /Users/a/two.txt"]);
+});
+
+/** Whether `promise` has settled by now. */
+async function settled(promise: Promise<unknown>): Promise<boolean> {
+  let isSettled = false;
+  void promise.then(() => (isSettled = true));
+  await settle();
+  return isSettled;
+}
+
+test("a request is taken once it has opened, a failed one once it was reported", async () => {
+  const r = recorder();
+  r.failOn("/bad");
+  const waits = r.requests.push({ kind: "file", value: "/bad" });
+  expect(await settled(waits)).toBe(false);
+  r.requests.ready();
+  await waits;
+  expect(r.reported).toHaveLength(1);
+  await r.requests.push({ kind: "file", value: "/good" });
+  expect(r.opened).toEqual(["file /bad", "file /good"]);
+  await r.requests.stays();
+});
+
+/** An end that runs until it is said to be over. */
+function endable() {
+  let running: Promise<void> | null = null;
+  let over: () => void = () => {};
+  return {
+    ending: () => running,
+    begin() {
+      running = new Promise((done) => {
+        over = () => {
+          running = null;
+          done();
+        };
+      });
+    },
+    over: () => {
+      over();
+    },
+  };
+}
+
+test("what comes while the app is ending waits, and opens when the app stays after all", async () => {
+  const end = endable();
+  const r = recorder(end.ending);
+  r.requests.ready();
+  end.begin();
+  const file = r.requests.push({ kind: "file", value: "/a" });
+  const stays = r.requests.stays();
+  expect(await settled(Promise.race([file, stays]))).toBe(false);
+  expect(r.opened).toEqual([]);
+  end.over();
+  await Promise.all([file, stays]);
+  expect(r.opened).toEqual(["file /a"]);
+});
+
+test("an app that has ended takes nothing: not what came during it, and not what came after", async () => {
+  const end = endable();
+  const r = recorder(end.ending);
+  r.requests.ready();
+  end.begin();
+  const during = r.requests.push({ kind: "file", value: "/during" });
+  await settle();
+  r.requests.end();
+  end.over();
+  const after = r.requests.push({ kind: "file", value: "/after" });
+  expect(await settled(Promise.race([during, after, r.requests.stays()]))).toBe(false);
+  expect(r.opened).toEqual([]);
+  // The launch that waits for them goes on.
+  await r.requests.idle();
+});
+
+test("an open that the app's end cuts short is neither taken nor reported", async () => {
+  let fail: (error: Error) => void = () => {};
+  const reported: unknown[] = [];
+  const requests = createOpenRequests(
+    {
+      file: () => new Promise((_done, failed) => (fail = failed)),
+      url: () => Promise.resolve(),
+      command: () => Promise.resolve(),
+    },
+    (error) => reported.push(error),
+  );
+  requests.ready();
+  const file = requests.push({ kind: "file", value: "/a" });
+  await settle();
+  requests.end();
+  fail(new Error("the app is gone"));
+  expect(await settled(file)).toBe(false);
+  expect(reported).toEqual([]);
 });

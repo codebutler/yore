@@ -119,7 +119,7 @@ export const YoreNet = defineService("YoreNet", {
     getRelayCount: method(
       {},
       t.num,
-      "How many of the relays that introduce peers to each other are connected (0 offline).",
+      "How many of the relays that introduce peers to each other answer now (0 offline). Online with none, the desktop keeps the peers it has and finds no new ones until a relay answers again.",
     ),
     getConnections: method(
       {},

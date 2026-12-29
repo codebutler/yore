@@ -18,7 +18,10 @@
 // at call time.
 
 import { YoreError } from "../../../std/errors.ts";
-import { programSpec, type Program } from "../../program/internal/program.ts";
+import { quotedName, shownName } from "../../../std/shown-name.ts";
+import type { DialogParent } from "../../dialog.ts";
+import { forDesktop } from "../../program/internal/calling.ts";
+import { cameWithYore, programSpec, type Program } from "../../program/internal/program.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
@@ -50,7 +53,7 @@ export function createPermissionGate({
 }: {
   load(this: void): PermissionsMap | undefined | Promise<PermissionsMap | undefined>;
   save(this: void, map: PermissionsMap): unknown;
-  ask(this: void, appId: string, label: unknown): unknown;
+  ask(this: void, appId: string, label: unknown, path?: string): unknown;
   /** The refusal's message (default: the app-control wording). */
   denied?: (key: string, verb: string) => string;
 }) {
@@ -62,7 +65,8 @@ export function createPermissionGate({
     await save({ ...cur, [appId]: value });
   }
 
-  async function check(appId: string, verb: string, label: unknown = appId) {
+  /** `path`: the file the question is about, when it names one. */
+  async function check(appId: string, verb: string, label: unknown = appId, path?: string) {
     const map: PermissionsMap = (await load()) || {};
     const saved = map[appId];
     if (saved === "always") return;
@@ -71,7 +75,7 @@ export function createPermissionGate({
 
     let prompt = pending.get(appId);
     if (!prompt) {
-      prompt = Promise.resolve(ask(appId, label)).finally(() => pending.delete(appId));
+      prompt = Promise.resolve(ask(appId, label, path)).finally(() => pending.delete(appId));
       pending.set(appId, prompt);
     }
     const answer = await prompt;
@@ -141,11 +145,16 @@ interface QuestionDetail {
   /** The program has no file to remember it by: Allow / Don't Allow, for its run. */
   readonly transient?: boolean;
   /** The file it is about, on a line of its own. */
-  readonly path?: string;
+  readonly path?: string | undefined;
+  /** What a yes comes to, where the sentence alone does not say it. */
+  readonly about?: string | undefined;
+  /** The window it is a sheet on: where the user did what it is about. */
+  readonly parent?: DialogParent | undefined;
 }
 
 /**
- * The one permission question, screen modal: Always / Never / Once. No button
+ * The one permission question: Always / Never / Once. A sheet on `parent`, so
+ * nothing gets between the two; screen modal without one. No button
  * is the default, so an Enter typed as it appears answers nothing; Escape and
  * the close box mean "not now" (refused this time, nothing remembered).
  */
@@ -154,41 +163,57 @@ export async function askPermission(
   lead: string,
   subject: string,
   tail: string,
-  { transient = false, path }: QuestionDetail = {},
+  { transient = false, path, about, parent }: QuestionDetail = {},
+): Promise<unknown> {
+  return forDesktop(() =>
+    showQuestion(title, lead, subject, tail, { transient, path, about, parent }),
+  );
+}
+
+/** The question itself. The program that waits for the answer has no part in
+ *  what the dialog reads and shows. */
+async function showQuestion(
+  title: string,
+  lead: string,
+  subject: string,
+  tail: string,
+  { transient, path, about, parent = null }: QuestionDetail,
 ): Promise<unknown> {
   const { openDialog } = await import("../../dialog/internal/open-dialog.ts");
   const { Box, Text: TextLabel, run } = await import("../../../gui/toolkit.ts");
-  const body = new Box().child(new TextLabel(lead, run(subject).bold(), tail));
-  if (path) body.child(new TextLabel(path).wordBreak("break-word"));
-  body.child(
-    new TextLabel()
-      .text(
-        transient
-          ? "It has no file yet, so the answer lasts until it ends."
-          : "“Always” and “Never” are remembered — change them later in Security settings.",
-      )
-      .dialogNote(),
-  );
+  // A name is whatever the file is called: it cannot end the quotation, nor the
+  // line.
+  const name = quotedName(subject) || "a program";
+  const body = new Box().child(new TextLabel(lead, run(name).bold(), tail));
+  if (path) body.child(new TextLabel(shownName(path, 1024)).wordBreak("break-word"));
+  if (about) body.child(new TextLabel(about));
   if (transient)
     return await openDialog({
       mode: "custom",
       title,
       body,
+      parent,
       cancel: false,
-      defaultButton: false,
+      grants: true,
+      defaultButton: "none",
       okLabel: "Allow",
+      // The program chose the moment, not the user (in-front.ts).
+      agree: ["Allow"],
       extraButtons: [{ label: "Don’t Allow", value: "deny" }],
     }).then((v) => (v === true ? "once" : "deny"));
-  // Screen modal by design: a permission is a system-level grant, and the
-  // program may be running with no window of its own at all. Esc / ×
+  // Screen modal with no parent: a permission is a system-level grant, and
+  // the program may be running with no window of its own at all. Esc / ×
   // resolve false → fall through to dismissal (deny once).
   return await openDialog({
     mode: "custom",
     title,
     body,
+    parent,
     cancel: false,
-    defaultButton: false,
+    grants: true,
+    defaultButton: "none",
     okLabel: "Always",
+    agree: ["Always", "Once"],
     extraButtons: [
       { label: "Never", value: "never" },
       { label: "Once", value: "once" },
@@ -245,19 +270,35 @@ export const PROGRAM_ACTIONS = {
     doing: "read and change your calendar and send invitations as you",
   },
   yorelink: { title: "Share as You", doing: "share live sessions as you" },
+  "local-network": {
+    title: "Reach Your Local Network",
+    doing: "connect to programs on this computer and devices on your network",
+  },
   network: {
     title: "Change Network Settings",
-    doing: "change your network settings and what this desktop shares",
+    doing: "change your network settings and what you share",
   },
   sync: {
     title: "Pair Folders",
     doing: "sync your folders with other desktops, and read their invites",
   },
+  internet: { title: "Use the Network", doing: "use the network" },
+  control: {
+    title: "Use Your Desktop",
+    doing: "use your mouse and keyboard, and see the screen when it asked to",
+  },
   packages: {
     title: "Install Programs",
-    doing: "install and remove packages (large downloads and their data)",
+    doing: "install and remove programs and their data",
   },
-} as const;
+  "hidden-files": {
+    title: "Open Hidden Files",
+    doing: "open the hidden files in your home folder",
+    about: "Such files start programs when you log in, and hold passwords and keys.",
+  },
+} as const satisfies Readonly<
+  Record<string, { readonly title: string; readonly doing: string; readonly about?: string }>
+>;
 
 /** A way a program may act as the user (a `PROGRAM_ACTIONS` key). */
 export type ProgramAction = keyof typeof PROGRAM_ACTIONS;
@@ -274,14 +315,15 @@ export function isProgramAction(action: string): action is ProgramAction {
  * stable name to remember an answer by) never saves one: it asks each run.
  */
 function createProgramActionGate(action: ProgramAction, transient: boolean) {
-  const { title, doing } = PROGRAM_ACTIONS[action];
+  const { title, doing, about }: { title: string; doing: string; about?: string } =
+    PROGRAM_ACTIONS[action];
   return createPermissionGate({
     load: transient ? () => ({}) : loadSaved,
     save: transient ? () => {} : saveSaved,
-    ask: (_key: string, label: unknown) =>
-      askPermission(title, "Allow ", String(label), ` to ${doing}?`, { transient }),
+    ask: (_key: string, label: unknown, path?: string) =>
+      askPermission(title, "Allow ", String(label), ` to ${doing}?`, { transient, path, about }),
     denied: (key) =>
-      `${key.slice(action.length + 1)} is not allowed to ${doing} ("${action}" denied)`,
+      `${key.slice(action.length + 1).replace(/^[0-9a-f]{64}\//, "")} is not allowed to ${doing} ("${action}" denied)`,
   });
 }
 
@@ -298,10 +340,18 @@ const actionGates = new Map<string, WeakMap<Program, ReturnType<typeof createPro
 export async function checkProgramMay(
   program: Program | undefined,
   action: ProgramAction,
+  {
+    key,
+    path,
+  }: {
+    /** What the answer is saved under, when that is not its name and folder. */
+    readonly key?: string;
+    /** The file it is about, which the question names. */
+    readonly path?: string;
+  } = {},
 ): Promise<void> {
-  if (!program) return;
+  if (!program || cameWithYore(program)) return;
   const spec = programSpec(program);
-  if (spec.trusted || spec.shipped) return;
   if (!spec.title && !spec.path)
     throw new PermissionError(
       `a program with no name cannot be allowed to ${PROGRAM_ACTIONS[action].doing}`,
@@ -309,8 +359,10 @@ export async function checkProgramMay(
   let gates = actionGates.get(action);
   if (!gates) actionGates.set(action, (gates = new WeakMap()));
   let gate = gates.get(program);
-  if (!gate) gates.set(program, (gate = createProgramActionGate(action, !spec.path)));
-  await gate.check(programActionKey(action, spec), action, spec.title || spec.path);
+  const byPlace = programActionKey(action, spec);
+  const transient = !spec.path && (key ?? byPlace) === byPlace;
+  if (!gate) gates.set(program, (gate = createProgramActionGate(action, transient)));
+  await gate.check(key ?? byPlace, action, spec.title || spec.path, path);
 }
 
 /** What a saved decision about running a script lets it do, as Settings words it. */
@@ -322,11 +374,50 @@ export function scriptRunKey(digest: string, name: string): string {
   return `run:${digest}/${name}`;
 }
 
+/** What an emulated program that did not come with Yore may have
+ *  (sdk/system/emulated.ts): its own folder, or what the user has. */
+export type EmulatedAccess = "own" | "files";
+
+/** What a saved decision about one lets it do, as Settings words it. */
+export const EMULATED_DOING: Readonly<Record<EmulatedAccess, string>> = {
+  own: "run in its own folder",
+  files: "run with your files, the clipboard and the network, and chat as you",
+};
+
+/** The saved-decision key for running one: what it is, and its name then. */
+export function emulatedKey(access: EmulatedAccess, digest: string, name: string): string {
+  return `${access === "own" ? "program" : "program-files"}:${digest}/${name}`;
+}
+
+/** The saved-decision key for a program that may use the mouse and keyboard
+ *  without a question: the SHA-256 of what it was given to come back with, a
+ *  secret and what it may use and see, and its name then. */
+export function controlKey(digest: string, name: string): string {
+  return `control:${digest}/${name}`;
+}
+
+/** What a saved "never" about a program of the computer's keeps it from, as
+ *  Settings words it. */
+export const ASKING_DOING = "ask to see or use your desktop";
+
+/** The saved-decision key for a program that asks the user too often: the name
+ *  the portal has for it, and what the user calls it. Only "never" is kept. */
+export function askingKey(app: string, name: string): string {
+  return `asking:${app}/${name}`;
+}
+
 /** Who a saved decision is about: an app scripts control, a program acting as
- *  the user, or a script that may run. */
+ *  the user, a script that may run, or an emulated program that may. */
 export type SavedDecisionSubject =
   | { readonly kind: "script"; readonly digest: string; readonly name: string }
+  | {
+      readonly kind: "emulated";
+      readonly access: EmulatedAccess;
+      readonly digest: string;
+      readonly name: string;
+    }
   | { readonly kind: "app"; readonly appId: string }
+  | { readonly kind: "asking"; readonly app: string; readonly name: string }
   | {
       readonly kind: "program";
       readonly action: ProgramAction;
@@ -340,10 +431,23 @@ export type SavedDecisionSubject =
 export function decisionSubject(key: string): SavedDecisionSubject {
   const script = /^run:([0-9a-f]{64})\/([^]*)$/.exec(key);
   if (script) return { kind: "script", digest: script[1] ?? "", name: script[2] ?? "" };
+  const emulated = /^program(-files)?:([0-9a-f]{64})\/([^]*)$/.exec(key);
+  if (emulated)
+    return {
+      kind: "emulated",
+      access: emulated[1] ? "files" : "own",
+      digest: emulated[2] ?? "",
+      name: emulated[3] ?? "",
+    };
+  const asking = /^asking:([^/]+)\/([^]*)$/.exec(key);
+  if (asking) return { kind: "asking", app: asking[1] ?? "", name: asking[2] ?? "" };
   const colon = key.indexOf(":");
   const action = colon > 0 ? key.slice(0, colon) : "";
   if (!isProgramAction(action)) return { kind: "app", appId: key };
   const who = key.slice(colon + 1);
+  // Kept by what the program is, not by where (`networkKey`).
+  const byText = /^[0-9a-f]{64}\/([^]*)$/.exec(who);
+  if (byText) return { kind: "program", action, path: "", title: byText[1] ?? "" };
   const slash = who.lastIndexOf("/");
   return slash > 0
     ? { kind: "program", action, path: who.slice(0, slash), title: who.slice(slash + 1) }
@@ -359,6 +463,32 @@ export interface PermissionsWorkerTransport {
 }
 
 let permissionsTransport: PermissionsWorkerTransport | null = null;
+
+/** What the user saved for the program that brings back what has this digest,
+ *  whatever it is called now; null when nothing is. */
+export async function savedControl(digest: string): Promise<SavedPermission | null> {
+  const all = await loadPermissions();
+  return all.find(({ appId }) => appId.startsWith(controlKey(digest, "")))?.value ?? null;
+}
+
+/** Saves that it may, and forgets the digest it had before. */
+export async function allowControl(
+  digest: string,
+  name: string,
+  instead: string | null,
+): Promise<void> {
+  await setPermission(controlKey(digest, name), "always");
+  if (instead === null || instead === digest) return;
+  for (const { appId } of await loadPermissions())
+    if (appId.startsWith(controlKey(instead, ""))) await setPermission(appId, "ask");
+}
+
+/** Whether the user does not want to be asked by this program, whatever it is
+ *  called now. */
+export async function mayNotAsk(app: string): Promise<boolean> {
+  const all = await loadPermissions();
+  return all.some(({ appId, value }) => value === "never" && appId.startsWith(askingKey(app, "")));
+}
 
 /** Install the remote permissions transport for an isolated app worker realm. */
 export function setPermissionsWorkerTransport(next: PermissionsWorkerTransport): () => void {
@@ -382,6 +512,20 @@ export async function loadPermissions(): Promise<Array<{ appId: string; value: S
       const value = map[appId];
       return value === "always" || value === "never" ? [{ appId, value }] : [];
     });
+}
+
+/** Hears that a saved choice may have changed, in Settings for one. (Not in an
+ *  app worker, which owns none.) */
+export function onPermissionsChange(listener: () => void): () => void {
+  let stop = () => {};
+  let over = false;
+  void import("../../identity/internal/keys.ts").then(({ onPrefsChange }) => {
+    if (!over) stop = onPrefsChange(listener);
+  });
+  return () => {
+    over = true;
+    stop();
+  };
 }
 
 /** Saves one app's choice; "ask" forgets the saved one. */

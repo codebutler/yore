@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import type { ShareRecord } from "./store.ts";
 import type { ShareRoomHooks } from "./lobby.ts";
 import { PROTOCOL_VERSION } from "./protocol.ts";
+import * as peerProof from "../../yorenet/internal/peer-proof.ts";
+import { decidedProof } from "../../yorenet/internal/testing/fake-connections.ts";
 
 type Receiver = (payload: unknown, peerId: string, meta?: unknown) => unknown;
 
@@ -32,6 +34,9 @@ class TestRoom {
   onPeerLeave(fn: (peerId: string) => void) {
     this.onLeave = fn;
   }
+  getPeers() {
+    return Object.fromEntries([...proven.keys()].map((peerId) => [peerId, {}]));
+  }
   leaving: Promise<void> = Promise.resolve();
   leaveCalls = 0;
   leave() {
@@ -40,6 +45,14 @@ class TestRoom {
   }
 }
 
+/** peer id → the key it has proven */
+const proven = new Map([
+  ["alice", "alice"],
+  ["bob", "bob"],
+  ["mallory", "mallory"],
+  ["peer-laptop", "alice"],
+]);
+let proof = decidedProof(proven);
 const rooms: TestRoom[] = [];
 let activeIdentity = "alice";
 let writeSigValid = true;
@@ -52,6 +65,10 @@ await mock.module("../../yorenet/internal/fabric.ts", () => ({
       return room;
     },
   }),
+}));
+await mock.module("../../yorenet/internal/peer-proof.ts", () => ({
+  ...peerProof,
+  installPeerProof: () => (proof = decidedProof(proven)),
 }));
 await mock.module("../../identity/internal/keys.ts", () => ({
   loadOrCreate: () =>
@@ -264,6 +281,57 @@ describe("folder-sync room identity", () => {
     } finally {
       await room.leave();
       setCachedDeviceIdForTest(null);
+    }
+  });
+
+  test("nobody is taken for another member, and a proof that ends ends the exchange", async () => {
+    rooms.length = 0;
+    const received: string[] = [];
+    let unproven: unknown;
+    activeIdentity = "alice";
+    const room = await joinShareRoom(share("local-a"), {
+      ...hooks(received),
+      onPeerLeave: (peerId) => received.push(`left:${peerId}`),
+      onUnproven: (peers) => (unproven = peers.map(({ peerId, why }) => [peerId, why])),
+    });
+    const sent: unknown[] = [];
+    rooms.push(new TestRoom("bob", rooms));
+    rooms[1].receivers.set("chg", (payload) => sent.push(payload));
+    const say = (kind: string, from: string, more: object) =>
+      rooms[0].receivers.get(kind)?.(
+        { v: PROTOCOL_VERSION, shareId: "same-room-id", sig: "signature", ...more },
+        from,
+      );
+    const bob = { pubkey: "bob", hostname: "Bob", vectorClock: {}, ts: 1, role: "read-write" };
+    const change = { pubkey: "bob", entries: [], vectorClock: {}, sig: "signature" };
+    const chg = { v: PROTOCOL_VERSION, shareId: "same-room-id", ...change };
+    const base = { v: PROTOCOL_VERSION, shareId: "same-room-id", reqId: "r2" };
+    try {
+      // Bob's own signed hello and change, from somebody else's connection.
+      await say("hello", "mallory", bob);
+      await say("chg", "mallory", change);
+      await say("manGet", "mallory", { reqId: "r1", since: {} });
+      expect(received).toEqual([]);
+      expect(unproven).toEqual([["mallory", "Unverified"]]);
+      await say("hello", "bob", bob);
+      await say("chg", "bob", change);
+      expect(received).toEqual(["hello", "chg"]);
+      await room.actions.sendChg(chg);
+      expect(sent).toHaveLength(1);
+      proven.delete("bob");
+      proof.changed("bob");
+      await say("chg", "bob", change);
+      await room.actions.sendChg(chg);
+      await room.actions.sendChg(chg, "bob");
+      // Bob does not have a file whose pieces went nowhere.
+      const piece = { ...base, path: "a", hash: "h", seq: 0, total: 1, done: true, size: 1 };
+      const given = room.actions.sendChunk(new Uint8Array([1]), piece, "bob");
+      expect(await given.then(() => "sent", String)).toContain("not proven");
+      expect(received).toEqual(["hello", "chg", "left:bob"]);
+      expect(sent).toHaveLength(1);
+    } finally {
+      proven.set("bob", "bob");
+      await room.leave();
     }
   });
 

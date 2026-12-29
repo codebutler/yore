@@ -26,7 +26,13 @@ import {
 } from "./netbios.ts";
 import type { RpcServerInfo } from "./rpc.ts";
 import { isSmb1Packet, parseSmb1NegotiateDialects, Smb1ServerConnection } from "./smb1.ts";
-import { SMB2_PROTOCOL_ID, Smb2ServerConnection, type SmbServerBackend } from "./smb2.ts";
+import {
+  SMB2_PROTOCOL_ID,
+  Smb2ServerConnection,
+  type SmbDoor,
+  type SmbServerBackend,
+} from "./smb2.ts";
+import { SMB3_SEALED_ID } from "./smb3-keys.ts";
 
 export interface SmbServerIdentity {
   readonly serverName: string;
@@ -45,6 +51,48 @@ export interface BrowserAnnouncementEvent {
   readonly serverType: number;
 }
 
+/** The longest message: of a stranger, who has only a password to say, and of
+ *  one who came in by the door, who writes a megabyte at a time. */
+const [BEFORE_LOGIN, ONCE_IN] = [68 * 1024, 1088 * 1024];
+
+/** As much as may be on its way to a visitor before the next question is looked
+ *  at. */
+const MOST_UNTAKEN = 2 * 1024 * 1024;
+
+/** How much of what was answered has not gone out yet, for a mux that has not
+ *  the connection itself. `room` is its `sent`. */
+export class UntakenAnswers {
+  #bytes = 0;
+  #isOver = false;
+  #goOn: (() => void) | null = null;
+
+  sent(bytes: number): void {
+    this.#bytes += bytes;
+  }
+
+  taken(bytes: number): void {
+    this.#bytes -= bytes;
+    if (this.#hasRoom) this.#goOn?.();
+  }
+
+  /** The connection is over: nothing more is taken, and nobody waits for it. */
+  end(): void {
+    this.#isOver = true;
+    this.#goOn?.();
+  }
+
+  room(): Promise<void> | undefined {
+    if (this.#hasRoom) return undefined;
+    return new Promise((resolve) => {
+      this.#goOn = resolve;
+    });
+  }
+
+  get #hasRoom(): boolean {
+    return this.#isOver || this.#bytes <= MOST_UNTAKEN;
+  }
+}
+
 /**
  * Per-TCP-connection SMB multiplexer handling both Direct TCP (:445) and
  * NetBIOS Session Service (:139) framing, automatic SMB1 -> SMB2 upgrade,
@@ -57,12 +105,18 @@ export class SmbConnectionMux {
   readonly #serversForBrowser?: () => readonly RpcServerInfo[];
   readonly #framer: SmbStreamFramer;
   readonly #send: (bytes: Uint8Array) => void;
+  readonly #sent?: () => Promise<void> | undefined;
+  readonly #onFull?: (isFull: boolean) => void;
   readonly #onFatal?: () => void;
+  readonly #door: SmbDoor | null;
 
   #calledServerName: string | null = null;
   #smb2: Smb2ServerConnection | null = null;
   #smb1: Smb1ServerConnection | null = null;
-  #queue: Promise<void> = Promise.resolve();
+  /** The work on what has come; done while nothing waits. */
+  #work: Promise<void> = Promise.resolve();
+  #isWorking = false;
+  #isFull = false;
   #closed = false;
 
   constructor(opts: {
@@ -70,50 +124,87 @@ export class SmbConnectionMux {
     readonly backend: SmbServerBackend;
     readonly connId: string;
     readonly send: (bytes: Uint8Array) => void;
+    /** Resolves when there is room for more answers. No question is looked at
+     *  before that. */
+    readonly sent?: () => Promise<void> | undefined;
+    /** Hears when so much waits that no more should be read, and when it may be
+     *  read again. */
+    readonly onFull?: (isFull: boolean) => void;
     readonly onFatal?: () => void;
+    /** Who may in. With one nobody is a guest, and SMB1, which could not keep
+     *  that promise, is not spoken. */
+    readonly door?: SmbDoor;
     readonly serversForBrowser?: () => readonly RpcServerInfo[];
   }) {
     this.#directTcp = opts.directTcp;
     this.#backend = opts.backend;
     this.#connId = opts.connId;
     this.#send = opts.send;
+    this.#sent = opts.sent;
+    this.#onFull = opts.onFull;
     this.#onFatal = opts.onFatal;
+    this.#door = opts.door ?? null;
     this.#serversForBrowser = opts.serversForBrowser;
     this.#framer = new SmbStreamFramer({
       directTcp: opts.directTcp,
-      maxBytes: 1024 * 1024,
+      maxBytes: opts.door ? BEFORE_LOGIN : 1024 * 1024,
     });
+  }
+
+  /** With a door: whether somebody has come in by it. */
+  get isIn(): boolean {
+    return this.#smb2?.isIn ?? false;
   }
 
   get calledServerName(): string | null {
     return this.#calledServerName;
   }
 
-  /** Feed raw TCP stream bytes into the framer and queue processing. */
+  /** Feed raw TCP stream bytes: questions are answered one after the other. */
   pushBytes(chunk: Uint8Array): void {
     if (this.#closed) return;
-    let frames;
-    try {
-      frames = this.#framer.push(chunk);
-    } catch {
-      this.#closed = true;
-      this.#onFatal?.();
-      return;
-    }
-    for (const f of frames) {
-      this.#queue = this.#queue
-        .then(() => this.#handleFrame(f.type, f.payload))
-        .catch(() => {
-          this.#closed = true;
-          this.#onFatal?.();
-        });
-    }
+    this.#framer.add(chunk);
+    if (!this.#isWorking) this.#work = this.#answerAll();
+    this.#tellFull();
   }
 
-  /** Wait for queued frames to drain and close underlying SMB1/SMB2 session state. */
+  /** Answers what waits, one frame at a time. Until its turn a frame is only the
+   *  bytes it came as: a frame can be four bytes, and what is made of it takes
+   *  seventy times that. */
+  async #answerAll(): Promise<void> {
+    this.#isWorking = true;
+    try {
+      for (;;) {
+        const frame = this.#closed ? null : this.#framer.next();
+        if (!frame) break;
+        this.#tellFull();
+        await this.#handleFrame(frame.type, frame.payload);
+        await this.#sent?.();
+      }
+    } catch {
+      this.#end();
+    }
+    this.#isWorking = false;
+    this.#tellFull();
+  }
+
+  /** It is full with as much as the longest frame, so there is always one to be
+   *  answered then; and it is read on from half of that, or when what waits is
+   *  only the beginning of one. */
+  #tellFull(): void {
+    const most = this.#framer.maxBytes + 4;
+    const { held } = this.#framer;
+    const isFull = this.#isWorking && held >= (this.#isFull ? most / 2 : most);
+    if (isFull === this.#isFull) return;
+    this.#isFull = isFull;
+    this.#onFull?.(isFull);
+  }
+
+  /** Wait for the frame under way and close underlying SMB1/SMB2 session state. */
   async close(abortWrites = true): Promise<void> {
     this.#closed = true;
-    await this.#queue.catch(() => {});
+    this.#framer.clear();
+    await this.#work;
     if (this.#smb2) await this.#smb2.close(abortWrites).catch(() => {});
     if (this.#smb1) await this.#smb1.close(abortWrites).catch(() => {});
   }
@@ -144,16 +235,19 @@ export class SmbConnectionMux {
       }
     }
 
-    if (payload.length < 4) return;
-    const magic = new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0, true);
+    const magic =
+      payload.length < 4
+        ? null
+        : new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0, true);
 
     let reply: Uint8Array | null = null;
-    if (magic === SMB2_PROTOCOL_ID) {
+    if (magic === SMB2_PROTOCOL_ID || (magic === SMB3_SEALED_ID && this.#smb2)) {
       if (!this.#smb2) {
         this.#smb2 = new Smb2ServerConnection({
           backend: this.#backend,
           connId: this.#connId,
           calledServerName: this.#calledServerName,
+          door: this.#door,
         });
       }
       reply = await this.#smb2.handleMessage(payload);
@@ -167,6 +261,7 @@ export class SmbConnectionMux {
             backend: this.#backend,
             connId: this.#connId,
             calledServerName: this.#calledServerName,
+            door: this.#door,
           });
           const upg = smb2.handleSmb1UpgradeNegotiate(dialects);
           if (upg) {
@@ -175,7 +270,8 @@ export class SmbConnectionMux {
           }
         }
       }
-      if (reply === null) {
+      if (reply === null && this.#door) this.#end();
+      else if (reply === null) {
         if (!this.#smb1) {
           this.#smb1 = new Smb1ServerConnection({
             backend: this.#backend,
@@ -186,6 +282,9 @@ export class SmbConnectionMux {
         }
         reply = await this.#smb1.handleMessage(payload);
       }
+    } else if (this.#door && !this.isIn) {
+      // A stranger who says nothing that means anything is not listened to.
+      this.#end();
     }
 
     if (reply) {
@@ -195,6 +294,15 @@ export class SmbConnectionMux {
           : encodeNbtSessionPacket(NBT_SESSION_TYPE.MESSAGE, reply),
       );
     }
+    if (this.#smb2?.isOver) this.#end();
+    else if (this.isIn && this.#door) this.#framer.maxBytes = ONCE_IN;
+  }
+
+  #end(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#framer.clear();
+    this.#onFatal?.();
   }
 }
 

@@ -1,0 +1,24 @@
+# The QEMU guest: Arch Linux ARM with what a Wayland session needs. Built as a
+# container image, then written to a disk by build-image.sh.
+FROM yore-archlinuxarm:base
+RUN sed -i 's/^\[options\]/[options]\nDisableSandbox/' /etc/pacman.conf \
+ && pacman-key --init && pacman-key --populate archlinuxarm \
+ && (pacman -Rdd --noconfirm linux-firmware 2>/dev/null || true) \
+ && pacman -Syu --noconfirm --needed \
+      mkinitcpio sudo greetd greetd-tuigreet seatd mesa weston foot grim wtype wl-clipboard \
+      xwayland-satellite xorg-xwayland spice-vdagent firefox dbus polkit oo7 udisks2 upower networkmanager \
+      pipewire pipewire-pulse wireplumber ffmpeg wpewebkit gst-plugins-good gst-libav fuse3 fontconfig ttf-liberation noto-fonts-cjk \
+      cups avahi nss-mdns ipp-usb openssh \
+      fcitx5 fcitx5-chinese-addons fcitx5-gtk xdg-utils xdg-user-dirs \
+      xdg-desktop-portal shared-mime-info hicolor-icon-theme libinput libxkbcommon \
+ && pacman -Scc --noconfirm
+# The console and SSH user. The archive's own accounts have published
+# passwords, so they are removed or locked.
+RUN userdel -r alarm 2>/dev/null; passwd -l root \
+ && useradd -m -G wheel,video,input,audio,seat yore && echo 'yore:yore' | chpasswd \
+ && echo '%wheel ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/10-wheel && chmod 440 /etc/sudoers.d/10-wheel
+COPY files/ /
+RUN sed -i 's/^MODULES=.*/MODULES=(virtio_pci virtio_blk virtio_gpu virtio_input virtio_net ext4)/; s/^HOOKS=.*/HOOKS=(base udev modconf block filesystems keyboard fsck)/' /etc/mkinitcpio.conf \
+ && k="$(ls /usr/lib/modules | head -1)" && mkinitcpio -k "$k" -g /boot/yore-initramfs.img \
+ && systemctl enable greetd NetworkManager sshd udisks2 cups.socket avahi-daemon \
+ && systemctl disable systemd-networkd systemd-networkd-wait-online 2>/dev/null; systemctl set-default graphical.target

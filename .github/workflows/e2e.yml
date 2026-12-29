@@ -4,183 +4,29 @@ name: E2E
 # committed same-origin fixtures or a cached, sha256-pinned artifact — no live
 # Worker/R2 dependency, so green here never depends on production hosting.
 #
-# `workflow_dispatch` re-runs the suite when GitHub drops a push event, and
-# runs EVERY scenario (a dispatch has no push range to filter by):
-#   gh workflow run e2e.yml --ref main
+# Runs once a night from nightly.yml (`workflow_call`), if main changed, and on
+# demand. Not on each merge: 24 of those a day each booted emulators and
+# browsers on the one shared runner host.
+#   gh workflow run e2e.yml --ref <branch>
+# Every run runs every scenario.
 
 on:
-  push:
-    branches:
-      - main
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# New pushes to main supersede in-flight runs.
-#
-# rebuild-catalogs.yml's follow-up commit touches only the generated catalogs
-# and needs no browser/emulator gate: the `changes` job's `if:` skips it, and
-# every job below is skipped with it. Its run still exists, so it gets a group
-# of its own: in main's group it would cancel the in-flight suite of the very
-# merge it follows. The message must match rebuild-catalogs.yml's
-# `git commit -m` exactly.
+# A second run for the same ref replaces the first. In a nightly run
+# `github.workflow` is the caller's name, so the night has a group of its own.
 concurrency:
-  group: >-
-    ${{ github.event_name == 'push' &&
-    github.event.head_commit.message == 'chore: regenerate blog feed and help index' &&
-    format('e2e-catalog-{0}', github.run_id) ||
-    format('e2e-{0}-{1}', github.workflow, github.ref_name) }}
+  group: e2e-${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
-  # Scope the heavy browser/emulator jobs to paths changed on main. This cheap
-  # filter avoids booting unrelated scenarios after each merge.
-  changes:
-    # Skip the catalog rebuild's commit (see the concurrency comment above).
-    # Folded scalar: an unquoted `chore:` in `if:` is invalid YAML.
-    if: >-
-      github.event_name != 'push' ||
-      github.event.head_commit.message != 'chore: regenerate blog feed and help index'
-    runs-on: [self-hosted, linux, ARM64, lima] # trivial: checkout + paths-filter
-    # On a dispatch `base: github.ref` would compare the ref with itself and
-    # select nothing, so a dispatch skips the filter and runs every scenario.
-    outputs:
-      atlas: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.atlas }}
-      guest: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.guest }}
-      wine: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.wine }}
-      hostdriver: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.hostdriver }}
-      wrench: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.wrench }}
-    steps:
-      # On push, paths-filter fetches enough history to find the merge base.
-      # Keep checkout shallow so this job does not download the full history.
-      - uses: actions/checkout@v4.2.2
-        if: github.event_name == 'push'
-        with:
-          fetch-depth: 1
-      - uses: dorny/paths-filter@v3.0.2
-        if: github.event_name == 'push'
-        id: filter
-        with:
-          base: ${{ github.ref }}
-          filters: |
-            shared: &shared
-              - 'dev-server.py'
-              - 'package.json'
-              - 'bun.lock'
-              - 'bun.lockb'
-              - '.github/workflows/e2e.yml'
-              # The suite runner and the shared e2e helpers under lib/ (the
-              # boot-window sweeper) control how EVERY scenario runs, so a
-              # change to one of them has to re-run the scenarios themselves.
-              - 'scripts/e2e/run-parallel.mjs'
-              - 'scripts/e2e/memory-estimates.mjs'
-              - 'scripts/e2e/lib/**'
-            # The `.hostEl()` → driver handout path (#627). A change to what a
-            # widget hands out, or to a driver that receives it, can break apps
-            # at RUNTIME while every type gate stays green — `unknown` accepts
-            # the new handle silently, so a driver that casts it to an
-            # HTMLElement compiles clean and throws on construction. Cut 1
-            # shipped exactly that: four green gates, five dead apps. Scoped to
-            # the seam (platform + the toolkit's handout + the driver files
-            # that consume it) rather than all of apps/**, so an ordinary
-            # app tweak still skips.
-            hostdriver:
-              - *shared
-              - 'scripts/e2e/cut1-driver-smoke.mjs'
-              - 'sdk/platform/vendors/**'
-              - 'sdk/platform/**'
-              - 'sdk/gui/toolkit.ts'
-              - 'apps/**/*-window.ts'
-            atlas:
-              - *shared
-              - 'scripts/e2e/disc-install.mjs'
-              - 'scripts/e2e/atlas-editions-shot.mjs'
-              - 'apps/atlas/**'
-              - 'sdk/system/packages.ts'
-              - 'sdk/system/packages/internal/**'
-              - 'sdk/system/files.ts'
-              - 'sdk/system/files/**'
-              - 'test-fixtures/**'
-            guest:
-              - *shared
-              - 'scripts/e2e/machines-guest-services.mjs'
-              - 'scripts/e2e/qemu-vnet.mjs'
-              - 'scripts/e2e/qemu-audio.mjs'
-              - 'scripts/e2e/tinyemu-9p.mjs'
-              - 'scripts/e2e/tinyemu-ctl.mjs'
-              - 'scripts/e2e/v86-audio.mjs'
-              - 'scripts/e2e/v86-vsock.mjs'
-              - 'scripts/e2e/v86-mouse-abs.mjs'
-              - 'scripts/e2e/vmmouse-enable.c'
-              - 'scripts/e2e/v86-clipboard.mjs'
-              - 'scripts/e2e/keyed-prefix-slaac.mjs'
-              - 'scripts/e2e/keyed-lan-cross-pc.mjs'
-              - 'scripts/e2e/fixtures/guest-tcp6.mjs'
-              - 'vendor/v86/**'
-              - 'apps/machines/**'
-              # YoreNet fabric only — not tray/Status chrome. paths-filter's
-              # default predicate (`some`) treats a rule `!foo` as "match every
-              # file that isn't foo", so the old `js/network/**` + `!tray` /
-              # `!status-window` list matched blog posts, docs, and CSS and ran
-              # guest-services on essentially every PR. Listing the fabric files
-              # is the honest form now that the module is split (#843). Do NOT
-              # reintroduce `!` negations here without also setting
-              # `predicate-quantifier: some-with-excludes` on the filter step.
-              - 'sdk/system/yorenet.ts'
-              - 'sdk/system/yorenet/internal/**'
-              - 'sdk/system/presence/internal/protocol.ts'
-              - 'sdk/system/vnet.ts'
-              - 'sdk/system/vnet/wan/config.ts'
-              - 'sdk/system/vnet/internal/**'
-              # keyed-lan-cross-pc / keyed-prefix-slaac / machines identity — not
-              # the whole Neighbors stack (peer-names, hostnames, …).
-              - 'sdk/system/neighbors/identity.ts'
-              - 'sdk/system/neighbors/internal/bootstrap.ts'
-              - 'sdk/system/neighbors/internal/lobby.ts'
-              # lobby's signed hello, split out of it in #940.
-              - 'sdk/system/neighbors/internal/hello.ts'
-              - 'sdk/system/neighbors/internal/overlay.ts'
-              - 'sdk/system/neighbors/internal/protocol.ts'
-              # keyed-prefix-slaac self-divert: ensureOnline → lobby → proxy
-              # plugin → host. Keep the glob — host/proxy pull most of the tree
-              # (render, config, protocol, proxy-http, directory-page, …).
-              - 'sdk/system/web.ts'
-              - 'sdk/system/web/storage.ts'
-              - 'sdk/system/web/config.ts'
-              - 'sdk/system/web/request-log.ts'
-              - 'sdk/system/web/render.ts'
-              - 'sdk/system/web/protocol.ts'
-              - 'sdk/system/web/internal/**'
-              - 'vendor/qemu/**'
-              - 'vendor/tinyemu/**'
-              # Deliberately NOT here:
-              #   sdk/lib/emulator* — only the minivmac/basiliskii backends; the
-              #     guest suite is v86/qemu/tinyemu (basiliskii-boot.mjs exists
-              #     but is not in the parallel job list).
-            wine:
-              - *shared
-              - 'scripts/e2e/wine-ws2-surface.mjs'
-              - 'scripts/e2e/fixtures/ws2probe.c'
-              - 'apps/berrrywine/**'
-              - 'vendor/berrry-wine/**'
-            wrench:
-              - *shared
-              - 'apps/wrench/**'
-              - 'sdk/wren/**'
-              - 'sdk/gui/**'
-              - 'test-fixtures/wrench/**'
-              - 'scripts/e2e/wrench-samples-smoke.mjs'
-              - 'scripts/e2e/run-wrench-samples-smoke.sh'
-              - 'scripts/e2e/wrench-runtime-review.mjs'
-              - 'scripts/e2e/wrench-runtime-probes.ts'
-              - 'scripts/e2e/run-wrench-runtime-review.sh'
-
   # Run the committed Wrench samples in a fresh DOM browser profile. The
   # script gathers section failures so a stale sample does not hide later ones.
   wrench-samples:
-    needs: changes
-    if: ${{ needs.changes.outputs.wrench == 'true' }}
     runs-on: [self-hosted, linux, ARM64, lima]
     # Above the two scripts' own 12-minute bounds, which report what ran;
     # this limit cancels the job and loses their output.
@@ -217,8 +63,6 @@ jobs:
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
   # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct-street.iso).
   atlas:
-    needs: changes
-    if: ${{ needs.changes.outputs.atlas == 'true' }}
     runs-on: [self-hosted, linux, ARM64, lima] # Playwright + disc install, isolated pool
     timeout-minutes: 15
     steps:
@@ -253,6 +97,43 @@ jobs:
           path: shots/
           if-no-files-found: ignore
 
+  # Two browser contexts that share files over real WebRTC, signalled by a
+  # loopback relay: one shows small pictures of the other's files.
+  neighbors:
+    runs-on: [self-hosted, linux, ARM64, lima] # one browser, two pages
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.2.2
+      # Pin Node 22: the e2e scripts run under ambient `node`.
+      # See .claude/rules/ci-workflows.md.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Start dev server
+        run: |
+          python3 dev-server.py 8941 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8941/ && break
+            sleep 1
+          done
+      - name: Neighbor thumbnails e2e
+        run: |
+          node scripts/e2e/run-parallel.mjs --jobs 1 \
+            "neighbor-thumbnails=node scripts/e2e/neighbor-thumbnails.mjs 8941 shots"
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neighbors-e2e-shots
+          path: shots/
+          if-no-files-found: ignore
+
   # Every app whose driver receives a `.hostEl()` handout, opened for real and
   # asserted to paint with zero `pageerror`s (#627 Cut 1). This is the gate the
   # TYPE checker cannot be: an `unknown` parameter accepts a newly-typed handle
@@ -263,8 +144,6 @@ jobs:
   # broken. Traps (emscripten-slot exclusivity, package hosts, heavy emulators)
   # are documented in the script's header.
   host-drivers:
-    needs: changes
-    if: ${{ needs.changes.outputs.hostdriver == 'true' }}
     runs-on: [self-hosted, linux, ARM64, lima] # 37 app boots across several browser contexts
     timeout-minutes: 20
     steps:
@@ -296,8 +175,6 @@ jobs:
   # (the tap-pool lwIP regression is unit-guarded; this catches integration
   # breakage).
   guest-services:
-    needs: changes
-    if: ${{ needs.changes.outputs.guest == 'true' }}
     runs-on: [self-hosted, linux, ARM64, lima] # v86 emulator + Playwright, isolated pool
     # ~3 min of real work (the suite runs its scenarios concurrently); the
     # generous cap only has to cover a cold image cache + a serial retry pass.
@@ -439,8 +316,6 @@ jobs:
   # mingw (no PE binary in the repo) and needs no network: it covers the
   # resolver/format/option half of winsock, which is where the gaps were.
   wine-ws2:
-    needs: changes
-    if: ${{ needs.changes.outputs.wine == 'true' }}
     runs-on: [self-hosted, linux, ARM64, lima] # Playwright + the WAT compile
     timeout-minutes: 20
     steps:

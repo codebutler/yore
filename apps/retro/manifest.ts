@@ -1,11 +1,9 @@
 import { CREDITS } from "../../sdk/system/apps/credits.ts";
 
-// ROM extensions per system. The system key doubles as the EmulatorJS
-// `EJS_core` value (it resolves system → core internally: nes→fceumm,
-// snes→snes9x, gb→gambatte, gba→mgba, segaMD/segaMS/segaGG→
-// genesis_plus_gx). ROM_EXTS is Retro's `openExts`; where another app
-// claims the same extension first (Text's `.md`), the opener sniffs the
-// content. Bundled games also carry creator "retro" from their seed.
+// ROM extensions per system. `core` is the libretro core a browser runs
+// it on; Linux has its own for each (sdk/lib/retro/internal/linux-session.ts).
+// ROM_EXTS is Retro's `openExts`; where another app claims the same extension
+// first (Text's `.md`), the opener sniffs the content. Bundled games also carry creator "retro" from their seed.
 //
 // .bin is deliberately NOT claimed for Genesis — it's far too generic an
 // extension to default-route every .bin file to the emulator.
@@ -40,6 +38,7 @@ export const manifest = {
   credits: [
     CREDITS.emulatorJs,
     CREDITS.coreFceumm,
+    CREDITS.coreNestopia,
     CREDITS.coreSnes9x,
     CREDITS.coreGambatte,
     CREDITS.coreMgba,

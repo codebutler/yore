@@ -31,6 +31,16 @@ describe("switcherTrigger", () => {
     expect(switcherTrigger(key({ key: "Tab", code: "Tab", alt: true }), "other")).toBeNull();
   });
 
+  test("Alt+Tab is ours where the desktop is the computer's own", () => {
+    const alt = key({ key: "Tab", code: "Tab", alt: true });
+    expect(switcherTrigger(alt, "other", true)).toEqual({ hold: "alt", direction: 1 });
+    expect(switcherTrigger({ ...alt, key: "ISO_Left_Tab", shift: true }, "other", true)).toEqual({
+      hold: "alt",
+      direction: -1,
+    });
+    expect(switcherTrigger({ ...alt, ctrl: true }, "other", true)).toBeNull();
+  });
+
   test("Tab with other modifiers stays focus traversal", () => {
     for (const mods of [{ ctrl: true }, { meta: true }, { alt: true, ctrl: true }, {}]) {
       expect(switcherTrigger(key({ key: "Tab", code: "Tab", ...mods }), "mac")).toBeNull();

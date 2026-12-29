@@ -51,11 +51,13 @@ describe("argument completions in calls into bindings", () => {
       '"buttons"',
       '"icon"',
       '"modal"',
+      '"agree"',
     ]);
     expect(labels(`${DIALOG}Dialog.show("Hi", {"title": "T", "|"})`)).toEqual([
       "buttons",
       "icon",
       "modal",
+      "agree",
     ]);
     const key = requireFixture(
       at(`${DIALOG}Dialog.show("Hi", {|})`),
@@ -97,12 +99,14 @@ describe("argument completions in calls into bindings", () => {
       "buttons",
       "icon",
       "modal",
+      "agree",
     ]);
     // The caret at column 1 of a continuation line, and a brace on its own line.
     expect(labels(`${DIALOG}Dialog.show("Saved", {\n  "title": "Done",\n|\n})`)).toEqual([
       '"buttons"',
       '"icon"',
       '"modal"',
+      '"agree"',
     ]);
     expect(labels(`${DIALOG}Dialog.show("Saved",\n{\n"icon": "|"})`)).toEqual([
       "info",

@@ -151,7 +151,7 @@ await page.evaluate(async () => {
     if (await vfs.stat("/Home/Library/executor/Mac/TeachText").catch(() => null)) break;
     await new Promise((r) => setTimeout(r, 250));
   }
-  await executor.openFile("/Home/Library/executor/Mac/TeachText"); // cold-boots the engine
+  await executor.openFile({ path: "/Home/Library/executor/Mac/TeachText" }); // cold-boots the engine
 });
 
 // Wait for the SELFTEST to finish (PASS/FAIL line) or time out. First boot

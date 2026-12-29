@@ -3,6 +3,7 @@ import type { DrawingThread } from "../platform/drawing/thread.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
 import type { WatchdogTimers } from "./watchdog.ts";
 import type { BindContext, HostBindings } from "./bindings/dispatch.ts";
+import type { ProgramSource } from "../system/program/internal/program.ts";
 import type {
   WrenDebugAction,
   WrenDebugVariable,
@@ -360,6 +361,8 @@ export type VMOptions = {
 export type VMProgram = {
   readonly title: () => string;
   readonly path?: () => string;
+  /** What it runs (ProgramSpec.source). */
+  readonly source?: () => ProgramSource;
 };
 
 /** How far `VMHosts.refuseUnfaked` fails closed (stdlib.ts has the rules). */
@@ -370,6 +373,7 @@ export type VMHosts = {
   readonly blockCaller?: BindContext["blockCaller"];
   readonly onEventError?: BindContext["onEventError"];
   readonly onBlockSettled?: BindContext["onBlockSettled"];
+  readonly waitingBlocks?: BindContext["waitingBlocks"];
   readonly onWait?: BindContext["onWait"];
   /** Classes to dispatch beyond those the services reach, and the
    *  embedder's own instances (see BindContext). */

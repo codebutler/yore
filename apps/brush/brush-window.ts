@@ -2,6 +2,8 @@
 // cursor canvases plus resize affordances are regular toolkit widgets composed
 // into the view's canvas Box. Artwork uses Painter and copied pixel values.
 
+import type { FileBase } from "../../sdk/system/files.ts";
+import { documentSaved, documentSaveFailed } from "../../sdk/system/documents.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import type { PointerSample } from "../../sdk/gui/toolkit.ts";
@@ -22,6 +24,7 @@ import {
   type CanvasDrawing,
 } from "../../sdk/gui/canvas-surface.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
+import { documentUnreadable } from "../../sdk/system/documents/saves.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
 import {
@@ -35,7 +38,10 @@ import {
   newStrokeId,
   pickBrushColor,
   readBrushPixels,
+  sharedPart,
   writeBrushPixels,
+  type BoardSize,
+  type StrokeEnvelope,
 } from "./strokes.ts";
 import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
@@ -75,7 +81,8 @@ export interface BrushDraft {
   start?: { x: number; y: number };
   end?: { x: number; y: number };
   point?: { x: number; y: number };
-  /** `tool: "image"` — full-canvas baseline blit (data URL), collab-only. */
+  /** `tool: "image"` — full-board baseline blit (data URL), collab-only;
+   *  `end` is the board's size. */
   dataURL?: string;
 }
 
@@ -128,14 +135,19 @@ export interface BrushDriver {
   scheduleSave(): void;
   loadInto(): Promise<void>;
   pushUndo(label?: HistoryLabel): void;
-  /** PNG data URL of the current base canvas (collab baseline + exports). */
+  /** PNG data URL of the current base canvas (exports). */
   snapshot(): Promise<string>;
   /** Encoded PNG bytes for document export. */
   snapshotPng(): Uint8Array;
   /** The base canvas's backing-store size in pixels (PDF export page size). */
   canvasSize(): { width: number; height: number };
-  /** Collab: normalize to the shared board size, keep the artist's pixels. */
+  /** Collab: a guest's window becomes the board. The host's picture stays as
+   *  it is, and its file is kept as a version first. */
   prepCanvas(): Promise<void>;
+  /** Collab: the part of the host's picture that is shared, and its size. */
+  boardSnapshot(): Pick<BrushDraft, "dataURL" | "end">;
+  /** Collab: draws what somebody else drew on the shared board. */
+  drawShared(stroke: StrokeEnvelope): void;
   onShareStart(mod: BrushShareModule): void;
   onShareStop(mod: BrushShareModule): void;
   onShareStatus(s: unknown): void;
@@ -411,29 +423,54 @@ export function createBrushDriver(
   }
 
   // ── persistence ───────────────────────────────────────────────────────
+  /** The file as this window last read or wrote it. */
+  let onDisk: FileBase | undefined;
+  /** The file holds something Brush cannot show: it is left as it is. */
+  let unreadable = false;
+
+  function setUnreadable(on: boolean, error?: unknown): void {
+    if (unreadable === on) return;
+    unreadable = on;
+    entry.readOnly = on;
+    view.setReadOnly(on);
+    if (!on) return;
+    const name = entry.path?.split("/").pop() ?? "The file";
+    documentUnreadable(
+      entry.win,
+      `“${name}” is not a picture Brush can open. The file was not changed.`,
+      error,
+    );
+  }
+
   async function loadInto(): Promise<void> {
     let body = "";
     let bytes: Uint8Array | null = null;
+    if (entry.id == null) return;
     try {
-      const id = entry.id;
-      const reading =
-        id == null
-          ? Promise.reject(new TypeError("Brush document has no file id"))
-          : vfs.readById(id);
-      const rec = await reading;
+      const rec = await vfs.readById(entry.id);
+      onDisk = rec;
       body = rec.body || "";
-      if (rec.blob instanceof Blob) bytes = new Uint8Array(await rec.blob.arrayBuffer());
-    } catch {
-      body = "";
+      let blob = rec.blob instanceof Blob ? rec.blob : null;
+      // A file on a real disk says what it is, not what is in it.
+      if (!body && !blob && entry.path) blob = await vfs.readBlob(entry.path);
+      if (blob) bytes = new Uint8Array(await blob.arrayBuffer());
+    } catch (error) {
+      setUnreadable(true, error);
+      return;
     }
-    if (!body && !bytes) return;
+    // A new picture has nothing in it yet.
+    if (!body && !bytes?.length) {
+      setUnreadable(false);
+      return;
+    }
     const target = currentBase();
     let image;
     try {
       // Validate the image before publishing any dimension or pixel changes.
       image = bytes ? target.decodeImage(bytes) : decodeBrushImage(target, body);
-    } catch {
-      return; // same silence as the classic img.onerror path
+    } catch (error) {
+      setUnreadable(true, error);
+      return;
     }
     try {
       const width = image.width;
@@ -444,9 +481,12 @@ export function createBrushDriver(
       resized.paint((painter) => {
         painter.drawImage(image, 0, 0);
       });
-    } catch (err) {
-      console.error("[brush] draw failed:", err);
+    } catch (error) {
+      // What the window shows is not the picture.
+      setUnreadable(true, error);
+      return;
     }
+    setUnreadable(false);
   }
 
   let saveRevision = 0;
@@ -463,6 +503,8 @@ export function createBrushDriver(
     const revision = saveRevision;
     acceptedSaveRevision = revision;
     if (!entry.path || !entry.id || !vfs.isWritablePath(entry.path) || entry.share) return saveTail;
+    // The window does not show what is in the file.
+    if (unreadable) return saveTail;
     const id = entry.id;
     let bytes: Uint8Array;
     try {
@@ -493,18 +535,20 @@ export function createBrushDriver(
     const accepted = previous
       .then(async () => {
         const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
-        await vfs.writeById(
+        onDisk = await vfs.writeById(
           id,
           { type: "image", creator: "brush", blob, mime: "image/png", size: blob.size },
-          { window: entry.win },
+          { window: entry.win, ...(onDisk ? { base: onDisk } : {}) },
         );
       })
       .then(
         () => {
           if (saveFailure && saveFailure.revision <= revision) saveFailure = null;
+          documentSaved(entry.win);
         },
         (error: unknown) => {
           recordSaveFailure(revision, error);
+          documentSaveFailed(entry.win, error);
           throw error;
         },
       );
@@ -812,17 +856,62 @@ export function createBrushDriver(
     return { width: backingWidth, height: backingHeight };
   }
 
+  /** The upper-left part of the picture that a session shares. */
+  let board: BoardSize = { width: SHARE_W, height: SHARE_H };
+
+  function boardOfPicture(): BoardSize {
+    return { width: Math.min(backingWidth, SHARE_W), height: Math.min(backingHeight, SHARE_H) };
+  }
+
   async function prepCanvas(): Promise<void> {
     await flushSave();
-    const stash = readBrushPixels(currentBase());
-    resizeCanvas(SHARE_W, SHARE_H);
-    fillBrushSurface(currentBase(), "#ffffff");
-    writeBrushPixels(currentBase(), stash);
+    if (entry.isPeer) {
+      blankBoard({ width: SHARE_W, height: SHARE_H });
+    } else {
+      await keepVersion();
+      board = boardOfPicture();
+      // Undoing an earlier step would also take back what the others drew.
+      entry.history?.clear("Start YoreLink");
+    }
     clearPreview();
     setBg("#ffffff");
-    // Re-assert (and clear) the cursor layer at the board size; its CSS box is
-    // already the board's, set by the resizeCanvas above via setCanvasBox.
     clearCursors(backingWidth, backingHeight).setHidden(false);
+  }
+
+  /** Keeps the file as it is before others draw in the picture. */
+  async function keepVersion(): Promise<void> {
+    if (!entry.id || !entry.path || !vfs.isWritablePath(entry.path)) return;
+    try {
+      await vfs.checkpointById(entry.id, { label: "Before sharing" });
+    } catch (error) {
+      console.warn("[brush] no version was kept before sharing:", error);
+    }
+  }
+
+  /** A guest's window: an empty board of this size. */
+  function blankBoard(size: BoardSize): void {
+    resizeCanvas(size.width, size.height);
+    board = size;
+    fillBrushSurface(currentBase(), "#ffffff");
+  }
+
+  function boardSnapshot(): Pick<BrushDraft, "dataURL" | "end"> {
+    board = boardOfPicture();
+    return {
+      dataURL: encodeBrushSurface(currentBase(), board),
+      end: { x: board.width, y: board.height },
+    };
+  }
+
+  function drawShared(stroke: StrokeEnvelope): void {
+    if (entry.isPeer && stroke.tool === "image" && stroke.end) {
+      // The host's picture may be smaller than the largest board.
+      const side = (value: number, most: number) =>
+        Number.isInteger(value) && value > 0 ? Math.min(value, most) : most;
+      const size = { width: side(stroke.end.x, SHARE_W), height: side(stroke.end.y, SHARE_H) };
+      if (size.width !== board.width || size.height !== board.height) blankBoard(size);
+    }
+    applyStroke(stroke, sharedPart(currentBase(), board));
   }
 
   function onShareStart(mod: BrushShareModule): void {
@@ -835,8 +924,8 @@ export function createBrushDriver(
     const owner = mountedEnvironmentOf(entry.win);
     mod.stopCursorLoop(entry, cursors);
     entry.shareMod = null;
-    entry.readOnly = false;
-    view.setReadOnly(false);
+    entry.readOnly = unreadable;
+    view.setReadOnly(unreadable);
     view.setSharing(false);
     cursors.setHidden(true);
     try {
@@ -929,6 +1018,8 @@ export function createBrushDriver(
     snapshotPng,
     canvasSize,
     prepCanvas,
+    boardSnapshot,
+    drawShared,
     onShareStart,
     onShareStop,
     onShareStatus,

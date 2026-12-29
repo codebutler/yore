@@ -43,6 +43,34 @@ export type VersionRow = {
 
 // What listVersionsById returns per version (metadata only — the
 // snapshot stays in IDB until readVersionById fetches it).
+/** The older versions kept of one file. */
+export interface HistoryFile {
+  readonly id: string;
+  /** Where the file is, or was when it was last seen. */
+  readonly path: string;
+  /** Whether it is there: "gone" was deleted, or moved by another program to
+   *  where it is not found; "away" is on a disk that is not connected. */
+  readonly state: "here" | "gone" | "away";
+  readonly versions: number;
+  /** How many of them have a name. */
+  readonly named: number;
+  /** What they take. (What two files share is counted with both.) */
+  readonly bytes: number;
+}
+
+/** What the older versions of all files take. */
+export interface HistoryUsage {
+  /** The ones with no name. */
+  readonly bytes: number;
+  /** The most those may take together, or null where each file has a limit of
+   *  its own only. */
+  readonly limit: number | null;
+  /** The ones with a name, which are kept beside that. */
+  readonly namedBytes: number;
+  /** The files, those whose versions take most first. */
+  readonly files: readonly HistoryFile[];
+}
+
 /**
  * One saved version of a file: its number, when it was saved, and its size.
  *
@@ -120,4 +148,17 @@ export type WriteCtx = {
   /** An explicit moment (restore): always keep the prior state. */
   force?: boolean;
   reason?: CaptureReason;
+  /** The file as the writer read it, when the write only puts that in another
+   *  form (reword.ts): no version of it is kept. */
+  rewords?: { readonly modifiedAt: number };
+  /** What was seen at the path. The write is refused (`EBUSY`) where something
+   *  else is, or that was changed since (sight.ts). */
+  over?: SeenPlace;
 };
+
+/** A path as it was seen. */
+export interface SeenPlace {
+  readonly record: { readonly id: string; readonly modifiedAt: number } | null;
+  /** The folder it is in. */
+  readonly parentId: string;
+}

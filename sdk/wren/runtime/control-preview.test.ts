@@ -1,9 +1,21 @@
 import { required as strictFixture } from "../../std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { bindTestStorage } from "../../platform/storage-test-fixture.ts";
 import { readFileSync } from "node:fs";
 import { parseProject } from "./project-model.ts";
 import { controlPreview } from "./control-preview.ts";
 import { startTestRun } from "./test-run.ts";
+
+const HOURS = "yore.time.hours";
+let kept: Map<string, string>;
+let releaseStorage = () => {};
+beforeEach(() => {
+  kept = new Map([[HOURS, "24"]]);
+  releaseStorage = bindTestStorage(kept);
+});
+afterEach(() => {
+  releaseStorage();
+});
 
 const clock = () =>
   parseProject(readFileSync(new URL("../../../apps/clock/clock.wap", import.meta.url), "utf8"));
@@ -39,6 +51,7 @@ import { themePalette } from "../../platform/theme-palette.ts";
 import { until, tick } from "../test-vm.ts";
 import { BUILTIN_CONTROLS, ControlRegistry, builtinControlType } from "./controls/registry.ts";
 import { paintControlPreview } from "./control-preview.ts";
+import type { PropValue } from "./controls/types.ts";
 
 class PreviewCanvas extends Canvas {
   pictures: unknown[] = [];
@@ -63,7 +76,12 @@ class PreviewCanvas extends Canvas {
   }
 }
 
-function preview(body: string, top = "") {
+function preview(
+  body: string,
+  top = "",
+  mayRun = true,
+  props: Readonly<Record<string, PropValue>> = {},
+) {
   const project = clock();
   const original = strictFixture(project.userControls[0], "expected project.userControls[0]");
   const unit = {
@@ -92,7 +110,7 @@ class ${original.doc.form.name} is UserControl {
   const handle = paintControlPreview(
     project,
     unit,
-    { hour: 10 },
+    { hour: 10, ...props },
     new Map([
       [
         id,
@@ -104,6 +122,7 @@ class ${original.doc.form.name} is UserControl {
     image,
     (e) => errors.push(e),
     BUILTIN_CONTROLS,
+    () => Promise.resolve(mayRun),
   );
   return {
     canvas,
@@ -116,6 +135,20 @@ class ${original.doc.form.name} is UserControl {
     },
   };
 }
+
+test("code that may not run paints nothing and is no error", async () => {
+  const p = preview("p.drawRect(0, 0, p.width, p.height, Paint.new().color(Color.red))", "", false);
+  try {
+    await tick();
+    p.canvas.refresh();
+    p.handle.update({ hour: 4 });
+    await tick();
+    expect([p.canvas.pictures, p.errors]).toEqual([[], []]);
+    expect(p.image.childNodes).toHaveLength(1);
+  } finally {
+    p.stop();
+  }
+});
 
 test("the preview repaints literal property data through the worker and stops on disposal", async () => {
   const p = preview('p.drawRect(data["hour"], 0, p.width, p.height, Paint.new().color(Color.red))');
@@ -178,6 +211,22 @@ for (const [label, imports, action] of [
     }
   });
 }
+
+test("a preview reads the hours the user chose, and keeps its own choice to itself", async () => {
+  const p = preview(
+    'if (TimeFormat.usesTwelveHours() != data["twelve"]) Fiber.abort("other hours")\np.clear()',
+    'import "system/time-format" for TimeFormat\nif (TimeFormat.hourChoice() != "24") Fiber.abort("not the user\'s")\nTimeFormat.setHourChoice("12")',
+    true,
+    { twelve: true },
+  );
+  try {
+    await until(() => p.canvas.pictures.length > 0 || p.errors.length > 0, "preview frame");
+    expect(p.errors).toEqual([]);
+    expect(kept.get(HOURS)).toBe("24");
+  } finally {
+    p.stop();
+  }
+});
 
 test("a runaway designPaint is stopped by the worker watchdog", async () => {
   const p = preview("while (true) {}");
@@ -341,6 +390,7 @@ class ${original.doc.form.name} is UserControl {
     image,
     (e) => errors.push(e),
     types,
+    () => Promise.resolve(true),
   );
   try {
     await until(() => canvas.pictures.length > 0 || errors.length > 0, "preview frame");
@@ -362,6 +412,7 @@ class ${original.doc.form.name} is UserControl {
     otherImage,
     () => {},
     without,
+    () => Promise.resolve(true),
   );
   await tick();
   expect(other.handler).toBeUndefined();

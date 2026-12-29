@@ -47,8 +47,7 @@ test("recovery question names its window and Quit routes the owning app", async 
   const pending = f.prompt.offer();
   expect(f.shown).toEqual([
     {
-      message:
-        "“notes.txt” (text) is not responding. Keep waiting or quit the app and all its windows?",
+      message: "“notes.txt” (text) is not responding. Quit it? All its windows close.",
       title: "notes.txt — Not Responding",
       buttons: ["Wait", "Quit App"],
     },

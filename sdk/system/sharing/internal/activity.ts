@@ -44,6 +44,17 @@ export function noteSharingRequest(
   emit(TOPIC_SHARING_REQUEST, client);
 }
 
+/** Takes over what another process, which serves this computer's neighbors,
+ *  has noted. */
+export function hearSharingClients(clients: readonly RecentClient[]): void {
+  for (const client of [...clients].sort((a, b) => a.at - b.at)) {
+    const key = `${client.service}\0${client.peer}`;
+    if ((recent.get(key)?.at ?? 0) >= client.at) continue;
+    recent.set(key, client);
+    emit(TOPIC_SHARING_REQUEST, client);
+  }
+}
+
 /** The neighbors who used a sharing service in the last RECENT_MS, newest first. */
 export function recentSharingClients(at = now()): RecentClient[] {
   for (const [key, client] of recent) if (at - client.at >= RECENT_MS) recent.delete(key);

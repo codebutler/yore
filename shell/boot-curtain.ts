@@ -23,6 +23,38 @@ function ticks(side: "left" | "right"): Box {
   return side === "left" ? box.left(t.inset) : box.right(t.inset);
 }
 
+/** What the curtain is drawn on: the wash and its scanlines. */
+function backdrop(): Box {
+  const { wash, scanlines } = BOOT_LOOK;
+  const half = scanlines.periodPx / 2;
+  const clear = windowColor().withOpacity(0);
+  const line = accentColor(scanlines.accentOpacity);
+  return new Box()
+    .absolute()
+    .inset(0)
+    .noPointer()
+    .background(windowColor())
+    .linearGradient(wash.angleDegrees, [
+      { color: accentColor(wash.accentOpacity), position: 0 },
+      { color: windowColor(), position: 100 },
+    ])
+    .child(
+      new Box()
+        .absolute()
+        .inset(0)
+        .noPointer()
+        .repeatingLinearGradient(0, [
+          { color: clear, position: px(0) },
+          { color: clear, position: px(half) },
+          { color: line, position: px(half) },
+          { color: line, position: px(scanlines.periodPx) },
+        ]),
+    );
+}
+
+/** The curtain at rest, with nothing written on it: what a login lies on. */
+export const curtainBackdrop = (): Box => backdrop().children([ticks("left"), ticks("right")]);
+
 /** Retained realization of the host's boot overlay, in the same look as the
  * page's early curtain (BOOT_LOOK). Login and actions remain the same
  * toolkit windows on both renderers. */
@@ -35,10 +67,7 @@ export function createRetainedBootPresentation(
   >();
   function mountBootCurtain(): BootCurtain {
     const token: BootCurtain = { kind: "boot-curtain" };
-    const { wash, scanlines, title, bar, label: l } = BOOT_LOOK;
-    const half = scanlines.periodPx / 2;
-    const clear = windowColor().withOpacity(0);
-    const line = accentColor(scanlines.accentOpacity);
+    const { title, bar, label: l } = BOOT_LOOK;
     const segments = Array.from({ length: bar.segments }, () =>
       new Box().w(bar.width).h(bar.height).flexNone().border(accentColor(bar.borderOpacity)),
     );
@@ -71,22 +100,7 @@ export function createRetainedBootPresentation(
       .inset(0)
       .z(Z_LAYERS.curtain)
       .background(windowColor())
-      .linearGradient(wash.angleDegrees, [
-        { color: accentColor(wash.accentOpacity), position: 0 },
-        { color: windowColor(), position: 100 },
-      ])
-      .child(
-        new Box()
-          .absolute()
-          .inset(0)
-          .noPointer()
-          .repeatingLinearGradient(0, [
-            { color: clear, position: px(0) },
-            { color: clear, position: px(half) },
-            { color: line, position: px(half) },
-            { color: line, position: px(scanlines.periodPx) },
-          ]),
-      )
+      .child(backdrop())
       .child(readout);
     const mount = environment.mount(root);
     curtains.set(token, {

@@ -1,0 +1,165 @@
+// A DOOM session on WebAssembly: the engine runs in its own worker (its game
+// loop on that worker's pthreads), draws into the transferred canvas, plays
+// PCM, keeps saves in its data folder, and reaches the network only through
+// the socket factory its caller supplies.
+import type { DoomEvent, DoomCommand } from "./protocol.ts";
+import type { DoomEngine, DoomLaunch, DoomSession } from "./engine.ts";
+import type { Canvas } from "../../../gui/toolkit.ts";
+import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../../../gui/canvas-surface.ts";
+import { createPcmStream, postCanvasToWorker } from "../../engine-worker.ts";
+import { bindLegacyWorkerInput } from "../../legacy-worker-input.ts";
+import { createSab, createServicer } from "../../../system/kernel/futex.ts";
+import { ensureVfsDir, vfsSyncBacking } from "../../wasm-fs.ts";
+import { keepFiles } from "../../../system/emulated/keep.ts";
+import * as vfs from "../../../system/files.ts";
+import { serveWorkerWebSockets } from "../../worker-websocket.ts";
+import { selectWads } from "./wads.ts";
+
+async function start(canvas: Canvas, launch: DoomLaunch): Promise<DoomSession> {
+  const { signal, onFailure } = launch;
+  const extraArgs = launch.arguments ?? [];
+  const files = launch.files ?? [];
+  signal.throwIfAborted();
+  const base = new URL("../../../../", import.meta.url).href;
+  const response = await fetch(new URL("vendor/doom/doom1.wad", base), { signal });
+  if (!response.ok) throw new Error(`DOOM WAD: ${String(response.status)}`);
+  const content = selectWads(new Uint8Array(await response.arrayBuffer()), files);
+  signal.throwIfAborted();
+  const saves = vfs.appDataFolder("doom");
+  await ensureVfsDir(saves);
+  signal.throwIfAborted();
+  const transfer = transferCanvasToWorker(canvas, 640, 480);
+  const worker = new Worker(new URL("./doom-worker.ts", import.meta.url));
+  const post = (message: DoomCommand) => {
+    worker.postMessage(message);
+  };
+  const pcm = createPcmStream();
+  const sab = createSab();
+  const backing = vfsSyncBacking(keepFiles(vfs), saves);
+  const servicer = createServicer(sab, backing);
+  const watch = vfs.watch(saves, (event) => {
+    if (event.path) backing.invalidatePath(event.path);
+  });
+  const channel = new MessageChannel();
+  const stopSockets = serveWorkerWebSockets(
+    channel.port1,
+    launch.socket ??
+      (() => {
+        throw new Error("DOOM has no network here");
+      }),
+  );
+  const stopInput = bindLegacyWorkerInput(canvas, worker, {
+    release: "capture",
+    wheelDeltaMode: true,
+  });
+  let disposed = false;
+  let timer: ReturnType<typeof setTimeout>;
+  let readyResolve!: () => void;
+  let readyReject!: (error: Error) => void;
+  const ready = new Promise<void>((resolve, reject) => {
+    readyResolve = resolve;
+    readyReject = reject;
+  });
+  let quitResolve: (() => void) | undefined;
+  let disposal: Promise<void> | undefined;
+  const dispose = (): Promise<void> =>
+    (disposal ??= (async () => {
+      disposed = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      readyReject(new Error("DOOM session closed"));
+      stopInput();
+      stopSockets();
+      watch.cancel();
+      pcm.close();
+      // Ask the owner to stop its nested pthreads before terminating it.
+      await new Promise<void>((resolve) => {
+        const deadline = setTimeout(resolve, 300);
+        quitResolve = () => {
+          clearTimeout(deadline);
+          resolve();
+        };
+        post({ type: "quit" });
+      });
+      worker.terminate();
+    })());
+  const abort = () => {
+    void dispose();
+  };
+  signal.addEventListener("abort", abort, { once: true });
+  worker.onmessage = ({ data }: MessageEvent<DoomEvent>) => {
+    if (data.type === "quit-done") {
+      quitResolve?.();
+      return;
+    }
+    if (data.type === "go") {
+      void servicer.service();
+      return;
+    }
+    if (disposed) return;
+    switch (data.type) {
+      case "ready":
+        clearTimeout(timer);
+        readyResolve();
+        break;
+      case "frame":
+        commitCanvasWorkerFrame(canvas);
+        break;
+      case "audio":
+        pcm.play(data.sampleRate, data.channels);
+        break;
+      case "fatal":
+        readyReject(new Error(data.text));
+        onFailure(data.text);
+        void dispose();
+        break;
+      case "exit": {
+        const text = `DOOM exited (${String(data.code)})`;
+        readyReject(new Error(text));
+        onFailure(text);
+        void dispose();
+        break;
+      }
+      case "log":
+        console.log("[doom]", data.text);
+        break;
+      case "err":
+        console.warn("[doom]", data.text);
+        break;
+    }
+  };
+  worker.onerror = (event) => {
+    event.preventDefault();
+    readyReject(new Error(event.message));
+    onFailure(event.message);
+    void dispose();
+  };
+  timer = setTimeout(() => {
+    readyReject(new Error("DOOM did not produce a frame within 60 seconds"));
+  }, 60_000);
+  try {
+    postCanvasToWorker(
+      worker,
+      transfer,
+      {
+        type: "boot",
+        base,
+        sab,
+        sockets: channel.port2,
+        displayPaced: transfer.displayPaced,
+        files: content.files,
+        arguments: [...content.arguments, ...extraArgs],
+      },
+      [channel.port2],
+    );
+    await ready;
+    signal.throwIfAborted();
+    canvas.focus();
+    return { dispose };
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+}
+
+export const webDoom: DoomEngine = { start };

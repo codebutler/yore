@@ -46,7 +46,7 @@ if (!fixture) {
   const registration2 = mock.module("../sdk/system/apps.ts", () => ({
     currentVisualId: () => null,
     openApp: async () => {},
-    startApp: (id: string) => {
+    startVisual: (id: string) => {
       calls.push(`start-app:${id}`);
       if (id !== "pending-original") return Promise.resolve();
       return new Promise<void>((_resolve, reject) => {

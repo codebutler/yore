@@ -67,12 +67,15 @@ export class EngineSurface extends Widget {
   #canvases: Canvas[] = [];
   #stage: Box | null = null;
   #session: EngineSession | null = null;
+  /** Counts the web pages asked for, so that a later one is not undone. */
+  #loads = 0;
   #starting: AbortController | null = null;
   #overlay: EmptyState | null = null;
   readonly #statusHandlers = new Listeners<(message: string) => void>();
   readonly #titleHandlers = new Listeners<(title: string) => void>();
   readonly #locationHandlers = new Listeners<(sample: EngineSurfaceLocationSample) => void>();
-  readonly #newWindowHandlers = new Listeners<(url: string) => void>();
+  readonly #newWindowHandlers = new Listeners<(url: string, opened: number | null) => void>();
+  readonly #pageCloseHandlers = new Listeners<() => void>();
   readonly #consoleHandlers = new Listeners<(level: "log" | "error", text: string) => void>();
   readonly #busyHandlers = new Listeners<(sample: EngineSurfaceBusySample) => void>();
   /** A load made while the session was still starting. */
@@ -187,8 +190,11 @@ export class EngineSurface extends Widget {
       location: (location: EngineSurfaceLocation, change: EngineSurfaceLocationChange) => {
         for (const handler of this.#locationHandlers.values()) handler({ location, change });
       },
-      newWindow: (url: string) => {
-        for (const handler of this.#newWindowHandlers.values()) handler(url);
+      newWindow: (url: string, opened?: number) => {
+        for (const handler of this.#newWindowHandlers.values()) handler(url, opened ?? null);
+      },
+      closed: () => {
+        for (const handler of this.#pageCloseHandlers.values()) handler();
       },
       console: (level: "log" | "error", text: string) => {
         for (const handler of this.#consoleHandlers.values()) handler(level, text);
@@ -247,7 +253,7 @@ export class EngineSurface extends Widget {
 
   /**
    * Loads an address: `doom://sp`, `classicube://game`, `tuxracer://game`,
-   * or a web or YoreNet page for Gecko. The first load starts the engine.
+   * or a web or YoreNet page for a browser engine. The first load starts the engine.
    * DOOM runs once: a later load is ignored.
    *
    * @example
@@ -272,6 +278,14 @@ export class EngineSurface extends Widget {
           });
       }
       return this;
+    }
+    // An address of the engine's own (doom:) names what comes with it.
+    if (!options.url.startsWith(`${this.#kind}:`)) {
+      const load = ++this.#loads;
+      const allowed = this.webAccessAllows(() => {
+        if (load === this.#loads && this.lifecycle === "mounted") this.load(options);
+      });
+      if (!allowed) return this;
     }
     this.#loaded.set(true);
     this.#lastLoad = options;
@@ -333,19 +347,19 @@ export class EngineSurface extends Widget {
     return this;
   }
 
-  /** Goes back a page (Gecko). */
+  /** Goes back a page (a browser engine). */
   back(): this {
     this.#session?.back?.();
     return this;
   }
 
-  /** Goes forward a page (Gecko). */
+  /** Goes forward a page (a browser engine). */
   forward(): this {
     this.#session?.forward?.();
     return this;
   }
 
-  /** Evaluate JavaScript in the current page (Gecko). */
+  /** Evaluate JavaScript in the current page (a browser engine). */
   evaluate(js: string): Promise<string> {
     return this.#session?.evaluate?.(js) ?? Promise.reject(new Error("Page is not ready"));
   }
@@ -378,25 +392,36 @@ export class EngineSurface extends Widget {
     return this;
   }
 
-  /** The page's location changed (Gecko). */
+  /** The page's location changed (a browser engine). */
   onLocation(handler: (sample: EngineSurfaceLocationSample) => void): this {
     this.#locationHandlers.add(handler);
     return this;
   }
 
-  /** The page's title changed (Gecko). */
+  /** The page's title changed (a browser engine). */
   onTitle(handler: (title: string) => void): this {
     this.#titleHandlers.add(handler);
     return this;
   }
 
-  /** The page asked for a new window with this address (Gecko). */
-  onNewWindow(handler: (url: string) => void): this {
+  /**
+   * The page asked for a new window with this address (a browser engine).
+   * `opened`, where it is not null, is the page the engine made for it
+   * already: another surface's `load` with it shows that page, which can talk
+   * to the one that opened it (a sign-in window).
+   */
+  onNewWindow(handler: (url: string, opened: number | null) => void): this {
     this.#newWindowHandlers.add(handler);
     return this;
   }
 
-  /** Page console messages and engine diagnostics (Gecko). */
+  /** The page closed itself, as a sign-in window does when it is done (a browser engine). */
+  onPageClose(handler: () => void): this {
+    this.#pageCloseHandlers.add(handler);
+    return this;
+  }
+
+  /** Page console messages and engine diagnostics (a browser engine). */
   onConsole(handler: (level: "log" | "error", text: string) => void): this {
     this.#consoleHandlers.add(handler);
     return this;

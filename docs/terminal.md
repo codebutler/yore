@@ -2628,7 +2628,7 @@ The `remote` provider (§23.8's table) opens a peer's `ash` over YoreNet:
 `sdk/system/shell-server/internal/lobby.ts` joins the `yore-shell` Trystero room and keeps a
 roster of peers announcing `{hostname, pubkey, serving}`; `p2p-client.ts`'s
 `openRemoteSession({pubkey})` offers a session to one of them, and the host
-side consent-gates it (`p2p-host.ts` — "…wants a remote shell on this Yore computer",
+side consent-gates it (`p2p-host.ts` — "Allow … to open a shell on this computer?",
 rejected outright with `EDISABLED` when Settings ▸ Sharing ▸ "Allow remote
 shell" is off).
 

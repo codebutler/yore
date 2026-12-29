@@ -1157,7 +1157,7 @@ test("a host's trip from a newer Atlas leaves the trip as it was and says so", a
   }
   await settle();
   expect(binding.editionNote.get()).toBe(
-    "This trip was saved by a newer Atlas (version 2). This window shows the trip as it was before.",
+    "This trip needs a newer Atlas. This is the trip as it was before.",
   );
   expect(f.models.stops.stops.get().length).toBe(2);
   expect(sets.length).toBe(0);
@@ -1213,7 +1213,7 @@ test("a bad value right after a good one: the good one still lands, the note say
   await settle();
   expect(f.models.edition.get()).toBe("atlas-data");
   expect(f.models.stops.stops.get().length).toBe(3);
-  expect(binding.editionNote.get()).toContain("newer Atlas (version 2)");
+  expect(binding.editionNote.get()).toContain("newer Atlas");
   // A value that applies again clears it.
   doc.remote(tripValue({ map: on("atlas-data") }));
   await settle();

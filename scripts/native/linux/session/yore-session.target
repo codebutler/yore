@@ -1,0 +1,6 @@
+[Unit]
+Description=Yore session
+Documentation=https://yore.computer/
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target yore-netd.service yore-search-look.timer yore-unsent.service
+After=graphical-session-pre.target

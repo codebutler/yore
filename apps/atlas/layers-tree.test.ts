@@ -166,7 +166,7 @@ describe("the tree's rows", () => {
   test("history and businesses need a year's map; every row disabled disables the group", () => {
     const i = input({ byYear: false, year: null });
     expect(row(i, "atlas-history")).toMatchObject({ checkDisabled: true });
-    expect(row(i, "atlas-history").tooltip).toBe("History layers show on a year's map.");
+    expect(row(i, "atlas-history").tooltip).toBe("Only on the map of a year.");
     expect(row(i, "rail").checkDisabled).toBe(true);
     expect(row(i, "businesses")).toMatchObject({ label: "Businesses", checkDisabled: true });
     expect(businessesLabel(1999)).toBe("Businesses (1999)");

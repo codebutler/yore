@@ -9,6 +9,13 @@ import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.t
 import { desktopWindowSystem } from "./desktop-window-binding.ts";
 import { isWindowUserClosed, setWindowUserClosed } from "./window-policy-state.ts";
 import { windowAnimationState } from "./window-state.ts";
+import {
+  coveredSide,
+  dockAlign,
+  dockSide,
+  type CoveredSide,
+  type WindowGroupPlace,
+} from "../../../platform/window-group.ts";
 import { registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { toDevicePixel } from "../../../platform/renderer/window-frame-math.ts";
@@ -36,6 +43,73 @@ function dock(win: Window): DockState {
     docks.set(win, state);
   }
   return state;
+}
+/** The names of windows another program's, whose own title is not one. */
+const names = new WeakMap<Window, string>();
+
+/** How `win` belongs to its group. */
+export function windowGroupPlace(win: Window): WindowGroupPlace | null {
+  const group = windowSystem(win).group();
+  if (!group) return null;
+  const { target, side, align, fitHeight, fitWidth } = dock(win);
+  return {
+    name: title(win),
+    group,
+    lead: windowSystem(win).isGroupLead(),
+    dockTo: target,
+    side: dockSide(side),
+    align: dockAlign(align),
+    fitHeight,
+    fitWidth,
+  };
+}
+
+/** Makes a window that is open already a member of a group, and docks it;
+ *  where the user docked it before wins. `covered` hears which of its edges is
+ *  not to be drawn, for the program that draws its frame. */
+export function joinWindowGroup(
+  win: Window,
+  place: WindowGroupPlace,
+  covered: (side: CoveredSide) => void,
+): void {
+  const { group, lead } = place;
+  if (windowSystem(win).group()) return;
+  frameDrawers.set(win, { last: undefined, covered });
+  names.set(win, place.name);
+  docks.set(win, {
+    target: place.dockTo,
+    side: place.side,
+    align: place.align,
+    fitHeight: place.fitHeight,
+    fitWidth: place.fitWidth,
+  });
+  win.appearance({ group, groupLead: lead, independentClose: !lead });
+  bindClusterDrag(win);
+  restoreClusterDocks(group);
+  // One whose neighbor is still to come is placed when that is there.
+  if (members(group).every((each) => docked(each))) reflowCluster(group);
+  // One of them is active already: they all are, and stand together.
+  const system = desktopWindowSystem();
+  const active = system.activeWindow();
+  if (active && members(group).includes(active)) system.bringToFront(active);
+}
+
+/** Makes a window one of its own again: its program is gone, or shows it no
+ *  more, and neither closes the others with it nor keeps it hidden for them. */
+export function leaveWindowGroup(win: Window): void {
+  const group = windowSystem(win).group();
+  if (!group) return;
+  coverEdge(win, null);
+  frameDrawers.delete(win);
+  names.delete(win);
+  docks.delete(win);
+  win.appearance({ group: null, groupLead: false, independentClose: false });
+  markEdges(group);
+}
+function docked(win: Window): boolean {
+  if (windowSystem(win).isGroupLead()) return true;
+  const { target } = dock(win);
+  return members(windowSystem(win).group() ?? "").some((each) => title(each) === target);
 }
 function setDock(win: Window, target: string, side: string, align?: string): void {
   Object.assign(dock(win), { target, side }, align ? { align } : {});
@@ -71,7 +145,7 @@ function members(group: string): Window[] {
     .filter((win) => windowSystem(win).group() === group);
 }
 function title(frame: Window): string {
-  return frame.name();
+  return names.get(frame) ?? frame.name();
 }
 
 export function restoreClusterDocks(group: string | null | undefined): void {
@@ -244,7 +318,33 @@ const coveredEdges = new WeakMap<
     prior: ReturnType<typeof windowFrameNode>["state"]["paint"]["borderTop"];
   }
 >();
+/** The programs that draw these windows' frames, and what each was last told. */
+const frameDrawers = new WeakMap<
+  Window,
+  { last: CoveredSide | undefined; readonly covered: (side: CoveredSide) => void }
+>();
+/** Windows another desktop docks: only it knows where they lie. */
+const dockedElsewhere = new WeakSet<Window>();
+
+/** Draws `win`'s frame as the desktop that docks it says, and no longer as its
+ *  own process would have it lie. */
+export function coverEdgeAsDocked(win: Window, side: CoveredSide): void {
+  dockedElsewhere.add(win);
+  hideEdge(win, side);
+}
 function coverEdge(win: Window, side: string | null): void {
+  if (dockedElsewhere.has(win)) return;
+  const drawer = frameDrawers.get(win);
+  if (!drawer) {
+    hideEdge(win, side);
+    return;
+  }
+  const now = coveredSide(side ?? "");
+  if (now === drawer.last) return;
+  drawer.last = now;
+  drawer.covered(now);
+}
+function hideEdge(win: Window, side: string | null): void {
   const frame = windowFrameNode(win);
   const key =
     side === "bottom"
@@ -289,7 +389,8 @@ function markEdgeCoverage(child: Window, all: Window[]): void {
             : c.left + c.width;
   const intervals: Array<[number, number]> = [];
   for (const n of all) {
-    if (n === child || windowSystem(n).frameState().minimized) continue;
+    const { minimized, closed } = windowSystem(n).frameState();
+    if (n === child || minimized || closed) continue;
     const f = n.frame(),
       ns = size(n),
       nEdge =
@@ -312,6 +413,11 @@ function markEdgeCoverage(child: Window, all: Window[]): void {
     cursor = Math.max(cursor, b);
   }
   coverEdge(child, cursor >= end - 2 ? side : null);
+}
+/** Works out which edges the members of `group` draw, where they lie now. */
+function markEdges(group: string): void {
+  const all = members(group).filter((win) => !windowSystem(win).isGroupDetached());
+  for (const win of all) if (!windowSystem(win).isGroupLead()) markEdgeCoverage(win, all);
 }
 function fitColumnHeight(child: Window, all: Window[]): void {
   if (!dock(child).fitHeight) return;
@@ -369,11 +475,8 @@ export function reflowCluster(group: string | null | undefined): void {
         queue.push(child);
       }
   }
-  for (const child of all)
-    if (child !== lead) {
-      fitColumnHeight(child, all);
-      markEdgeCoverage(child, all);
-    }
+  for (const child of all) if (child !== lead) fitColumnHeight(child, all);
+  markEdges(group);
 }
 registerReflowCluster(reflowCluster);
 
@@ -392,8 +495,11 @@ export function bindClusterDrag(frame: Window): void {
         if (!group) return;
         ensureDefaultDocks(group);
         const subtree = collectDockSubtree(frame);
-        if (!windowSystem(frame).isGroupLead())
+        if (!windowSystem(frame).isGroupLead()) {
           for (const m of subtree) if (!windowSystem(m).isGroupLead()) setDetached(m, true);
+          // What it covered of the others' edges is theirs to draw again.
+          markEdges(group);
+        }
         head = event.gesture.frame;
         starts = subtree.map((m) => ({ frame: m, left: m.frame().left, top: m.frame().top }));
         activeDrags.set(
@@ -445,7 +551,7 @@ export function bindClusterDrag(frame: Window): void {
         if (group && windowSystem(frame).isGroupDetached()) {
           const hit = findDockTarget(frame);
           if (hit) {
-            setDock(frame, hit.target.name(), hit.side);
+            setDock(frame, title(hit.target), hit.side);
             for (const s of captured) setDetached(s.frame, false);
             reflowCluster(group);
             saveClusterDocks(group);
@@ -460,4 +566,12 @@ export function bindClusterDrag(frame: Window): void {
     }),
   );
   frame.own(() => activeDrags.delete(frame));
+  // One closed or shown again on its own, by whatever way: the others draw the
+  // edges it covered, or leave them to it. When the group goes as a whole, it
+  // goes as it is.
+  frame.onShowingChange(() => {
+    const group = windowSystem(frame).group();
+    if (group && members(group).some((win) => windowSystem(win).isGroupLead() && win.isShowing()))
+      markEdges(group);
+  });
 }

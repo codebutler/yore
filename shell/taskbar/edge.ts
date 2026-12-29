@@ -16,7 +16,8 @@ import { emit } from "../../sdk/system/bus.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Dispose } from "../../sdk/platform/display.ts";
-import { viewport, viewportSafeArea } from "../../sdk/platform/viewport.ts";
+import { primaryScreen } from "../../sdk/platform/screens.ts";
+import { viewportSafeArea } from "../../sdk/platform/viewport.ts";
 import { flagLog } from "../../sdk/platform/perf-debug.ts";
 
 /** `localStorage["yore.taskbar.strutDebug"]="1"` traces the taskbar's strut:
@@ -54,11 +55,16 @@ export function getEdge(): TaskbarEdge {
   return edgeState.get();
 }
 
-// Nearest screen edge for a viewport point — used by the drag handler to
+// Nearest edge of the bar's screen for a viewport point — used by the drag handler to
 // pick a dock target as the cursor moves.
 export function edgeForPoint(x: number, y: number): TaskbarEdge {
-  const { width: w, height: h } = viewport();
-  const dist = { left: x, right: w - x, top: y, bottom: h - y };
+  const { left, top, width, height } = primaryScreen();
+  const dist = {
+    left: x - left,
+    right: left + width - x,
+    top: y - top,
+    bottom: top + height - y,
+  };
   const edges = Object.keys(dist) as (keyof typeof dist)[];
   return edges.reduce((a, b) => (dist[b] < dist[a] ? b : a));
 }

@@ -34,7 +34,7 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { onWindowResize } from "../../sdk/system/environment/host.ts";
-import { dispatchUrl } from "../../sdk/system/urls.ts";
+import { openWebUrl } from "../../sdk/system/urls.ts";
 import {
   readLocalStorage,
   readLocalStoragePrefix,
@@ -66,6 +66,13 @@ import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
 import type { UplinkRequest } from "./worker/uplink.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
+import {
+  OwnClipboard,
+  refuseNetwork,
+  programView,
+  type EmulatedAccess,
+} from "../../sdk/system/emulated.ts";
+import { keepFiles } from "../../sdk/system/emulated/keep.ts";
 import { getIdentitySync } from "../../sdk/system/neighbors/identity.ts";
 import { buildGuestFrame } from "./view.ts";
 import * as tray from "../../sdk/system/tray.ts";
@@ -88,7 +95,7 @@ import {
   type WineDriver,
 } from "./wine-common.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import type * as SocketModule from "../../sdk/net/socket.ts";
+import type * as VirtualNetwork from "../../sdk/system/vnet.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
@@ -101,6 +108,7 @@ import {
   type TrayIconState,
   type ViewOpenMessage,
   type WorkerToMain,
+  type UnsavedFile,
 } from "./worker/protocol.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 
@@ -227,6 +235,8 @@ export function createWineWorkerDriver(
   mode: WineDecorations = "managed",
   /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
   group = "berrrywine",
+  /** Whose windows they are. */
+  app = "berrrywine",
 ): WineDriver {
   const host = hostWidget;
   const retirement = environmentOf(hostWidget).retirement;
@@ -239,6 +249,12 @@ export function createWineWorkerDriver(
   let exited = false;
   let tornDown = false;
   let exeName = "program.exe";
+  let programFolder = ""; // what C:\ is on the desktop, where it is kept
+  // What the program may have. "own" until boot() says otherwise.
+  let access: EmulatedAccess = "own";
+  // The names its registry and INI values are kept under in localStorage.
+  let registryPrefix = "";
+  const ownClipboard = new OwnClipboard();
   // #660: the FS servicers the worker's SyncVfsClients block on. `servicer`
   // (C:\) persists guest writes against the exe's folder — null for a read-only
   // location (transient C:\, no persist). `hostServicer` (Z:\) serves live
@@ -252,7 +268,8 @@ export function createWineWorkerDriver(
   let unsubHostCache: vfs.FileWatch | null = null;
   // Streams the guest opened out of its virtual LAN room (worker/uplink.ts),
   // each one a connection through Yore's shared vnet / Wisp seam.
-  const uplinkStreams = new Map<number, SocketModule.Connection | null>();
+  type UplinkStream = Awaited<ReturnType<typeof VirtualNetwork.hostConnect>>;
+  const uplinkStreams = new Map<number, UplinkStream | null>();
   // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
   const trayPrefix = `berrrywine:${String(nextTrayDriver++)}:`;
   const trayIds = new Set<string>();
@@ -336,6 +353,9 @@ export function createWineWorkerDriver(
   let clipHostWatch: ReturnType<typeof setInterval> | null = null;
   let clipHostSent = "";
   const pushHostClipboard = (): void => {
+    if (access === "files") sendHostClipboard();
+  };
+  const sendHostClipboard = (): void => {
     const h = normalizeNewlines(getClipboardText());
     if (h === clipHostSent) return;
     clipHostSent = h;
@@ -508,7 +528,7 @@ export function createWineWorkerDriver(
     const hwnd = view.hwnd;
     void mountToolkitWindow(
       {
-        app: "berrrywine",
+        app,
         group,
         // `title` is the yore-window's unique `name` attribute — keep it
         // internal-unique; the visible label is set via window.setTitle.
@@ -745,6 +765,7 @@ export function createWineWorkerDriver(
     };
 
     const mouse = (kind: InputKind, e: GuestPointer): void => {
+      if (kind !== "move") ownClipboard.touched();
       post({
         type: "input",
         hwnd: view.hwnd,
@@ -812,6 +833,9 @@ export function createWineWorkerDriver(
         if (!keepForBrowser(e)) return { type: "prevent-default" };
         return;
       }
+      ownClipboard.touched();
+      // Before the key, so that the paste it asks for finds the text.
+      if (access === "own" && OwnClipboard.pastes(e)) sendHostClipboard();
       post({ type: "input", hwnd: view.hwnd, kind: "keydown", vk, mods });
       if (keepForBrowser(e)) return;
       // The typed character travels as its own WM_CHAR; the engine delivers
@@ -857,6 +881,7 @@ export function createWineWorkerDriver(
     canvas.onPointer((p) => {
       if (p.phase === "move") post({ type: "input", hwnd: 0, kind: "move", ...local(p) });
       else if (p.phase === "down" || p.phase === "up") {
+        ownClipboard.touched();
         post({ type: "input", hwnd: 0, kind: p.phase, ...local(p), button: p.button });
         return { type: "prevent-default" };
       }
@@ -946,12 +971,13 @@ export function createWineWorkerDriver(
       // fires with no user gesture, so that window may be minimized or on
       // another desktop; openDialog then falls back to a screen modal.
       const end = await confirmDialog(
-        `${exeName} is not responding. End the program? Unsaved work will be lost.`,
+        `End ${exeName}? It is not responding, and unsaved work will be lost.`,
         {
           parent: cb.getPrimaryWin(),
           title: "Berrrywine",
           okLabel: "End Program",
           cancelLabel: "Wait",
+          defaultButton: "cancel",
         },
       );
       if (exited || tornDown) return; // resolved itself / closed while asking
@@ -980,7 +1006,18 @@ export function createWineWorkerDriver(
 
   // ── Exit / failure ────────────────────────────────────────────────────────
 
+  // A program is told that a save failed, and may not say so; one that left the
+  // file open is gone before the last try.
+  function tellUnsaved(files: UnsavedFile[]): void {
+    if (!files.length) return;
+    const names = files.map(({ drive, path }) => `${drive === "c" ? programFolder : ""}/${path}`);
+    void alertDialog(`${exeName} could not save:\n\n${names.join("\n")}`, {
+      title: "Changes Not Saved",
+    });
+  }
+
   function onExited(m: ExitedMessage): void {
+    tellUnsaved(m.unsaved);
     if (tornDown) {
       // Guest exit flushes live files before reporting itself, just like
       // shutdown-done. Its UI windows may already have been retired.
@@ -1145,7 +1182,8 @@ export function createWineWorkerDriver(
       case "running":
         armWatchdog();
         settleBootResolve();
-        // Seed the worker with Yore's current clipboard, then poll for changes.
+        // Seed the worker with Yore's current clipboard, then poll for changes
+        // (a program with only its own folder gets it as the user pastes).
         pushHostClipboard();
         clipHostWatch ??= setInterval(pushHostClipboard, 250);
         break;
@@ -1276,21 +1314,15 @@ export function createWineWorkerDriver(
         // Registry/INI write-through — validate the prefix main-side so a
         // compromised worker can't write arbitrary localStorage keys.
         if (/^(reg:|ini:)/.test(m.key)) {
-          if (m.value === null) removeLocalStorage(m.key);
-          else writeLocalStorage(m.key, m.value);
+          if (m.value === null) removeLocalStorage(registryPrefix + m.key);
+          else writeLocalStorage(registryPrefix + m.key, m.value);
         }
         break;
-      case "open-url": {
-        // Guest ShellExecute — http(s) only, never a javascript:/data: URL.
-        let proto = "";
-        try {
-          proto = new URL(m.url).protocol;
-        } catch {
-          /* malformed — ignore */
-        }
-        if (proto === "http:" || proto === "https:") void dispatchUrl(m.url);
+      case "open-url":
+        // Guest ShellExecute: a web page, never an app's own scheme. An address
+        // can carry data out, as a connection can.
+        if (access === "files") void openWebUrl(m.url);
         break;
-      }
       case "audio-ops":
         audio.apply(m.ops);
         break;
@@ -1306,6 +1338,7 @@ export function createWineWorkerDriver(
       case "clipboard-copy":
         // A copy happened in the guest — mirror it to Yore's clipboard. Record it
         // as already-sent so the change-poll doesn't bounce it back to the worker.
+        if (access === "own" && !ownClipboard.mayCopy()) break;
         void copyText(m.text);
         clipHostSent = normalizeNewlines(m.text);
         break;
@@ -1320,6 +1353,7 @@ export function createWineWorkerDriver(
         break;
       case "shutdown-done":
         // Graceful shutdown completed (mirror flushed) — skip the grace timer.
+        tellUnsaved(m.unsaved);
         finishShutdown();
         break;
     }
@@ -1331,6 +1365,9 @@ export function createWineWorkerDriver(
     if (booted) return;
     booted = true;
     exeName = input.name;
+    programFolder = input.mirrorDir ?? "";
+    access = input.access;
+    registryPrefix = input.registry === undefined ? "" : `${access}:${input.registry}:`;
     try {
       cb.onStatus("Starting worker…");
       const apiTable = await ensureApiTable();
@@ -1350,20 +1387,27 @@ export function createWineWorkerDriver(
 
       // Seed the worker-local registry store from the persisted reg:/ini:
       // keys; writes stream back via storage-set.
-      const storageSeed = {
-        ...readLocalStoragePrefix("reg:"),
-        ...readLocalStoragePrefix("ini:"),
-      };
+      const storageSeed = Object.fromEntries(
+        ["reg:", "ini:"].flatMap((kind) =>
+          Object.entries(readLocalStoragePrefix(registryPrefix + kind)).map(([key, value]) => [
+            key.slice(registryPrefix.length),
+            value,
+          ]),
+        ),
+      );
 
       // #660 write-through: a writable exe folder gets a live servicer over a
       // shared SAB; the worker persists guest writes synchronously through it
       // instead of the old debounced mirror-ops. A read-only location gets no
       // servicer (transient C:\). SABs are shared by structured clone, not
       // transferred (a SharedArrayBuffer isn't transferable).
+      const kept = keepFiles(vfs); // both drives: a file may go from one to the other
       let sab: SharedArrayBuffer | undefined;
       if (input.mirrorDir) {
         sab = createSab();
-        const backing = vfsSyncBacking(vfs, input.mirrorDir);
+        const backing = vfsSyncBacking(programView(kept, input.mirrorDir), input.mirrorDir, {
+          deferred: true,
+        });
         servicer = createServicer(sab, backing);
         // Evict the read-cache when the exe folder changes under us (another app
         // editing the same file); the guest's own writes stay self-consistent.
@@ -1371,17 +1415,22 @@ export function createWineWorkerDriver(
           if (e.path) backing.invalidatePath(e.path);
         });
       }
-      // The Z:\ drive is a live window onto Yore's WHOLE VFS (like real Wine's
-      // Z: → the unix root) — always available, even from a read-only exe
-      // location, so a guest can Open/Save anywhere a native Yore app could.
-      // No keyhole: write policy is the VFS's own, which the backing forwards
-      // as real errnos.
-      const hostSab = createSab();
-      const hostBacking = vfsSyncBacking(vfs, "/");
-      hostServicer = createServicer(hostSab, hostBacking);
-      unsubHostCache = vfs.watch("/", (e) => {
-        if (e.path) hostBacking.invalidatePath(e.path);
-      });
+      // The Z:\ drive is a live window onto the user's home folder, by its VFS
+      // path (Z:\Home\…), as real Wine's is onto the unix root: a guest can
+      // Open and Save there wherever it was started from. Write policy is the
+      // VFS's own, which the backing forwards as real errnos. The Library, a
+      // neighbor's share or a disc is not on it, and a program with only its own folder has no Z:.
+      let hostSab: SharedArrayBuffer | undefined;
+      if (access === "files") {
+        hostSab = createSab();
+        const hostBacking = vfsSyncBacking(programView(kept, vfs.folder("home")), "/", {
+          deferred: true,
+        });
+        hostServicer = createServicer(hostSab, hostBacking);
+        unsubHostCache = vfs.watch("/", (e) => {
+          if (e.path) hostBacking.invalidatePath(e.path);
+        });
+      }
 
       // Native mode: the guest screen == the real Yore desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).
@@ -1470,7 +1519,7 @@ export function createWineWorkerDriver(
   }
 
   /** Carry one guest stream out of its virtual LAN room over Yore's shared
-   *  vnet host-socket seam (sdk/net/socket's hostConnect). Wine apps are treated as
+   *  vnet host-socket seam (hostConnect). Wine apps are treated as
    *  Yore apps: their sockets originate from Yore's network identity (the
    *  gateway) and route centrally — LAN-local destinations reach other guests
    *  over the bridge, everything else egresses via the SAME Wisp uplink the
@@ -1479,7 +1528,7 @@ export function createWineWorkerDriver(
    *  connect so launching Wine doesn't eagerly pull the whole network stack
    *  into its module graph; a resolve/uplink failure refuses the guest's
    *  connect rather than failing the boot. */
-  let vnetSeam: Promise<typeof SocketModule> | null = null;
+  let vnetSeam: Promise<typeof VirtualNetwork> | null = null;
   function onUplinkRequest(m: UplinkRequest): void {
     const reply = (kind: "open" | "data" | "end" | "error", bytes?: Uint8Array): void => {
       if (bytes) post({ type: "uplink-event", id: m.id, kind, bytes }, [bytes.buffer]);
@@ -1488,32 +1537,36 @@ export function createWineWorkerDriver(
     switch (m.type) {
       case "uplink-open": {
         uplinkStreams.set(m.id, null);
-        vnetSeam ??= import("../../sdk/net/socket.ts");
-        void vnetSeam
-          .then(({ connect }) => connect(m.host, m.port))
-          .then(
-            (stream) => {
-              if (!uplinkStreams.has(m.id) || tornDown) {
-                stream.close(); // the guest gave up while this was connecting
-                return;
-              }
-              uplinkStreams.set(m.id, stream);
-              stream.onData(({ bytes }) => {
-                reply("data", bytes.slice());
-              });
-              stream.onClose(({ error }) => {
-                // A close of our own (uplink-close, teardown) is not news to the guest.
-                if (tornDown || !uplinkStreams.delete(m.id)) return;
-                reply(error ? "error" : "end");
-              });
-              reply("open");
-            },
-            (err: unknown) => {
-              if (!uplinkStreams.delete(m.id)) return;
-              console.warn(`[wine] connect ${m.host}:${String(m.port)} failed:`, err);
-              reply("error");
-            },
-          );
+        const { host, port } = m;
+        const connect = async (): Promise<UplinkStream> => {
+          if (access !== "files") return refuseNetwork();
+          vnetSeam ??= import("../../sdk/system/vnet.ts");
+          return (await vnetSeam).hostConnect(host, port, "emulated");
+        };
+        void connect().then(
+          (stream) => {
+            if (!uplinkStreams.has(m.id) || tornDown) {
+              stream.close(); // the guest gave up while this was connecting
+              return;
+            }
+            uplinkStreams.set(m.id, stream);
+            // First: what the server has said already comes with the handlers.
+            reply("open");
+            stream.onData = (bytes) => {
+              reply("data", bytes.slice());
+            };
+            stream.onClose = (error) => {
+              // A close of our own (uplink-close, teardown) is not news to the guest.
+              if (tornDown || !uplinkStreams.delete(m.id)) return;
+              reply(error ? "error" : "end");
+            };
+          },
+          (err: unknown) => {
+            if (!uplinkStreams.delete(m.id)) return;
+            console.warn(`[wine] connect ${m.host}:${String(m.port)} failed:`, err);
+            reply("error");
+          },
+        );
         break;
       }
       case "uplink-data":

@@ -1,3 +1,5 @@
+import { TAB_SIZE } from "../../std/tabs.ts";
+
 /** Fixed-height, unwrapped visual lines. Source offsets retain line-ending bytes. */
 export class EditorViewportLines {
   #text = "";
@@ -24,7 +26,7 @@ export class EditorViewportLines {
   }
 
   /** Resolve an unmounted row without asking the DOM for its caret geometry. */
-  offsetAtColumn(text: string, line: number, column: number, tabSize = 4): number {
+  offsetAtColumn(text: string, line: number, column: number, tabSize = TAB_SIZE): number {
     this.#index(text);
     const row = Math.max(0, Math.min(this.#starts.length - 1, line));
     const start = this.#starts[row];
@@ -44,7 +46,7 @@ export class EditorViewportLines {
     return end;
   }
 
-  columnAt(text: string, offset: number, tabSize = 4): number {
+  columnAt(text: string, offset: number, tabSize = TAB_SIZE): number {
     this.#index(text);
     const start = this.#starts[this.lineAt(offset)];
     if (start === undefined)

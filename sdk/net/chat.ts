@@ -105,6 +105,8 @@ export interface ChatMember {
   readonly pubkey: string;
   /** Their screen name. */
   readonly screenName: string;
+  /** Why it is not sure to be them ("Unverified", "Needs a newer Yore"), or "": their computer has proven it, or still has time to. A guest another desktop hosts (from IRC, say) is known as its guest while this one is signed on to chat. */
+  readonly unproven: string;
 }
 
 /** A room's topic changed. */
@@ -226,6 +228,7 @@ export class ChatRoom {
     return roomMembers(this.#slug).map((m) => ({
       pubkey: m.pubkey,
       screenName: m.screenName,
+      unproven: m.unproven,
     }));
   }
 
@@ -306,8 +309,10 @@ export class ChatRoom {
   /** Someone came into the room. */
   onJoin(handler: (member: ChatMember) => void): void {
     this.#on((event, data) => {
-      if (event === "system" && data.kind === "joined")
-        handler({ pubkey: data.pubkey ?? "", screenName: data.screenName ?? "" });
+      if (event !== "system" || data.kind !== "joined") return;
+      const pubkey = data.pubkey ?? "";
+      const unproven = this.members().find((m) => m.pubkey === pubkey)?.unproven ?? "";
+      handler({ pubkey, screenName: data.screenName ?? "", unproven });
     });
   }
 
@@ -315,7 +320,7 @@ export class ChatRoom {
   onLeave(handler: (member: ChatMember) => void): void {
     this.#on((event, data) => {
       if (event === "system" && data.kind === "left")
-        handler({ pubkey: data.pubkey ?? "", screenName: data.screenName ?? "" });
+        handler({ pubkey: data.pubkey ?? "", screenName: data.screenName ?? "", unproven: "" });
     });
   }
 

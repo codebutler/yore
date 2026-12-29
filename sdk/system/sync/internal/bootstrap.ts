@@ -9,7 +9,7 @@ import {
   setShareOfflineRelay,
   setSharePaused,
 } from "./shares.ts";
-import { startAllSessions, stopAllSessions } from "./engine.ts";
+import { agreeToList, answerStop, startAllSessions, stopAllSessions } from "./engine.ts";
 import { startDeviceRoster, stopDeviceRoster } from "./device-roster.ts";
 import * as status from "./status.ts";
 
@@ -26,7 +26,29 @@ function isActive() {
   return status.getSnapshot().enabled && getState() === "online";
 }
 
+/** Tells the desktop's list of services (Task Manager) that this one began or
+ *  ended, where there is a desktop. */
+let servicesChanged = () => {};
+
+/** Runs folder sync as a service of the desktop. */
 export async function start(): Promise<void> {
+  if (booted) return;
+  registerService("folder-sync", {
+    label: "Folder Sync",
+    isActive,
+    quit: async () => {
+      await Promise.all([stopAllSessions(), stopDeviceRoster()]);
+      status.setEnabled(false);
+      status.setShares([]);
+      notifyServicesChanged();
+    },
+  });
+  servicesChanged = notifyServicesChanged;
+  await startSync();
+}
+
+/** The same with no desktop around it: a service of the computer's own. */
+export async function startSync(): Promise<void> {
   if (booted) return;
   booted = true;
   _unbindActions = status.registerSyncServiceActions({
@@ -36,19 +58,10 @@ export async function start(): Promise<void> {
     },
     setSharePaused,
     setShareOfflineRelay,
+    answerStop,
+    agreeToList,
     async joinFromDevice(deviceId, roomId, localRoot) {
       await joinShareFromDevice(deviceId, roomId, localRoot ? { localRoot } : {});
-    },
-  });
-
-  registerService("folder-sync", {
-    label: "Folder Sync",
-    isActive,
-    quit: async () => {
-      await Promise.all([stopAllSessions(), stopDeviceRoster()]);
-      status.setEnabled(false);
-      status.setShares([]);
-      notifyServicesChanged();
     },
   });
 
@@ -66,7 +79,7 @@ export async function start(): Promise<void> {
           console.warn("[folder-sync] start sessions failed:", e);
         })
         .finally(() => {
-          notifyServicesChanged();
+          servicesChanged();
         });
     }
     if (prev === "online" && next !== "online") {
@@ -74,7 +87,7 @@ export async function start(): Promise<void> {
         .then(() => refreshEnabled())
         .catch(() => {})
         .finally(() => {
-          notifyServicesChanged();
+          servicesChanged();
         });
     }
   });
@@ -104,7 +117,7 @@ export async function start(): Promise<void> {
     });
     if (shares.length) {
       await startAllSessions();
-      notifyServicesChanged();
+      servicesChanged();
     }
   }
 }
@@ -120,5 +133,6 @@ export async function stop(): Promise<void> {
   _unsubNetwork = null;
   status.setEnabled(false);
   status.setShares([]);
+  servicesChanged = () => {};
   await Promise.all([stopAllSessions(), stopDeviceRoster()]);
 }

@@ -89,7 +89,8 @@ export type {
 export interface FileChange {
   /** The path that changed. */
   readonly path: string;
-  /** How: "remove", "move", "mount", "unmount"; absent for a write. */
+  /** How: "remove", "move", "mount", "unmount"; absent for a write. "lost": more
+   *  changed than could be told, so look at what is there. */
   readonly kind?: string;
   /** The changed file's id (it survives renames and moves). */
   readonly id?: string;
@@ -431,6 +432,26 @@ export interface WriteOptions {
   session?: string;
   /** The window writing. A script's is supplied for it. */
   window?: Window | null;
+  /** The file as the writer last read or wrote it: its entry then. A
+   *  `writeById` or `patchById` of new content is refused with `ECHANGED`
+   *  when another program has changed the file since. Checked where the files
+   *  are the computer's own; Yore's own disk keeps every version instead. */
+  base?: FileBase;
+}
+
+/** How `Files.restoreVersionById` puts a version back. */
+export interface RestoreOptions extends WriteOptions {
+  /** True to put it back even where what the file holds now cannot be kept as
+   *  a version first. Without it such a restore fails with `ENOTKEPT`. */
+  anyway?: boolean;
+}
+
+/** What tells one state of a file from another. */
+export interface FileBase {
+  /** When the file was last changed. */
+  readonly modifiedAt?: number | undefined;
+  /** How long it is. */
+  readonly size?: number | undefined;
 }
 
 /** How `Files.patch` records a change. */
@@ -495,14 +516,32 @@ export async function patch<R extends FileRecord>(
   return fileOperation("patch")(path, partial, opts);
 }
 
+/** How `move` and `rename` move an item. */
+export interface MoveOptions {
+  /** Replace the item at the new path, if there is one (for good: it does not
+   *  go to the Trash). Without it the move aborts with `EEXIST`. A folder that
+   *  holds something is never replaced: the move aborts with `ENOTEMPTY`. */
+  overwrite?: boolean;
+  /** Where the files are the computer's own and the new path is on another
+   *  drive, copy the item there, and then remove it here. Without it the move
+   *  aborts with `EXDEV`. */
+  acrossVolumes?: boolean;
+}
+
 /**
  * Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
  *
- * It keeps its id, so editors holding it follow. Aborts with `EXDEV`
- * across volumes (copy, then remove).
+ * It keeps its id, so editors holding it follow. Aborts with `EEXIST` when
+ * dstPath is another item (with `overwrite` it is replaced, a folder only while
+ * it is empty: `ENOTEMPTY`), and with `EXDEV` across volumes (copy, then
+ * remove).
  */
-export async function rename(srcPath: string, dstPath: string): Promise<FileEntry> {
-  return fileOperation("rename")(srcPath, dstPath);
+export async function rename(
+  srcPath: string,
+  dstPath: string,
+  opts?: MoveOptions,
+): Promise<FileEntry> {
+  return fileOperation("rename")(srcPath, dstPath, opts);
 }
 
 // Copy a file or directory from src to dst. Unlike move, copy works across
@@ -530,10 +569,27 @@ export async function copy(srcPath: string, dstPath: string): Promise<FileEntry>
 /**
  * Moves the item at srcPath to dstPath within one volume; returns it.
  *
- * Same as rename. It keeps its id and its version history.
+ * Same as rename. It keeps its id and its version history. An item that is
+ * already at dstPath is never replaced unless `overwrite` says so, and a
+ * folder only while it is empty (`ENOTEMPTY`).
+ *
+ * @example
+ * ```wren
+ * import "system/files" for Files
+ * var docs = Files.folder("documents")
+ * Files.writeText(docs + "/first.txt", "first")
+ * Files.writeText(docs + "/second.txt", "second")
+ * System.print(Fiber.new { Files.move(docs + "/first.txt", docs + "/second.txt") }.try() is String) //> true
+ * Files.move(docs + "/first.txt", docs + "/second.txt", {"overwrite": true})
+ * System.print(Files.readText(docs + "/second.txt")) //> first
+ * ```
  */
-export async function move(srcPath: string, dstPath: string): Promise<FileEntry> {
-  return fileOperation("move")(srcPath, dstPath);
+export async function move(
+  srcPath: string,
+  dstPath: string,
+  opts?: MoveOptions,
+): Promise<FileEntry> {
+  return fileOperation("move")(srcPath, dstPath, opts);
 }
 
 // Return the bytes of `path` as a Blob, regardless of how the record
@@ -698,7 +754,8 @@ export async function readFork(path: string, name: string) {
 /**
  * A URL for the file at path that a picture or player can load, valid for a few minutes.
  *
- * Call it again to keep it alive.
+ * Call it again to keep it alive. A web page or an SVG at such a URL has an
+ * origin of its own: its scripts cannot reach the desktop.
  */
 export async function readURL(path: string) {
   return fileOperation("readURL")(path);
@@ -707,8 +764,8 @@ export async function readURL(path: string) {
 /**
  * Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
  */
-export async function remove(path: string) {
-  return fileOperation("remove")(path);
+export async function remove(path: string, item?: ItemOptions) {
+  return fileOperation("remove")(path, item);
 }
 
 /**
@@ -754,6 +811,22 @@ export async function patchById<R extends FileRecord>(
 export interface RenameOptions {
   name?: string;
   parentId?: string | null;
+  /** Replace the item that has the new name, if there is one (for good).
+   *  Without it the rename aborts with `EEXIST`. A folder that holds something
+   *  is never replaced: the rename aborts with `ENOTEMPTY`. */
+  overwrite?: boolean;
+  /** Where the files are the computer's own and the new folder is on another
+   *  drive, copy the item there, and then remove it here. Without it the rename
+   *  aborts with `EXDEV`. */
+  acrossVolumes?: boolean;
+}
+
+/** Which item an operation on a path is for. */
+export interface ItemOptions {
+  /** The id of the item that has to be at the path. Another one that is there
+   *  by now is left alone, and the operation aborts with `EBUSY`. (To delete a
+   *  symbolic link and no other one to the same place: its entry's `linkId`.) */
+  id?: string;
 }
 
 /** Deletes the entry with id for good. Nothing happens if it is already gone. */
@@ -766,6 +839,9 @@ export async function removeById(id: string) {
 /**
  * Renames the entry with id, or moves it into the folder with parentId; returns it.
  *
+ * Aborts with `EEXIST` when another item there has that name; with `overwrite`
+ * it is replaced, a folder only while it is empty (`ENOTEMPTY`).
+ *
  * @example
  * ```wren
  * import "system/files" for Files
@@ -775,9 +851,9 @@ export async function removeById(id: string) {
  */
 export async function renameById(
   id: string,
-  { name, parentId }: RenameOptions = {},
+  { name, parentId, overwrite, acrossVolumes }: RenameOptions = {},
 ): Promise<FileEntry> {
-  return fileOperation("renameById")(id, { name, parentId });
+  return fileOperation("renameById")(id, { name, parentId, overwrite, acrossVolumes });
 }
 
 /** The saved versions of the file with id, newest first (see `listVersions`). */
@@ -825,7 +901,7 @@ export async function readVersionById(id: string, vid: number): Promise<VersionR
 export async function restoreVersionById(
   id: string,
   vid: number,
-  opts?: WriteOptions,
+  opts?: RestoreOptions,
 ): Promise<FileEntry> {
   return fileOperation("restoreVersionById")(id, vid, opts);
 }
@@ -972,6 +1048,7 @@ export type FolderName =
   | "home"
   | "documents"
   | "desktop"
+  | "downloads"
   | "music"
   | "movies"
   | "pictures"
@@ -1112,8 +1189,8 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  * await restoreFromTrash(inTrash); // back where it was
  * ```
  */
-export async function moveToTrash(path: string): Promise<string> {
-  return fileOperation("moveToTrash")(path);
+export async function moveToTrash(path: string, item?: ItemOptions): Promise<string> {
+  return fileOperation("moveToTrash")(path, undefined, item);
 }
 
 /** Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path. */

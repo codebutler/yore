@@ -149,7 +149,6 @@ interface RuffleBuilder {
   setOpenUrlMode(value: string): void;
   setShowMenu(value: boolean): void;
   setLetterbox(value: string): void;
-  setBackgroundColor(value: number): void;
   setVolume(value: number): void;
   build(container: object, player: object): unknown;
 }
@@ -171,7 +170,6 @@ function isRuffleBuilder(value: unknown): value is RuffleBuilder {
       "setOpenUrlMode",
       "setShowMenu",
       "setLetterbox",
-      "setBackgroundColor",
       "setVolume",
       "build",
     ].every((key) => typeof value[key] === "function")
@@ -520,7 +518,6 @@ export async function installRuffleWorkerHost(
       builder.setOpenUrlMode("deny");
       builder.setShowMenu(false);
       builder.setLetterbox("on");
-      builder.setBackgroundColor(0x000000);
       builder.setVolume(1);
       const created: unknown = await builder.build(container, player);
       if (!isRuffleHandle(created))

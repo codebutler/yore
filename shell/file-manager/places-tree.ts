@@ -17,13 +17,16 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // promotes the volume itself; its synthetic /Discs container is hidden from
 // PC's children.
 
+import { hiddenFilesShown, shownEntries } from "../../sdk/system/files/hidden.ts";
 import {
-  list as vfsList,
   stat as vfsStat,
   listMounts,
   isEjectable,
   watch as vfsWatch,
+  type FileChange,
+  type FileWatch,
 } from "../../sdk/system/files.ts";
+import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { glyphForEntry, type GlyphSpec } from "../../sdk/system/icons.ts";
 import type { TreeNodeGlyph } from "../../sdk/gui/lists.ts";
@@ -35,6 +38,7 @@ import {
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { createLateAnswers } from "../../sdk/platform/late-answers.ts";
 import {
   ensureMounted,
   hostAt,
@@ -42,7 +46,9 @@ import {
   volumeAt,
   type NeighborMountedVolume,
 } from "../../sdk/system/neighbors/internal/service.ts";
-import { effect } from "../../sdk/std/signal.ts";
+import { effect, untrack } from "../../sdk/std/signal.ts";
+import { openFileDevice, openFileServer, reachFileServer, statInTime } from "./file-server.ts";
+import { fileServersHost, type FileServer } from "../../sdk/platform/file-servers.ts";
 
 // localStorage["yore.files.placesDebug"]="1" traces every load, reveal,
 // rebuild and change the Locations tree store makes ([places-tree]).
@@ -55,10 +61,18 @@ export interface TreeNodeData {
   label: string;
   icon?: string;
   glyph?: TreeNodeGlyph;
+  /** Dim words at the row's end, which stay when the label is cut off. */
+  detail?: string;
   children?: TreeNodeData[];
 }
 
 const NEIGHBORS_MOUNT = "/Neighbors";
+/** Where the neighbors are: Yore's own folder for them, or the one the
+ *  computer mounts (yore-netd's, on Linux). */
+const neighborsMounts = (): string[] =>
+  listMounts()
+    .filter((m) => m.path === NEIGHBORS_MOUNT || m.backend === "neighbors")
+    .map((m) => m.path);
 const HOST_ICON = "px-monitor";
 /** Sentinel node id for the Host slot while no host folder is mounted.
  *  Selecting it opens the folder picker instead of navigating. */
@@ -72,6 +86,36 @@ export function isHostSlotId(id: string): boolean {
  *  entry point, not a second place: choosing it goes to the volume's one
  *  path, /Neighbors/<host>/<volume>, where the same files are. */
 const NEIGHBOR_VOLUME_PREFIX = "places:neighbor-volume:";
+
+export { connectServer, connectsServers } from "./file-server.ts";
+
+/** A file server's row while it is no folder here: choosing it connects. */
+const SERVER_PREFIX = "places:server:";
+/** What its row says beside its name. */
+const STATE_WORDS: Readonly<Partial<Record<FileServer["state"], string>>> = {
+  connecting: "connecting…",
+  closing: "sending…",
+  lost: "offline",
+};
+const detailOfServer = ({ state }: FileServer): Pick<TreeNodeData, "detail"> => {
+  const detail = STATE_WORDS[state];
+  return detail === undefined ? {} : { detail };
+};
+const iconOfServer = ({ what }: FileServer) => (what === "device" ? "px-smartphone" : "px-server");
+
+const fileServers = (): readonly FileServer[] => fileServersHost()?.read() ?? [];
+const serverOf = (id: string): FileServer | undefined =>
+  id.startsWith(SERVER_PREFIX)
+    ? fileServers().find((each) => SERVER_PREFIX + each.id === id)
+    : undefined;
+
+type HeldServer = FileServer & { readonly path: string };
+const isHeld = (server: FileServer): server is HeldServer => server.path !== null;
+/** The file server whose folder here `path` is, or is in. */
+const serverHolding = (path: string): HeldServer | undefined =>
+  fileServers()
+    .filter(isHeld)
+    .find((each) => path === each.path || path.startsWith(`${each.path}/`));
 
 /** The canonical path a sidebar volume row stands for, or null. */
 export function neighborVolumePathOf(id: string): string | null {
@@ -97,7 +141,10 @@ function neighborVolumeNode(v: NeighborMountedVolume): TreeNodeData {
  *  a session it is a listing that cannot answer. Folders there always show a
  *  triangle; expanding one lists it. */
 export function probesForChildren(path: string): boolean {
-  return path !== NEIGHBORS_MOUNT && !path.startsWith(NEIGHBORS_MOUNT + "/");
+  const servers = fileServers().flatMap((each) => (each.path === null ? [] : [each.path]));
+  return ![NEIGHBORS_MOUNT, ...neighborsMounts(), ...servers].some(
+    (mount) => path === mount || path.startsWith(mount + "/"),
+  );
 }
 
 /** Whether an explicit open of `path` should go through the Neighbors
@@ -146,10 +193,10 @@ interface MountSplit {
 
 function classifyMounts(): MountSplit {
   const paths = listMounts().map((m) => m.path);
-  const network = paths.filter((p) => p === NEIGHBORS_MOUNT);
+  const network = neighborsMounts();
   const hostMount = paths.find((p) => isHostMount(p)) ?? null;
   const volumes = paths
-    .filter((p) => p !== NEIGHBORS_MOUNT && isEjectable(p) && !isHostMount(p))
+    .filter((p) => !network.includes(p) && isEjectable(p) && !isHostMount(p))
     .sort((a, b) => pathLeaf(a).localeCompare(pathLeaf(b)));
   return { network, volumes, hostMount };
 }
@@ -181,33 +228,62 @@ export interface TreeStoreController {
   destroy(): void;
 }
 
-export function createTreeStore(opts: {
-  onChange: () => void;
-  /** The window this tree is shown in, read lazily — a host mounts its tree
-   *  before its own window resolves. Forwarded to the icon menu so its dialogs
-   *  sheet onto that window, matching the folder body's menu. The file picker
-   *  passes nothing (its own dialog is already a sheet). */
-  parent?: () => DialogParent;
-  /** Where a neighbor's sign-in sheet hangs when it is not `parent` (the
-   *  file picker's own window: its tree's other menus keep their dialogs
-   *  as they were). */
-  sheetParent?: () => DialogParent;
-}): TreeStoreController {
-  const connectParent = (): DialogParent => opts.sheetParent?.() ?? opts.parent?.() ?? null;
-  const rootNode: TreeNodeData = {
+/** The rows of a tree, as far as they are listed. */
+interface Forest {
+  roots: TreeNodeData[];
+  readonly nodes: Map<string, TreeNodeData>;
+  /** The folders whose items are among them. */
+  readonly loaded: Set<string>;
+}
+
+function newForest(): Forest {
+  const computer: TreeNodeData = {
     id: "/",
     label: "Yore Computer",
     icon: "px-computer",
     children: [],
   };
-  const nodesById = new Map<string, TreeNodeData>([["/", rootNode]]);
-  const loaded = new Set<string>();
+  return { roots: [computer], nodes: new Map([["/", computer]]), loaded: new Set() };
+}
+
+export function createTreeStore(opts: {
+  onChange: () => void;
+  /** The window this tree is shown in, read lazily — a host mounts its tree
+   *  before its own window resolves. The icon menu's dialogs and a neighbor's
+   *  sign-in are sheets on it, matching the folder body's menu. */
+  parent?: () => DialogParent;
+}): TreeStoreController {
+  const connectParent = (): DialogParent => opts.parent?.() ?? null;
+  /** What is shown. */
+  let forest = newForest();
+  /** What a rebuild lists meanwhile: it is shown when it is whole. */
+  let next: Forest | null = null;
+  /** The folder being listed for the tree. What changes in it now may come too
+   *  late for the listing. */
+  let listing: string | null = null;
+  /** The loaded folders, each watched on its disk too. `treeWatch` hears what is
+   *  told of them: these only have it looked for. */
+  const watches = new Map<string, FileWatch>();
+  function watchLoaded(path: string): void {
+    if (!destroyed && !watches.has(path))
+      watches.set(
+        path,
+        vfsWatch(path, () => {}, { itemsOnly: true }),
+      );
+  }
+  function dropWatches(): void {
+    for (const [path, watch] of watches)
+      if (destroyed || !forest.loaded.has(path)) {
+        watches.delete(path);
+        watch.cancel();
+      }
+  }
   const expanded = new Set<string>(["/"]);
-  let currentRoots: TreeNodeData[] = [rootNode];
   let destroyed = false;
+  const closed = new AbortController();
 
   // Loads, reveals, expands and rebuilds run ONE AT A TIME. They all mutate
-  // the same node map, and a rebuild throws it away and refills it with fresh
+  // the same node map, and a rebuild replaces it by one with fresh
   // node objects: interleaved, a reveal's listing of the home folder landed on a node
   // the rebuild had already replaced, home was marked loaded and expanded,
   // and the tree showed Home open with nothing under it (the file picker
@@ -248,10 +324,23 @@ export function createTreeStore(opts: {
     return out;
   }
 
+  /** Whether folders have folders in them. */
+  const hasFolders = createLateAnswers<boolean>();
+  async function hasFolder(entry: FileEntry): Promise<boolean> {
+    // One that does not answer is not asked for what is in it, too.
+    if (entry["isLate"] === true) return true;
+    try {
+      const items = shownEntries(await listForView(entry.path as string));
+      return items.some((item) => item.type === "folder");
+    } catch {
+      return false;
+    }
+  }
+
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
     let items: FileEntry[] = [];
     try {
-      items = await vfsList(path);
+      items = shownEntries(await listForView(path));
     } catch {
       return [];
     }
@@ -267,28 +356,35 @@ export function createTreeStore(opts: {
         ...(e.volume === true && e.mounted === false ? {} : { children: [] }),
       }));
     }
-    return Promise.all(
-      folders.map(async (e) => {
-        const node: TreeNodeData = {
-          id: e.path as string,
-          label: e.name || pathLeaf(e.path as string),
-          ...iconFields(folderIcon(e)),
-        };
-        let hasSub = false;
-        try {
-          hasSub = (await vfsList(e.path as string)).some((c) => c.type === "folder");
-        } catch {
-          /* ignore */
-        }
-        if (hasSub) node.children = [];
-        return node;
-      }),
+    // One that does not say holds up none of the others: it may have some.
+    const answers = await hasFolders.ask(
+      folders.map((e) => ({ key: e.path as string, ask: () => hasFolder(e) })),
     );
+    return folders.map((e, index) => {
+      const answer = answers[index];
+      return {
+        id: e.path as string,
+        label: e.name || pathLeaf(e.path as string),
+        ...iconFields(folderIcon(e)),
+        ...(answer && "value" in answer && !answer.value ? {} : { children: [] }),
+      };
+    });
   }
 
   // Build a top-level node for a mounted volume (icon from its root xattrs;
   // children lazily loaded on expand like any node).
   async function buildMountRoot(path: string, label: string): Promise<TreeNodeData> {
+    const server = fileServers().find((each) => each.path === path);
+    if (server) {
+      // Not asked: one that does not answer would hold up the whole tree.
+      return {
+        id: path,
+        label,
+        icon: iconOfServer(server),
+        ...detailOfServer(server),
+        ...(server.state === "lost" ? {} : { children: [] }),
+      };
+    }
     let icon: GlyphSpec = "px-folder";
     try {
       const s = await vfsStat(path);
@@ -297,7 +393,7 @@ export function createTreeStore(opts: {
       /* ignore */
     }
     const node: TreeNodeData = { id: path, label, ...iconFields(icon) };
-    if (path === NEIGHBORS_MOUNT) {
+    if (!probesForChildren(path)) {
       // Don't probe the /Neighbors root for children just to draw a
       // disclosure triangle: listing it is a "browse" that every neighbor
       // source may answer by bringing its network up (YoreNet dials — see
@@ -309,7 +405,7 @@ export function createTreeStore(opts: {
     }
     let hasSub = false;
     try {
-      hasSub = (await vfsList(path)).some((c) => c.type === "folder");
+      hasSub = shownEntries(await listForView(path)).some((c) => c.type === "folder");
     } catch {
       /* ignore */
     }
@@ -317,20 +413,21 @@ export function createTreeStore(opts: {
     return node;
   }
 
-  async function ensureLoaded(path: string): Promise<void> {
-    const node = nodesById.get(path);
+  async function ensureLoaded(path: string, { nodes, loaded } = forest): Promise<void> {
+    const node = nodes.get(path);
     if (!node || loaded.has(path) || !Array.isArray(node.children)) {
       dbg("ensureLoaded skip", path, { node: !!node, loaded: loaded.has(path) });
       return;
     }
     dbg("ensureLoaded fetch", path);
+    watchLoaded(path);
+    listing = path;
     const kids = await fetchChildren(path);
+    listing = null;
     if (destroyed) return;
-    // sameNode=false: the node was replaced while its children loaded.
-    const sameNode = nodesById.get(path) === node;
-    dbg("ensureLoaded done", path, kids.map((k) => k.id).join(","), { sameNode });
+    dbg("ensureLoaded done", path, kids.map((k) => k.id).join(","));
     node.children = kids;
-    for (const k of kids) nodesById.set(k.id, k);
+    for (const k of kids) nodes.set(k.id, k);
     loaded.add(path);
   }
 
@@ -365,61 +462,93 @@ export function createTreeStore(opts: {
   }
 
   // Rebuild the whole forest (PC + promoted roots + Host slot) and reload the
-  // previously-expanded subtrees. Runs at boot and on every mount/unmount.
+  // previously-expanded subtrees. Runs at boot and on every mount/unmount. What
+  // is shown stays until all of it is listed: that may take seconds.
   async function rebuild(): Promise<void> {
+    const listed = newForest();
+    next = listed;
+    try {
+      await list(listed);
+      if (destroyed) return;
+      forest = listed;
+    } finally {
+      next = null;
+    }
+    for (const id of Array.from(expanded)) if (!forest.nodes.has(id)) expanded.delete(id);
+    dropWatches();
+    dbg("rebuild done", describe());
+    opts.onChange();
+  }
+
+  async function list(into: Forest): Promise<void> {
+    const { roots, nodes } = into;
     const keepExpanded = new Set(expanded);
     dbg("rebuild start", [...keepExpanded]);
-    nodesById.clear();
-    loaded.clear();
-    rootNode.children = [];
-    nodesById.set("/", rootNode);
-
-    const roots: TreeNodeData[] = [rootNode];
     const { network, volumes, hostMount } = classifyMounts();
     for (const p of [...network, ...volumes]) {
-      const node = await buildMountRoot(p, pathLeaf(p));
+      const node = await buildMountRoot(p, network.includes(p) ? "Neighbors" : pathLeaf(p));
       if (destroyed) return;
-      nodesById.set(p, node);
+      nodes.set(p, node);
       roots.push(node);
     }
     // Mounted neighbor volumes sit with the other volumes, as entry points
     // to their place under Neighbors.
     for (const v of mountedVolumes.get()) {
       const node = neighborVolumeNode(v);
-      nodesById.set(node.id, node);
+      nodes.set(node.id, node);
+      roots.push(node);
+    }
+    for (const server of fileServers()) {
+      if (server.path !== null) continue;
+      const node: TreeNodeData = {
+        id: SERVER_PREFIX + server.id,
+        label: server.label,
+        icon: iconOfServer(server),
+        ...detailOfServer(server),
+      };
+      nodes.set(node.id, node);
       roots.push(node);
     }
     if (supportsHostMounts()) {
       if (hostMount) {
         const node = await buildMountRoot(hostMount, "Host");
         if (destroyed) return;
-        nodesById.set(hostMount, node);
+        nodes.set(hostMount, node);
         roots.push(node);
       } else {
         const slot: TreeNodeData = { id: HOST_SLOT_ID, label: "Host", icon: HOST_ICON };
-        nodesById.set(HOST_SLOT_ID, slot);
+        nodes.set(HOST_SLOT_ID, slot);
         roots.push(slot);
       }
     }
-    currentRoots = roots;
 
     for (const r of roots) {
       const queue = [r.id];
       while (queue.length) {
         const path = queue.shift() as string;
         if (path === "/" || keepExpanded.has(path)) {
-          await ensureLoaded(path);
+          await ensureLoaded(path, into);
           if (destroyed) return;
         }
-        const node = nodesById.get(path);
+        const node = nodes.get(path);
         if (node && Array.isArray(node.children)) {
           for (const k of node.children) if (keepExpanded.has(k.id)) queue.push(k.id);
         }
       }
     }
-    for (const id of Array.from(expanded)) if (!nodesById.has(id)) expanded.delete(id);
-    dbg("rebuild done", describe());
-    if (!destroyed) opts.onChange();
+  }
+
+  /** Whoever asks for a server while it is being asked waits for the same. */
+  const reaching = new Map<string, Promise<boolean>>();
+  function reaches(server: HeldServer): Promise<boolean> {
+    let asked = reaching.get(server.id);
+    if (!asked) {
+      asked = reachFileServer(server, connectParent(), closed.signal).finally(() => {
+        reaching.delete(server.id);
+      });
+      reaching.set(server.id, asked);
+    }
+    return asked;
   }
 
   async function activate(id: string): Promise<string | null> {
@@ -431,6 +560,11 @@ export function createTreeStore(opts: {
         return null;
       }
     }
+    const server = serverOf(id);
+    if (server)
+      return server.what === "device"
+        ? openFileDevice(server, connectParent())
+        : openFileServer(server.id, connectParent(), server);
     const volumePath = neighborVolumePathOf(id);
     if (volumePath) {
       // A sidebar volume row is mounted already; choosing it adds the
@@ -442,6 +576,8 @@ export function createTreeStore(opts: {
     // mount (the folder view shows "Connecting…" meanwhile). Reveal and
     // rebuild never do.
     if (needsOpening(id)) void ensureMounted(id, { parent: connectParent() });
+    const held = serverHolding(id);
+    if (held && !(await reaches(held))) return null;
     return id;
   }
 
@@ -470,11 +606,52 @@ export function createTreeStore(opts: {
       );
       return;
     }
+    const server = serverOf(id);
+    if (server) {
+      const { openMenu } = await import("../../sdk/gui/menu.ts");
+      const isDevice = server.what === "device";
+      const menu = new Menu().add(
+        new Menu(isDevice ? "Open" : "Connect").icon(iconOfServer(server)).onClick(() =>
+          activate(id).then((path) => {
+            if (path) return onOpen(path);
+            return;
+          }),
+        ),
+      );
+      if (!isDevice)
+        menu.add(
+          new Menu("Remove from Places").icon("px-close").onClick(async () => {
+            await fileServersHost()?.forget(server.id);
+          }),
+        );
+      openMenu({ menu, x, y }, desktopEnvironment());
+      return;
+    }
+    const held = serverHolding(id);
     let entry: unknown = null;
     try {
-      entry = await vfsStat(neighborVolumePathOf(id) ?? id);
+      if (!held) entry = await vfsStat(neighborVolumePathOf(id) ?? id);
+      else if (held.state !== "lost") entry = await statInTime(id);
     } catch {
       /* ignore */
+    }
+    if (!entry && held?.path === id) {
+      const [{ openMenu }, { ejectRow }] = await Promise.all([
+        import("../../sdk/gui/menu.ts"),
+        import("./icon-menu.ts"),
+      ]);
+      const menu = new Menu()
+        .add(
+          new Menu("Open").icon(iconOfServer(held)).onClick(() =>
+            activate(id).then((path) => {
+              if (path) return onOpen(path);
+              return;
+            }),
+          ),
+        )
+        .add(ejectRow(id, connectParent()));
+      openMenu({ menu, x, y }, desktopEnvironment());
+      return;
     }
     if (!entry) return;
     const { openIconMenu } = await import("./icon-menu.ts");
@@ -482,14 +659,16 @@ export function createTreeStore(opts: {
     const value = entry as { id: string; type: string; path: string };
     await openIconMenu(x, y, value, {
       onOpen: () => onOpen(value.path),
-      parent: opts.parent?.() ?? null,
+      parent: connectParent(),
     });
   }
 
   // The loaded forest as one line per expanded node: what the tree is given.
   function describe(): string {
     return [...expanded]
-      .map((id) => `${id}→[${(nodesById.get(id)?.children ?? []).map((c) => c.label).join(",")}]`)
+      .map(
+        (id) => `${id}→[${(forest.nodes.get(id)?.children ?? []).map((c) => c.label).join(",")}]`,
+      )
       .join(" ");
   }
 
@@ -502,16 +681,30 @@ export function createTreeStore(opts: {
     }, 120);
   }
 
-  const treeWatch = vfsWatch("/", async (evt) => {
+  let hiddenShown = untrack(() => hiddenFilesShown().get());
+  const hiddenEffect = effect(() => {
+    const now = hiddenFilesShown().get();
+    if (now === hiddenShown) return;
+    hiddenShown = now;
+    scheduleReload();
+  });
+
+  async function follow(evt: FileChange): Promise<void> {
     if (destroyed) return;
+    if (evt.kind === "lost") {
+      scheduleReload();
+      return;
+    }
     // Mounts/unmounts change the top-level root forest — always rebuild,
     // regardless of whether the (possibly-synthetic) parent is loaded.
     if (evt.kind === "mount" || evt.kind === "unmount") {
       scheduleReload();
       return;
     }
+    // (What a rebuild has not listed yet it lists as it is by then.)
+    const { loaded } = next ?? forest;
     const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
-    if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
+    if (!paths.some((p) => p && (loaded.has(parentOf(p)) || listing === parentOf(p)))) return;
     if (evt.kind === "move" || evt.kind === "remove") {
       scheduleReload();
       return;
@@ -522,7 +715,8 @@ export function createTreeStore(opts: {
     } catch {
       /* ignore */
     }
-  });
+  }
+  const treeWatch = vfsWatch("/", follow);
 
   // The mounted neighbor volumes are rows of their own: a mount or an eject
   // rebuilds the forest, like a disc's.
@@ -533,21 +727,27 @@ export function createTreeStore(opts: {
     seenMounted = true;
   });
 
+  const stopServersWatch = fileServersHost()?.subscribe(scheduleReload);
+
   function destroy(): void {
     destroyed = true;
+    closed.abort();
+    stopServersWatch?.();
     stopMountedWatch();
     if (reloadTimer) {
       clearTimeout(reloadTimer);
       reloadTimer = null;
     }
+    hiddenEffect();
     treeWatch.cancel();
+    dropWatches();
   }
 
   // Initial population — build PC + promoted roots, expand PC.
   void serialized(rebuild);
 
   return {
-    roots: () => currentRoots,
+    roots: () => forest.roots,
     expanded: () => expanded,
     ensureLoaded: (path) => serialized(() => ensureLoaded(path)),
     toggle: (path, expand) => serialized(() => toggle(path, expand)),

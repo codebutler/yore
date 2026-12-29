@@ -11,9 +11,9 @@ export function catalogAssetUrl(path: string): URL {
   return url;
 }
 
-export async function readCatalogAsset(path: string): Promise<Uint8Array> {
+export async function readCatalogAsset(path: string, signal?: AbortSignal): Promise<Uint8Array> {
   const url = catalogAssetUrl(path);
-  const response = await fetch(url);
+  const response = await fetch(url, signal ? { signal } : {});
   if (!response.ok) throw new Error(`Failed to load ${path}: ${String(response.status)}`);
   return new Uint8Array(await response.arrayBuffer());
 }

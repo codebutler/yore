@@ -1330,10 +1330,10 @@ class VirtualFS {
     }
     if (!recursive && children.dirs.length) return 0x402;
     for (const dir of children.dirs.sort((a, b) => b.length - a.length)) {
-      if (this.dirs.delete(dir)) this._notifyChange(dir, FILE_NOTIFY_CHANGE_DIR_NAME);
+      // (removeDirectory, as a host records what goes through it.)
+      if (!this.removeDirectory(dir)) this.dirs.delete(dir);
     }
-    if (!this.dirs.delete(norm) && !this.dirs.delete(norm + '\\')) return 0x402;
-    this._notifyChange(norm, FILE_NOTIFY_CHANGE_DIR_NAME);
+    if (!this.removeDirectory(norm) && !this.dirs.delete(norm + '\\')) return 0x402;
     return 0;
   }
 
@@ -1500,6 +1500,11 @@ class VirtualFS {
   removeDirectory(path) {
     const norm = this._resolvePath(path);
     if (this._isReadOnlyPath(norm)) return false;
+    // Only an empty one goes: what is in it would be out of reach, and a host
+    // that mirrors the removal would take the contents with it.
+    const prefix = norm.replace(/\\$/, '') + '\\';
+    for (const path of this.files.keys()) if (path.startsWith(prefix)) return false;
+    for (const path of this.dirs) if (path !== prefix && path.startsWith(prefix)) return false;
     const deleted = this.dirs.delete(norm);
     if (deleted) this._notifyChange(norm, FILE_NOTIFY_CHANGE_DIR_NAME);
     return deleted;
@@ -1518,6 +1523,26 @@ class VirtualFS {
     this._notifyChange(normSrc, FILE_NOTIFY_CHANGE_FILE_NAME);
     this._notifyChange(normDst, FILE_NOTIFY_CHANGE_FILE_NAME);
     return true;
+  }
+
+  // MoveFile / MoveFileEx, with the Win32 error of a refusal or 0. A name that
+  // is taken stays what it is unless the caller asked to replace it, and a
+  // directory is never replaced. The names are looked up through
+  // getFileAttributes and the move is moveFile's, so whatever is wrapped around
+  // this VFS sees only moves that are allowed.
+  moveFileResult(src, dst, replace) {
+    if (this.getFileAttributes(src) === 0xFFFFFFFF) return 2; // ERROR_FILE_NOT_FOUND
+    if (!dst) return 3; // ERROR_PATH_NOT_FOUND
+    // A file may be given its own name in another case.
+    if (this._resolvePath(src) !== this._resolvePath(dst)) {
+      const taken = this.getFileAttributes(dst);
+      if (taken !== 0xFFFFFFFF) {
+        if (!replace) return 183; // ERROR_ALREADY_EXISTS
+        if (taken & 0x10) return 5; // ERROR_ACCESS_DENIED
+      }
+    }
+    if (this._isReadOnlyPath(src) || this._isReadOnlyPath(dst)) return 19; // ERROR_WRITE_PROTECT
+    return this.moveFile(src, dst) ? 0 : 5;
   }
 
   copyFile(src, dst, failIfExists) {
@@ -3344,10 +3369,12 @@ function createFilesystemImports(ctx) {
       return vfs.removeDirectory(path) ? 1 : 0;
     },
 
-    fs_move_file: (srcWA, dstWA, isWide) => {
+    fs_move_file_result: (srcWA, dstWA, replace, isWide) => {
       const src = readStr(srcWA, isWide);
       const dst = readStr(dstWA, isWide);
-      return vfs.moveFile(src, dst) ? 1 : 0;
+      const error = vfs.moveFileResult(src, dst, !!replace);
+      if (_traceFs()) console.log(`[fs] MoveFile("${src}", "${dst}"${replace ? ', replace' : ''}) → ${error || 'moved'}`);
+      return error;
     },
 
     fs_copy_file: (srcWA, dstWA, failIfExists, isWide) => {

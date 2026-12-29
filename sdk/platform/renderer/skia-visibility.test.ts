@@ -192,7 +192,7 @@ test("dynamically attached, detached, and reattached resize and visibility watch
     expect(resizes).toEqual([[60, 40]]);
     expect(vis).toEqual(["show"]);
 
-    // Detach then reattach with a new size: both watchers re-fire.
+    // Taken out, it is hidden; put back with a new size, both watchers re-fire.
     root.remove(child);
     root.flush();
     tree.flush();
@@ -206,7 +206,7 @@ test("dynamically attached, detached, and reattached resize and visibility watch
       [60, 40],
       [80, 40],
     ]);
-    expect(vis).toEqual(["show", "show"]);
+    expect(vis).toEqual(["show", "hide", "show"]);
   } finally {
     root.dispose();
     surface.delete();

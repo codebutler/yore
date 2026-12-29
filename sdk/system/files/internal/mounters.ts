@@ -20,6 +20,8 @@
 //   mountDevice()?         picker-style mount → volume path | null (cancel)
 //   eject(path)            eject if this type owns `path` → boolean
 
+import { driveHost } from "../../../platform/drives.ts";
+import { fileServersHost } from "../../../platform/file-servers.ts";
 import { canPickHostDirectory } from "../../../platform/files.ts";
 
 // A VFS file record — only the fields the mounters below read (matches
@@ -64,14 +66,35 @@ export async function listMounterVolumes(): Promise<MountedVolumeRow[]> {
   return rows;
 }
 
+const isDiscImage = (entry: VfsFileLike) =>
+  entry.type === "file" && /\.iso$/i.test(entry.origName || entry.name || "");
+
 const MOUNTERS: Mounter[] = [
+  {
+    // The computer's own: USB sticks, discs and disc images it mounts itself.
+    type: "drive",
+    argForm: "<file.iso>",
+    summary: "mount a disc image as a volume",
+    available: () => driveHost() !== null,
+    matchesEntry: isDiscImage,
+    mountEntry: async (entry: VfsFileLike) => {
+      const drives = driveHost();
+      if (!drives) throw new Error("There are no drives here");
+      return drives.mountImage(entry.path);
+    },
+    eject: async (path: string) => {
+      const drives = driveHost();
+      if (!drives?.mounted().some((drive) => drive.path === path)) return false;
+      await drives.eject(path);
+      return true;
+    },
+  },
   {
     type: "iso",
     argForm: "<file.iso>",
     summary: "mount a disc image as a volume",
-    available: () => true,
-    matchesEntry: (entry: VfsFileLike) =>
-      entry.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
+    available: () => driveHost() === null,
+    matchesEntry: isDiscImage,
     mountEntry: async (entry: VfsFileLike) => (await import("./iso-mount.ts")).mountIso(entry),
     eject: async (path: string) => (await import("./iso-mount.ts")).ejectIso(path),
   },
@@ -106,6 +129,28 @@ const MOUNTERS: Mounter[] = [
         removable: true,
       }));
     },
+  },
+  {
+    // A folder of a file server. A name or a password it asks for is Filer's
+    // to ask the user.
+    type: "server",
+    argForm: "smb://<server>/<folder>",
+    summary: "mount a folder of a file server",
+    available: () => fileServersHost() !== null,
+    eject: async (path: string) => {
+      const servers = fileServersHost();
+      const server = servers?.read().find((each) => each.path === path);
+      if (!server) return false;
+      await servers?.disconnect(server.id);
+      return true;
+    },
+  },
+  {
+    type: "afp",
+    argForm: "afp://<host>/<volume>",
+    summary: "mount an AppleTalk / AFP shared volume",
+    available: () => true,
+    eject: async (path: string) => (await import("./afp-mount.ts")).ejectAfpMount(path),
   },
   {
     type: "host",

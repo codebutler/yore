@@ -8,7 +8,7 @@ export const Time = defineService("Time", {
   module: "std/time",
   wire: "std/time.Time",
   description: "The desktop's clock: the time now, and a pause.",
-  docs: "The desktop's calendar reads 2003: every date this clock gives is in that\nyear, with the real month, day and time of day. `Date` reads one moment's\nparts all at once.\n\n```wren\nimport \"std/time\" for Time\nvar start = Time.now()\nTime.sleep(20)\nSystem.print(Time.now() - start >= 20) //> true\n```",
+  docs: "The desktop's calendar reads 2003: every date this clock gives is in that\nyear, with the real month, day and time of day. (Where Yore is a Linux\ncomputer's own desktop, the year is the real one too.) `Date` reads one\nmoment's parts all at once.\n\n```wren\nimport \"std/time\" for Time\nvar start = Time.now()\nTime.sleep(20)\nSystem.print(Time.now() - start >= 20) //> true\n```",
   methods: {
     now: method({}, t.num, "The time now, as milliseconds since 1 January 1970 UTC.", {
       docs: "Subtract two readings to time something. The year is the desktop's (2003);\n`Date.now()` reads the moment's parts.\n\n```wren\nimport \"std/time\" for Time\nSystem.print(Time.now() > 0) //> true\n```",

@@ -3,6 +3,14 @@
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import {
+  LET_OUT_LABEL,
+  letOutWords,
+  problemWords,
+  stopWords,
+} from "../../sdk/system/sync/internal/stop-words.ts";
+import {
+  agreeToSyncList,
+  answerSyncShareStop,
   clearConflicts as clearSyncConflicts,
   joinSyncShareFromDevice,
   setSyncShareOfflineRelay,
@@ -12,12 +20,20 @@ import {
   type TransferRow,
   type ShareStatusView,
   type ConflictRow,
+  type StopAnswer,
 } from "../../sdk/system/sync/internal/status.ts";
 import { copyText } from "../../sdk/system/clipboard.ts";
-import { dispatchUrl } from "../../sdk/system/urls.ts";
+import { dispatchUrl, fileUrlForPath } from "../../sdk/system/urls.ts";
 import { Filer } from "../../sdk/system/scripting/clients.ts";
 import { openApp } from "../../sdk/system/apps.ts";
-import { Box, Button, foregroundColor as fg, Text } from "../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Button,
+  foregroundColor as fg,
+  Text,
+  warningColor as warn,
+} from "../../sdk/gui/toolkit.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";
 
 type Win = Awaited<ReturnType<typeof mountWindow>>;
 
@@ -28,20 +44,13 @@ let bodyEl: Box | null = null;
 let notice = "";
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** How many files that are not in step are named for a folder. */
+const PROBLEMS_SHOWN = 8;
+
 function fmtBytes(n: number): string {
   if (n < 1024) return `${String(n)} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/** Encodes a VFS absolute path into a `file:///` URL that Filer reveals and selects. */
-export function fileUrlForPath(absPath: string): string {
-  const normalized = absPath.startsWith("/") ? absPath : `/${absPath}`;
-  const encoded = normalized
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-  return `file://${encoded}`;
 }
 
 export interface SyncStatusState {
@@ -57,6 +66,8 @@ export interface SyncStatusActions {
   copyInvite(share: ShareStatusView): void | Promise<void>;
   copyReadOnlyInvite?(share: ShareStatusView): void | Promise<void>;
   toggleOfflineRelay?(share: ShareStatusView): void | Promise<void>;
+  answerStop?(share: ShareStatusView, answer: StopAnswer): void | Promise<void>;
+  agreeToList?(share: ShareStatusView): void | Promise<void>;
   openFolder(share: ShareStatusView): void | Promise<void>;
   syncFromDevice?(deviceId: string, roomId: string): void | Promise<void>;
   revealConflict(conflict: ConflictRow): void | Promise<void>;
@@ -109,7 +120,7 @@ export function renderSyncStatusBody(
     (t) => t.status === "active" || t.status === "done" || t.status === "error",
   );
   if (!active.length) {
-    root.child(new Text().text("No transfers right now.").opacity(0.75));
+    root.child(new Text().text("No transfers").opacity(0.75));
   } else {
     for (const t of active.slice(0, 12)) {
       const arrow = t.direction === "upload" ? "↑" : "↓";
@@ -131,7 +142,7 @@ export function renderSyncStatusBody(
 
   root.child(h("Folders"));
   if (!shares.length) {
-    root.child(new Text().text("No synced folders. Open Sync Settings to add one.").opacity(0.75));
+    root.child(new Text().text("No synced folders").opacity(0.75));
   } else {
     const activeTransferShares = new Set(
       transfers.filter((t) => t.status === "active").map((t) => t.shareId),
@@ -142,17 +153,27 @@ export function renderSyncStatusBody(
         ? `${s.name} (read-only) → ${s.localRoot}`
         : `${s.name} → ${s.localRoot}`;
       const isBusy = activeTransferShares.has(s.id);
-      const isUpToDate = !s.paused && !isBusy && (s.lastSyncAt !== null || s.peers.length > 0);
+      const stop = s.paused ? undefined : s.stopped;
+      const problems = s.problems ?? [];
+      const isUpToDate =
+        !s.paused &&
+        !stop &&
+        !problems.length &&
+        !isBusy &&
+        (s.lastSyncAt !== null || s.peers.length > 0);
       const statusText = s.paused
         ? "Paused"
-        : s.peers.length
-          ? `${isUpToDate ? "✓ Up to date · " : ""}Peers: ${s.peers.map(formatPeerLabel).join(", ")}`
-          : isUpToDate
-            ? "✓ Up to date · Waiting for peers…"
-            : "Waiting for peers…";
+        : stop
+          ? stopWords(stop, s.role).text
+          : s.peers.length
+            ? `${isUpToDate ? "✓ Up to date · " : ""}Peers: ${s.peers.map(formatPeerLabel).join(", ")}`
+            : isUpToDate
+              ? "✓ Up to date · Waiting for peers…"
+              : "Waiting for peers…";
+      const unproven = (s.unproven ?? []).map(({ hostname, why }) => `${hostname}: ${why}`);
 
       const metaParts: string[] = [];
-      if (s.lastSyncAt) metaParts.push(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`);
+      if (s.lastSyncAt) metaParts.push(`Last sync: ${dateTimeText(s.lastSyncAt)}`);
       if ((s.ignoreRuleCount ?? 0) > 0) {
         const count = s.ignoreRuleCount ?? 0;
         metaParts.push(`.syncignore: ${String(count)} rule${count === 1 ? "" : "s"}`);
@@ -166,8 +187,35 @@ export function renderSyncStatusBody(
         .padT(6)
         .child(new Text().text(heading))
         .child(new Text().opacity(0.75).text(statusText));
+      if (unproven.length && !s.paused)
+        block.child(new Text().opacity(0.75).text(`Not synced with ${unproven.join(", ")}`));
       if (metaParts.length) {
         block.child(new Text().opacity(0.65).text(metaParts.join(" · ")));
+      }
+      for (const problem of problems.slice(0, PROBLEMS_SHOWN))
+        block.child(new Text().foreground(warn()).text(problemWords(problem)));
+      if (problems.length > PROBLEMS_SHOWN) {
+        const more = problems.length - PROBLEMS_SHOWN;
+        block.child(new Text().foreground(warn()).text(`And ${String(more)} more.`));
+      }
+      if (stop) {
+        const answers = new Box().flexRow().gap(6).mT(2);
+        for (const { answer, label } of stopWords(stop, s.role).choices)
+          answers.child(
+            new Button(label).onClick(() => {
+              void actions.answerStop?.(s, answer);
+            }),
+          );
+        block.child(answers);
+      }
+      if (s.letOut && !stop && !s.paused) {
+        block.child(new Text().foreground(warn()).text(letOutWords(s.letOut))).child(
+          new Box().flexRow().child(
+            new Button(LET_OUT_LABEL).onClick(() => {
+              void actions.agreeToList?.(s);
+            }),
+          ),
+        );
       }
       const actionRow = new Box()
         .flexRow()
@@ -211,8 +259,10 @@ export function renderSyncStatusBody(
         .borderTop(fg(0.15))
         .padT(6)
         .child(new Text().text(`${dev.hostname}${dev.online ? " (online)" : " (offline)"}`));
-      if (!dev.shares.length) {
-        devBlock.child(new Text().opacity(0.65).text("No synced folders shared yet."));
+      if (dev.unproven) {
+        devBlock.child(new Text().opacity(0.65).text(dev.unproven));
+      } else if (!dev.shares.length) {
+        devBlock.child(new Text().opacity(0.65).text("No synced folders"));
       } else {
         for (const ds of dev.shares) {
           const row = new Box()
@@ -291,7 +341,7 @@ const defaultActions: SyncStatusActions = {
       setNotice(share.paused ? `Resumed “${share.name}”.` : `Paused “${share.name}”.`);
     } catch (e) {
       console.warn("[sync-status] pause toggle failed", e);
-      setNotice("Could not update share.");
+      setNotice("Couldn’t update the folder.");
     }
   },
   async copyInvite(share) {
@@ -306,7 +356,7 @@ const defaultActions: SyncStatusActions = {
   async copyReadOnlyInvite(share) {
     try {
       await copyText(share.readOnlyInviteUrl || share.inviteUrl);
-      setNotice("Read-only invite link copied.");
+      setNotice("Read-only link copied.");
     } catch (e) {
       console.warn("[sync-status] clipboard failed", e);
       setNotice("Clipboard unavailable.");
@@ -316,10 +366,26 @@ const defaultActions: SyncStatusActions = {
     try {
       const next = !share.offlineRelay;
       await setSyncShareOfflineRelay(share.id, next);
-      setNotice(next ? "Blossom offline relay enabled." : "Blossom offline relay disabled.");
+      setNotice(next ? "Offline relay is on." : "Offline relay is off.");
     } catch (e) {
       console.warn("[sync-status] relay toggle failed", e);
-      setNotice("Could not update offline relay.");
+      setNotice("Couldn’t change the offline relay.");
+    }
+  },
+  async answerStop(share, answer) {
+    try {
+      if (share.stopped) await answerSyncShareStop(share.id, share.stopped.question, answer);
+    } catch (e) {
+      console.warn("[sync-status] answer failed", e);
+      setNotice("Couldn’t resume this folder.");
+    }
+  },
+  async agreeToList(share) {
+    try {
+      await agreeToSyncList(share.id, share.letOut ?? []);
+    } catch (e) {
+      console.warn("[sync-status] agreeing failed", e);
+      setNotice("Couldn’t change what is synced.");
     }
   },
   async openFolder(share) {
@@ -327,16 +393,16 @@ const defaultActions: SyncStatusActions = {
       await Filer.openFolder({ path: share.localRoot });
     } catch (e) {
       console.warn("[sync-status] open folder failed", e);
-      setNotice("Could not open folder.");
+      setNotice("Couldn’t open the folder.");
     }
   },
   async syncFromDevice(deviceId, roomId) {
     try {
       await joinSyncShareFromDevice(deviceId, roomId);
-      setNotice("Synced folder from your device.");
+      setNotice("Folder added.");
     } catch (e) {
       console.warn("[sync-status] device pairing failed", e);
-      setNotice("Could not sync folder from device.");
+      setNotice("Couldn’t sync the folder.");
     }
   },
   async revealConflict(conflict) {
@@ -344,7 +410,7 @@ const defaultActions: SyncStatusActions = {
       await dispatchUrl(fileUrlForPath(conflict.absPath));
     } catch (e) {
       console.warn("[sync-status] reveal conflict failed", e);
-      setNotice("Could not reveal file.");
+      setNotice("Couldn’t show the file.");
     }
   },
   clearConflicts() {

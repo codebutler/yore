@@ -4,6 +4,7 @@ import { FRAME_PAPER, FRAME_TITLEBAR } from "./frame-defaults.ts";
 import { calculatedLength, percent, px } from "../../gui/internal/widgets/widget.ts";
 import { expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { EmptyState } from "../../gui/internal/widgets/empty-state.ts";
 import { Button, setButtonRecipe } from "../../gui/internal/widgets/button.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Link } from "../../gui/internal/widgets/link.ts";
@@ -1246,6 +1247,53 @@ test("dialog sizing and mobile chrome are shared layout policy without DOM style
   }
 });
 
+test("an alert gets wider for its buttons, as far as it may, and what it says does not", () => {
+  const measured = (maxWidth?: number) => {
+    const options = {
+      name: "Question",
+      dialog: "alert" as const,
+      ...(maxWidth === undefined ? {} : { maxWidth }),
+    };
+    const words = new Box().maxW(438).child(new Text("A long message ".repeat(20)));
+    const buttons = ["Block", "Always Allow", "Allow Once", "Don't Allow"].map((label) =>
+      new Button(label).size(20),
+    );
+    const window = new Window({ frame: options })
+      .child(words)
+      .child(new Box().flexRow().flexNone().gap(8).padX(16).children(buttons));
+    const snapshot = frameOf(window).snapshot();
+    const scene = new RetainedScene(snapshot);
+    const layout = new SceneLayout();
+    try {
+      layout.flush(scene, {
+        ...environment,
+        metrics: { ...environment.metrics, viewportWidth: 1024, containingWidth: 1024 },
+        frameOptions: options,
+        frameActive: false,
+      });
+      const width = (id: Parameters<typeof layout.get>[0]) => layout.get(id).rect.width;
+      return {
+        frame: width(snapshot.id),
+        words: width(words.id),
+        buttons: buttons.map((each) => width(each.id)),
+      };
+    } finally {
+      layout.dispose();
+      scene.dispose();
+      window.dispose();
+    }
+  };
+  const narrow = measured();
+  const wide = measured(640);
+  expect(narrow.frame).toBe(440);
+  expect(wide.frame).toBeGreaterThan(440);
+  expect(wide.frame).toBeLessThan(640);
+  expect(wide.words).toBe(438);
+  // 10 px a character, and what a button adds round them.
+  expect(wide.buttons[1]).toBeGreaterThan("Always Allow".length * 10);
+  expect(wide.buttons[1]).toBeGreaterThan(narrow.buttons[1] ?? 0);
+});
+
 test("phone windows give editable fields the same touch sizes as the DOM", () => {
   const field = new Input().w(120);
   const area = new TextArea().w(120).h(40);
@@ -1787,6 +1835,36 @@ test("a scroll container reserves its scrollbar's gutter only while it overflows
     layout.flush(scene, environment);
     expect(layout.get(pane.id).scrollbarGutter).toBeUndefined();
     expect(layout.get(rows[0].id).rect.width).toBe(200 - 2);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a note laid over a padded scroll pane makes nothing to scroll to", () => {
+  const row = new Box().w(50).h(20);
+  // As the DOM: a pane's end padding comes after what flows, not after what is
+  // placed over it.
+  const pane = new Box()
+    .relative()
+    .w(200)
+    .h(100)
+    .padding(10)
+    .scroll()
+    .children([new EmptyState("Nothing here.", { overlay: true }), row]);
+  const scene = new RetainedScene(new Box().child(pane).snapshot());
+  const layout = new SceneLayout();
+  const size = (height: number) => {
+    scene.apply([
+      { type: "layout", id: row.id, changes: { height: { value: height, unit: "px" } } },
+    ]);
+    layout.flush(scene, environment);
+  };
+  try {
+    layout.flush(scene, environment);
+    expect(layout.get(pane.id).scrollbarGutter).toBeUndefined();
+    // A row that ends in the pane's own end padding still scrolls past it.
+    size(85);
+    expect(layout.get(pane.id).scrollbarGutter).toEqual({ right: 16, bottom: 0 });
   } finally {
     layout.dispose();
   }

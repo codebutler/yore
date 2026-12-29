@@ -5,6 +5,7 @@
 
 import {
   clipboardHostBound,
+  clipboardHoldsSecret,
   readClipboardData,
   readClipboardImage,
   readClipboardRich,
@@ -28,6 +29,7 @@ import type {
   WorkerDocumentCallback,
   WorkerDocumentCfg,
   WorkerMailPeer,
+  WorkerPeerStanding,
   WorkerPublicIdentity,
   WorkerRemoteDesktopState,
   WorkerVnetState,
@@ -36,6 +38,7 @@ import type {
   WorkerWindowHistoryState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
+import type { DocumentClosing } from "../../../documents/internal/document-close-lifecycle.ts";
 import type { SessionParticipant } from "../../../files.ts";
 import { EMPTY_HISTORY_TIMELINE } from "../../../../gui/internal/history-timeline.ts";
 import { windowSystem } from "../../../../gui/internal/widgets/window.ts";
@@ -51,6 +54,7 @@ import {
   pdfFromText as hostPdfFromText,
   type PdfImageSource,
 } from "../../../../platform/pdf-export.ts";
+import type { PrintableSheet } from "../../../../platform/printable-sheet.ts";
 import { measureImage } from "../../../../platform/canvas.ts";
 import type { DocumentSourceItem } from "../../../documents/model.ts";
 import { Color } from "../../../../std/color.ts";
@@ -171,13 +175,14 @@ export function rehydrateWorkerDocumentCfg(
       : {}),
     ...(raw.beforeCloseId !== undefined
       ? {
-          beforeClose: async (win: Window) => {
+          beforeClose: async (win: Window, { discards }: DocumentClosing) => {
             const ref = ctx.resolveWindowRef(win);
             if (ref === null || raw.beforeCloseId === undefined) return;
             await ctx.invokeDocumentCallback({
               type: "before-close",
               callbackId: raw.beforeCloseId,
               window: ref,
+              discards,
             });
           },
         }
@@ -260,6 +265,7 @@ export interface DesktopWorkerStateEmitter {
   pushIdentity(identity: WorkerPublicIdentity | null): void;
   pushMailPeers(peers: readonly WorkerMailPeer[]): void;
   pushRoomEvent(roomId: number, event: "join" | "leave", peerId: string): void;
+  pushRoomProof(roomId: number, peerId: string, proof: WorkerPeerStanding): void;
   pushRoomMessage(
     roomId: number,
     channel: string,
@@ -399,6 +405,7 @@ export function createWorkerServiceHandlers(
     "clipboard.readData": () => (clipboardHostBound() ? readClipboardData() : null),
     "clipboard.writeData": (data) =>
       clipboardHostBound() ? writeClipboardData(data as ClipboardData) : false,
+    "clipboard.holdsSecret": () => clipboardHostBound() && clipboardHoldsSecret(),
     "clipboard.copyText": async (text) => {
       const { copyText } = await import("../../../clipboard.ts");
       await copyText(text as string);
@@ -406,8 +413,7 @@ export function createWorkerServiceHandlers(
 
     // ── PDF export & Canvas image host ──────────────────────────────────
     "pdfExport.text": (text) => hostPdfFromText(typeof text === "string" ? text : ""),
-    "pdfExport.sheet": (sheet, opts) =>
-      hostPdfFromSheet(sheet, opts as { readonly background?: string } | undefined),
+    "pdfExport.sheet": (sheet) => hostPdfFromSheet(sheet as PrintableSheet),
     "pdfExport.imageSources": (sources) =>
       hostPdfFromImageSources(Array.isArray(sources) ? (sources as readonly PdfImageSource[]) : []),
     "canvasImage.measureImage": (src) => measureImage(typeof src === "string" ? src : ""),
@@ -416,6 +422,14 @@ export function createWorkerServiceHandlers(
     "urls.dispatchUrl": async (raw) => {
       const { dispatchUrl } = await import("../../../urls.ts");
       return dispatchUrl(typeof raw === "string" ? raw : "");
+    },
+    "urls.openWebUrl": async (raw) => {
+      const { openWebUrl } = await import("../../../urls.ts");
+      return openWebUrl(typeof raw === "string" ? raw : "");
+    },
+    "urls.openLinkUrl": async (href) => {
+      const { openLinkUrl } = await import("../../../urls.ts");
+      return openLinkUrl(typeof href === "string" ? href : "");
     },
     "files.openEntry": (entry, parentRef) => {
       const handler = desktopWorkerServiceHandler("files.openEntry");
@@ -585,6 +599,7 @@ export function createWorkerServiceHandlers(
         partial as {
           readonly enabled?: { readonly [id: string]: boolean };
           readonly timeoutSec?: number | null;
+          readonly locks?: boolean;
         },
       );
     },
@@ -595,6 +610,10 @@ export function createWorkerServiceHandlers(
     "screensaver.activate": async (id) => {
       const { activateSaver } = await import("../../../screensaver/internal/policy.ts");
       activateSaver(id as string);
+    },
+    "screensaver.allow": async (id, ask) => {
+      const { allowSaver } = await import("../../../screensaver/internal/policy.ts");
+      return allowSaver(id as string, ask as boolean);
     },
     "screensaver.lock": async () => {
       const { lockScreen } = await import("../../../screensaver/internal/policy.ts");

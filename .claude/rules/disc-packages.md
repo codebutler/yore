@@ -89,6 +89,15 @@ stored in the **browser Cache API**, not the VFS.
   `filesStatus` / `removeFiles` live in `sdk/system/packages/internal/files-install.ts`
   (pure, bun-tested; the real Cache API store is `file-store.js`); the
   Add/Remove panel uses them for status + Remove (no eject/trash here).
+- **Kept in a folder instead** (`keptIn: "folder"`): the GGUF models
+  (`butler-gguf-*`) of Yore on Linux, where the files are read by another
+  program (llama.cpp's server). The store is a host seam
+  (`bindPackageFileStore`), and `isForStore` hides from each host the packages
+  that are not for its kind of store. The folder's store
+  (`shell/platforms/linux-app/package-folder.ts`) streams to a `.part` file, goes
+  on where a download stopped, and gives a file its name only once size and
+  sha256 are right. Their manifests come from the `GGUF` table of the same
+  script (`node scripts/build-butler-model-manifests.mjs butler-gguf-qwen3-0.6b`).
 - **No R2, no workflow, no wrangler** — nothing to upload. The trade-off:
   availability rides on the upstream host, and CI can't prove the production
   URLs — smoke-test a real first install on a deploy/preview when touching
@@ -737,6 +746,14 @@ installed package and version. The version is the first 16 hex characters
 of the image SHA-256. The workflow uploads both files before updating
 `linux-debian/latest.json`, whose URLs are site-relative under
 `/packages/linux-debian/<version>/`.
+
+## `arch/` — pacman's repository, not a disc package
+
+`arch/<architecture>/` in a bucket of its own, `yore-pacman` (it does not exist
+yet), holds the Linux desktop's signed pacman packages and their database, served by
+the production Worker (`/packages/arch/`) once it has the binding `PACMAN`: packages
+immutable, `yore.db`/`yore.files` and their signatures `no-store`, uploaded last. It
+is not in the catalog here. See docs/linux-desktop.md § Updates.
 
 ## `champagne-root` — Mac OS X 10.6.7, read in place in pieces
 

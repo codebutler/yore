@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
 import { DocumentResource } from "./DocumentResource.ts";
 import { Length } from "../toolkit/Length.ts";
+import { Notice } from "../status/Notice.ts";
 import { StyledDocument } from "../styled-document/StyledDocument.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
@@ -167,6 +168,24 @@ export const MarkdownView = defineClass("MarkdownView", {
       {},
       t.list(t.value(DocumentResource)),
       "The resources the document's resource-keyed images resolve to.",
+    ),
+    pictureBar: method(
+      {},
+      t.handle(Notice),
+      "For a document somebody else wrote: from now on its pictures from the web are not loaded, and this is the bar that says so. It shows only while the document has some; its Show Pictures loads them in this view from then on (`documentFrom`: whose). Place it above the view.",
+      {
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/content" for MarkdownView\nvar page = MarkdownView.new().markdown("![A map](https://example.com/map.png)")\nvar pane = Box.new().flow("column").children([page.pictureBar(), page])\n```',
+      },
+    ),
+    documentFrom: method(
+      { key: t.string, name: t.string },
+      t.void,
+      "Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/content" for MarkdownView\nvar page = MarkdownView.new()\nvar pane = Box.new().flow("column").children([page.pictureBar(), page])\npage.documentFrom("ada", "Ada").markdown("![A map](https://example.com/map.png)")\n```',
+      },
     ),
     embed: method(
       { key: t.string, widget: t.optional(t.handle(Widget)) },

@@ -5,10 +5,12 @@ stack. Packets addressed to the local Yore identity `/128` arrive through the
 YoreNet TUN; packets addressed to a LAN gateway arrive through the bridge.
 Both reach the same listener and carry their real local endpoint metadata.
 
-A port is for this computer and its guests unless its `listen` entry says
-`neighbors: true`. The YoreNet transport drops a neighbor's packets to any other
-port (answers to this computer's own connections still arrive), and the service
-registry refuses the connection by its sender's address. A plugin on a port that
+Who may reach a port is its protocol's row in one table (`../reach.ts`): guests,
+Terminal, Gecko, emulated programs, neighbors and so on. A protocol without a
+row answers nobody. The YoreNet transport drops a neighbor's packets to any
+port whose row has no neighbors (answers to this computer's own connections
+still arrive), and the service registry checks every connection by who opened
+it. A plugin on a port that
 is open to neighbors decides by `ProxyConn.ownSide` what another computer gets.
 Headers never say who is asking.
 

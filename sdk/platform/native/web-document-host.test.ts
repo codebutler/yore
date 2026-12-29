@@ -54,3 +54,13 @@ test("native web assets serve only the bundled fonts and honour HEAD", async () 
   expect((await host.serveAsset("/.yore/fonts/ui.woff2", "HEAD")).body).toBe("");
   expect((await host.serveAsset("/.yore/fonts/../../private", "GET")).status).toBe(404);
 });
+
+test("an engine that follows app links itself gets a page's links as they are", async () => {
+  const own = createNativeWebDocumentHost(() => Promise.reject(new Error("none")), {
+    ownLinks: true,
+  });
+  const html = await own.prepare('<h1>Hello</h1><a href="yore://alice/">Alice</a>');
+  expect(html).toContain('href="yore://alice/"');
+  expect(html).toContain("<title>Hello</title>");
+  expect(html.match(/<!doctype html>/gi)).toHaveLength(1);
+});

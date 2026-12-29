@@ -1015,7 +1015,8 @@ export function createBlogCore(deps: BlogDeps): BlogCore {
       if (edit.picture === "") picture = undefined;
       else if (edit.picture !== undefined) {
         const media = await deps.prepare(edit.picture);
-        if (mediaKind(media.mime) !== "image") throw new Error("That file isn't a picture.");
+        if (mediaKind(media.mime) !== "image")
+          throw new Error("This is not a picture Chirp can use.");
         picture = await relays.upload(media.bytes, media.mime, program);
       }
       const clean = sanitizeProfile({ name: edit.name, bio: edit.bio, links: [...edit.links] });

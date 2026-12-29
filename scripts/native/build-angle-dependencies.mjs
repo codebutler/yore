@@ -1,6 +1,7 @@
 // Bun build-time tooling. Sources, tools and libraries stay in an external cache.
 import { z } from "zod";
 import pin from "../../vendor/angle/manifest.json";
+import linux from "../../vendor/angle/linux.json";
 import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
 export { verifyAngleArtifacts };
 
@@ -151,6 +152,51 @@ async function tool(cache, name, spec, fetchAllowed) {
   return directory;
 }
 
+/** @param {string} angle @param {Record<string, string>} dependencies @param {boolean} fetchAllowed */
+async function prepareDependencies(angle, dependencies, fetchAllowed) {
+  // Parents precede nested dependencies (JSONcpp's source is a separate repo).
+  for (const [path, value] of Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b))) {
+    const at = value.lastIndexOf("@");
+    await prepareAngleCheckout(
+      `${angle}/${path}`,
+      value.slice(0, at),
+      value.slice(at + 1),
+      fetchAllowed,
+    );
+  }
+}
+
+/** Standard gclient-generated feature values, never source patches.
+ *  @param {string} angle */
+const writeGclientArgs = (angle) =>
+  Bun.write(
+    `${angle}/build/config/gclient_args.gni`,
+    [
+      "checkout_angle_cl_deps",
+      "checkout_angle_dawn_deps",
+      "checkout_angle_internal",
+      "checkout_angle_mesa",
+      "checkout_angle_partition_alloc",
+      "checkout_angle_restricted_traces",
+      "generate_location_tags",
+    ]
+      .map((key) => `${key} = false\n`)
+      .join(""),
+  );
+
+/** The pinned sources alone, with what a Linux build needs beside them:
+ *  scripts/native/linux/build-angle.sh builds them there. Answers ANGLE's folder.
+ *  @param {{cache:unknown,fetch?:boolean}} options */
+export async function prepareAngleSources({ cache: cacheInput, fetch: fetchAllowed = false }) {
+  const cache = absoluteCache(cacheInput);
+  run(["mkdir", "-p", cache]);
+  const angle = `${run(["realpath", cache])}/angle`;
+  await prepareAngleCheckout(angle, pin.repository, pin.commit, fetchAllowed);
+  await prepareDependencies(angle, { ...pin.dependencies, ...linux.dependencies }, fetchAllowed);
+  await writeGclientArgs(angle);
+  return angle;
+}
+
 /** @param {{cache:unknown,fetch?:boolean,build?:boolean,jobs?:number}} options */
 export async function buildAngle({
   cache: cacheInput,
@@ -173,18 +219,7 @@ export async function buildAngle({
   if (digest(args) !== pin.argsSha256) throw new Error("ANGLE GN configuration hash mismatch");
   const angle = `${cache}/angle`;
   await prepareAngleCheckout(angle, pin.repository, pin.commit, fetchAllowed);
-  // Parents precede nested dependencies (JSONcpp's source is a separate repo).
-  for (const [path, value] of Object.entries(pin.dependencies).sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
-    const at = value.lastIndexOf("@");
-    await prepareAngleCheckout(
-      `${angle}/${path}`,
-      value.slice(0, at),
-      value.slice(at + 1),
-      fetchAllowed,
-    );
-  }
+  await prepareDependencies(angle, pin.dependencies, fetchAllowed);
   const gn = `${await tool(cache, "gn", pin.gn, fetchAllowed)}/gn`;
   const clang = await tool(cache, "clang", pin.clang, fetchAllowed);
   if (!build) {
@@ -192,21 +227,7 @@ export async function buildAngle({
     console.log(`Verified ANGLE Metal: ${directory}`);
     return directory;
   }
-  // These are standard gclient-generated feature values, never source patches.
-  await Bun.write(
-    `${angle}/build/config/gclient_args.gni`,
-    [
-      "checkout_angle_cl_deps",
-      "checkout_angle_dawn_deps",
-      "checkout_angle_internal",
-      "checkout_angle_mesa",
-      "checkout_angle_partition_alloc",
-      "checkout_angle_restricted_traces",
-      "generate_location_tags",
-    ]
-      .map((key) => `${key} = false\n`)
-      .join(""),
-  );
+  await writeGclientArgs(angle);
   // GN accepts JSON string escaping for absolute paths including spaces.
   const effectiveArgs = args + `clang_base_path = ${JSON.stringify(clang)}\n`;
   await Bun.write(`${angle}/out/YoreMetal/args.gn`, effectiveArgs);
@@ -248,14 +269,16 @@ export async function buildAngle({
 if (import.meta.main) {
   /** @type {{cache:unknown,fetch?:boolean,build?:boolean,jobs?:number}} */
   const options = { cache: undefined };
+  let sources = false;
   const args = Bun.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--fetch") options.fetch = true;
     else if (arg === "--build") options.build = true;
+    else if (arg === "--sources") sources = true;
     else if (arg === "--cache") options.cache = args[++i];
     else if (arg === "--jobs") options.jobs = Number(args[++i]);
     else throw new Error(`Unknown ANGLE build argument: ${String(arg)}`);
   }
-  console.log(await buildAngle(options));
+  console.log(await (sources ? prepareAngleSources(options) : buildAngle(options)));
 }

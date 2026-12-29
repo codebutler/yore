@@ -13,6 +13,7 @@
 // item content is a second admitted subtree in the frame; other frame chrome
 // stays on main.
 
+import { widgetSteps, type WidgetStep } from "./widget-path.ts";
 import { requiredValue } from "./invariant.ts";
 import { debugFlag } from "../../platform/perf-debug.ts";
 import { isWidgetEventResponse } from "./widget-event-response.ts";
@@ -898,6 +899,12 @@ export class RemoteRoot implements WidgetRoot {
     return this.#nodesById.get(id) ?? null;
   }
 
+  /** Where the widget is among the app's own classes, or null when it is gone. */
+  describeWidget(id: WidgetId): readonly WidgetStep[] | null {
+    const node = this.#find(id);
+    return node ? widgetSteps(node) : null;
+  }
+
   #isFrameOnly(id: WidgetId): boolean {
     const node = this.#find(id);
     if (!node) return this.#frameOnly.has(id);
@@ -1579,6 +1586,9 @@ export class RemoteRoot implements WidgetRoot {
   cancelInput(): boolean {
     return false;
   }
+
+  /** The page's root, where this widget is disposed too, has the focus. */
+  releaseDisposedFocus(): void {}
 
   admitSubtrees(): void {}
 

@@ -13,6 +13,10 @@
 //
 //   G["n"] = (G["n"] || 0) + 1     // a counter that actually counts
 //
+// The VM is a worker's: a script that loops holds up nothing but its own
+// stack's buttons. Its stack asks whether to end it (End / Wait), and End
+// stops that script and the clicks that waited behind it; `G` stays.
+//
 // Author-mode test clicks (link.js) still run one-shot via runScript(),
 // which is just a single-use session.
 //
@@ -25,7 +29,7 @@
 //   Slide.beep()
 //   Slide.wait(secs)   — blocks the script
 //   Slide.openUrl(url)
-//   Slide.openFile(path)
+//   Slide.openFile(path)  — shows the file in Filer
 // Plus the whole Wren language: variables, if/for/while, classes, System.print.
 //
 // The host (play.js / present.js / link.js) supplies `go`, the card `count`,
@@ -33,12 +37,14 @@
 // windowed Play, and fullscreen Present without re-rendering the wrong view.
 
 import { createVM } from "../../sdk/wren/index.ts";
+import { notRespondingSheet } from "../../sdk/wren/not-responding.ts";
 import { beep } from "../../sdk/system/audio.ts";
+import type { DialogParent } from "../../sdk/system/dialog.ts";
 import { SLIDE_PRELUDE } from "./script-prelude.ts";
 
 export type ScriptSessionVm = Pick<
   Awaited<ReturnType<typeof createVM>>,
-  "id" | "interpret" | "dispose"
+  "id" | "interpret" | "dispose" | "watchdog"
 >;
 export type ScriptVmFactory = (options: Parameters<typeof createVM>[0]) => Promise<ScriptSessionVm>;
 export interface ScriptSession {
@@ -51,9 +57,9 @@ export interface ScriptSession {
  * lazily on the first run() so decks without script buttons pay nothing.
  * Clicks are serialized through `pending` so two rapid clicks can't
  * interleave their interprets, and dispose() chains after the last run so
- * a script suspended in Slide.wait isn't torn down mid-fiber.
+ * a script suspended in Slide.wait isn't torn down mid-fiber. One that only
+ * computes is ended then: nobody is left to ask about it.
  *
- * @param {{ go: (i: number) => unknown, count: number, current: () => number }} api
  * @returns The session and its idempotent native disposal receipt.
  */
 export function createScriptSession(
@@ -61,6 +67,9 @@ export function createScriptSession(
     go: (i: number) => unknown;
     count: number;
     current: () => number;
+    /** The stack's window, asked on whether a script is ended; null, or left
+     *  out, while the stack fills the screen and has none. */
+    parent?: () => DialogParent;
   },
   makeVM: ScriptVmFactory = createVM,
 ): ScriptSession {
@@ -94,14 +103,13 @@ export function createScriptSession(
       await alertDialog(message);
     },
     openUrl: async (url: string) => {
-      const { dispatchUrl } = await import("../../sdk/system/urls.ts");
-      await dispatchUrl(url.trim());
+      const { openLinkUrl } = await import("../../sdk/system/urls.ts");
+      await openLinkUrl(url.trim());
     },
     openFile: async (path: string) => {
-      const { stat } = await import("../../sdk/system/files.ts");
-      const { openEntry } = await import("../../sdk/system/files/opener.ts");
-      const entry = await stat(path.trim()).catch(() => null);
-      if (entry) await openEntry(entry);
+      // As a file link does (link.ts): shown in Filer, for the user to open.
+      const { dispatchUrl, fileUrlForPath } = await import("../../sdk/system/urls.ts");
+      await dispatchUrl(fileUrlForPath(path.trim()));
     },
   };
 
@@ -109,11 +117,41 @@ export function createScriptSession(
   let pending = Promise.resolve();
   let disposed = false;
   const isDisposed = () => disposed;
+  let live: ScriptSessionVm | null = null;
+  /** Grows when the user ends a script: the clicks made before that are not run. */
+  let ended = 0;
+  const sheet = notRespondingSheet({
+    parent: () => api.parent?.() ?? null,
+    title: "Slide",
+    name: () => "The button's script",
+    onEnd: () => {
+      ended++;
+    },
+  });
+  /** Ends a script nobody waits for any more, in the middle of its loop. */
+  const abandon = () => {
+    live?.dispose().catch((error: unknown) => {
+      console.warn("[slide] a script could not be ended:", error);
+    });
+  };
   let disposal: Promise<void> | undefined;
 
   function boot() {
     return (vmPromise ||= (async () => {
       const vm = await makeVM({
+        thread: "worker",
+        watchdog: {
+          ...sheet,
+          onNotResponding(control) {
+            if (disposed) abandon();
+            else sheet.onNotResponding(control);
+          },
+        },
+        onDeath: () => {
+          // The next click starts anew.
+          live = null;
+          vmPromise = null;
+        },
         write: flush,
         methods,
         onError: (type, module, line, message) => {
@@ -124,6 +162,7 @@ export function createScriptSession(
       });
       try {
         await vm.interpret(SLIDE_PRELUDE);
+        live = vm;
         return vm;
       } catch (primary) {
         try {
@@ -140,15 +179,16 @@ export function createScriptSession(
 
   function run(src: string) {
     if (disposed) return Promise.resolve();
+    const clicked = ended;
     const job = pending.then(async () => {
-      if (disposed) return;
+      if (disposed || clicked !== ended) return;
       try {
         const vm = await boot();
         if (isDisposed()) return;
         // Handler-body wrap: per-click vars stay local, G persists.
         await vm.interpret(`Fn.new {\n${src}\n}.call()`);
       } catch (err) {
-        console.warn("[slide] wren run failed:", err);
+        if (!isDisposed()) console.warn("[slide] wren run failed:", err);
       }
     });
     pending = job;
@@ -160,6 +200,7 @@ export function createScriptSession(
     disposed = true;
     const vp = vmPromise;
     if (!vp) return;
+    if (live?.watchdog?.notResponding()) abandon();
     const release = () => vp.then((vm) => vm.dispose());
     disposal = pending.then(release, async (primary: unknown) => {
       try {
@@ -178,10 +219,7 @@ export function createScriptSession(
 }
 
 // One-shot convenience for author-mode test clicks: single-use session.
-export async function runScript(
-  src: string,
-  api: { go: (i: number) => unknown; count: number; current: () => number },
-) {
+export async function runScript(src: string, api: Parameters<typeof createScriptSession>[0]) {
   const session = createScriptSession(api);
   try {
     await session.run(src);

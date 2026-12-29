@@ -31,3 +31,23 @@ export const DEFAULT_DESKTOP_OBSTACLES: readonly DesktopObstacleKind[] = [
   "taskbar",
   "icon",
 ];
+
+/** The desktop's obstacles where a wallpaper runs in a process of its own:
+ *  what the desktop's process says of them, instead of this one's windows. */
+export interface DesktopObstacleHost {
+  read(): readonly DesktopObstacleRect[];
+}
+
+let host: DesktopObstacleHost | null = null;
+
+export function bindDesktopObstacleHost(value: DesktopObstacleHost): () => void {
+  if (host) throw new Error("The desktop's obstacles are already bound");
+  host = value;
+  return () => {
+    if (host === value) host = null;
+  };
+}
+
+export function desktopObstacleHost(): DesktopObstacleHost | null {
+  return host;
+}

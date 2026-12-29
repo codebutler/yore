@@ -259,11 +259,11 @@ describe("connecting", () => {
   test("an unreachable host is an error with its reason", async () => {
     const { fs } = setup();
     expect(await fs.connect("Basement LC", asker([]))).toEqual({
-      error: "It did not answer. It may be turned off.",
+      error: "It does not answer. It may be turned off.",
     });
     expect(fs.hostAt("Basement LC")).toMatchObject({
       state: "error",
-      message: "It did not answer. It may be turned off.",
+      message: "It does not answer. It may be turned off.",
     });
   });
 
@@ -321,6 +321,34 @@ describe("streamed reads", () => {
     );
     await fs.unmountVolume("Front Desk SE30", "/Front Desk");
     expect(fs.readsBytes(movie)).toBe(false);
+  });
+
+  test("no bytes before a file's end are an error, and none after it", async () => {
+    const holds = new Uint8Array([1, 2, 3]);
+    const base = shareSource();
+    const registry = createNeighborSourceRegistry();
+    registry.register({
+      ...base,
+      fs: {
+        ...base.fs,
+        openReadSource: () =>
+          Promise.resolve({
+            size: 5,
+            read: (offset, length) => Promise.resolve(holds.slice(offset, offset + length)),
+            close: () => Promise.resolve(),
+          }),
+      },
+    });
+    const fs = createNeighborsFs({ registry, invalidate: () => {} });
+    await fs.volumes("Bob");
+    const source = await fs.openReadSource("/Bob/Shared/a.bin");
+    expect(await source.read(0, 10)).toEqual(holds);
+    await rejects(source.read(3, 10), (actualFailure: unknown) => {
+      expect(actualFailure).toMatchObject({ code: "EIO" });
+      return true;
+    });
+    expect(await source.read(3, 0)).toHaveLength(0);
+    expect(await source.read(5, 10)).toHaveLength(0);
   });
 
   test("a source without readBlob keeps its records' bytes", async () => {
@@ -401,12 +429,12 @@ describe("volumes", () => {
   });
 
   test("a dropped session unmounts its volumes and says so once", async () => {
-    const { fs, notices } = setup({ dropAfterMs: 20 });
+    const { fs, notices, mountedChanges } = setup({ dropAfterMs: 20 });
     await fs.connect("Classroom Classic", asker([]));
     await fs.volumes("Classroom Classic");
-    expect(fs.mountedVolumes().map((v) => v.name)).toEqual(["Classroom"]);
-    await settle(40);
-    expect(fs.mountedVolumes()).toEqual([]);
+    // By what was told, not by what is there now: the drop may have come already.
+    expect(mountedChanges.at(0)?.map((v) => v.name)).toEqual(["Classroom"]);
+    while (fs.mountedVolumes().length) await settle();
     expect(fs.hostAt("Classroom Classic")).toMatchObject({
       state: "available",
       message: "It closed the connection.",

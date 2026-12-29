@@ -428,6 +428,7 @@ export class Artboard extends Widget {
     };
     widget.onPointer((p) => {
       if (p.phase === "down") {
+        if (p.button !== 0) return;
         widget.capturePointer(p.pointerId);
         if (this.#drag) return;
         const { width, height } = this.#size;

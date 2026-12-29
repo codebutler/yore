@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   bindInputObservers,
+  programPointerActionService,
   onUserActivity,
   onIdleResetActivity,
   onAwarenessActivity,
@@ -279,4 +280,61 @@ test("failed host acquisition rolls back and an old disposer cannot retire a rep
   expect(subscriptions).toBe(1);
   second();
   expect(subscriptions).toBe(0);
+});
+
+test("a program hears its own windows' pointer until it is told of the desktop's", () => {
+  const heard: number[] = [];
+  const sample = (x: number): RawInputSample => ({
+    type: "pointer",
+    movementX: 0,
+    movementY: 0,
+    sample: {
+      phase: "move",
+      x,
+      y: 0,
+      button: -1,
+      buttons: 1,
+      pointerId: 1,
+      pointerType: "mouse",
+      detail: 0,
+      overChrome: false,
+      shift: false,
+      ctrl: false,
+      alt: false,
+      meta: false,
+    },
+  });
+  let own = (_: RawInputSample) => {};
+  let desktop = (_: RawInputSample) => {};
+  const service = programPointerActionService((callback) => {
+    own = callback;
+    return () => {
+      own = () => {};
+    };
+  });
+  const listen = () =>
+    service.subscribe(({ x }) => {
+      heard.push(x);
+      return undefined;
+    });
+
+  const alone = listen();
+  own(sample(1));
+  alone();
+  own(sample(2));
+  expect(heard).toEqual([1]);
+
+  const unbind = bindInputObservers({
+    onInput(callback) {
+      desktop = callback;
+      return () => {};
+    },
+    isAppInputCaptured: () => false,
+  });
+  const told = listen();
+  own(sample(3));
+  desktop(sample(4));
+  expect(heard).toEqual([1, 4]);
+  told();
+  unbind();
 });

@@ -1,8 +1,13 @@
-// Per-share Trystero rooms for folder-sync.
+// Per-share Trystero rooms for folder-sync. A share's password says who may be in
+// its room; whose computer a peer is, and so what it may write, is what it has
+// proven on its connection (yorenet/internal/peer-proof.ts). Only such a peer is
+// given files or changes, and only what it sends is taken.
 
 import { wirePayload } from "./wire-payload.ts";
+import { YoreError } from "../../../std/errors.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
+import { installPeerProof, UNPROVEN, type PeerProof } from "../../yorenet/internal/peer-proof.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import {
   APP_ID,
@@ -51,9 +56,19 @@ export interface ShareRoomActions {
   sendAck: (payload: AckPayload, peerId?: string) => Promise<void>;
 }
 
+/** Somebody in a share's room who is not used, and why. */
+export interface UnprovenPeer {
+  peerId: string;
+  hostname: string;
+  why: string;
+}
+
 export interface ShareRoomHooks {
   onPeer: (peer: PeerInfo) => unknown;
+  /** It left, or is not proven to be itself any more. */
   onPeerLeave: (peerId: string) => void;
+  /** Who is in the room and not used, whenever that may have changed. */
+  onUnproven?: (peers: UnprovenPeer[]) => void;
   onManGet: (payload: ManGetPayload, peerId: string) => unknown;
   onManPut: (payload: ManPutPayload, peerId: string) => unknown;
   onNeed: (payload: NeedPayload, peerId: string) => unknown;
@@ -122,8 +137,49 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     return accepted;
   };
   const room = trystero.joinRoom({ appId: APP_ID, password: share.secret }, roomName);
+  const proof: PeerProof = installPeerProof(room, {
+    app: APP_ID,
+    room: roomName,
+    key: () => Promise.resolve(id.signingPubkey),
+  });
 
+  /** What each peer's hello says, proven or not. */
+  const heard = new Map<string, PeerInfo>();
+  /** Those of them the hooks know of. */
   const peers = new Map<string, PeerInfo>();
+  /** The peer, if it is proven on its connection to be the one it says. */
+  const known = (peerId: string): PeerInfo | null => {
+    const peer = peers.get(peerId);
+    return peer && proof.keyOf(peerId) === peer.pubkey ? peer : null;
+  };
+  const tellUnproven = () => {
+    hooks.onUnproven?.(
+      [...heard.values()].flatMap(({ peerId, hostname, pubkey }) => {
+        const standing = proof.standing(peerId);
+        if (standing === "waiting" || proof.keyOf(peerId) === pubkey) return [];
+        return [{ peerId, hostname, why: UNPROVEN[standing === "old" ? "old" : "failed"].label }];
+      }),
+    );
+  };
+  const drop = (peerId: string) => {
+    if (peers.delete(peerId)) hooks.onPeerLeave(peerId);
+  };
+  /** Its hello and its proof come in either order. */
+  const admit = async (peerId: string) => {
+    const peer = heard.get(peerId);
+    if (!peer || proof.keyOf(peerId) !== peer.pubkey) {
+      drop(peerId);
+      return;
+    }
+    peers.set(peerId, peer);
+    await hooks.onPeer(peer);
+  };
+  proof.onChange((peerId) => {
+    void admit(peerId).catch((error: unknown) => {
+      console.error("[folder-sync] a peer could not be taken in", error);
+    });
+    tellUnproven();
+  });
 
   const [sendManGet, recvManGet] = room.makeAction(ACT_MAN_GET);
   const [sendManPut, recvManPut] = room.makeAction(ACT_MAN_PUT);
@@ -183,21 +239,25 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
         ...(payload.deviceId ? { deviceId: payload.deviceId } : {}),
         ...(sameAccount ? { sameAccount: true } : {}),
       };
-      peers.set(peerId, peer);
-      await hooks.onPeer(peer);
+      if (!(peerId in room.getPeers())) return;
+      heard.set(peerId, peer);
+      proof.ask(peerId, peer.pubkey);
+      await admit(peerId);
+      tellUnproven();
     },
   });
 
   recvManGet((raw, peerId) => {
     const p = wirePayload("manGet", raw);
-    if (p && accepts("manGet", p.shareId)) return hooks.onManGet(p, peerId);
+    if (p && accepts("manGet", p.shareId) && known(peerId)) return hooks.onManGet(p, peerId);
     return undefined;
   });
   recvManPut((raw, peerId) => {
     const p = wirePayload("manPut", raw);
     if (!p || !accepts("manPut", p.shareId)) return undefined;
-    const peer = peers.get(peerId);
-    if (peer?.role === "read-only") {
+    const peer = known(peerId);
+    if (!peer) return undefined;
+    if (peer.role === "read-only") {
       debug("reject manPut from read-only peer", { peerId });
       return undefined;
     }
@@ -205,12 +265,12 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   });
   recvNeed((raw, peerId) => {
     const p = wirePayload("need", raw);
-    if (p && accepts("need", p.shareId)) return hooks.onNeed(p, peerId);
+    if (p && accepts("need", p.shareId) && known(peerId)) return hooks.onNeed(p, peerId);
     return undefined;
   });
   recvChunk((bytes, peerId, rawMeta) => {
     const meta = wirePayload("chunk", rawMeta);
-    if (!meta || !accepts("chunk", meta.shareId)) return;
+    if (!meta || !accepts("chunk", meta.shareId) || !known(peerId)) return;
     const u8 =
       bytes instanceof Uint8Array
         ? bytes
@@ -236,8 +296,13 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     ) {
       return;
     }
-    const peer = peers.get(peerId);
-    if (peer?.role === "read-only") {
+    // A change is its maker's own: nobody passes on another's.
+    const peer = known(peerId);
+    if (peer?.pubkey !== p.pubkey) {
+      debug("reject chg from an unproven peer", { peerId });
+      return;
+    }
+    if (peer.role === "read-only") {
       debug("reject chg from read-only peer", { peerId });
       return;
     }
@@ -254,18 +319,24 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   });
   recvAck((raw, peerId) => {
     const p = wirePayload("ack", raw);
-    if (p && accepts("ack", p.shareId)) return hooks.onAck(p, peerId);
+    if (p && accepts("ack", p.shareId) && known(peerId)) return hooks.onAck(p, peerId);
     return undefined;
   });
 
   room.onPeerLeave((peerId) => {
-    peers.delete(peerId);
-    hooks.onPeerLeave(peerId);
+    heard.delete(peerId);
+    drop(peerId);
+    tellUnproven();
   });
 
   // SELF loopback is already in getTrystero(); keep a reference so unused lint is quiet.
   void SELF;
 
+  /** To `peerId`, or to everybody proven. */
+  const toKnown = async (peerId: string | undefined, send: (to: string) => Promise<void>) => {
+    const targets = peerId === undefined ? [...peers.keys()] : [peerId];
+    await Promise.all(targets.filter((id) => known(id)).map((id) => send(id)));
+  };
   const actions: ShareRoomActions = {
     sendHello: (payload, peerId) => {
       return promiseFrom(() => {
@@ -274,12 +345,18 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
         return presence.announce(peerId);
       });
     },
-    sendManGet: (payload, peerId) => sendManGet(payload, peerId),
-    sendManPut: (payload, peerId) => sendManPut(payload, peerId),
-    sendNeed: (payload, peerId) => sendNeed(payload, peerId),
-    sendChunk: (bytes, meta, peerId) => sendChunkRaw(bytes, peerId, meta),
-    sendChg: (payload, peerId) => sendChg(payload, peerId),
-    sendAck: (payload, peerId) => sendAck(payload, peerId),
+    sendManGet: (payload, peerId) => toKnown(peerId, (to) => sendManGet(payload, to)),
+    sendManPut: (payload, peerId) => toKnown(peerId, (to) => sendManPut(payload, to)),
+    sendNeed: (payload, peerId) => toKnown(peerId, (to) => sendNeed(payload, to)),
+    // Whoever has got a file whole is known to have had it (`had` in engine.ts),
+    // so a piece that goes nowhere is a failure.
+    sendChunk: async (bytes, meta, peerId) => {
+      if (!known(peerId))
+        throw new YoreError("The other computer is not proven any more", "EUNPROVEN");
+      await sendChunkRaw(bytes, peerId, meta);
+    },
+    sendChg: (payload, peerId) => toKnown(peerId, (to) => sendChg(payload, to)),
+    sendAck: (payload, peerId) => toKnown(peerId, (to) => sendAck(payload, to)),
   };
 
   let leaving: Promise<void> | undefined;
@@ -292,6 +369,7 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
     leave: () => {
       if (leaving) return leaving;
       presence.stop();
+      proof.stop();
       leaving = promiseFrom(() => room.leave());
       return leaving;
     },

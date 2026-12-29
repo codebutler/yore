@@ -283,8 +283,7 @@ export function getWaylandCompositor(host: WaylandWindowHost): Promise<WaylandCo
 }
 
 async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
-  if (typeof Worker !== "function")
-    throw new Error("Linux GUI windows are not available on this desktop: it cannot start workers");
+  if (typeof Worker !== "function") throw new Error("Linux windows can’t be shown on this desktop");
   const worker = new Worker(new URL("./greenfield-worker.ts", import.meta.url), {
     type: "module",
   });
@@ -762,6 +761,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
     });
     surface.onKey((ev) => {
       send({ type: "key", code: ev.code, down: ev.kind === "down" });
+      return false;
     });
   }
 

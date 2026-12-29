@@ -1,5 +1,6 @@
 import type { SkiaWidgetRenderer } from "../renderer/skia-renderer.ts";
 import type { NativeSkiaWindow, NativeTextAccessibility } from "./skia/objects.ts";
+import { wholeText } from "./whole-text.ts";
 
 type Renderer = Pick<
   SkiaWidgetRenderer,
@@ -13,11 +14,15 @@ type Renderer = Pick<
  * when a queued action's original snapshot has become stale. */
 export function createNativeTextAccessibility(
   renderer: Renderer,
-  window: Pick<NativeSkiaWindow, "textAccessibility" | "textAccessibilityGeometry">,
+  window: Pick<
+    NativeSkiaWindow,
+    "textAccessibility" | "textAccessibilityGeometry" | "accessibilityWanted"
+  >,
 ) {
   let token = 0;
   let published: ReturnType<Renderer["editingAccessibility"]> = null;
   let wire: NativeTextAccessibility | null = null;
+  let reader = 0;
   let disposed = false;
   window.textAccessibilityGeometry(
     (lease, revision, start, end) => {
@@ -32,7 +37,11 @@ export function createNativeTextAccessibility(
   return {
     update(focused: boolean): void {
       if (disposed) return;
-      const next = focused ? renderer.editingAccessibility() : null;
+      const wanted = window.accessibilityWanted();
+      // One that has just begun has seen none of it.
+      if (wanted !== reader) wire = null;
+      reader = wanted;
+      const next = focused && wanted ? renderer.editingAccessibility() : null;
       if (!next) {
         if (published) window.textAccessibility(null);
         published = null;
@@ -64,8 +73,9 @@ export function createNativeTextAccessibility(
         multiline: next.multiline,
         token: nextToken,
         revision: next.revision,
-        label: next.label,
-        text: next.text,
+        label: wholeText(next.label),
+        text:
+          previousWire && next.text === published?.text ? previousWire.text : wholeText(next.text),
         anchor: next.selection.anchor,
         focus: next.selection.focus,
         left: next.bounds.left,

@@ -37,7 +37,7 @@ export async function chooseSave(
     if (!path || isAborted()) return null;
     const existing = await stat(path);
     if (existing?.type === "folder")
-      throw new Error("A folder already uses that name. Choose a different file name.");
+      throw new Error("A folder already has that name. Choose another one.");
     if (existing) {
       if (
         !(await confirmDialog(`Replace “${String(existing.name)}”?`, {
@@ -59,7 +59,7 @@ export async function chooseSave(
         // Gecko was fetching. The earlier choice did not authorize replacing it.
         const current = await stat(path);
         if (current?.type === "folder")
-          throw new Error("A folder now uses the selected file name. Save with a different name.");
+          throw new Error("A folder already has that name. Choose another one.");
         if (
           current &&
           (current.id !== existing?.id || current.modifiedAt !== existing?.modifiedAt)

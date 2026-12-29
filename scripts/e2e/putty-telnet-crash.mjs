@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { startAndAnswer } from "./lib/emulated.mjs";
 
 const SHOTS = "/tmp/putty-shell-shots";
 await mkdir(SHOTS, { recursive: true });
@@ -72,11 +73,13 @@ await page.evaluate(async (b64) => {
 }, b64);
 
 console.log("launch -telnet");
-await page.evaluate(async () => {
-  const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
-  const wine = await loadWineApp();
-  await wine.openExe("/Home/Programs/PuTTY/putty.exe", { args: "-telnet 10.0.2.1" });
-});
+await startAndAnswer(page, () =>
+  page.evaluate(async () => {
+    const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
+    const wine = await loadWineApp();
+    await wine.openExe("/Home/Programs/PuTTY/putty.exe", { args: "-telnet 10.0.2.1" });
+  }),
+);
 
 for (let i = 0; i < 12; i++) {
   await page.waitForTimeout(1000);

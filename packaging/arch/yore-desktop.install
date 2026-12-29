@@ -1,0 +1,85 @@
+# What somebody has to know before they need it.
+post_install() {
+  cat <<'TEXT'
+If logging in or unlocking the screen fails after an update of oo7:
+  Press Ctrl+Alt+F3, log in there, and take the two lines with pam_oo7.so out
+  of /etc/pam.d/yore-login (the login screen) or /etc/pam.d/yore (the lock).
+TEXT
+}
+
+# What a login in text can start in place of Yore: another desktop that is
+# installed, or a shell. `$1`: a blank, where it may be of several words.
+another_session() {
+  for entry in "${YORE_SESSIONS:-/usr/share/wayland-sessions}"/*.desktop; do
+    exec=$(sed -n '/^\[Desktop Entry\]/,/^\[/s/^Exec=//p' "$entry" 2>/dev/null | head -n 1)
+    # Only what means the same in any quotes.
+    case $exec in "" | *yore-session* | *[!A-Za-z0-9"$1"./_=:@-]*) continue ;; esac
+    command -v "${exec%% *}" >/dev/null && echo "$exec" && return
+  done
+  echo bash
+}
+
+# greetd does not start when the PAM service it is told of is gone, and then
+# there is no login on the screen: who wrote Yore's into its configuration gets
+# greetd's own back. And tuigreet or agreety, told to start yore-session, would
+# take the password and be there again without a word. Quotes that are there stay
+# where they are; a line of another form does too, and the user hears of it.
+greetd_without_yore() {
+  blank='[[:space:]]*'
+  command="${blank}command$blank=$blank"
+  gone='(/usr/bin/)?yore-session'
+  # How a greeter is told what to start.
+  plain="[^\"'\\\\#]*"
+  told="(--cmd[= ]|agreety ($plain )?-c )"
+  rest="$blank(#.*)?"
+  word=$(another_session '')
+  session=$(another_session ' ')
+  # A login without a password, which nothing would follow.
+  asks=
+  if command -v agreety >/dev/null; then
+    asks="/^$blank\\[default_session\\]/,/^$blank\\[/s,^($command)[\"']$gone[\"']($rest)\$,\\1\"agreety --cmd $word\"\\3,"
+  fi
+  # greetd reads the first of the two that is there.
+  for conf in greetd.conf config.toml; do
+    conf=${YORE_GREETD_CONFIG:-/etc/greetd}/$conf
+    [ -f "$conf" ] || continue
+    # In turn: the service; a command without quotes of its own, which may get
+    # some; and the word alone, in whatever quotes. The new file has the old one's
+    # rights, and takes its place once it is whole; where a link leads elsewhere,
+    # there.
+    file=$(readlink -f "$conf") && new=$file.yore-goes || continue
+    if cp -p "$file" "$new" && sed -E \
+      -e "s,^(${blank}service$blank=$blank)[\"']yore-login[\"']($rest)\$,\\1\"greetd\"\\2," \
+      -e "s,^($command\"$plain$told)$gone(( $plain)?\"$rest)\$,\\1'$session'\\5," \
+      -e "s,^($command'$plain$told)$gone(( $plain)?'$rest)\$,\\1\"$session\"\\5," \
+      -e "s,^($command[\"'][^#]*$told)$gone([\"' ]|\\\\\"),\\1$word\\5," \
+      -e "s,^($command[\"'][^#]*$told\\\\?[\"'])$gone(\\\\?[\"']),\\1$word\\5," \
+      -e "$asks" \
+      "$file" >"$new" && ! cmp -s "$file" "$new"; then
+      kept=$conf.before-yore-went
+      n=2
+      while [ -e "$kept" ]; do kept=$conf.before-yore-went.$n n=$((n + 1)); done
+      if ! cp -p "$file" "$kept"; then
+        rm -f "$kept"
+      elif mv -f "$new" "$file"; then
+        echo "$conf named what goes with Yore. These lines are new, and the file before is $kept:"
+        diff "$kept" "$conf" | grep '^>'
+      fi
+    fi
+    rm -f "$new"
+    # (One in the comment at the end of a line is named too: a # may as well be in
+    # the command.)
+    if left=$(grep -nE "^$blank[^#[:space:]].*yore-(session|login)([^A-Za-z0-9_-]|\$)" "$conf"); then
+      echo "$conf still names what goes with Yore. Put \"greetd\" there for yore-login, and another command for yore-session, or a login may start nothing:"
+      echo "$left"
+    fi
+  done
+}
+
+# Before the package goes, so does what it had put elsewhere: the login screen is
+# greetd's own again, and the computer starts as before.
+pre_remove() {
+  yore-login-screen off || true
+  yore-start-up off || true
+  greetd_without_yore || true
+}

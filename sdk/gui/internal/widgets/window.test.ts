@@ -1100,6 +1100,11 @@ test("suspended follows minimize, another desktop, and hide — nobody can see t
   windowSystem(root).applyFrameState({ offDesktop: false });
   expect(values.at(-1)).toBe(false);
 
+  windowSystem(root).outOfSight(true);
+  expect(values.at(-1)).toBe(true);
+  windowSystem(root).outOfSight(false);
+  expect(values.at(-1)).toBe(false);
+
   windowSystem(root).applyFrameState({ closed: true, visible: false });
   expect(values.at(-1)).toBe(true);
   stop();

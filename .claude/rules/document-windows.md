@@ -129,6 +129,17 @@ app-local "open or create" dialog.
   `writeById`/`patchById` so its autosaves join that session — the VFS then
   keeps one version per burst of edits, not one per save. A collaboration
   host reports who joined with `noteDocumentParticipants(win, people)`.
+- **Save through `documentSaves(win, write)`** (`sdk/system/documents/saves.ts`),
+  never with a queue of your own. Tell it what was read (`loaded(file,
+  content)`): each write is then refused if another program changed the file
+  since, a failed one is told to the user, and content equal to the file is
+  not written.
+- **A file you could not read is never written over.** Call
+  `saves.unreadable(content)` with the empty document you show instead: the
+  user is told, and saves fail until a load succeeds. An editor that shows
+  the file read-only instead calls `documentUnreadable(win, message)`. A
+  `catch` that shows an empty document and says nothing loses the file at the
+  next save.
 
 ## History panel
 

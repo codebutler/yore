@@ -15,7 +15,7 @@ import { statusLabelText } from "./butler-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 
 export interface ChatMessage {
-  role: string;
+  role: "user" | "assistant";
   content: string;
   name?: string;
   ts: number;
@@ -77,6 +77,9 @@ export interface ButlerStore {
   synth: Signal<boolean>;
   speaking: Signal<boolean>;
   loaded: Signal<boolean>;
+  /** The engine put its model away while nobody used it: the next thing said
+   *  wakes it again. */
+  dozing: Signal<boolean>;
   hasChat: Signal<boolean>;
   thinkingTick: Signal<number>;
   // Derived.
@@ -92,7 +95,7 @@ export interface ButlerStore {
   newChat(opts?: { model?: string; voice?: boolean; tools?: boolean }): undefined;
   pushUser(content: string): undefined;
   pushAssistant(content: string): undefined;
-  messagesForModel(): { role: string; content: string }[];
+  messagesForModel(): { role: ChatMessage["role"]; content: string }[];
   model(): string;
   voiceOn(): boolean;
   setVoice(on: boolean): undefined;
@@ -116,6 +119,7 @@ export function createButlerStore(): ButlerStore {
   const synth = signal(false);
   const speaking = signal(false);
   const loaded = signal(false);
+  const dozing = signal(false);
   const hasChat = signal(false);
   const thinkingTick = signal(0);
 
@@ -133,9 +137,12 @@ export function createButlerStore(): ButlerStore {
       thinkingTick: thinkingTick.get(),
     }),
   );
-  // Input is always visible; disabled while not ready (loading / no chat),
+  // Input is always visible; disabled while not ready (loading / no chat;
+  // one that only dozes takes it),
   // read-only (keeps focus styling, not greyed) while a turn is in flight.
-  const inputEnabled = computed(() => ready.get());
+  const inputEnabled = computed(
+    () => ready.get() || (hasChat.get() && dozing.get() && !loading.get()),
+  );
   const inputReadOnly = computed(() => ready.get() && busy.get());
 
   let chat: Chat | null = null;
@@ -156,6 +163,7 @@ export function createButlerStore(): ButlerStore {
     synth,
     speaking,
     loaded,
+    dozing,
     hasChat,
     thinkingTick,
     statusLabel,

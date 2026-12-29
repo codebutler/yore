@@ -1,9 +1,15 @@
 // Shell-server P2P lobby — join `yore-shell`, announce serving presence, keep
-// a roster of peers offering a shell. Mirrors net-web/lobby.ts.
+// a roster of peers offering a shell. On it is only who has proven the key it
+// announces on the connection it is here over (peer-proof.ts).
 
 import { promiseFrom } from "../../../std/promise.ts";
 import { noteActivity } from "../../yorenet.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
+import {
+  installPeerProof,
+  type PeerProof,
+  type Standing,
+} from "../../yorenet/internal/peer-proof.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
@@ -79,12 +85,14 @@ export interface RosterRec {
 }
 
 let room: ShellRoom | null = null;
+let hosting = false;
+let proof: PeerProof | null = null;
 let actions: ShellActions | null = null;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null;
 
-const roster = new Map<string, RosterRec>();
-const byPubkey = new Map<string, string>();
+/** What signed hellos said, by peer id. What is asked of it goes through proven(). */
+const heard = new Map<string, RosterRec>();
 const seenHellos = new Map<string, number>();
 const warnedSkew = new Set<string>();
 let lobbyGeneration = 0;
@@ -93,16 +101,52 @@ function notify() {
   busEmit(TOPIC_ROSTER_CHANGED);
 }
 
+/** Those whose key is proven on the connection there is now. */
 export function getRoster(): RosterRec[] {
-  return Array.from(roster.values());
+  const keys = proof?.keys();
+  return keys ? [...heard.values()].filter((rec) => keys.get(rec.peerId) === rec.pubkey) : [];
 }
 
+/** Who announces a shell under a key it has not proven, for a message only. */
+export function getUnproven(): (RosterRec & { standing: "old" | "failed" })[] {
+  const known = new Set(getRoster().map((rec) => rec.pubkey));
+  return [...heard.values()].flatMap((rec) => {
+    const standing: Standing = proof?.standing(rec.peerId) ?? "waiting";
+    if (standing === "waiting" || known.has(rec.pubkey)) return [];
+    return [{ ...rec, standing: standing === "old" ? "old" : "failed" }];
+  });
+}
+
+/** The proven computer of a key; of several, the one heard last. */
 export function findPeerByPubkey(pubkey: string): string | null {
-  return byPubkey.get(pubkey) || null;
+  let found: RosterRec | null = null;
+  for (const rec of getRoster())
+    if (rec.pubkey === pubkey && (!found || rec.ts >= found.ts)) found = rec;
+  return found?.peerId ?? null;
+}
+
+/** Whether the computer at the other end of `peerId` is proven to be `pubkey`'s
+ *  on the connection there is now. */
+export function isProven(peerId: string, pubkey: string): boolean {
+  return proof?.keyOf(peerId) === pubkey;
+}
+
+/** The key `peerId` proves, or what is to be said of one that proves none. */
+export async function provenKey(
+  peerId: string,
+): Promise<{ key: string } | { why: "old" | "failed" }> {
+  const key = await proof?.whenProven(peerId);
+  return key ? { key } : { why: proof?.verdict(peerId) ?? "failed" };
 }
 
 export function getActions(): ShellActions | null {
   return actions;
+}
+
+/** Whether this process gives others a shell; peers are told. A program that
+ *  only opens theirs announces none, whatever the switch says. */
+export function setHosting(on: boolean) {
+  hosting = on;
 }
 
 export function isStarted() {
@@ -138,9 +182,19 @@ export async function start() {
     recvHangup,
   };
 
+  proof = installPeerProof(room, {
+    app: APP_ID,
+    room: ROOM,
+    key: async () => (await loadOrCreate()).nostrPubkey,
+  });
+
   // One recv handler per action (Trystero keeps only the last); demux fans out.
-  const { wireP2pRecv } = await import("./p2p-wire.ts");
-  wireP2pRecv(actions);
+  const { hangUpUnproven, wireP2pRecv } = await import("./p2p-wire.ts");
+  wireP2pRecv(actions, isProven);
+  proof.onChange((peerId) => {
+    hangUpUnproven(peerId);
+    if (heard.has(peerId)) notify();
+  });
 
   presence = installPresenceProtocol(room, {
     action: ACT_HELLO,
@@ -157,7 +211,7 @@ export async function start() {
         v: PROTOCOL_VERSION,
         hostname,
         pubkey: sys.nostrPubkey,
-        serving: getServingEnabledSync(),
+        serving: hosting && getServingEnabledSync(),
         ts: Date.now(),
       };
       const sig = await signSystem(sys.nostrPubkey, HELLO_TAG, helloFields(hello, trystero.selfId));
@@ -172,10 +226,7 @@ export async function start() {
   room.onPeerLeave((peerId: string) => {
     seenHellos.delete(peerId);
     warnedSkew.delete(peerId);
-    const rec = roster.get(peerId);
-    roster.delete(peerId);
-    if (rec && byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
-    if (rec) notify();
+    if (heard.delete(peerId)) notify();
   });
 
   staleSweepTimer = setInterval(sweepStale, STALE_MS / 2);
@@ -190,6 +241,8 @@ export function stop() {
     presence.stop();
     presence = null;
   }
+  proof?.stop();
+  proof = null;
   if (staleSweepTimer) {
     clearInterval(staleSweepTimer);
     staleSweepTimer = null;
@@ -204,8 +257,7 @@ export function stop() {
   room = null;
   lobbyGeneration++;
   actions = null;
-  roster.clear();
-  byPubkey.clear();
+  heard.clear();
   seenHellos.clear();
   warnedSkew.clear();
   notify();
@@ -227,23 +279,22 @@ async function handleHello(payload: HelloPayload, peerId: string) {
     payload.serving ? "serving" : "not serving",
   );
 
+  proof?.ask(peerId, payload.pubkey);
   if (!payload.serving) {
-    const rec = roster.get(peerId);
+    const rec = heard.get(peerId);
     if (rec) {
-      roster.delete(peerId);
-      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      heard.delete(peerId);
       dbg("roster −", rec.hostname, "stopped serving");
       notify();
     }
     return;
   }
 
-  const prev = roster.get(peerId);
+  const prev = heard.get(peerId);
   const rec = { peerId, hostname: payload.hostname, pubkey: payload.pubkey, ts: Date.now() };
-  roster.set(peerId, rec);
-  byPubkey.set(payload.pubkey, peerId);
+  heard.set(peerId, rec);
   if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) {
-    dbg("roster +", rec.hostname, rec.pubkey.slice(0, 8), `(${String(roster.size)} serving)`);
+    dbg("roster +", rec.hostname, rec.pubkey.slice(0, 8), `(${String(heard.size)} serving)`);
     notify();
   }
 }
@@ -258,10 +309,9 @@ function sweepStale() {
     if (!Object.prototype.hasOwnProperty.call(peers, peerId)) warnedSkew.delete(peerId);
   }
   let changed = false;
-  for (const [peerId, rec] of roster.entries()) {
+  for (const [peerId, rec] of heard.entries()) {
     if (now - rec.ts > STALE_MS) {
-      roster.delete(peerId);
-      if (byPubkey.get(rec.pubkey) === peerId) byPubkey.delete(rec.pubkey);
+      heard.delete(peerId);
       dbg(
         "roster −",
         rec.hostname,

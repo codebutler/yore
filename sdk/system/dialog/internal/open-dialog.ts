@@ -7,9 +7,12 @@
 import type * as Toolkit from "../../../gui/toolkit.ts";
 import type { Widget, Window } from "../../../gui/toolkit.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
+import { windowSystem } from "../../../gui/internal/window-system.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
+import { whenReadable } from "./in-front.ts";
+import { markPermission } from "./permission-questions.ts";
 import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
 
 /**
@@ -33,6 +36,11 @@ export function loadToolkit() {
   return (toolkitPromise ??= import("../../../gui/toolkit.ts"));
 }
 
+/** How wide a dialog of its own gets for its buttons, five of them on a line. */
+const BUTTONS_WIDTH = 640;
+/** How wide what it says gets, for lines that read well. */
+const COLUMN = 438;
+
 /**
  * What a dialog may be parented to: the semantic `Window` it is a sheet on.
  * `null`/omitted means a centered screen modal.
@@ -47,6 +55,8 @@ export interface DialogExtraButton {
   readonly value: JsonValue;
   /** Sit at the start of the button row (Help) rather than beside OK. */
   readonly leading?: boolean;
+  /** What it does beyond its label, for whoever points at it. */
+  readonly tooltip?: string;
 }
 
 export function openDialog({
@@ -67,7 +77,10 @@ export function openDialog({
   initialFocus = null,
   signal = null,
   modal = true,
-  defaultButton = true,
+  agree = [],
+  grants = agree.length > 0,
+  takenAway,
+  defaultButton = "ok",
 }: {
   title?: string;
   message?: string;
@@ -86,16 +99,31 @@ export function openDialog({
   initialFocus?: WidgetNode | null;
   signal?: AbortSignal | null;
   modal?: boolean;
-  /** False: no button answers Enter, has the focus or looks chosen when the
-   *  dialog opens, for a question whose OK gives something away. */
-  defaultButton?: boolean;
+  /** The buttons that agree, by label (see CustomDialogOptions). */
+  agree?: readonly string[];
+  /** Its answer gives a permission: only whoever is at the computer answers it
+   *  (permission-questions.ts). A question with `agree` is one. */
+  grants?: boolean;
+  /** Such a question is taken away by someone who does not sit here. Its
+   *  `signal` closes it then: it has no answer. */
+  takenAway?: (() => void) | undefined;
+  /** The button Enter presses, which has the focus and looks chosen when the
+   *  dialog opens. "none" for a question whose OK gives something away. */
+  defaultButton?: "ok" | "cancel" | "none";
 }) {
   const primaryControl = {
     setEnabled(_enabled: boolean) {},
     accept() {},
+    /** Gives OK the keyboard: Enter presses it, and Escape too where there is
+     *  no Cancel. */
+    takeKeys() {},
   };
   let dismiss = () => {};
   let mountedWin: Window | null = null;
+  let tellShown = (_win: Window) => {};
+  const shown = new Promise<Window>((resolve) => {
+    tellShown = resolve;
+  });
 
   const promise = new Promise((resolve, reject) => {
     // The owner is already gone: nothing opens and nothing answers.
@@ -113,6 +141,8 @@ export function openDialog({
       parentWin?.getTitle() || (mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert");
 
     let primaryOn = primaryEnabled;
+    const primaryWaits = agree.includes(okLabel || "OK");
+    let readable = false;
     let okBtnRef: { enabled: (enabled: boolean) => void } | null = null;
     let win: Window | null = null;
     let explicitResult: { readonly value: unknown } | null = null;
@@ -139,10 +169,10 @@ export function openDialog({
 
     primaryControl.setEnabled = (v: boolean) => {
       primaryOn = v;
-      okBtnRef?.enabled(v);
+      okBtnRef?.enabled(v && (readable || !primaryWaits));
     };
     primaryControl.accept = () => {
-      if (primaryOn) closeWith(okValue);
+      if (primaryOn && (readable || !primaryWaits)) closeWith(okValue);
     };
     dismiss = () => {
       closeWith(cancelValue);
@@ -172,8 +202,14 @@ export function openDialog({
           if (!edgeToEdge) bodyBox.padX(20).padY(fullScreenDialog ? 20 : 16);
         }
         if (growBody) bodyBox.flexCol().grow().minH(0);
+        // A row of buttons may make the dialog wider; what it says does not.
+        if (!mobile && !resizable && !parentWin) bodyBox.maxW(COLUMN);
         if (bodyContent) bodyBox.child(bodyContent);
-        else bodyBox.text(message || "");
+        else {
+          bodyBox.text(message || "").wrapAnywhere();
+          // (As wide as a line that is still read well, not as the screen.)
+          if (!mobile && parentWin) bodyBox.maxW(520);
+        }
 
         const hasCancel = (mode === "confirm" || mode === "custom") && showCancel;
         const extras = extraButtons || [];
@@ -193,25 +229,35 @@ export function openDialog({
         }
 
         const okBtn = new Button(okLabel || "OK")
-          .dialog({ primary: defaultButton, mobile })
-          .defaultButton(defaultButton && !floating);
+          .dialog({ primary: defaultButton === "ok", mobile })
+          .defaultButton(defaultButton === "ok" && !floating);
         okBtn.onClick(() => {
           closeWith(okValue);
         });
         okBtnRef = okBtn;
-        okBtn.enabled(primaryOn);
+        okBtn.enabled(primaryOn && !primaryWaits);
+
+        primaryControl.takeKeys = () => {
+          if (hasCancel) okBtn.defaultButton(true);
+          else okBtn.cancelButton(true);
+          okBtn.focus();
+        };
 
         const cancelBtn = hasCancel
           ? new Button(cancelLabel || "Cancel")
-              .dialog({ mobile })
               .cancelButton(true)
+              // As the default it leaves Escape to the close box: the same answer.
+              .dialog({ mobile, ...(defaultButton === "cancel" ? { primary: true } : {}) })
               .onClick(() => {
                 closeWith(false);
               })
           : null;
 
         const extraPairs = extras.map((extra) => {
-          const btn = new Button(extra.label).dialog({ mobile });
+          const btn = new Button(extra.label)
+            .dialog({ mobile })
+            .enabled(!agree.includes(extra.label));
+          if (extra.tooltip) btn.tooltip(extra.tooltip);
           btn.onClick(() => {
             closeWith(extra.value);
           });
@@ -253,6 +299,7 @@ export function openDialog({
             noMaximize: true,
             noCollapse: true,
             noResize: !resizable,
+            maxWidth: BUTTONS_WIDTH,
             ...(resizable
               ? {
                   width: resizable.width,
@@ -270,8 +317,34 @@ export function openDialog({
           .child(bodyBox)
           .child(btnsBox);
         if (initialFocus) dialogWin.initialFocus(initialFocus as Widget);
+        // A question that opened by itself, and whose OK agrees to nothing:
+        // that is what the keys press, once the user goes to it.
+        else if (floating && agree.length && !primaryWaits && !hasCancel) {
+          okBtn.cancelButton(true);
+          dialogWin.initialFocus(okBtn);
+        }
+        if (grants) {
+          await markPermission(dialogWin, windowSystem(dialogWin).frameId(), takenAway);
+          // Called off, or answered, while the desktop was told.
+          const early = earlyClose as { readonly value: unknown } | null;
+          if (signal?.aborted || early) {
+            dialogWin.dispose();
+            if (early) resolve(early.value);
+            return;
+          }
+        }
         win = dialogWin;
         mountedWin = dialogWin;
+        if (agree.length) {
+          // No window may cover what a question about permission says.
+          windowSystem(dialogWin).markQuestion();
+          whenReadable(dialogWin, { floats: floating }, (now) => {
+            readable = now;
+            primaryControl.setEnabled(primaryOn);
+            for (const { extra, btn } of extraPairs)
+              if (agree.includes(extra.label)) btn.enabled(now);
+          });
+        }
 
         if (floating) {
           dialogWin.startPosition("center");
@@ -288,6 +361,7 @@ export function openDialog({
           if (owner && !dialogWin.isClosed() && dialogWin.lifecycle === "mounted") {
             dialogWin.owner(owner);
           }
+          tellShown(dialogWin);
           return;
         }
 
@@ -302,7 +376,14 @@ export function openDialog({
         if (signal?.aborted) return;
         resolve(explicitResult ? explicitResult.value : raw === null ? cancelValue : raw);
       })
-      .catch(reject);
+      .catch((error: unknown) => {
+        // One that failed to show is gone, and what it was marked as with it.
+        try {
+          win?.dispose();
+        } finally {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
   });
 
   const dialogPromise = promise as Promise<unknown> & {
@@ -315,17 +396,32 @@ export function openDialog({
     dismiss();
   };
   dialogPromise.dialogWindow = () => mountedWin;
-  return dialogPromise;
+  return Object.assign(dialogPromise, { shown });
 }
 
 let makeCustomDialog: (opened: ReturnType<typeof openDialog>) => CustomDialog;
 let windowOfDialog: (dialog: CustomDialog) => Window | null;
+let shownDialog: (dialog: CustomDialog) => Promise<Window>;
+let takeDialogKeys: (dialog: CustomDialog) => void;
 
 /** A custom dialog's own window once it is mounted (null before, or for a
  *  dialog that never opened): the parent for a sheet opened from inside it.
  *  System-internal; not part of the Dialog service. */
 export function customDialogWindow(dialog: CustomDialog): Window | null {
   return windowOfDialog(dialog);
+}
+
+/** Brings a floating question (`modal: false`) to the user once it is up, and
+ *  the keyboard to it: by itself it comes in front and hears no key, for the
+ *  user may be typing. For one the user's own request led to. `then` has its
+ *  window. */
+export function bringDialogForward(dialog: CustomDialog, then?: (win: Window) => void): void {
+  void shownDialog(dialog).then((win) => {
+    if (win.lifecycle !== "mounted") return;
+    win.activate();
+    takeDialogKeys(dialog);
+    then?.(win);
+  });
 }
 
 /** A dialog around a widget tree: its title, body, buttons and owner. */
@@ -364,6 +460,12 @@ export interface CustomDialogOptions {
   /** False: a parentless dialog floats as an ordinary window that leaves the
    *  desktop usable, for a question nobody at the desktop asked (default true). */
   modal?: boolean;
+  /** For a question that something else than the user's own act opened (a page,
+   *  a script, another computer): the labels of the buttons that agree. They
+   *  are greyed until the dialog has been in front for a second, and again each
+   *  time it comes back to the front, so no click or key meant for something
+   *  else agrees. */
+  agree?: readonly string[];
 }
 
 /**
@@ -377,6 +479,10 @@ export class CustomDialog {
   static {
     makeCustomDialog = (opened) => new CustomDialog(opened);
     windowOfDialog = (dialog) => dialog.#opened.dialogWindow();
+    shownDialog = (dialog) => dialog.#opened.shown;
+    takeDialogKeys = (dialog) => {
+      dialog.#opened.primary.takeKeys();
+    };
   }
   readonly #opened: ReturnType<typeof openDialog>;
 
@@ -449,6 +555,7 @@ export function customDialog({
   initialFocus,
   signal,
   modal,
+  agree,
 }: CustomDialogOptions = {}): CustomDialog {
   return makeCustomDialog(
     openDialog({
@@ -467,7 +574,23 @@ export function customDialog({
       initialFocus,
       signal,
       modal,
+      agree,
       mode: "custom",
     }),
   );
 }
+
+/** `customDialog` for a question whose answer gives a permission. */
+export const permissionDialog = (
+  options: CustomDialogOptions & { readonly takenAway?: (() => void) | undefined },
+): CustomDialog => makeCustomDialog(openDialog({ ...options, mode: "custom", grants: true }));
+
+/** `confirmDialog` for one. */
+export const confirmPermission = (
+  message: string,
+  options: Pick<
+    CustomDialogOptions,
+    "title" | "okLabel" | "cancelLabel" | "parent" | "signal"
+  > = {},
+): Promise<boolean> =>
+  openDialog({ ...options, message, mode: "confirm", grants: true }).then((ok) => ok === true);

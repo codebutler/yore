@@ -19,6 +19,8 @@ import { shellViewport } from "../../../../platform/viewport.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
 import { loadAppEntry } from "./app-entry-loader.ts";
 import { keysForGrab } from "./keyboard-grab.ts";
+import type { KeyboardRegistrationOptions } from "../../../../platform/keyboard.ts";
+import { closeAllMenus, menuIsOpen } from "../../../../gui/internal/menu-engine.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
 // The page spawns one per worker app (app-worker-client.ts), posts `init`,
@@ -86,7 +88,16 @@ import {
 } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
 import type { Dispose, Rect, RenderResult, WidgetNode } from "../../../../gui/widget-kernel.ts";
-import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
+import {
+  bindFileSystem,
+  boundFileSystem,
+  type FileSystemHost,
+} from "../../../files/internal/files-binding.ts";
+import {
+  bindCallingContext,
+  callContextUntilWait,
+  onStranger,
+} from "../../../program/internal/calling.ts";
 import type { JsonValue } from "../../../../std/json-value.ts";
 import { bindAppRuntime } from "../../../apps.ts";
 import { setScriptingTellTransport } from "../../../scripting/internal/tell-transport.ts";
@@ -429,7 +440,7 @@ function createWorkerEnvironment(
   const activeGrabs: Array<{
     readonly id: number;
     readonly name: string;
-    readonly keys?: readonly string[];
+    readonly keys?: KeyboardRegistrationOptions["keys"];
   }> = [];
   let lastGrabSignature = "";
   const syncGrab = (): void => {
@@ -440,17 +451,18 @@ function createWorkerEnvironment(
       }
       return;
     }
-    const keys = new Set<string>();
-    for (const grab of activeGrabs) {
-      for (const key of keysForGrab(grab.name, grab.keys)) keys.add(key);
-    }
-    const sorted = [...keys].sort();
-    const signature = sorted.join("\0");
+    const claims = activeGrabs.map((grab) => keysForGrab(grab.name, grab.keys));
+    const keys = claims.includes("all") ? "all" : [...new Set(claims.flat())].sort();
+    const signature = keys === "all" ? keys : keys.join("\0");
     if (signature === lastGrabSignature) return;
     lastGrabSignature = signature;
-    post({ kind: "keyboard-grab", active: true, keys: sorted });
+    post({ kind: "keyboard-grab", active: true, keys });
   };
-  const trackGrab = (name: string, dispose: () => void, keys?: readonly string[]): (() => void) => {
+  const trackGrab = (
+    name: string,
+    dispose: () => void,
+    keys?: KeyboardRegistrationOptions["keys"],
+  ): (() => void) => {
     const id = ++nextGrabId;
     activeGrabs.push({ id, name, ...(keys ? { keys } : {}) });
     syncGrab();
@@ -502,6 +514,7 @@ function createWorkerEnvironment(
       },
       scheduler: createWorkerScheduler(),
       selfPacedCanvases: () => workerSelfPacedCanvases,
+      longLines: environment.longLines,
       keyboard: keyboardPort,
       assets: {
         read: async (path: string, signal?: AbortSignal): Promise<Uint8Array> => {
@@ -556,7 +569,15 @@ function createWorkerEnvironment(
           if (!closed) root.flush();
         },
         unmount: teardown,
-        dispose: teardown,
+        // The widget's own cleanups release what it took (a popover's Escape),
+        // and unmounting is one of them.
+        dispose: () => {
+          try {
+            rootNode.dispose();
+          } finally {
+            teardown();
+          }
+        },
       };
     },
     () => {
@@ -1049,9 +1070,10 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       },
     }),
     files: Object.freeze({
-      fileUrl: (path: string) => context.vfs.readURL(path),
+      // By the bound file system, which knows what is closed to a program.
+      fileUrl: (path: string) => boundFileSystem().readURL(path),
       listFolder: async (path: string) => {
-        const rows = (await context.vfs.list(path)) as ReadonlyArray<{
+        const rows = (await boundFileSystem().list(path)) as ReadonlyArray<{
           readonly name: string;
           readonly type?: string;
         }>;
@@ -1122,6 +1144,12 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
   });
   setShortcutPlatform(environment.shortcutPlatform, environment.browserTab);
   const vfs = context.vfs as unknown as Record<string, unknown>;
+  // A program that runs here is known here alone: main sees the app, and is
+  // told of the first one from elsewhere.
+  bindCallingContext(callContextUntilWait());
+  onStranger(() => {
+    post({ kind: "stranger" });
+  });
   bindFileSystem(
     new Proxy({} as FileSystemHost, {
       get: (_target, name) => {
@@ -1233,6 +1261,8 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
         keepAlive() {
           return () => {};
         },
+        isKept: () => false,
+        ending: () => null,
       };
     },
     appWindows: (id) => {
@@ -1551,6 +1581,13 @@ function handleMessage(message: MainMessage): void {
         );
       return;
     }
+    case "describe-widget":
+      post({
+        kind: "reply",
+        to: message.seq,
+        result: remoteRootFor(message.window)?.describeWidget(message.id) ?? null,
+      });
+      return;
     case "rpc-abort": {
       const controller = activeRpcAborts.get(message.abortId);
       activeRpcAborts.delete(message.abortId);
@@ -1572,7 +1609,12 @@ function handleMessage(message: MainMessage): void {
       const waiting = pending.get(message.to);
       if (!waiting) return;
       pending.delete(message.to);
-      if (message.error !== undefined) waiting.reject(new Error(message.error));
+      if (message.error !== undefined)
+        waiting.reject(
+          message.errorCode === undefined
+            ? new Error(message.error)
+            : Object.assign(new Error(message.error), { code: message.errorCode }),
+        );
       else waiting.resolve(message.result);
       return;
     }
@@ -1807,25 +1849,47 @@ function handleMessage(message: MainMessage): void {
       return;
     case "keyboard-event": {
       const kb = workerKeyboard;
-      if (!kb) return;
-      deliverWorkerInput(
-        () => {
-          kb.dispatch({
-            ...message.sample,
-            preventDefault() {},
-            stopPropagation() {},
-            consume() {},
-          });
-          return { type: "ignored" };
-        },
-        (error) => {
-          console.warn("[apps-worker] overlay key handler aborted", error);
-        },
-      );
+      const started = wallMs();
+      const expired = message.until !== undefined && started > message.until;
+      // A menu that has closed by then did its work: only the app was slow.
+      const late = expired && workerEnvironment !== null && menuIsOpen(workerEnvironment);
+      try {
+        // Too late for this key is too late for the menu: the keys behind it
+        // would act on a row the user had already moved from.
+        if (late && workerEnvironment) closeAllMenus(workerEnvironment);
+        else if (kb && !expired)
+          deliverWorkerInput(
+            () => {
+              kb.dispatch({
+                ...message.sample,
+                preventDefault() {},
+                stopPropagation() {},
+                consume() {},
+              });
+              return { type: "ignored" };
+            },
+            (error) => {
+              console.warn("[apps-worker] overlay key handler aborted", error);
+            },
+          );
+        for (const remote of windows.values()) remote.root.flush();
+        for (const overlay of overlays.values()) overlay.flush();
+      } finally {
+        // Main waits for this: a menu that answers no key is closed there.
+        post({
+          kind: "ack",
+          handled: message.seq,
+          ran: [started, wallMs()],
+          ...(late ? { late } : {}),
+        });
+      }
+      return;
+    }
+    case "close-menus":
+      if (workerEnvironment) closeAllMenus(workerEnvironment);
       for (const remote of windows.values()) remote.root.flush();
       for (const overlay of overlays.values()) overlay.flush();
       return;
-    }
     case "speech-event":
       serviceProxies?.handleSpeechEvent(message.handle, message.event, message.error);
       return;
@@ -1905,6 +1969,11 @@ function handleMessage(message: MainMessage): void {
       return;
     case "mail-peers":
       serviceProxies?.updateMailPeers(message.peers);
+      return;
+    case "room-proof":
+      serviceProxies?.handleRoomProof(message.roomId, message.peerId, message.proof);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
       return;
     case "room-event":
       serviceProxies?.handleRoomEvent(message.roomId, message.event, message.peerId);

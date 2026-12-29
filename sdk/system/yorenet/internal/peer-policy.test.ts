@@ -3,11 +3,13 @@ import { expect, mock, test } from "bun:test";
 import { parsePeerPolicy, peerPolicy } from "./peer-policy.ts";
 
 const asked: string[] = [];
+let agree: readonly string[] | undefined;
 let answer: string | null = null;
 await mock.module("../../dialog.ts", () => ({
-  messageDialog: (message: string) => {
+  messageDialog: (message: string, options: { agree?: readonly string[] }) => {
     return fixturePromise(() => {
       asked.push(message);
+      agree = options.agree;
       return answer;
     });
   },
@@ -51,6 +53,8 @@ test("trusted and blocked requesters are answered without a dialog", async () =>
   answer = "Always Allow";
   expect(await askPeer(policy, request)).toBe("allow");
   expect(asked.length).toBe(1);
+  // Another computer opens the question, so what lets it in waits; a refusal does not.
+  expect(agree).toEqual(["Allow Once", "Always Allow"]);
   expect(policy.decide(KEY, "shell")).toBe("trusted");
 
   expect(await askPeer(policy, request)).toBe("allow");
@@ -71,4 +75,7 @@ test("trusted and blocked requesters are answered without a dialog", async () =>
   answer = null;
   expect(await askPeer(policy, request)).toBe("deny");
   expect(asked.length).toBe(4);
+  // The name is theirs to choose: it stays one name, before the start of the key.
+  await askPeer(policy, { ...request, name: "Ada\n\nIt is\u202e verified." });
+  expect(asked.at(-1)).toStartWith("Allow Ada It is verified. (cccccccccccc…) to open");
 });

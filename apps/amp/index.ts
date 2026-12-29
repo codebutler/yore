@@ -30,6 +30,7 @@ import {
   reflowCluster,
 } from "../../sdk/system/windows/state.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/system/audio.ts";
+import { followVolume } from "../../sdk/system/audio/follow.ts";
 import {
   ensureAudio,
   audioState,
@@ -49,6 +50,7 @@ import {
 import { openMenu, openContextMenu } from "../../sdk/gui/menu.ts";
 import { Menu, type Window, type WindowKeySample } from "../../sdk/gui/toolkit.ts";
 import { getProc, openApp, toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
+import { offerPlayer } from "../../sdk/system/audio/now-playing.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
 import { createBackend, observeAmpFailure, type AmpBackend, type AmpMidi } from "./backend.ts";
@@ -57,7 +59,9 @@ import {
   formatTime,
   libraryFromEntries,
   isAudioEntry,
+  isListName,
   isMidiEntry,
+  isStreamList,
   nowPlayingTitle,
   pickAdjacentIndex,
   secondsToMs,
@@ -377,7 +381,24 @@ export function create() {
     const item = store.currentItem.get();
     if (store.playing.get() && item) setMusic({ title: item.title });
     else clearMusic();
+    if (item)
+      player.update({
+        title: item.title,
+        state: store.playing.get() ? "playing" : store.displayState.get(),
+        duration: audioEl ? audioEl.duration || 0 : (midi?.duration ?? 0),
+      });
   }
+
+  const player = offerPlayer({
+    play: () => void playerPlay(),
+    pause: playerPause,
+    stop: playerStop,
+    next: playerNext,
+    previous: playerPrev,
+    seek: seekTo,
+    position: () =>
+      audioEl ? audioEl.currentTime : backend && midi ? backend.getPositionSec() : 0,
+  });
 
   // ── transport ────────────────────────────────────────────────────────────
   async function openPlayer(item: Track): Promise<void> {
@@ -1026,6 +1047,7 @@ export function create() {
   let mounted = false;
   let relayoutMobile: (() => void) | null = null;
   let removePanelCloseListener: (() => void) | null = null;
+  let removeVolumeListener: (() => void) | null = null;
   async function ensureMounted(): Promise<void> {
     if (closed) throw new Error("Amp is closed");
     if (mounted) return;
@@ -1033,7 +1055,9 @@ export function create() {
     await loadLibraryFromVFS();
     if (isClosed()) return;
     await mountPlayerWindows();
-    syncVolumeUI();
+    // The volume is the computer's: it is set elsewhere too, and may be known
+    // only after Amp has opened.
+    removeVolumeListener = followVolume(syncVolumeUI);
     setDisplayState("stopped");
     if (!store.currentItem.get()) driver.setNowPlaying("— No file —");
     // Subordinate panels can be closed via their own × — resync toggles.
@@ -1091,8 +1115,13 @@ export function create() {
       }
     };
     cleanup(() => removePanelCloseListener?.());
+    cleanup(() => removeVolumeListener?.());
+    removeVolumeListener = null;
     removePanelCloseListener = null;
     cleanup(playerPause);
+    cleanup(() => {
+      player.dispose();
+    });
     retireMedia(audioEl);
     audioEl = null;
     cleanup(stopProgressLoop);
@@ -1204,7 +1233,10 @@ export function create() {
     store.timeTot.set("…");
     driver.seekSetMax(0);
     try {
-      const { readURL } = await import("../../sdk/system/files.ts");
+      const { readBlob, readURL } = await import("../../sdk/system/files.ts");
+      const head = await (await readBlob(path)).slice(0, 64).text();
+      if (isStreamList(head) && !isListName(path))
+        throw new Error("this file is a list of addresses, not a sound");
       const url = await readURL(path);
       if (isClosed() || generation !== sourceRevision || audioEl !== media) return;
       media.source(url);
@@ -1239,6 +1271,7 @@ export function create() {
       driver.seekSetMax(secondsToMs(dur));
       driver.seekSetValue(0);
       updateTimeReadout(0);
+      publishActivity();
     });
     media.onTimeUpdate(() => {
       if (driver.seekIsScrubbing()) return;

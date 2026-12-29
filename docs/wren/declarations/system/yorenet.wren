@@ -65,8 +65,9 @@ class YoreNet {
   // ten flashes a second).
   static noteActivity(direction as String)
 
-  // How many of the relays that introduce peers to each other are connected
-  // (0 offline).
+  // How many of the relays that introduce peers to each other answer now (0
+  // offline). Online with none, the desktop keeps the peers it has and finds
+  // no new ones until a relay answers again.
   static getRelayCount() as Num
 
   // Every room the desktop is in now, with its peers (Internals' Network

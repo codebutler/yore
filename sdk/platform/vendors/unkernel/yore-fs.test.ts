@@ -426,3 +426,113 @@ test("yore-fs debug flag is cached once at serveFsOverPort startup, not read per
     unbind();
   }
 });
+
+test("a file written through is not read back, and one that is lost is told and let go", async () => {
+  const { files, vfs, blob, code } = fixture();
+  const readBlob = vfs.readBlob.bind(vfs);
+  let reads = 0;
+  vfs.readBlob = (path) => {
+    reads++;
+    return readBlob(path);
+  };
+  const enc = new TextEncoder();
+  let fails: "" | "open" | "write" | "close" | "flush" = "";
+  // As a file elsewhere: it is at its place once it is closed.
+  vfs.openWrite = (path, options) => {
+    if (fails === "open") return Promise.reject(Object.assign(new Error(), { code: "EACCES" }));
+    let kept = options.append ? (files.get(path) ?? new Blob()) : new Blob();
+    let over = false;
+    const act = (what: typeof fails) => {
+      if (fails === what) over = true;
+      return over ? Promise.reject(Object.assign(new Error(), { code: "ENOSPC" })) : null;
+    };
+    return Promise.resolve({
+      get size() {
+        return kept.size;
+      },
+      get over() {
+        return over;
+      },
+      write(bytes: Uint8Array<ArrayBuffer>) {
+        const failure = act("write");
+        if (failure) return failure;
+        kept = new Blob([kept, bytes.slice()]);
+        return Promise.resolve();
+      },
+      truncate: () => Promise.resolve(),
+      flush: () => act("flush") ?? Promise.resolve(),
+      close() {
+        const failure = act("close");
+        if (!failure) files.set(path, kept);
+        return failure ?? Promise.resolve();
+      },
+    });
+  };
+  const { port1, port2 } = new MessageChannel();
+  const stop = serveFsOverPort(vfs, port1);
+  const fs = portFs(port2);
+  const how = { read: true, write: true, append: false, truncate: false };
+  const text = async (file: { read(at: number, count: number): unknown }) =>
+    new TextDecoder().decode((await file.read(0, 100)) as Uint8Array);
+  try {
+    const made = await fs.create("/a");
+    await made.write(0, enc.encode("one "));
+    await made.write(4, enc.encode("two"));
+    await made.close();
+    expect(await blob("/a").text()).toBe("one two");
+    expect(reads).toBe(0);
+    // Read while it is open, and after it is removed.
+    const open = await fs.create("/b");
+    await open.write(0, enc.encode("some"));
+    expect(await text(open)).toBe("some");
+    await open.write(4, enc.encode(" more"));
+    await fs.remove("/b", false);
+    expect(await text(open)).toBe("some more");
+    await open.close();
+    expect(files.has("/b")).toBe(false);
+    // An open that is to empty a file, and cannot, says so.
+    fails = "open";
+    expect(await fs.open("/a", { ...how, truncate: true }).catch(code)).toBe("EACCES");
+    expect(await blob("/a").text()).toBe("one two");
+    // Nor is it emptied for another program that has it open, whether that one
+    // only reads it or has written something that is not kept yet.
+    for (const write of [false, true]) {
+      fails = "";
+      const other = await fs.open("/a", { ...how, write });
+      if (write) await other.write(0, enc.encode("One"));
+      const now = write ? "One two" : "one two";
+      fails = "open";
+      expect(await fs.open("/a", { ...how, truncate: true }).catch(code)).toBe("EACCES");
+      fails = "";
+      expect(await text(other)).toBe(now);
+      await other.close();
+      expect(await blob("/a").text()).toBe(now);
+    }
+    await fs.setattr("/a", { size: 0 });
+    const back = await fs.open("/a", how);
+    await back.write(0, enc.encode("one two"));
+    await back.close();
+    // A write that failed: the next one to open the file gets what is there.
+    fails = "write";
+    const lost = await fs.open("/a", { ...how, truncate: true });
+    expect(await lost.write(0, enc.encode("new")).catch(code)).toBe("ENOSPC");
+    fails = "";
+    expect(await lost.write(0, enc.encode("new")).catch(code)).toBe("EIO");
+    expect(await Promise.resolve(lost.read(0, 1)).catch(code)).toBe("EIO");
+    const again = await fs.open("/a", how);
+    expect(await text(again)).toBe("one two");
+    await again.close();
+    await lost.close();
+    // So with one that is lost at its close.
+    const late = await fs.open("/a", { ...how, truncate: true });
+    await late.write(0, enc.encode("newer"));
+    fails = "close";
+    expect(await Promise.resolve(late.close()).catch(code)).toBe("ENOSPC");
+    fails = "";
+    expect(await Promise.resolve(fs.getattr("/a"))).toMatchObject({ size: 7 });
+    await fs.remove("/a", false);
+    expect(files.has("/a")).toBe(false);
+  } finally {
+    await stop();
+  }
+});

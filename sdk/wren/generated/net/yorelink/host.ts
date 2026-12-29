@@ -53,7 +53,14 @@ export const membersSession = (o: M.Session): ClassImpl<typeof D.Session> => {
     events: {
       StatusChange: (fire) => {
         o.onStatusChange((p0) => {
-          fire({ e: { state: p0.state, hostName: p0.hostName, memberCount: p0.memberCount } });
+          fire({
+            e: {
+              state: p0.state,
+              hostName: p0.hostName,
+              hostProblem: p0.hostProblem,
+              memberCount: p0.memberCount,
+            },
+          });
         });
       },
       MembersChange: (fire) => {

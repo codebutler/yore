@@ -47,7 +47,7 @@ import type {
   TypographyState,
   WidgetId,
 } from "./types.ts";
-import { type WindowFrameOptions } from "./window-frame-contract.ts";
+import type { ClientDecoration, WindowFrameOptions } from "./window-frame-contract.ts";
 import type { ThemePalette } from "../theme-palette.ts";
 import {
   frameChromeStyle,
@@ -123,7 +123,7 @@ export interface SceneLayoutEnvironment {
   readonly interaction?: (id: WidgetId) => WidgetPaintContext;
   readonly frameActive?: boolean;
   /** The guest paints the frame and chrome into its own transparent buffer. */
-  readonly frameClientDecorated?: boolean;
+  readonly frameClientDecorated?: ClientDecoration;
   readonly frameOptions?: Pick<
     WindowFrameOptions,
     "paper" | "dialog" | "mobile" | "mobileClusterSeparator"
@@ -2993,12 +2993,13 @@ export class EngineSceneLayout implements LaidOutScene {
       // a nested scroll container, the other may go on into its children.
       // Only a boolean overflow check is needed per axis, so stop walking as
       // soon as every needed axis has already crossed its overflow threshold.
-      const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+      const visit = (childId: WidgetId, x: boolean, y: boolean, padded: boolean) => {
         const child = laidOut.get(childId);
         if (!child || child.layout.hidden) return;
         // Scroll-free: a child's box is where it would be unscrolled.
-        if (x) right = Math.max(right, child.rect.right + paddingRight);
-        if (y) bottom = Math.max(bottom, child.rect.bottom + paddingBottom);
+        const flows = padded && inFlow(child);
+        if (x) right = Math.max(right, child.rect.right + (flows ? paddingRight : 0));
+        if (y) bottom = Math.max(bottom, child.rect.bottom + (flows ? paddingBottom : 0));
         const remX = x && right <= limitRight;
         const remY = y && bottom <= limitBottom;
         if (!remX && !remY) return;
@@ -3009,7 +3010,7 @@ export class EngineSceneLayout implements LaidOutScene {
             const nextX = childX && right <= limitRight;
             const nextY = childY && bottom <= limitBottom;
             if (!nextX && !nextY) return;
-            visit(descendant, nextX, nextY);
+            visit(descendant, nextX, nextY, flows);
           }
         }
       };
@@ -3021,7 +3022,7 @@ export class EngineSceneLayout implements LaidOutScene {
           const remX = needX && right <= limitRight;
           const remY = needY && bottom <= limitBottom;
           if (!remX && !remY) break;
-          visit(child, remX, remY);
+          visit(child, remX, remY, true);
         }
       }
       const shown = this.#scrollbars.get(id) ?? { vertical: false, horizontal: false };
@@ -4164,13 +4165,21 @@ function changedAny(
   return { moved: false, metrics };
 }
 
+/** Whether a scroll container's own padding comes after this box. It does not
+ *  after one placed at offsets of its own, as in CSS: a note laid over a whole
+ *  padded pane fills it and makes nothing to scroll to. */
+export function inFlow(item: Pick<LaidOutNode, "layout">): boolean {
+  return item.layout.position !== "absolute" && item.layout.position !== "fixed";
+}
+
 /** Whether a node differs in what a scroll extent reads: its box, or its
- *  overflow and end padding (the threaded layout's `scrollMetricDiffers`). */
+ *  overflow, position and end padding (the threaded layout's `scrollMetricDiffers`). */
 function scrollMetricsDiffer(old: LaidOutNode, node: LaidOutNode): boolean {
   return (
     movedBox(old, node) ||
     old.layout.overflowX !== node.layout.overflowX ||
     old.layout.overflowY !== node.layout.overflowY ||
+    old.layout.position !== node.layout.position ||
     old.layout.paddingRight !== node.layout.paddingRight ||
     old.layout.paddingBottom !== node.layout.paddingBottom ||
     !plainEqual(old.layout.padding, node.layout.padding)

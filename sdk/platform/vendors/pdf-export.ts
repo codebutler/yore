@@ -1,4 +1,3 @@
-import { propertyAt } from "../../std/record.ts";
 // PDF generation for the document-window Export feature. Thin wrappers
 // over the vendored jsPDF (document model) + html2canvas (DOM → raster
 // snapshot). This module statically imports the ~1 MB vendored bundle, so
@@ -6,20 +5,24 @@ import { propertyAt } from "../../std/record.ts";
 // exporter.build() — i.e. the first time the user actually exports a PDF.
 // Nothing here runs on the boot path.
 //
-// Five entry points, one per content shape:
+// Three entry points, one per content shape:
 //   pdfFromText        plain text → crisp, selectable monospace pages (Text)
 //   pdfFromImageSources one image → one fitted page (Paint)
-//   pdfFromElementPages each element → its own fitted page (Slide cards)
-//   pdfFromTallElement  one tall element, sliced across letter pages (Sheet)
-//   pdfFromHost         pdfFromTallElement behind an OPAQUE host handle, for
-//                       DOM-free callers (Page's no-DOM lifecycle)
 //   pdfFromSheet        sheet values → a detached printable table → pages
 //
 // All produce a Blob (application/pdf). pdfFromText and pdfFromImageSources
-// return the Blob synchronously; the html2canvas-backed helpers
-// (pdfFromElementPages, pdfFromTallElement, pdfFromHost) return Promise<Blob>.
+// return the Blob synchronously; pdfFromSheet, which rasterizes through
+// html2canvas, returns a Promise<Blob>.
 
 import { jsPDF, html2canvas } from "../../../vendor/pdf/pdf.mjs";
+import {
+  printableCells,
+  sheetCellAlign,
+  sheetCellText,
+  sheetColumnName,
+  SHEET_PRINT,
+  type PrintableSheet,
+} from "../printable-sheet.ts";
 
 // The vendored bundle ships with `// @ts-nocheck`, so its exports carry no
 // usable type info — describe the slice of the jsPDF/html2canvas surface
@@ -77,7 +80,6 @@ interface ImageSourceSpec {
   width: number;
   height: number;
 }
-type RasterOpts = { background?: string; scale?: number };
 
 // ── Pre-rendered images (Paint) ──────────────────────────────────────
 // sources: [{ img: HTMLCanvasElement | dataURL string, width, height }].
@@ -88,27 +90,11 @@ export function pdfFromImageSources(sources: ImageSourceSpec[]) {
   return finalize(doc).output("blob");
 }
 
-// ── One element per page (Slide cards) ───────────────────────────────
-// Each element is rasterized to its own fitted page. Elements should
-// already be laid out (connected to the document) so html2canvas can read
-// their geometry + styling; callers that need scoped CSS render them
-// inside their own window off-screen.
-export async function pdfFromElementPages(els: HTMLElement[], opts: RasterOpts = {}) {
-  let doc: PdfDoc | null = null;
-  for (const el of els) {
-    const canvas = await rasterize(el, opts);
-    // JPEG keeps rasterized captures small; the white html2canvas
-    // background means no transparency is lost.
-    doc = addImagePage(doc, canvas, canvas.width, canvas.height, "JPEG");
-  }
-  return finalize(doc).output("blob");
-}
-
-// ── One tall element, paginated (Sheet; Page via pdfFromHost) ────────
+// ── One tall element, paginated (Sheet) ──────────────────────────────
 // Rasterizes the whole element to one tall canvas, then slices it into
 // page-height strips so long documents flow across multiple pages.
-export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {}) {
-  const canvas = await rasterize(el, opts);
+async function pdfFromTallElement(el: HTMLElement) {
+  const canvas = await rasterize(el);
   const doc = new JsPdf({ unit: "pt", format: "letter", orientation: "portrait" });
   const availW = PAGE.w - MARGIN * 2;
   const availH = PAGE.h - MARGIN * 2;
@@ -137,75 +123,7 @@ export async function pdfFromTallElement(el: HTMLElement, opts: RasterOpts = {})
   return doc.output("blob");
 }
 
-// ── One tall element, via a platform node handle (Page) ──────────────
-// The narrow door for DOM-free program code (#627 Phase 5 — design doc
-// Decision 7, "Page's PDF export"): a caller compiled without the `dom` lib
-// cannot name `HTMLElement`, so it hands over the `HTMLElement` its rich-text surface
-// exposes (`RichTextSurface.contentHost()`) and the one `.raw` read lives
-// HERE, inside this fenced DOM-typed module (itself on #876's tail).
-//
-// It took `unknown` when stage 0 opened the door and Page still had a DOM
-// driver to hand an element from. `HTMLElement` is the same opacity for the CALLER —
-// it can hold and pass the handle, never inspect it — without being a hole
-// any value at all can be poured into. Same contract as pdfFromTallElement in
-// every other respect.
-export function pdfFromHost(host: HTMLElement, opts: RasterOpts = {}) {
-  return pdfFromTallElement(host, opts);
-}
-
-interface PrintableSheetCell {
-  readonly v?: string | number | boolean | null;
-  readonly bold?: boolean;
-  readonly italic?: boolean;
-  readonly align?: "left" | "center" | "right";
-  readonly fmt?: "number" | "currency" | "percent";
-}
-
-interface PrintableSheet {
-  readonly cells: Readonly<Record<string, PrintableSheetCell>>;
-}
-
-function sheetColumnName(column: number): string {
-  let result = "";
-  for (let value = column; value > 0; value = Math.floor((value - 1) / 26)) {
-    result = String.fromCharCode(65 + ((value - 1) % 26)) + result;
-  }
-  return result;
-}
-
-function sheetCellText(cell: PrintableSheetCell | undefined): string {
-  if (!cell || cell.v == null) return "";
-  if (typeof cell.v === "boolean") return cell.v ? "TRUE" : "FALSE";
-  if (typeof cell.v !== "number" || !Number.isFinite(cell.v)) return String(cell.v);
-  if (cell.fmt === "currency") {
-    return (
-      "$" + cell.v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    );
-  }
-  if (cell.fmt === "percent") {
-    return (cell.v * 100).toLocaleString(undefined, { maximumFractionDigits: 2 }) + "%";
-  }
-  if (cell.fmt === "number") {
-    return cell.v.toLocaleString(undefined, { maximumFractionDigits: 10 });
-  }
-  return String(cell.v);
-}
-
-function printableSheetBounds(sheet: PrintableSheet): { maxColumn: number; maxRow: number } {
-  let maxColumn = 0;
-  let maxRow = 0;
-  for (const address of Object.keys(sheet.cells)) {
-    const match = /^([A-Z]+)(\d+)$/i.exec(address);
-    if (!match) continue;
-    const [, letters = "", digits = ""] = match;
-    let column = 0;
-    for (const character of letters.toUpperCase())
-      column = column * 26 + character.charCodeAt(0) - 64;
-    maxColumn = Math.max(maxColumn, column);
-    maxRow = Math.max(maxRow, Number(digits));
-  }
-  return { maxColumn, maxRow };
-}
+const CELL_PADDING = `${String(SHEET_PRINT.padY)}px ${String(SHEET_PRINT.padX)}px`;
 
 function styleSheetExportCell(element: HTMLElement, styles: Record<string, string>): void {
   for (const [property, value] of Object.entries(styles))
@@ -216,10 +134,10 @@ function sheetHeaderCell(text: string): HTMLTableCellElement {
   const cell = document.createElement("th");
   cell.textContent = text;
   styleSheetExportCell(cell, {
-    border: "1px solid #999",
-    padding: "3px 8px",
-    background: "#eee",
-    color: "#111",
+    border: `1px solid ${SHEET_PRINT.headerRule}`,
+    padding: CELL_PADDING,
+    background: SHEET_PRINT.headerFill,
+    color: SHEET_PRINT.ink,
     "font-weight": "bold",
     "text-align": "center",
   });
@@ -227,53 +145,48 @@ function sheetHeaderCell(text: string): HTMLTableCellElement {
 }
 
 /** Render a value-only sheet document to the same printable table used by Sheet. */
-export function pdfFromSheet(sheet: PrintableSheet, opts: RasterOpts = {}) {
-  const normalizedSheet: PrintableSheet = {
-    cells: Object.fromEntries(
-      Object.entries(sheet.cells).map(([address, cell]) => [address.toUpperCase(), cell]),
-    ),
-  };
-  const bounds = printableSheetBounds(normalizedSheet);
+export function pdfFromSheet(sheet: PrintableSheet) {
+  const cells = printableCells(sheet);
   const table = document.createElement("table");
   styleSheetExportCell(table, {
     "border-collapse": "collapse",
     "font-family": "Arial,Helvetica,sans-serif",
-    "font-size": "12px",
-    color: "#111",
+    "font-size": `${String(SHEET_PRINT.size)}px`,
+    color: SHEET_PRINT.ink,
     background: "#fff",
   });
-  if (bounds.maxColumn === 0 || bounds.maxRow === 0) {
+  if (!cells.columns || !cells.rows) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.textContent = "(empty sheet)";
+    cell.textContent = SHEET_PRINT.empty.text;
     styleSheetExportCell(cell, {
-      border: "1px solid #ccc",
-      padding: "6px 10px",
-      color: "#777",
+      border: `1px solid ${SHEET_PRINT.rule}`,
+      padding: `${String(SHEET_PRINT.empty.padY)}px ${String(SHEET_PRINT.empty.padX)}px`,
+      color: SHEET_PRINT.empty.ink,
     });
     row.append(cell);
     table.append(row);
-    return pdfFromTallElement(table, opts);
+    return pdfFromTallElement(table);
   }
   const header = document.createElement("tr");
   header.append(sheetHeaderCell(""));
-  for (let column = 1; column <= bounds.maxColumn; column++) {
+  for (let column = 1; column <= cells.columns; column++) {
     header.append(sheetHeaderCell(sheetColumnName(column)));
   }
   table.append(header);
-  for (let rowNumber = 1; rowNumber <= bounds.maxRow; rowNumber++) {
+  for (let rowNumber = 1; rowNumber <= cells.rows; rowNumber++) {
     const row = document.createElement("tr");
     row.append(sheetHeaderCell(String(rowNumber)));
-    for (let column = 1; column <= bounds.maxColumn; column++) {
-      const cell = propertyAt(normalizedSheet.cells, sheetColumnName(column) + String(rowNumber));
+    for (let column = 1; column <= cells.columns; column++) {
+      const cell = cells.cell(column, rowNumber);
       const element = document.createElement("td");
       const styles: Record<string, string> = {
-        border: "1px solid #ccc",
-        padding: "3px 8px",
+        border: `1px solid ${SHEET_PRINT.rule}`,
+        padding: CELL_PADDING,
         "white-space": "nowrap",
       };
       if (cell) {
-        styles["text-align"] = cell.align || (typeof cell.v === "number" ? "right" : "left");
+        styles["text-align"] = sheetCellAlign(cell);
         if (cell.bold) styles["font-weight"] = "bold";
         if (cell.italic) styles["font-style"] = "italic";
         element.textContent = sheetCellText(cell);
@@ -283,7 +196,7 @@ export function pdfFromSheet(sheet: PrintableSheet, opts: RasterOpts = {}) {
     }
     table.append(row);
   }
-  return pdfFromTallElement(table, opts);
+  return pdfFromTallElement(table);
 }
 
 // ── internals ─────────────────────────────────────────────────────────
@@ -317,7 +230,7 @@ function addImagePage(
   imgH: number,
   fmt = "PNG",
 ): PdfDoc {
-  if (img instanceof HTMLCanvasElement) {
+  if (typeof img !== "string") {
     imgW = img.width;
     imgH = img.height;
   }
@@ -357,7 +270,7 @@ function finalize(doc: PdfDoc | null) {
 // attached off-screen so html2canvas can measure them; elements already
 // in the document (e.g. rendered inside their app window for scoped CSS)
 // are captured in place.
-async function rasterize(el: HTMLElement, opts: { background?: string; scale?: number } = {}) {
+async function rasterize(el: HTMLElement) {
   let holder: HTMLDivElement | null = null;
   if (!el.isConnected) {
     holder = document.createElement("div");
@@ -368,8 +281,8 @@ async function rasterize(el: HTMLElement, opts: { background?: string; scale?: n
   try {
     await awaitImages(el);
     return await toCanvas(el, {
-      backgroundColor: opts.background ?? "#ffffff",
-      scale: opts.scale ?? RASTER_SCALE,
+      backgroundColor: "#ffffff",
+      scale: RASTER_SCALE,
       useCORS: true,
       logging: false,
     });

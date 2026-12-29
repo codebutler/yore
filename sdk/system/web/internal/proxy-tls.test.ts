@@ -20,8 +20,8 @@ import {
   resetProxyRegistryForTests,
 } from "../../vnet/internal/proxy/index.ts";
 import { IDENTITY_YORE, splitPubkeyDnsLabels, toIpv6 } from "../../vnet/internal/yore6-addr.ts";
-import { attachAll, detachAll, type TcpConn } from "../../vnet/internal/services.ts";
-import { ownSide } from "../../vnet/internal/own-side.ts";
+import type { TcpConn } from "../../vnet/internal/services.ts";
+import type { Opener } from "../../vnet/internal/reach.ts";
 
 const ALICE_KEY = "a1b2c3d4e5f6789012345678abcdef01fedcba9876543210abcdef0123456789";
 const ALICE_V6 = toIpv6(IDENTITY_YORE, ALICE_KEY);
@@ -32,9 +32,8 @@ const memStorage = new Map<string, string>();
 let releaseStorage = () => {};
 
 const GUEST = "fdcb:0:0:2::100";
-const NEIGHBOR = toIpv6(IDENTITY_YORE, "ffeeddccbbaa9988".repeat(4));
 /** Who the next connections come from. */
-let sender = GUEST;
+let opener: Opener = "guest";
 
 function nodeSocketToTcpConn(sock: net.Socket, localAddress: string, localPort: number): TcpConn {
   const readable = new ReadableStream<Uint8Array>({
@@ -85,25 +84,14 @@ function nodeSocketToTcpConn(sock: net.Socket, localAddress: string, localPort: 
     readable,
     writable,
     local: { address: localAddress, port: localPort },
-    remote: { address: sender, port: 51443 },
+    remote: { address: GUEST, port: 51443 },
   };
 }
 
-const unused = () => Promise.reject(new Error("no listener in this test"));
-
 let fetched: { method: string; pubkey: string; path: string; body?: Record<string, string> }[] = [];
 
-beforeEach(async () => {
-  sender = GUEST;
-  // No service listens here; the senders are told apart as on a running LAN.
-  await attachAll(
-    { tcp: { listen: unused }, udp: { open: unused } },
-    ownSide({
-      pubkey: () => ALICE_KEY,
-      gatewayCidr: "10.0.2.1/24",
-      gatewayCidr6: "fdcb:0:0:2::1/64",
-    }),
-  );
+beforeEach(() => {
+  opener = "guest";
   memStorage.clear();
   releaseStorage = bindTestStorage(memStorage);
   resetLocalCaForTests();
@@ -148,7 +136,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  detachAll();
   setNetWebForTests(null);
   setDocumentRendererForTests(null);
   setSelfKeyForTests(null);
@@ -167,7 +154,7 @@ async function withProxyServer(
     `expected binding ${String(bindingPort)}`,
   );
   const server = net.createServer((sock) => {
-    dispatchProxyConnection(nodeSocketToTcpConn(sock, localAddr, bindingPort), binding);
+    dispatchProxyConnection(nodeSocketToTcpConn(sock, localAddr, bindingPort), binding, opener);
   });
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", () => {
@@ -289,7 +276,7 @@ describe("yore6 HTTPS (:443) + HTTP (:80) end-to-end proxy interop", () => {
         port: httpsPort,
         ca: localCaPem,
         servername: ALICE_HOST,
-        rawRequest: `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nContent-Length: ${String(postBody.length)}\r\n\r\n${postBody}`,
+        rawRequest: `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nOrigin: https://${ALICE_HOST}\r\nContent-Length: ${String(postBody.length)}\r\n\r\n${postBody}`,
       });
       expect(postRes.authorized).toBe(true);
       expect(postRes.response).toContain("HTTP/1.1 200 OK");
@@ -306,7 +293,7 @@ describe("yore6 HTTPS (:443) + HTTP (:80) end-to-end proxy interop", () => {
   test("over TLS too, a neighbor gets the published site and nothing else", async () => {
     const ca = await getLocalCaPem();
     setSelfKeyForTests(ALICE_KEY);
-    sender = NEIGHBOR;
+    opener = "neighbor";
     await withProxyServer(443, ALICE_V6, async (port) => {
       const request = async (servername: string, rawRequest: string) =>
         (await httpsOverTls({ port, ca, servername, rawRequest })).response;
@@ -325,7 +312,7 @@ describe("yore6 HTTPS (:443) + HTTP (:80) end-to-end proxy interop", () => {
       expect(
         await request(
           ALICE_HOST,
-          `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
+          `POST /submit HTTP/1.1\r\nHost: ${ALICE_HOST}\r\nOrigin: https://${ALICE_HOST}\r\nContent-Length: 3\r\n\r\na=b`,
         ),
       ).toStartWith("HTTP/1.1 403");
     });

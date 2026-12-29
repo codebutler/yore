@@ -1,3 +1,4 @@
+import { latinKey } from "./latin-keys.ts";
 import type { NativeInputObservation } from "./native-desktop-value-adapter.ts";
 
 /**
@@ -7,7 +8,9 @@ import type { NativeInputObservation } from "./native-desktop-value-adapter.ts";
  * SDL_keycode.h used by scripts/native/build-macos-sdl3.mjs. `key` is the
  * value SDL reported under its configured SDL_HINT_KEYCODE_OPTIONS policy; it
  * is not evidence of a layout character until that host policy is selected
- * and verified. This mapper never derives text from a scancode or modifier.
+ * and verified. This mapper never derives text from a scancode or modifier;
+ * only a shortcut's letter in a layout that has no Latin ones is named by its
+ * place (latin-keys.ts).
  *
  * The finite legacy keyCode mapping below is Yore compatibility policy for
  * toolkit shortcuts, not a claim of universal browser or keyboard-layout
@@ -416,8 +419,13 @@ export function mapSdlShortcutKey(
   if (physical.location !== observation.location) return unsupported("location-mismatch");
   if (observation.phase === 2 && observation.repeat) return unsupported("repeat-on-keyup");
 
-  const key = reportedKey(observation.keycode);
-  if (key === null) return unsupported("layout-key");
+  const typed = reportedKey(observation.keycode);
+  if (typed === null) return unsupported("layout-key");
+  const modifiers = nativeShortcutModifiers(observation.modifiers);
+  const key =
+    modifiers.ctrl || modifiers.alt || modifiers.meta
+      ? latinKey(typed, observation.scancode, physical.code)
+      : typed;
 
   const value: NativeShortcutKey = Object.freeze({
     kind: observation.phase === 1 ? "down" : "up",
@@ -426,7 +434,54 @@ export function mapSdlShortcutKey(
     keyCode: legacyKeyCode(key, physical.code, physical.location),
     location: physical.location,
     repeat: observation.repeat,
-    modifiers: nativeShortcutModifiers(observation.modifiers),
+    modifiers,
   });
   return Object.freeze({ status: "mapped", value });
+}
+
+interface KeyTables {
+  readonly codes: ReadonlyMap<
+    string,
+    { readonly scancode: number; readonly location: KeyLocation }
+  >;
+  readonly names: ReadonlyMap<string, number>;
+}
+let tables: KeyTables | null = null;
+/** Every key this vocabulary has, by what a browser calls it. */
+function readTables(): KeyTables {
+  const codes = new Map<string, { scancode: number; location: KeyLocation }>();
+  const names = new Map<string, number>();
+  for (const keycode of [8, 9, 13, 27, 127]) names.set(reportedKey(keycode) ?? "", keycode);
+  for (let scancode = 0; scancode <= 231; scancode++) {
+    const physical = physicalKey(scancode);
+    if (!physical) continue;
+    codes.set(physical.code, { scancode, location: physical.location });
+    const name = namedKey(scancodeKeycode(scancode));
+    // A keypad's characters are typed by the other keys too.
+    if (name && name.length > 1 && !names.has(name)) names.set(name, scancodeKeycode(scancode));
+  }
+  return { codes, names };
+}
+
+/** A key as a browser names it, in SDL's numbers: what `mapSdlShortcutKey`
+ *  reads back as the same key. Null for a place no key here has. */
+export function sdlKeyOf(
+  code: string,
+  key: string,
+): Readonly<{ scancode: number; keycode: number; location: KeyLocation }> | null {
+  tables ??= readTables();
+  const physical = tables.codes.get(code);
+  if (!physical) return null;
+  const typed = Array.from(key).length === 1 ? key.codePointAt(0) : tables.names.get(key);
+  // A keypad's keys are themselves, whatever they type.
+  const keycode =
+    physical.location === 3 || typed === undefined ? scancodeKeycode(physical.scancode) : typed;
+  return Object.freeze({ ...physical, keycode });
+}
+
+/** The USB usage number of a physical key ("KeyA"), which is what SDL numbers
+ *  keys by; null for one it does not know. */
+export function usageOfCode(code: string): number | null {
+  tables ??= readTables();
+  return tables.codes.get(code)?.scancode ?? null;
 }

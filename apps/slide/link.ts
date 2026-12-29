@@ -35,20 +35,20 @@ export async function executeLink(win: SlideWin, link: SlideLink | null | undefi
       go: (i: number) => {
         entry.goto(i);
       },
+      parent: () => win,
       count: stack.cards.length,
       current: () => entry.stack?.current ?? 0,
     });
     return;
   }
   if (link.kind === "url" && link.url) {
-    const { dispatchUrl } = await import("../../sdk/system/urls.ts");
-    await dispatchUrl(link.url);
+    const { openLinkUrl } = await import("../../sdk/system/urls.ts");
+    await openLinkUrl(link.url);
     return;
   }
   if (link.kind === "file" && link.path) {
-    const { stat } = await import("../../sdk/system/files.ts");
-    const { openEntry } = await import("../../sdk/system/files/opener.ts");
-    const entry = await stat(link.path);
-    if (entry) await openEntry(entry);
+    // Shown in Filer, not opened: a stack may be anybody's, and the file a program.
+    const { dispatchUrl, fileUrlForPath } = await import("../../sdk/system/urls.ts");
+    await dispatchUrl(fileUrlForPath(link.path.trim()));
   }
 }

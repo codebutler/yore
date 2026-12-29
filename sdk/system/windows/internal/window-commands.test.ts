@@ -259,6 +259,30 @@ test("tile left snaps the window", async () => {
   }
 });
 
+test("a window whose content has one size is never maximized or tiled", async () => {
+  const host = fixture();
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    const able = () => [
+      win.canMaximize(),
+      win.command("window.maximize")?.isEnabled(),
+      win.command("window.tile")?.isEnabled(),
+      win.command("window.tile")?.getChildren()[0]?.isEnabled(),
+    ];
+    const limits = (minWidth: number, minHeight: number, maxWidth: number, maxHeight: number) =>
+      win.appearance({ contentSizeLimits: { minWidth, minHeight, maxWidth, maxHeight } });
+    // Limits arrive after the window, and may change.
+    limits(200, 100, 0, 0);
+    expect(able()).toEqual([true, true, true, true]);
+    limits(200, 300, 200, 300);
+    expect(able()).toEqual([false, false, false, false]);
+    limits(200, 300, 200, 0);
+    expect(able()).toEqual([true, true, true, true]);
+  } finally {
+    host.dispose();
+  }
+});
+
 test("Maximize reads Restore while maximized", async () => {
   const host = fixture();
   try {

@@ -1,6 +1,7 @@
 import { bindCompressionHost } from "./compression.ts";
 import { streamCompressionHost } from "./stream-compression.ts";
 
+import type { DesktopCapturePart } from "./desktop-capture.ts";
 import type { CanvasPixels } from "./renderer/canvas-values-contract.ts";
 import { encodeTiles } from "./desktop-tiles.ts";
 import { deflateTiles } from "./desktop-tile-compression.ts";
@@ -16,6 +17,7 @@ const scope = self as unknown as {
           pixels?: CanvasPixels;
           bitmap?: ImageBitmap;
           compress: boolean;
+          parts?: readonly DesktopCapturePart[] | null;
           mode?: "png";
         }>,
       ) => void)
@@ -55,7 +57,7 @@ async function receive(event: Parameters<NonNullable<typeof scope.onmessage>>[0]
       };
     }
     if (!pixels) throw new Error("Missing desktop pixels");
-    const patch = previous ? encodeTiles(previous, pixels) : null;
+    const patch = previous ? encodeTiles(previous, pixels, event.data.parts) : null;
     previous = pixels;
     if (patch) {
       const compressed = compress ? await deflateTiles(patch) : null;

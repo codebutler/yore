@@ -186,7 +186,7 @@ function makeHosts(opts: DemoSourceOptions): DemoHost[] {
       id: "lc",
       name: "Basement LC",
       signIn: ["guest"],
-      unreachable: "It did not answer. It may be turned off.",
+      unreachable: "It does not answer. It may be turned off.",
       volumes: [],
     }),
     host({

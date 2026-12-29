@@ -16,6 +16,20 @@ export function freshSampleCount(
   return Math.min(count, windowLength);
 }
 
+/** The analyser window that `null` stands in for. */
+const SILENT_WINDOW = 2048;
+
+/** The samples `dtSeconds` brought of an analyser's mono 8-bit window (`null` is
+ *  silence), in a copy: the analyser may use its buffer again. */
+export function freshSamples(
+  wave: Uint8Array | null,
+  dtSeconds: number,
+  sampleRate: number,
+): Uint8Array<ArrayBuffer> {
+  const count = freshSampleCount(dtSeconds, sampleRate, wave?.length ?? SILENT_WINDOW);
+  return wave ? wave.slice(wave.length - count) : new Uint8Array(count).fill(128);
+}
+
 /** A surface size in device pixels: `css` times `scale`, rounded, at least 1. */
 export function clampBacking(
   css: { readonly width: number; readonly height: number },

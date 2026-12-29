@@ -8,7 +8,8 @@
 // - sandboxed remote URLs are refused because a top-level page cannot have
 //   an iframe's origin and navigation restrictions;
 // - the embedder reaches into a document (links and forms reported, messages
-//   both ways) where the DOM can: unsandboxed, or `sameOrigin`.
+//   both ways) where the DOM's is heard: every document but one that runs no
+//   scripts and has an origin of its own.
 // The bridge runs through the engine's evaluate, which a page's CSP does not
 // block, so it works in a page whose own scripts cannot run.
 import type { WebViewMessage, WebViewSandbox } from "../../platform/renderer/types.ts";
@@ -22,7 +23,7 @@ export function contentPolicy(sandbox: WebViewSandbox | undefined): string | nul
   return directives.length ? directives.join("; ") : null;
 }
 
-const DOCTYPE = /^\s*<!doctype[^>]*>/i;
+const DOCTYPE = /^[\t\n\f\r ]*<!doctype[^>]*>/i;
 
 /** The document with its sandbox's policy as the first thing it parses (after
  *  a doctype, so the page keeps its rendering mode). */
@@ -39,10 +40,11 @@ export function documentUrl(html: string, sandbox: WebViewSandbox | undefined): 
   return `data:text/html;charset=utf-8,${encodeURIComponent(withContentPolicy(html, sandbox))}`;
 }
 
-/** Whether the embedder reaches into the page (as the DOM does into a
- *  same-origin iframe). */
+/** Whether the embedder hears of a document's links, forms and messages, and
+ *  posts to it. In the DOM a document that runs scripts reports them itself,
+ *  and one with the desktop's origin is listened to. */
 export function bridged(sandbox: WebViewSandbox | undefined): boolean {
-  return !sandbox || sandbox.sameOrigin === true;
+  return !sandbox || sandbox.scripts === true || sandbox.sameOrigin === true;
 }
 
 /** Whether a submitted form is reported (the DOM's iframe submits only when
@@ -71,31 +73,76 @@ export function sourcePlan(
 }
 
 /** Installs the page side of the bridge; `forms` reports submissions. Each
- *  load is a new document, so it is installed after every load. */
+ *  load is a new document, so it is installed after every load.
+ *
+ *  A link is followed as in the browser's frame (`reportNavigation` in
+ *  web-view-navigation.ts, which the test holds this to; why the page is asked
+ *  through its classes is said there). It is refused and told of before the page
+ *  can keep it from the app. Only one that leads to a place in the page is the
+ *  page's own to answer first, and is scrolled to when the page did not. Under a
+ *  `<base>` no link leads there by itself, so each is refused, and one to a place
+ *  is scrolled to whatever the page did. */
 export function bridgeScript(forms: boolean, report = true): string {
   return `(() => {
-  if (window.__yoreBridge) return "";
+  if (Object.hasOwn(window, "__yoreBridge")) return "";
   const queue = (window.__yoreBridge = []);
   window.__yoreHostSends = 0;
-  document.addEventListener("click", (event) => {
-    const a = event.target && event.target.closest ? event.target.closest("a[href]") : null;
-    if (!a) return;
-    event.preventDefault();
-    const href = a.getAttribute("href");
+  const { Document, Element, HTMLFormElement, Node } = window;
+  const said = (on, name) => Element.prototype.getAttribute.call(on, name);
+  const links = "a[href], area[href], svg a, math[*|href], math [*|href]";
+  const linksOn = (event) =>
+    event.composedPath().filter((on) => on instanceof Element && Element.prototype.matches.call(on, links));
+  const hrefOf = (link) => said(link, "href") ?? said(link, "xlink:href");
+  const leadsWithin = (link) => {
+    const href = hrefOf(link);
+    if (!href?.startsWith("#")) return false;
+    try {
+      const to = new URL(href, Reflect.get(Node.prototype, "baseURI", document)).href;
+      return to.split("#")[0] === Reflect.get(Document.prototype, "URL", document).split("#")[0];
+    } catch {
+      return false;
+    }
+  };
+  const goWithin = (fragment) => {
+    let name = fragment;
+    try { name = decodeURIComponent(fragment); } catch {}
+    const { getElementById, getElementsByName } = Document.prototype;
+    const place = getElementById.call(document, name) ?? getElementsByName.call(document, name)[0];
+    if (place) window.scrollBy(0, Element.prototype.getBoundingClientRect.call(place).top);
+    else if (!name || name === "top") window.scrollTo(0, 0);
+  };
+  let refused = null;
+  window.addEventListener("click", (event) => {
+    const on = linksOn(event);
+    if (!on.length) return;
+    if (!on.every(leadsWithin)) {
+      event.preventDefault();
+      refused = event;
+    }
+    const href = hrefOf(on[0]);
     if (href && ${String(report)}) queue.push({ type: "link", href });
   }, true);
+  window.addEventListener("click", (event) => {
+    const link = linksOn(event)[0];
+    if (!link) return;
+    const isAnswered = event.defaultPrevented && event !== refused;
+    event.preventDefault();
+    const href = hrefOf(link);
+    if (!href?.startsWith("#") || isAnswered) return;
+    try { goWithin(href.slice(1)); } catch {}
+  });
   ${
     forms
-      ? `document.addEventListener("submit", (event) => {
-    const form = event.target && event.target.closest ? event.target.closest("form") : null;
-    if (!form) return;
+      ? `window.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     const submitter = event.submitter || null;
     const fields = {};
     for (const [key, value] of new FormData(form, submitter)) fields[key] = typeof value === "string" ? value : "";
-    const verb = ((submitter && submitter.getAttribute("formmethod")) || form.getAttribute("method") || "GET").toUpperCase();
-    const action = (submitter && submitter.getAttribute("formaction")) || form.getAttribute("action") || "";
-    if (${String(report)}) queue.push({ type: "form", verb: verb === "POST" ? "POST" : "GET", fields, action });
+    const asked = (name) => (submitter && said(submitter, "form" + name)) || said(form, name) || "";
+    const verb = asked("method").toUpperCase() === "POST" ? "POST" : "GET";
+    if (${String(report)}) queue.push({ type: "form", verb, fields, action: asked("action") });
   }, true);`
       : ""
   }

@@ -12,8 +12,21 @@
 
 import { expect, test } from "bun:test";
 import { PROTOCOL_VERSION, type DataMeta } from "./protocol.ts";
-import { wireP2pRecv, hostLive, clientLive, resetP2pWireForTests } from "./p2p-wire.ts";
+import {
+  wireP2pRecv,
+  hangUpUnproven,
+  hostLive,
+  clientLive,
+  resetP2pWireForTests,
+} from "./p2p-wire.ts";
 import type { ShellActions } from "./lobby.ts";
+
+const proven = new Map([
+  ["peer-1", "key-1"],
+  ["alice", "alice-key"],
+  ["bob", "bob-key"],
+]);
+const isProven = (peerId: string, pubkey: string) => proven.get(peerId) === pubkey;
 
 /** What Trystero does to a NON-binary payload: JSON there and back. */
 const overJsonWire = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
@@ -70,16 +83,24 @@ test("demux delivers top-level bytes to the session keyed by meta.sid", () => {
   resetP2pWireForTests();
   const data = fakeDataAction();
   const noop = () => {};
-  wireP2pRecv({
-    recvOffer: noop,
-    recvDecide: noop,
-    recvData: data.recv,
-    recvResize: noop,
-    recvHangup: noop,
-  } as unknown as ShellActions);
+  wireP2pRecv(
+    {
+      recvOffer: noop,
+      recvDecide: noop,
+      recvData: data.recv,
+      recvResize: noop,
+      recvHangup: noop,
+    } as unknown as ShellActions,
+    isProven,
+  );
 
   const got: Uint8Array[] = [];
-  clientLive.set("p2p-1", { peerId: "peer-1", push: (b) => got.push(b), hangup: () => {} });
+  clientLive.set("p2p-1", {
+    peerId: "peer-1",
+    pubkey: "key-1",
+    push: (b) => got.push(b),
+    hangup: () => {},
+  });
 
   data.send(new TextEncoder().encode("$ "), { v: PROTOCOL_VERSION, sid: "p2p-1" });
 
@@ -92,16 +113,24 @@ test("demux drops a frame whose bytes were nested in JSON (the old shape)", () =
   resetP2pWireForTests();
   const data = fakeDataAction();
   const noop = () => {};
-  wireP2pRecv({
-    recvOffer: noop,
-    recvDecide: noop,
-    recvData: data.recv,
-    recvResize: noop,
-    recvHangup: noop,
-  } as unknown as ShellActions);
+  wireP2pRecv(
+    {
+      recvOffer: noop,
+      recvDecide: noop,
+      recvData: data.recv,
+      recvResize: noop,
+      recvHangup: noop,
+    } as unknown as ShellActions,
+    isProven,
+  );
 
   const got: Uint8Array[] = [];
-  clientLive.set("p2p-1", { peerId: "peer-1", push: (b) => got.push(b), hangup: () => {} });
+  clientLive.set("p2p-1", {
+    peerId: "peer-1",
+    pubkey: "key-1",
+    push: (b) => got.push(b),
+    hangup: () => {},
+  });
 
   // What the old sender did: bytes inside the JSON payload. They arrive as a
   // plain object, and the guard rejects them — now loudly, via dbg().
@@ -116,32 +145,42 @@ test("session frames are accepted only from the peer bound on each side", () => 
   let data: Parameters<ShellActions["recvData"]>[0] = () => {};
   let resize: Parameters<ShellActions["recvResize"]>[0] = () => {};
   let hangup: Parameters<ShellActions["recvHangup"]>[0] = () => {};
-  wireP2pRecv({
-    recvOffer: () => {},
-    recvDecide: () => {},
-    recvData: (handler: typeof data) => {
-      data = handler;
-    },
-    recvResize: (handler: typeof resize) => {
-      resize = handler;
-    },
-    recvHangup: (handler: typeof hangup) => {
-      hangup = handler;
-    },
-  } as unknown as ShellActions);
+  wireP2pRecv(
+    {
+      recvOffer: () => {},
+      recvDecide: () => {},
+      recvData: (handler: typeof data) => {
+        data = handler;
+      },
+      recvResize: (handler: typeof resize) => {
+        resize = handler;
+      },
+      recvHangup: (handler: typeof hangup) => {
+        hangup = handler;
+      },
+    } as unknown as ShellActions,
+    isProven,
+  );
 
   const host = { data: 0, resize: 0, hangup: 0 };
   const client = { data: 0, hangup: 0 };
+  let said: string | undefined;
   hostLive.set("session", {
     peerId: "alice",
+    pubkey: "alice-key",
     push: () => host.data++,
     resize: () => host.resize++,
     hangup: () => host.hangup++,
+    end: () => {},
   });
   clientLive.set("session", {
     peerId: "bob",
+    pubkey: "bob-key",
     push: () => client.data++,
-    hangup: () => client.hangup++,
+    hangup: (why) => {
+      client.hangup++;
+      said = why;
+    },
   });
   const bytes = new Uint8Array([65]);
   const meta = { v: PROTOCOL_VERSION, sid: "session" };
@@ -160,5 +199,33 @@ test("session frames are accepted only from the peer bound on each side", () => 
   data(bytes, "bob", meta);
   hangup(meta, "bob");
   expect(client).toEqual({ data: 1, hangup: 1 });
+  expect(said).toBe("The connection to that computer has ended.");
+
+  // The same peer ids, of which nobody is proven any more to be that computer.
+  proven.set("alice", "other-key");
+  proven.delete("bob");
+  data(bytes, "alice", meta);
+  resize({ ...meta, cols: 80, rows: 24 }, "alice");
+  hangup(meta, "alice");
+  data(bytes, "bob", meta);
+  expect(host).toEqual({ data: 1, resize: 1, hangup: 1 });
+  expect(client).toEqual({ data: 1, hangup: 1 });
+  hangUpUnproven("bob");
+  expect(host.hangup).toBe(1);
+  expect(client.hangup).toBe(2);
+  // Alice's connection has proven another key: what the first one opened ends,
+  // and nothing else.
+  let second = 0;
+  hostLive.set("second", {
+    peerId: "alice",
+    pubkey: "other-key",
+    push() {},
+    resize() {},
+    hangup: () => second++,
+    end() {},
+  });
+  hangUpUnproven("alice");
+  expect(host.hangup).toBe(2);
+  expect(second).toBe(0);
   resetP2pWireForTests();
 });

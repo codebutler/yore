@@ -1,5 +1,6 @@
 import { installExecutorWorkerHost } from "../../sdk/lib/emulator/executor-worker-host.ts";
 import { workerFramePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
+import { emptyApplication } from "./empty-application.ts";
 import { SyncVfsClient, I_TURN } from "../../sdk/system/kernel/futex.ts";
 import { createVfsFs, wasiErrno } from "../../sdk/lib/emscripten-vfs-fs.ts";
 import {
@@ -34,6 +35,8 @@ type BootMessage = {
   env?: Record<string, string>;
   mounts?: string[];
   nativeProfileDir?: string;
+  /** The Mac is off when its program quits, whatever the program or a key did. */
+  endsWithProgram?: boolean;
 };
 type WorkerMessage =
   | BootMessage
@@ -63,7 +66,8 @@ type WorkerMessage =
 // that SAB or talks to this worker over messages.
 //
 // Message protocol (page ⇄ worker):
-//   →  { type:"boot", rootless, args, idbfsDir, env, mounts, vfsSab, canvas?, scrapText }
+//   →  { type:"boot", rootless, args, idbfsDir, env, mounts, vfsSab, canvas?, scrapText,
+//        endsWithProgram }
 //        canvas: OffscreenCanvas, TRANSFERRED (framed mode only; frameless
 //        uses an internal dummy — SDL's screen blit stays worker-side).
 //        vfsSab: the mac-volume servicer's standalone futex ring (SHARED) —
@@ -124,6 +128,14 @@ async function seedAppearancePacks(FS: ExecutorFs, systemFolder: string) {
     FS.writeFile(systemFolder + "/" + name, new Uint8Array(data));
     FS.writeFile(systemFolder + "/%" + name, new Uint8Array(ad));
   }
+}
+
+/** Without a program to run, the engine starts the "Browser" of its System
+ *  Folder; and when that ends, itself does. This one ends at once. */
+function seedEndingBrowser(FS: ExecutorFs, systemFolder: string): void {
+  FS.mkdirTree(systemFolder);
+  FS.writeFile(systemFolder + "/Browser", new Uint8Array());
+  FS.writeFile(systemFolder + "/%Browser", emptyApplication());
 }
 
 async function boot(msg: BootMessage) {
@@ -281,6 +293,7 @@ async function boot(msg: BootMessage) {
           // under vendor/executor/appearance/ (see that README).
           m.addRunDependency("executor-appearance");
           const systemFolder = (msg.env && msg.env.SystemFolder) || idbfsDir + "/System Folder";
+          if (msg.endsWithProgram) seedEndingBrowser(m.FS, systemFolder);
           seedAppearancePacks(m.FS, systemFolder)
             .catch((e: unknown) => console.warn("[executor-worker] appearance seed failed:", e))
             .finally(() => {

@@ -11,6 +11,8 @@
 // survives lives as a fluent style call below. The toolkit is memoized and
 // loaded only when a Properties window is opened.
 
+import { aliasTarget, isAliasEntry } from "../../sdk/system/files/internal/alias-entry.ts";
+import { isInTrash } from "../../sdk/system/files/internal/trash-path.ts";
 import { Style } from "../../sdk/gui/internal/style.ts";
 import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
@@ -41,9 +43,7 @@ function loadToolkit() {
   return (toolkitPromise ??= import("../../sdk/gui/toolkit.ts"));
 }
 
-function isInTrash(path: string | null | undefined) {
-  return typeof path === "string" && path.startsWith(`${folder("trash")}/`);
-}
+const inTheTrash = (path: string | null | undefined) => isInTrash(path, folder("trash"));
 
 // Record fields skipped from the auto-Metadata section. Identity,
 // type/creator routing, the body bytes, and anything already surfaced
@@ -78,6 +78,8 @@ const SYSTEM_FIELDS = new Set([
   "handle",
   "icon",
   "writable", // synthesized by the VFS reshape, not an xattr
+  "linkId",
+  "linkWritable",
 ]);
 
 function formatBytes(n: number) {
@@ -172,7 +174,7 @@ async function buildBody(
     overlayOffset: -2,
     badge: 9,
     accent: 0.85,
-    isAlias: entry.type === "alias" || entry.type === "shortcut",
+    isAlias: isAliasEntry(entry),
     isShared: entry.type === "folder" && typeof entry.path === "string" && isSharedPath(entry.path),
   });
   // A plain file upgrades to its plugin/libmagic-detected icon; an alias
@@ -192,7 +194,7 @@ async function buildBody(
   );
   root.child(head);
 
-  const inTrash = isInTrash(entry.path);
+  const inTrash = inTheTrash(entry.path);
 
   const list = new Box().gridTracks([tk.maxContentLength(), tk.fr(1)]).gaps(4, 12);
   if (inTrash && entry.originalPath) {
@@ -205,11 +207,12 @@ async function buildBody(
     const size = entrySize(entry);
     if (size != null) addRow(tk, list, "Size", formatBytes(size));
   }
-  if (entry.target) addRow(tk, list, "Target", entry.target);
+  const target = aliasTarget(entry) ?? entry.target;
+  if (target) addRow(tk, list, "Target", target);
   if (entry.appId) addRow(tk, list, "App", entry.appId);
   if (entry.year) addRow(tk, list, "Year", String(entry.year));
   if (entry.modifiedAt) {
-    addRow(tk, list, "Modified", new Date(entry.modifiedAt).toLocaleString());
+    addRow(tk, list, "Modified", dateTimeText(entry.modifiedAt));
   }
   root.child(list);
 
@@ -404,3 +407,4 @@ export async function showProperties(entry: PropsEntry) {
 }
 
 import * as browserVfs from "../../sdk/system/files.ts";
+import { dateTimeText } from "../../sdk/system/time-format.ts";

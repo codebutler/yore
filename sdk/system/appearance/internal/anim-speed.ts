@@ -13,13 +13,14 @@
 // need to know about either input. Kept DOM-light so it imports clean under
 // `bun test` — the live-Shift listener only attaches when a real window exists.
 
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { setDevHook } from "../../../platform/dev-hooks.ts";
 import { onGlobalKeys, onWindowBlur } from "../../../platform/input.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import { setAnimationDurationProvider } from "../../../platform/renderer/animation-duration.ts";
 import { prefersReducedMotion } from "../../../platform/preferences.ts";
 
-const STORE_KEY = "yore.anim.scale";
+const STORE_KEY = systemPreference("yore.anim.scale");
 const SHIFT_FACTOR = 6; // how much Shift-held slows things
 const MIN = 0.1;
 const MAX = 30;

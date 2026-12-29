@@ -82,12 +82,27 @@ export function serveNinePRootWorker(
   const frameQueues = new Map<number, Promise<void>>();
   const inFlightFrames = new Set<Promise<void>>();
   let controlQueue: Promise<void> = Promise.resolve();
+  /** Aborted as soon as a dispose is asked for. Dispose waits for the frames
+   *  that came before it, so their downloads end then, and a frame that comes
+   *  after it is refused. */
+  const closing = new AbortController();
 
   function requireReady(): { fs: LinuxRootFs; srv: NinePRootServer } {
     if (!rootFs || !server) {
       throw new Error("9P root worker is not initialized");
     }
     return { fs: rootFs, srv: server };
+  }
+
+  /** Taken when a frame arrives, and called when it may begin: it waits for the
+   *  control messages that came before the frame, never for a later one. */
+  function frameTurn(): () => Promise<void> {
+    const before = controlQueue;
+    const late = closing.signal.aborted;
+    return async () => {
+      if (late) throw new Error("9P root worker is closing");
+      await before;
+    };
   }
 
   function trackFrame(work: Promise<void>): void {
@@ -109,6 +124,7 @@ export function serveNinePRootWorker(
       fs,
       config,
       fetchImpl: backing?.fetchImpl,
+      signal: closing.signal,
       decompress: backing?.decompress,
       verifyEd25519: backing?.verifyEd25519,
     });
@@ -273,10 +289,11 @@ export function serveNinePRootWorker(
 
     port.onmessage = (event: MessageEvent<NinePRootPortRequest>) => {
       const req = event.data;
+      const turn = frameTurn();
       const run = async () => {
-        await controlQueue;
-        if (closed) return;
         try {
+          await turn();
+          if (closed) return;
           switch (req.op) {
             case "frame": {
               const { srv: activeSrv } = requireReady();
@@ -467,9 +484,10 @@ export function serveNinePRootWorker(
 
   async function processFrame(
     req: Extract<NinePRootWorkerRequest, { op: "frame" }>,
+    turn: () => Promise<void>,
   ): Promise<void> {
-    await controlQueue;
     try {
+      await turn();
       const { srv } = requireReady();
       const replyBytes = await srv.handle(new Uint8Array(req.data), req.cid ?? 0);
       const buf = replyBytes.buffer;
@@ -487,9 +505,10 @@ export function serveNinePRootWorker(
     if (msg.op === "frame") {
       const cid = msg.cid ?? 0;
       const prev = frameQueues.get(cid) ?? Promise.resolve();
+      const turn = frameTurn();
       const work = prev.then(
-        () => processFrame(msg),
-        () => processFrame(msg),
+        () => processFrame(msg, turn),
+        () => processFrame(msg, turn),
       );
       frameQueues.set(
         cid,
@@ -498,6 +517,7 @@ export function serveNinePRootWorker(
       trackFrame(work);
       return;
     }
+    if (msg.op === "dispose") closing.abort();
     controlQueue = controlQueue.then(
       () => processControl(msg),
       () => processControl(msg),

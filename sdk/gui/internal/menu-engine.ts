@@ -29,6 +29,7 @@ import { Text } from "./widgets/text.ts";
 import { accentColor, em, foregroundColor, px, type Widget } from "./widgets/widget.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { MenuIndicator } from "./widgets/menu-indicator.ts";
+import { ListTypeAhead } from "./list-typeahead.ts";
 import { captionContent, captionText, parseMnemonic } from "./mnemonic.ts";
 import { requiredItem } from "../../std/array.ts";
 import { requiredValue } from "./invariant.ts";
@@ -53,6 +54,7 @@ import {
   usesDrillDownSubmenu,
   type Bounds,
   type Placement,
+  type Viewport,
   type ZBand,
 } from "./floating-layer.ts";
 import { coarsePointer, initializeMobileShell } from "../../platform/mobile.ts";
@@ -208,10 +210,7 @@ export function openContextMenu(
 export const HOVER_OPEN_DELAY_MS = 200;
 export const SAFE_ZONE_DELAY_MS = 300;
 
-export interface Viewport {
-  width: number;
-  height: number;
-}
+export type { Viewport };
 
 export interface RootPlacement {
   left: number;
@@ -389,27 +388,6 @@ export class SafeZone {
   }
 }
 
-// ── Typeahead (pure) ──
-
-/** First-letter jump: the index of the next item (wrapping from `active`)
- *  whose label starts with `ch` (case-insensitive), or null if nothing
- *  matches. Ported from context-menu-keyboard.js's jumpToLetter. Consumes a
- *  printable key ONLY on a match — the caller must let a non-match fall
- *  through to any other handler. */
-export function jumpToLetter(
-  labels: ReadonlyArray<string | undefined>,
-  active: number,
-  ch: string,
-): number | null {
-  const lo = ch.toLowerCase();
-  const n = labels.length;
-  for (let off = 1; off <= n; off++) {
-    const i = (active + off) % n;
-    if (labels[i]?.toLowerCase().startsWith(lo)) return i;
-  }
-  return null;
-}
-
 // ── Menu stack (pure controller) ──
 
 export interface StackEntry<T = unknown> {
@@ -488,6 +466,11 @@ export function closeAllMenus(environment: UiEnvironment): void {
   context.stack.closeAll();
 }
 
+/** Whether a menu is open in this environment. */
+export function menuIsOpen(environment: UiEnvironment): boolean {
+  return (contexts.get(environment)?.stack.length ?? 0) > 0;
+}
+
 /** Whether a press belongs to an active menu in this environment. */
 export function isMenuTarget(
   environment: UiEnvironment,
@@ -535,9 +518,11 @@ function wireMenuKeyboard(
   initial: KbRow[],
   onClose: () => void,
   opts: {
-    onLeft?: () => boolean;
+    onLeft?: () => void;
     onEscape?: () => void;
     onActivateClose?: () => void;
+    /** The row a key would choose is another one. */
+    onHighlight?: (row: Widget | undefined) => void;
   } = {},
 ): MenuKeyboard {
   let items: KbRow[] = [];
@@ -548,6 +533,11 @@ function wireMenuKeyboard(
   // same place, which must not take the highlight back from the keyboard.
   let pointer: { x: number; y: number } | null = null;
   let keyed = false;
+  const typeAhead = new ListTypeAhead();
+  const highlight = () => {
+    applyHighlight(items, active);
+    opts.onHighlight?.(items[active]?.row);
+  };
   const adopt = (next: KbRow[], keep: number | null) => {
     items = next;
     if (keep === null) {
@@ -563,101 +553,100 @@ function wireMenuKeyboard(
         keyed = false;
         if (active !== i) {
           active = i;
-          applyHighlight(items, active);
+          highlight();
         }
       }),
     );
-    if (items.length) applyHighlight(items, active);
+    if (items.length) highlight();
   };
   adopt(initial, null);
 
-  const unregisterBroker = environment.services.keyboard.push("context-menu", (e) => {
-    if (e.kind !== "down" || items.length === 0) return;
-    keyed = true;
-    if (e.key === "Escape") {
-      (opts.onEscape ?? onClose)();
-      return true;
-    }
-    if (e.key === "ArrowDown") {
-      active = (active + 1) % items.length;
-      applyHighlight(items, active);
-      return true;
-    }
-    if (e.key === "ArrowUp") {
-      active = (active - 1 + items.length) % items.length;
-      applyHighlight(items, active);
-      return true;
-    }
-    if (e.key === "Home") {
-      active = 0;
-      applyHighlight(items, active);
-      return true;
-    }
-    if (e.key === "End") {
-      active = items.length - 1;
-      applyHighlight(items, active);
-      return true;
-    }
-    if (e.key === "ArrowRight") {
-      const it = items[active];
-      if (it?.expand) {
-        it.expand();
+  // An open menu has the keyboard: a key it has no use for goes nowhere, so it
+  // cannot change the text behind the menu.
+  const unregisterBroker = environment.services.keyboard.push(
+    "context-menu",
+    (e) => {
+      if (e.kind !== "down") return;
+      keyed = true;
+      if (e.key === "Escape") {
+        (opts.onEscape ?? onClose)();
         return true;
       }
-      return false;
-    }
-    if (e.key === "ArrowLeft") {
-      if (opts.onLeft) {
-        return opts.onLeft();
+      if (e.key === "Tab") {
+        onClose();
+        return true;
       }
-      return false;
-    }
-    if (e.key === "Enter" || e.key === " ") {
-      const item = items[active];
-      if (!item) return false;
-      const ret = item.activate();
-      // A selected leaf dismisses the whole menu stack, just like the
-      // pointer path in buildRow. Escape/ArrowLeft still close only the
-      // current submenu level so keyboard users can walk back up.
-      if (ret !== false) (opts.onActivateClose ?? onClose)();
-      return true;
-    }
-    if (e.key === "Tab") {
-      onClose();
-      return true;
-    }
-    if (e.key.length === 1 && !e.meta && !e.ctrl && !e.alt) {
-      // A row whose label marks the key (`&Open`): the only one is chosen;
-      // several take turns being highlighted.
-      const marked = items
-        .map((it, i) => (it.accessKey === e.key.toLowerCase() ? i : -1))
-        .filter((i) => i >= 0);
-      if (marked.length === 1) {
-        const index = marked[0];
-        const it = index === undefined ? undefined : items[index];
-        if (index === undefined || !it) return false;
-        active = index;
-        applyHighlight(items, active);
-        const ret = it.activate();
+      if (items.length === 0) return true;
+      if (e.key === "ArrowDown") {
+        active = (active + 1) % items.length;
+        highlight();
+        return true;
+      }
+      if (e.key === "ArrowUp") {
+        active = (active - 1 + items.length) % items.length;
+        highlight();
+        return true;
+      }
+      if (e.key === "Home") {
+        active = 0;
+        highlight();
+        return true;
+      }
+      if (e.key === "End") {
+        active = items.length - 1;
+        highlight();
+        return true;
+      }
+      if (e.key === "ArrowRight") {
+        items[active]?.expand?.();
+        return true;
+      }
+      if (e.key === "ArrowLeft") {
+        opts.onLeft?.();
+        return true;
+      }
+      if (e.key === "Enter" || e.key === " ") {
+        const item = items[active];
+        if (!item) return true;
+        const ret = item.activate();
+        // A selected leaf dismisses the whole menu stack, just like the
+        // pointer path in buildRow. Escape/ArrowLeft still close only the
+        // current submenu level so keyboard users can walk back up.
         if (ret !== false) (opts.onActivateClose ?? onClose)();
         return true;
       }
-      if (marked.length > 1) {
-        const next = marked.find((i) => i > active) ?? marked[0];
-        if (next === undefined) return false;
-        active = next;
-        applyHighlight(items, active);
-        return true;
+      if (e.key.length === 1 && !e.meta && !e.ctrl && !e.alt) {
+        // A row whose label marks the key (`&Open`): the only one is chosen;
+        // several take turns being highlighted.
+        const marked = items
+          .map((it, i) => (it.accessKey === e.key.toLowerCase() ? i : -1))
+          .filter((i) => i >= 0);
+        if (marked.length === 1) {
+          const index = marked[0];
+          const it = index === undefined ? undefined : items[index];
+          if (index === undefined || !it) return true;
+          active = index;
+          highlight();
+          const ret = it.activate();
+          if (ret !== false) (opts.onActivateClose ?? onClose)();
+          return true;
+        }
+        if (marked.length > 1) {
+          const next = marked.find((i) => i > active) ?? marked[0];
+          if (next === undefined) return true;
+          active = next;
+          highlight();
+          return true;
+        }
+        const jump = typeAhead.find(e.key, items, active, (it) => it.label);
+        if (jump < 0) return true;
+        active = jump;
+        highlight();
       }
-      const labels = items.map((it) => it.label);
-      const jump = jumpToLetter(labels, active, e.key);
-      if (jump == null) return false;
-      active = jump;
-      applyHighlight(items, active);
       return true;
-    }
-    return false;
-  });
+    },
+    { keys: "all" },
+  );
 
   return {
     replace: (next, selectIndex) => {
@@ -838,13 +827,12 @@ function mountLevel(opts: MountOpts): void {
       onLeft: () => {
         if (ctrl.drillDown && ctrl.drillStack.length > 1) {
           popDrillFrame(ctrl);
-          return true;
+          return;
         }
-        if (ctrl.depth > 0) {
-          stack.closeFrom(ctrl.depth);
-          return true;
-        }
-        return false;
+        if (ctrl.depth > 0) stack.closeFrom(ctrl.depth);
+      },
+      onHighlight: (row) => {
+        widgetKernel(ctrl.surface).semantics({ activeDescendant: row?.id });
       },
       onActivateClose: () => {
         closeAllMenus(ctrl.environment);
@@ -1006,9 +994,9 @@ function popDrillFrame(ctrl: LevelCtrl): void {
 function relayoutDrillLevel(ctrl: LevelCtrl): void {
   const opts = ctrl.rootOpts;
   if (!opts) return;
-  const area = floatingArea(ctrl.surface, ctrl.environment);
-  const vp: Viewport = { width: area.width, height: area.height };
-  ctrl.container.maxW(clampMenuMaxWidth(vp.width));
+  const area = floatingArea(ctrl.surface, ctrl.environment, levelAnchor(opts));
+  const vp: Viewport = area;
+  ctrl.container.maxW(clampMenuMaxWidth(Math.min(vp.width, vp.most?.width ?? vp.width)));
   const fromArea = (x: number, y: number) => ({ x: x + area.left, y: y + area.top });
   const inArea = (b: Bounds): Bounds => ({
     left: b.left - area.left,
@@ -1091,15 +1079,27 @@ function refillLevel(ctrl: LevelCtrl, items: MenuItem[], openedAt: number): void
   }
 }
 
+/** What a level's menu was opened at, in the desktop's coordinates: it says
+ *  where all its levels may lie (`floatingArea`). */
+function levelAnchor(opts: MountOpts): Bounds | null {
+  const parent = opts.attachTo?.parentCtrl;
+  if (parent) return parent.rootOpts ? levelAnchor(parent.rootOpts) : null;
+  if (opts.root?.mode === "point") {
+    const { x, y } = opts.root;
+    return { left: x, right: x, top: y, bottom: y };
+  }
+  return opts.root?.bounds ?? null;
+}
+
 function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
   const { safeZone } = menuContext(ctrl.environment);
   // Placed inside the area the host lets the menu lie in, in the menu's
   // coordinates: the viewport at (0, 0), or (a standalone app's popup) its
   // display in its opener window's coordinates. The placement rules work
   // from the area's corner; `inArea`/`fromArea` move between the two.
-  const area = floatingArea(ctrl.surface, ctrl.environment);
-  const vp: Viewport = { width: area.width, height: area.height };
-  ctrl.container.maxW(clampMenuMaxWidth(vp.width));
+  const area = floatingArea(ctrl.surface, ctrl.environment, levelAnchor(opts));
+  const vp: Viewport = area;
+  ctrl.container.maxW(clampMenuMaxWidth(Math.min(vp.width, vp.most?.width ?? vp.width)));
   if (ctrl.depth === 0) ctrl.drillDown = usesDrillDownSubmenu(vp.width, ctrl.touch);
   const fromArea = (x: number, y: number) => ({ x: x + area.left, y: y + area.top });
   const inArea = (b: Bounds): Bounds => ({

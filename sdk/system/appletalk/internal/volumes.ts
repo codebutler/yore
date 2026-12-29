@@ -66,11 +66,15 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 //   of stalling the queue behind it (the engine's ASP tickles run on their
 //   own timers and do not wait for volume replies).
 // - Data: a fork opened for reading reads its Blob once and slices it per
-//   read; a fork opened for writing buffers in memory and commits at close
-//   (one VFS write, in one file session), so a copy is one version, not one
-//   per 4 KB packet. (`files.openWrite` was the other choice: it persists
-//   every append as its own write, keeps no history, cannot write at an
-//   offset, and a resource fork is a record field it does not reach.)
+//   read; a fork opened for writing buffers in memory and is stored whole,
+//   when the Mac closes it and, while it stays open, soon after it was written
+//   to (neighbors/internal/held-writes.ts has the rule, for a Mac that is
+//   switched off with a saved document still open). All of it is one file
+//   session, so a burst of writes is one version, not one per 4 KB packet. A
+//   Mac's own FPFlush does not come here: the engine answers it.
+//   (`files.openWrite` was the other choice: it persists every append as its
+//   own write, keeps no history, cannot write at an offset, and a resource
+//   fork is a record field it does not reach.)
 
 import type { FileEntry, FileRecord } from "../../files.ts";
 import { DesktopDbError, type DesktopDb } from "./desktop-db.ts";
@@ -93,13 +97,32 @@ import {
   toMacName,
 } from "./names.ts";
 import { typeCreatorFor } from "./types.ts";
+import { BesideFile } from "../../neighbors/internal/beside-file.ts";
+import {
+  besideName,
+  HeldFile,
+  HeldWrites,
+  type HeldNotice,
+  type StoreTimes,
+} from "../../neighbors/internal/held-writes.ts";
+
+/** A fork's bytes, read as they are asked for: a Blob is one. */
+export interface ForkBytes {
+  readonly size: number;
+  slice(from: number, to: number): { arrayBuffer(): Promise<ArrayBuffer> };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+/** How the writing of a file ended: with all of it there; with a fork that the
+ *  Mac emptied, maybe to write it in a moment; or before its end. */
+export type Outcome = "whole" | "emptied" | "cut short";
 
 /** The slice of sdk/system/files.ts the volumes use. */
 export interface VolumeVfs {
   list(path: string): Promise<FileEntry[]>;
   stat(path: string): Promise<FileEntry | null>;
-  readBlob(path: string): Promise<Blob>;
-  readFork(path: string, name: string): Promise<Blob | null>;
+  readBlob(path: string): Promise<ForkBytes>;
+  readFork(path: string, name: string): Promise<ForkBytes | null>;
   write(path: string, record: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
   patch(path: string, fields: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
   renameById(id: string, to: { name: string }): Promise<FileEntry>;
@@ -112,11 +135,24 @@ export interface VolumeVfs {
   statById(id: string): Promise<FileEntry | null>;
   writeById(id: string, record: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
   patchById(id: string, fields: FileRecord, opts?: { session?: string }): Promise<FileEntry>;
+  /** Keeps what the record has now where the user can get it back; false when
+   *  that can't be done. Absent: it can't. */
+  keepOld?(id: string, fork: "data" | "rsrc"): Promise<boolean>;
+  /** No Mac has the file open for writing any more: what `keepOld` kept may go
+   *  if the file is whole, and is still needed otherwise. */
+  settled?(id: string, how: Outcome): Promise<void>;
   /** Bytes still free for new files in the store, or null when the host
    *  cannot say. */
   freeBytes?(): Promise<number | null>;
   /** Why `bytes` more would not fit, or null (files.storageQuotaShortfall). */
   quotaShortfall?(bytes: number): Promise<string | null>;
+  /** There where a folder the VFS will write is the Macs' as a disk of their own
+   *  is: they change, move and delete what is in it and make folders. Without it
+   *  every folder is a drop box. */
+  readonly whole?: {
+    mkdir(path: string): Promise<FileEntry>;
+    moveById(id: string, to: string): Promise<FileEntry>;
+  };
 }
 
 /** One shared folder, as the server offers it. */
@@ -276,12 +312,15 @@ export function pathComponents(path: string): Component[] {
 
 interface Node {
   readonly cnid: number;
-  readonly parent: number;
+  parent: number;
   path: string;
   readonly dir: boolean;
   /** The VFS record id (null for the root and id-less records). */
   readonly vfsId: string | null;
 }
+
+const idOf = (node: Node): string =>
+  node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`);
 
 interface Child {
   node: Node;
@@ -289,16 +328,19 @@ interface Child {
   macName: string;
 }
 
+/** (One shared folder may be in another: then a file has a node in each.) */
+const isSameFile = (a: Node, b: Node) => a === b || (a.vfsId !== null && a.vfsId === b.vfsId);
+
 interface Fork {
   readonly volume: Volume;
   readonly node: Node;
   readonly rsrc: boolean;
   readonly write: boolean;
   /** Reading: the fork as it was opened. */
-  blob: Blob | null;
+  blob: ForkBytes | null;
   /** Writing: the whole fork, as the Mac has written it so far. */
   buffer: Uint8Array | null;
-  dirty: boolean;
+  readonly held: HeldFile;
 }
 
 /** One volume call's state, shared with its timeout. */
@@ -372,6 +414,18 @@ class Volume {
     return node;
   }
 
+  /** Follows an item, and all that is in it, to its new path. */
+  moved(node: Node, path: string, parent: number): void {
+    const from = node.path;
+    for (const each of this.#nodes.values())
+      if (each.path.startsWith(`${from}/`)) each.path = path + each.path.slice(from.length);
+    this.#byKey.delete(`path:${from}`);
+    node.path = path;
+    this.invalidate(node.parent);
+    this.invalidate(parent);
+    node.parent = parent;
+  }
+
   invalidate(dir: number): void {
     this.#listings.delete(dir);
   }
@@ -412,8 +466,12 @@ export interface VolumeHostOptions {
   now?: () => number;
   /** Tests only: smaller limits than MAX_FORK_BYTES, MAX_BUFFERED_BYTES, MAX_OPEN_FORKS. */
   limits?: Partial<Limits>;
+  /** Tells the user of a file that was not stored, or not finished. */
+  tell?: (notice: HeldNotice) => void;
   /** Tests only: a shorter CALL_TIMEOUT_MS. */
   callTimeoutMs?: number;
+  /** Tests only: shorter times than STORE_TIMES. */
+  storeTimes?: Partial<StoreTimes>;
   /** Whether the folder at this VFS path is still shared (asked at every
    *  call). Absent: the volumes are fixed for the run. */
   isShared?: (path: string) => boolean;
@@ -445,8 +503,11 @@ export class VolumeHost {
   #queue: Promise<void> = Promise.resolve();
   /** Set by stopping()/close(): only fork calls for forks already open are taken. */
   #closing = false;
-  /** Write forks the engine closed, unfinished, as the server stopped. */
-  readonly #unfinished: Fork[] = [];
+  readonly #held: HeldWrites<Fork>;
+  /** The files made beside those whose old contents could not be kept. */
+  readonly #beside = new Map<Node, BesideFile>();
+  /** Open files with a fork whose writing did not end whole, by record id. */
+  readonly #notWhole = new Map<string, Outcome>();
   /** Calls started or finished (what "the engine is still closing" means). */
   #activity = 0;
   #inFlight = 0;
@@ -470,6 +531,24 @@ export class VolumeHost {
         console.warn("[appletalk]", line);
       });
     this.#now = options.now ?? (() => Date.now());
+    this.#held = new HeldWrites<Fork>(
+      {
+        later: (work) => this.#later(work),
+        store: (fork) => this.#store(fork),
+        storeBeside: (fork) => this.#storeBeside(fork),
+        removeBeside: (fork) => this.#removeBeside(fork),
+        keepOld: async (fork) => {
+          await this.#mayStore(fork);
+          return (await this.#vfs.keepOld?.(idOf(fork.node), fork.rsrc ? "rsrc" : "data")) ?? false;
+        },
+        size: (fork) => fork.buffer?.length ?? 0,
+        about: ({ node }) => ({ id: node, name: node.path.slice(node.path.lastIndexOf("/") + 1) }),
+        isFull: (error) => afpCodeOf(error) === AFP.diskFull,
+        warn: this.#warn,
+        tell: options.tell ?? (() => {}),
+      },
+      options.storeTimes,
+    );
   }
 
   /**
@@ -484,24 +563,27 @@ export class VolumeHost {
    * Chooser offers Guest alone), and no volume is guest-denied or has a
    * password. The drop-box rule itself is this host's (`#mustOwn`): a
    * volume is read-only to the engine only when the VFS refuses writes.
-   * Volume flags ask for neither optional call family: the engine keeps
-   * each volume's Desktop database itself (so a Finder never makes a
-   * "Desktop" file in the share) and answers FPMoveAndRename with
-   * CallNotSupported (a Mac may not move what was there; a file it just
-   * dropped sits at the top level, the only place it may be).
+   * Volume flags ask for the optional calls the host answers: without
+   * `hostsDesktop` the engine keeps each volume's Desktop database itself (so
+   * a Finder never makes a "Desktop" file in the share), and without
+   * `canMove` it answers FPMoveAndRename with CallNotSupported (in a drop
+   * box a Mac may not move what was there; a file it just dropped sits at the
+   * top level, the only place it may be).
    * Session timing is the engine's default, sent explicitly.
    */
   static encodeServerStart(
     name: string,
     volumes: readonly VolumeSpec[],
-    options: { hostsDesktop?: boolean } = {},
+    options: { hostsDesktop?: boolean; canMove?: boolean } = {},
   ): Uint8Array {
-    const desktopFlag = options.hostsDesktop ? VOLUME_FLAG.hostsDesktop : 0;
+    const flags =
+      (options.hostsDesktop ? VOLUME_FLAG.hostsDesktop : 0) |
+      (options.canMove ? VOLUME_FLAG.canMove : 0);
     const writer = new RecordWriter().str(name).u16(volumes.length);
     for (const v of volumes)
       writer
         .u16(v.volumeID)
-        .u8((v.readOnly ? VOLUME_FLAG.readOnly : 0) | desktopFlag)
+        .u8((v.readOnly ? VOLUME_FLAG.readOnly : 0) | flags)
         .str(v.name);
     writer.u16(SERVER_OPTION_GUESTS).u16(0); // guests allowed; no users
     writer.u16(volumes.length);
@@ -521,12 +603,32 @@ export class VolumeHost {
     return this.#forks.size;
   }
 
-  /** Files a Mac has open for writing now (a copy in progress): what a
-   *  stop would leave unfinished. */
+  /** Files a Mac is writing now (a copy in progress): what a stop would
+   *  leave unfinished. One that is only open is not among them. */
   get filesBeingWritten(): number {
     const nodes = new Set<Node>();
-    for (const fork of this.#forks.values()) if (fork.write) nodes.add(fork.node);
+    for (const { node, held } of this.#forks.values()) if (held.writing) nodes.add(node);
     return nodes.size;
+  }
+
+  /** Stores what the Macs have written so far; resolves when that is done. */
+  stored(): Promise<void> {
+    return this.#later(async () => {
+      for (const fork of this.#forks.values())
+        if (fork.held.dirty) await this.#held.storeOpen(fork);
+    });
+  }
+
+  /** Runs `work` after the calls that came before it, as one of them. */
+  #later(work: () => Promise<void>): Promise<void> {
+    this.#activity++;
+    this.#inFlight++;
+    const run = this.#queue.then(work).finally(() => {
+      this.#activity++;
+      this.#inFlight--;
+    });
+    this.#queue = run.catch(() => undefined);
+    return run;
   }
 
   /** Answers one volume call with its reply record. Never throws. Calls run
@@ -623,10 +725,10 @@ export class VolumeHost {
    * started or finished for `idleMs` after the grace (or after `maxMs`
    * past it in all).
    *
-   * A write the engine closes after the grace is NOT committed: the Mac
-   * did not finish it (it would have closed the fork itself), so keeping
-   * the bytes would leave a truncated file in the share. Its file is
-   * removed at close() when the Mac made it in this run.
+   * A fork the engine closes after the grace is one the Mac left open. What
+   * it had written is stored all the same: whether that is a saved document
+   * or half a copy cannot be told from here, and it may be all there is of
+   * it. close() tells the user of the files that were still being written.
    */
   async stopping<T>(
     stop: () => Promise<T>,
@@ -678,79 +780,39 @@ export class VolumeHost {
    * Server stop, second half. Call it after stopping() (the engine has
    * answered serverStop, or went quiet), with the station still running:
    *   1. nothing new is taken — only fork calls, so the closes the engine
-   *      makes while it ends its sessions still commit;
-   *   2. every call already handed in finishes (each commit is a validated
-   *      forkClose, answered to the engine, before the stop goes on), up to
-   *      one CALL_TIMEOUT_MS;
-   *   3. what is still open is released. A write the Mac never closed is
-   *      never committed (only a validated forkClose the Mac made writes),
-   *      and a file the Mac was still writing is removed
-   *      (`#removeUnfinished`); the file sessions end.
+   *      makes while it ends its sessions still store;
+   *   2. every call already handed in finishes, answered to the engine
+   *      before the stop goes on;
+   *   3. forks still open (the engine is gone) are stored and released, and
+   *      the file sessions end.
+   * The first three take up to one CALL_TIMEOUT_MS.
    */
   async close(): Promise<void> {
     this.#closing = true;
+    this.#held.stop();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const drained = (async () => {
-      for (let queue = this.#queue; ; queue = this.#queue) {
-        await queue;
-        if (queue === this.#queue) return true;
-      }
-    })();
     const late = new Promise<false>((resolve) => {
       timer = setTimeout(() => {
         resolve(false);
       }, this.#callTimeout);
     });
-    if (!(await Promise.race([drained, late])))
+    const ended = this.#later(async () => {
+      for (const [handle, fork] of this.#forks) {
+        this.#forks.delete(handle);
+        await this.#end(fork, false).catch(() => {});
+      }
+    }).then(() => true);
+    if (!(await Promise.race([ended, late]))) {
       this.#warn(`stopping: volume calls still running after ${String(this.#callTimeout)} ms`);
-    clearTimeout(timer);
-    const unfinished = this.#unfinished.splice(0);
-    for (const fork of this.#forks.values()) {
-      if (fork.write) unfinished.push(fork);
-      fork.buffer = null;
-      fork.blob = null;
+      for (const fork of this.#forks.values())
+        if (fork.held.dirty) this.#held.notStored(fork, new Error("no answer in time"));
     }
-    this.#forks.clear();
-    await this.#removeUnfinished(unfinished);
+    clearTimeout(timer);
+    this.#held.tellCutShort();
     const sessions = [...this.#sessions.values()];
     this.#sessions.clear();
     await Promise.allSettled(sessions.map(async (s) => (await s).end()));
     await this.#desktopDb?.flush();
-  }
-
-  /**
-   * A file the Mac was still writing when the server stopped is half a
-   * copy: the Mac reports the copy failed, and nothing partial stays in the
-   * share. Its writes were never committed (stopping()); the record the
-   * Mac made for it in this run is removed, by id, if it is still that
-   * record and still inside the volume. A file that was there before the
-   * run is never touched (a Mac cannot write one anyway: `#mustOwn`).
-   */
-  async #removeUnfinished(forks: readonly Fork[]): Promise<void> {
-    const seen = new Set<Node>();
-    for (const { volume, node } of forks) {
-      if (seen.has(node)) continue;
-      seen.add(node);
-      if (!volume.dropped.has(node.cnid) || node.vfsId === null) continue;
-      try {
-        const now = await this.#vfs.pathFor(node.vfsId);
-        const root = volume.spec.path;
-        if (now === null || !now.startsWith(root + "/")) continue;
-        const gone = await this.#vfs.statById(node.vfsId);
-        await this.#vfs.removeById(node.vfsId);
-        volume.dropped.delete(node.cnid);
-        if (gone) volume.adjustUsed(-(dataSize(gone) + rsrcSize(gone)));
-        this.#warn(
-          `the server stopped while a Mac was copying ${now}: the unfinished file was removed`,
-        );
-      } catch (error) {
-        this.#warn(
-          // Retain native template coercion of arbitrary host failures, including Symbol throwing.
-          // oxlint-disable-next-line typescript/restrict-template-expressions
-          `could not remove the unfinished copy ${node.path}: ${error instanceof Error ? error.message : error}`,
-        );
-      }
-    }
   }
 
   #volume(id: number): Volume {
@@ -799,13 +861,44 @@ export class VolumeHost {
         const name = r.str();
         return this.#createFile(volume, dir, name);
       }
-      case OP.volumeCreateDirectory:
-        return fail(AFP.accessDenied, `new folders are not accepted (${volume.spec.name})`);
+      case OP.volumeCreateDirectory: {
+        const { whole } = this.#vfs;
+        if (!whole)
+          return fail(AFP.accessDenied, `new folders are not accepted (${volume.spec.name})`);
+        const dir = await this.#resolve(volume, r.u32(), "");
+        const name = r.str();
+        this.#mustOwn(volume, dir, "write in");
+        const path = childPath(dir.path, name);
+        await this.#mustBeFree(dir, path, name);
+        const entry = await whole.mkdir(path);
+        volume.invalidate(dir.cnid);
+        out.u32(volume.nodeFor(entry, dir).cnid);
+        return path;
+      }
+      case OP.volumeMove: {
+        const { whole } = this.#vfs;
+        if (!whole) return fail(AFP.callNotSupported, "this volume cannot move items");
+        const node = await this.#resolve(volume, r.u32(), r.str());
+        const dir = await this.#resolve(volume, r.u32(), "");
+        const name = r.str();
+        this.#mustOwn(volume, node, "move");
+        if (!dir.dir) return fail(AFP.objectTypeErr, `${dir.path} is not a folder`);
+        if (dir === node || dir.path.startsWith(`${node.path}/`))
+          return fail(AFP.cantMove, `${node.path} cannot go into itself`);
+        const to = name
+          ? childPath(dir.path, name)
+          : dir.path + node.path.slice(node.path.lastIndexOf("/"));
+        if (to === node.path) return to;
+        await this.#mustBeFree(dir, to, toMacName(to.slice(dir.path.length + 1)), node.path);
+        await whole.moveById(node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`), to);
+        volume.moved(node, to, dir.cnid);
+        return to;
+      }
       case OP.volumeDelete: {
         const node = await this.#resolve(volume, r.u32(), r.str());
         this.#mustOwn(volume, node, "delete");
         for (const [handle, fork] of this.#forks)
-          if (fork.node === node)
+          if (isSameFile(fork.node, node))
             fail(AFP.accessDenied, `${node.path} is open (#${String(handle)})`);
         const id = node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`);
         const gone = await this.#vfs.statById(id);
@@ -832,8 +925,7 @@ export class VolumeHost {
             name: to.slice(parent.path.length + 1),
           },
         );
-        node.path = to;
-        volume.invalidate(parent.cnid);
+        volume.moved(node, to, parent.cnid);
         return node.path;
       }
       case OP.forkOpen: {
@@ -845,10 +937,11 @@ export class VolumeHost {
           fail(AFP.tooManyFilesOpen, `${String(this.#limits.forks)} forks are open already`);
         const write = (mode & 0x0002) !== 0;
         if (write) this.#mustOwn(volume, node, "write");
-        const fork: Fork = { volume, node, rsrc, write, blob: null, buffer: null, dirty: false };
         const blob = rsrc
           ? ((await this.#vfs.readFork(node.path, "rsrc")) ?? new Blob([]))
           : await this.#vfs.readBlob(node.path);
+        const held = new HeldFile(blob.size > 0);
+        const fork: Fork = { volume, node, rsrc, write, blob: null, buffer: null, held };
         if (write) {
           bounded(blob.size, this.#limits.fork, "fork");
           this.#reserve(blob.size);
@@ -1040,13 +1133,10 @@ export class VolumeHost {
         await this.#validate(fork.volume, fork.node, fork.write);
       } catch (error) {
         // The record left the share (hidden, moved, deleted, unshared):
-        // the handle is closed and its buffer dropped, nothing committed.
-        // A write cut off this way is unfinished: at the stop, the half
-        // copy is removed like one the engine closed (#removeUnfinished).
+        // the handle is closed. What the Mac wrote before that is still
+        // stored if it is only the sharing that ended (#mayStore).
         this.#forks.delete(handle);
-        if (fork.write) this.#unfinished.push(fork);
-        fork.buffer = null;
-        fork.blob = null;
+        await this.#end(fork, false).catch(() => {});
         throw error;
       }
     }
@@ -1080,9 +1170,10 @@ export class VolumeHost {
         const data = r.rest();
         if (!fork.write || !fork.buffer) return fail(AFP.accessDenied, `${label} is read-only`);
         const end = bounded(offset + data.length, this.#limits.fork, "fork end");
+        await this.#held.mustBeStored(fork);
         if (end > fork.buffer.length) this.#grow(fork, end);
         fork.buffer.set(data, offset);
-        fork.dirty = true;
+        this.#held.wrote(fork);
         out.u64(end);
         return `${label} @${String(offset)}+${String(data.length)}`;
       }
@@ -1095,54 +1186,150 @@ export class VolumeHost {
       case OP.forkSetLength: {
         const length = bounded(r.u64(), this.#limits.fork, "fork length");
         if (!fork.write || !fork.buffer) return fail(AFP.accessDenied, `${label} is read-only`);
-        if (length > fork.buffer.length) this.#grow(fork, length);
+        await this.#held.mustBeStored(fork);
+        const was = fork.buffer.length;
+        if (length > was) this.#grow(fork, length);
         else fork.buffer = fork.buffer.subarray(0, length);
-        fork.dirty = true;
+        this.#held.resized(fork, was, length);
         return `${label} → ${String(length)}`;
       }
       case OP.forkClose: {
-        // The handle is released whatever happens. A dirty fork is written
-        // only after the same use-time check as every other op, plus the
-        // ownership rule: if the record was hidden, moved, deleted, replaced
-        // or unshared since the last write, nothing is written and the
-        // Mac gets the error.
+        // The handle is released whatever happens. As the server stops, it
+        // is the engine that closes what the Mac left open.
         this.#forks.delete(handle);
-        try {
-          if (fork.write && fork.dirty && this.#closing) {
-            // The engine closing a fork the Mac left open as the server
-            // stops: an unfinished write (see stopping()).
-            // close() reports it, once per file, as it removes the file.
-            this.#unfinished.push(fork);
-            throw new AfpError(
-              AFP.miscErr,
-              `${fork.node.path}: the server stopped before the write finished`,
-              true,
-            );
-          }
-          if (fork.write && fork.dirty) {
-            try {
-              await this.#validate(fork.volume, fork.node, true);
-              this.#mustOwn(fork.volume, fork.node, "write");
-              await this.#commit(fork);
-            } catch (error) {
-              // Whatever the reason (even a refusal: the folder was unshared
-              // as the Mac closed), the Mac's bytes are gone; say so.
-              const why = error instanceof Error ? error.message : String(error);
-              this.#warn(
-                `dropped a write: ${fork.node.path}${fork.rsrc ? " [rsrc]" : ""} (${why})`,
-              );
-              throw error;
-            }
-          }
-        } finally {
-          fork.buffer = null;
-          fork.blob = null;
-        }
+        const isShared = this.#isShared(fork.volume.spec.path);
+        await this.#end(fork, isShared && !this.#closing);
+        if (!isShared) fail(AFP.accessDenied, `${fork.volume.spec.name} is no longer shared`);
         return `${label} ${fork.node.path}`;
       }
       default:
         return fail(AFP.paramErr, `unknown fork op ${opName(op)}`);
     }
+  }
+
+  /** Stores what a fork still holds and lets it go. */
+  async #end(fork: Fork, isFinished: boolean): Promise<void> {
+    let isStored = false;
+    try {
+      await this.#held.end(fork, isFinished);
+      isStored = isFinished;
+    } finally {
+      fork.buffer = null;
+      fork.blob = null;
+      // What is beside the file is the user's from here on.
+      if (!isStored) this.#beside.delete(fork.node);
+      if (fork.write)
+        await this.#settle(
+          fork.node,
+          !isStored ? "cut short" : fork.held.emptied ? "emptied" : "whole",
+        );
+    }
+  }
+
+  async #settle(node: Node, how: Outcome): Promise<void> {
+    const id = node.vfsId;
+    if (id === null) return;
+    if (how === "cut short" || (how === "emptied" && !this.#notWhole.has(id)))
+      this.#notWhole.set(id, how);
+    for (const other of this.#forks.values())
+      if (other.write && isSameFile(other.node, node)) return;
+    const outcome = this.#notWhole.get(id) ?? "whole";
+    this.#notWhole.delete(id);
+    // (The file itself is as it will be.)
+    await this.#vfs.settled?.(id, outcome).catch((error: unknown) => {
+      this.#warn(`what ${node.path} held before was not settled: ${String(error)}`);
+    });
+  }
+
+  /** The use-time check of every op, before a fork's bytes go into the user's
+   *  files: a record that was hidden, moved, deleted or replaced gets none.
+   *  Only the sharing may have ended since, for they were taken before. */
+  async #mayStore(fork: Fork): Promise<void> {
+    await this.#validate(fork.volume, fork.node, true, true);
+    this.#mustOwn(fork.volume, fork.node, "write");
+  }
+
+  async #store(fork: Fork): Promise<void> {
+    await this.#mayStore(fork);
+    await this.#commit(fork, idOf(fork.node), fork.node.path);
+  }
+
+  async #storeBeside(fork: Fork): Promise<void> {
+    await this.#mayStore(fork);
+    const { node } = fork;
+    let beside = this.#beside.get(node);
+    if (!beside || !(await beside.isOurs())) {
+      if (beside) this.#warn(`${beside.path} was moved or changed: it is left alone`);
+      this.#beside.delete(node);
+      beside = await this.#makeBeside(fork);
+      this.#beside.set(node, beside);
+      // The file's other fork may be open too, with its newest contents.
+      for (const other of this.#forks.values())
+        if (other !== fork && other.node === node && other.held.isBeside)
+          await this.#commitBeside(other, beside);
+    }
+    await this.#commitBeside(fork, beside);
+  }
+
+  #commitBeside(fork: Fork, beside: BesideFile): Promise<void> {
+    return beside.write(() => this.#commit(fork, beside.id, beside.path));
+  }
+
+  /** Makes the file beside a fork's own, with that one's other fork. */
+  async #makeBeside({ node, volume, rsrc }: Fork): Promise<BesideFile> {
+    const folder = node.path.slice(0, node.path.lastIndexOf("/"));
+    const name = await besideName(
+      node.path.slice(folder.length + 1),
+      async (name) => (await this.#vfs.stat(`${folder}/${name}`)) !== null,
+    );
+    const path = `${folder}/${name}`;
+    const old = await this.#vfs.statById(idOf(node));
+    const other = rsrc
+      ? await this.#vfs.readBlob(node.path)
+      : await this.#vfs.readFork(node.path, "rsrc");
+    const blob = other?.size ? new Blob([await other.arrayBuffer()]) : null;
+    const made = await this.#vfs.write(path, {
+      type: "file",
+      creator: MAC_MADE,
+      size: 0,
+      ...(blob && !rsrc ? { forks: { rsrc: blob } } : {}),
+      ...macFields(old),
+    } as FileRecord);
+    const id = made.id ?? fail(AFP.miscErr, `${path} has no record id`);
+    const beside = new BesideFile(this.#vfs, volume.spec.path, path, id, made);
+    volume.invalidate(node.parent);
+    // (Not every filesystem takes a new file's bytes with its name.)
+    if (blob && rsrc)
+      try {
+        await beside.write(() =>
+          this.#vfs.writeById(id, {
+            type: "file",
+            creator: MAC_MADE,
+            blob,
+            size: blob.size,
+            ...macFields(old),
+          } as FileRecord),
+        );
+      } catch (error) {
+        await beside.remove().catch(() => null);
+        throw error;
+      }
+    volume.adjustUsed(blob?.size ?? 0);
+    this.#warn(`${node.path} could not keep its old contents: the new ones go into ${name}`);
+    return beside;
+  }
+
+  async #removeBeside({ node, volume }: Fork): Promise<void> {
+    // The file's other fork may be open, with its newest contents there too.
+    for (const other of this.#forks.values())
+      if (other.node === node && other.held.isBeside) return;
+    const beside = this.#beside.get(node);
+    this.#beside.delete(node);
+    if (!beside) return;
+    const gone = await beside.remove();
+    if (gone) volume.adjustUsed(-(dataSize(gone) + rsrcSize(gone)));
+    else this.#warn(`${beside.path} was moved or changed: it is left alone`);
+    volume.invalidate(node.parent);
   }
 
   /** Refuses growth past the server's buffer budget. */
@@ -1166,10 +1353,13 @@ export class VolumeHost {
     fork.buffer = grown.subarray(0, length);
   }
 
-  /** Only a file the Mac dropped in this run may be changed. */
+  /** Only a file the Mac dropped in this run may be changed, except in a folder
+   *  that is the Macs' as a whole. */
   #mustOwn(volume: Volume, node: Node, what: string): void {
     if (volume.spec.readOnly) fail(AFP.volLocked, `${volume.spec.name} is read-only`);
-    if (!volume.dropped.has(node.cnid))
+    if (node === volume.root && what !== "write in")
+      fail(AFP.accessDenied, `may not ${what} the shared folder itself`);
+    if (!this.#vfs.whole && !volume.dropped.has(node.cnid))
       fail(AFP.accessDenied, `may not ${what} ${node.path}: Macs may only add new files`);
     if (!this.#vfs.isWritablePath(node.path))
       fail(AFP.accessDenied, `${node.path} is not writable`);
@@ -1194,7 +1384,7 @@ export class VolumeHost {
 
   async #createFile(volume: Volume, dir: Node, name: string): Promise<string> {
     if (volume.spec.readOnly) fail(AFP.volLocked, `${volume.spec.name} is read-only`);
-    if (dir !== volume.root)
+    if (!this.#vfs.whole && dir !== volume.root)
       fail(AFP.accessDenied, `new files go directly in ${volume.spec.name}, not in its folders`);
     const path = childPath(dir.path, name);
     if (!this.#vfs.isWritablePath(path)) fail(AFP.accessDenied, `${dir.path} is not writable`);
@@ -1232,7 +1422,8 @@ export class VolumeHost {
     // refused (measured on System 7.5). So anything the Mac does not own is
     // answered with success and nothing is kept: it cannot change a thing
     // that was there, and the copy goes ahead.
-    if (!volume.dropped.has(node.cnid)) return `${node.path} (not the Mac's: nothing kept)`;
+    if (!this.#vfs.whole && !volume.dropped.has(node.cnid))
+      return `${node.path} (not the Mac's: nothing kept)`;
     if (!(bitmap & SET_FINDER_INFO) || node.dir) return `${node.path} (nothing kept)`;
     const code = (at: number) => String.fromCharCode(...info.subarray(at, at + 4));
     const flags =
@@ -1240,23 +1431,24 @@ export class VolumeHost {
         checkedInvariant(info[9], "required info[9]")) &
       ~HAS_BEEN_INITED;
     await this.#vfs.patchById(
-      node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`),
+      idOf(node),
       {
         macType: code(0),
         macCreator: code(4),
         finderFlags: flags,
       } as FileRecord,
-      await this.#sessionOpts(node.path),
+      await this.#sessionOpts(idOf(node), node.path),
     );
     volume.invalidate(node.parent);
     return `${node.path} ${code(0)}/${code(4)} flags 0x${flags.toString(16)}`;
   }
 
-  async #sessionOpts(path: string): Promise<{ session: string } | undefined> {
-    let session = this.#sessions.get(path);
+  /** The file session of the record with `id`, whatever it is called by now. */
+  async #sessionOpts(id: string, path: string): Promise<{ session: string } | undefined> {
+    let session = this.#sessions.get(id);
     if (!session) {
       session = this.#vfs.beginSession(path);
-      this.#sessions.set(path, session);
+      this.#sessions.set(id, session);
     }
     try {
       return { session: (await session).id };
@@ -1266,16 +1458,15 @@ export class VolumeHost {
   }
 
   /** Writes a validated fork BY RECORD ID: a path that now names another
-   *  record can never be the target. Only forkClose calls it. */
-  async #commit(fork: Fork): Promise<void> {
-    if (!fork.write || !fork.dirty || !fork.buffer) return;
-    const id = fork.node.vfsId ?? fail(AFP.miscErr, `${fork.node.path} has no record id`);
+   *  record can never be the target. Answers what the VFS has now. */
+  async #commit(fork: Fork, id: string, path: string): Promise<FileEntry | null> {
+    if (!fork.buffer) return null;
     const bytes = fork.buffer.slice();
-    const path = fork.node.path;
     const shortfall = await this.#vfs.quotaShortfall?.(bytes.length);
     if (shortfall) fail(AFP.diskFull, shortfall);
-    const opts = await this.#sessionOpts(path);
+    const opts = await this.#sessionOpts(id, path);
     let before = 0;
+    let kept: FileEntry;
     if (fork.rsrc) {
       const record = await this.#vfs.statById(id);
       before = record ? rsrcSize(record) : 0;
@@ -1286,7 +1477,7 @@ export class VolumeHost {
           if (blob instanceof Blob) forks[name] = blob;
       if (bytes.length) forks.rsrc = new Blob([bytes]);
       else delete forks.rsrc;
-      const kept = await this.#vfs.patchById(
+      kept = await this.#vfs.patchById(
         id,
         { forks: Object.keys(forks).length ? forks : null } as FileRecord,
         opts,
@@ -1308,24 +1499,16 @@ export class VolumeHost {
         blob: new Blob([bytes]),
         size: bytes.length,
       };
-      for (const key of ["mime", "macType", "macCreator", "finderFlags", "forks"] as const)
-        if (current && current[key] !== undefined && current[key] !== null)
-          record[key] = current[key];
-      const kept = await this.#vfs.writeById(id, record as FileRecord, opts);
+      Object.assign(record, macFields(current));
+      if (current?.forks) record.forks = current.forks;
+      kept = await this.#vfs.writeById(id, record as FileRecord, opts);
       if (typeof kept.size === "number" && kept.size !== bytes.length)
         fail(AFP.miscErr, `${path}: the data was not kept (${String(kept.size)} B stored)`);
     }
-    fork.dirty = false;
-    // Written whole since: no longer an unfinished copy of this file.
-    for (let i = this.#unfinished.length - 1; i >= 0; i--)
-      if (
-        checkedInvariant(this.#unfinished[i], "required this.#unfinished[i]").node === fork.node &&
-        checkedInvariant(this.#unfinished[i], "required this.#unfinished[i]").rsrc === fork.rsrc
-      )
-        this.#unfinished.splice(i, 1);
     fork.volume.invalidate(fork.node.parent);
     fork.volume.adjustUsed(bytes.length - before);
     this.#log(`commit ${path}${fork.rsrc ? " [rsrc]" : ""} ${String(bytes.length)} B`);
+    return kept;
   }
 
   /** Resolves (dirID, pathname) to a node. Paths come only from listings,
@@ -1366,11 +1549,12 @@ export class VolumeHost {
    * the share is live; the record still exists, found by its VFS id (a
    * rename in place is followed, a move to another folder is refused);
    * its current path is inside the shared root; nothing from the root to
-   * it is hidden. A node that fails is forgotten.
+   * it is hidden. A node that fails is forgotten. `taken` leaves the first
+   * out, for bytes that were taken while the folder was shared.
    */
-  async #validate(volume: Volume, node: Node, write = false): Promise<Node> {
+  async #validate(volume: Volume, node: Node, write = false, taken = false): Promise<Node> {
     const root = volume.spec.path;
-    if (!this.#isShared(root))
+    if (!taken && !this.#isShared(root))
       return fail(AFP.accessDenied, `${volume.spec.name} is no longer shared`);
     if (write && (volume.spec.readOnly || !this.#vfs.isWritablePath(node.path)))
       return fail(AFP.accessDenied, `${node.path} is not writable`);
@@ -1533,10 +1717,21 @@ function dataSize(entry: FileEntry): number {
 }
 
 function rsrcSize(entry: FileEntry): number {
+  const lengths = entry.forkLengths;
+  if (lengths && typeof lengths === "object" && "rsrc" in lengths)
+    return typeof lengths.rsrc === "number" ? lengths.rsrc : 0;
   const forks = entry.forks;
   if (!forks || typeof forks !== "object" || !("rsrc" in forks)) return 0;
   const rsrc = forks.rsrc;
   return rsrc instanceof Blob ? rsrc.size : 0;
+}
+
+/** What a Mac keeps with a file besides its forks. */
+function macFields(entry: FileEntry | null): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const key of ["mime", "macType", "macCreator", "finderFlags"] as const)
+    if (entry?.[key] !== undefined && entry[key] !== null) fields[key] = entry[key];
+  return fields;
 }
 
 /** 32 bytes of Finder info: FInfo (type, creator, flags) + an empty FXInfo. */

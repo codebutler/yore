@@ -56,7 +56,7 @@ gpu(
       await viewer.openFile({ path: locked });
       await journey.until(
         "the password prompt",
-        () => !!journey.find((content) => !!content.text?.includes("password-protected")),
+        () => !!journey.find((content) => content.text === "Password for Locked.pdf:"),
       );
       journey.focusWindow();
       journey.text(0x303, "wrong");
@@ -64,7 +64,7 @@ gpu(
       journey.key("Enter");
       await journey.until(
         "the retry prompt",
-        () => !!journey.find((content) => !!content.text?.startsWith("Incorrect password")),
+        () => !!journey.find((content) => content.text === "Wrong password. Try again:"),
       );
       journey.focusWindow();
       journey.text(0x303, "secret");

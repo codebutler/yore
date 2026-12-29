@@ -15,10 +15,10 @@
 // Chat.on(event) is sugar over Bus.on("buzz.<event>") — chat events are
 // emitted onto the system bus by rooms.js (buzz.text / buzz.join /
 // buzz.part, declared in manifest.js). The bus delivers the payload
-// straight to the handler closure, so the prelude stashes it in a
-// class-level field for the duration of the call and the classic
-// Chat.chan / Chat.nick / Chat.text identifier-style getters read from
-// there — no host round-trips, no JS-side current-event slot.
+// straight to the handler closure, so the prelude keeps it for the duration
+// of the call (Chat.during_) and the classic Chat.chan / Chat.nick /
+// Chat.text identifier-style getters read from there — no host round-trips,
+// no JS-side current-event slot.
 //
 // Aliases have no Bus analogue: Chat.alias stores blocks in a class-level
 // map and the host runs one via Chat.runAlias_(name, payloadJson), with
@@ -37,12 +37,33 @@ class Chat {
   static on(event as String, fn as Fn) { Chat.on(event, "*", fn) }
   static on(event as String, pattern as String, fn as Fn) {
     ChatBus_.on("buzz.%(event)") {|e|
-      if (pattern == "*" || pattern == e["chan"]) {
-        __e = e
-        fn.call()
-        __e = null
-      }
+      if (pattern == "*" || pattern == e["chan"]) Chat.during_(e, fn)
     }
+  }
+
+  // What runs now, the last begun at the end: each its fiber, and what is known
+  // of it. While one waits another may run. One whose fiber is done is over,
+  // also when an error or the user ended it.
+  static during_(known, fn) {
+    var others = __now == null ? [] : __now.where {|run| !run[0].isDone }.toList
+    var run = [Fiber.current, known]
+    __now = others + [run]
+    fn.call()
+    __now.remove(run)
+  }
+  // What the one that asks was begun with; it may ask from a fiber of its own.
+  static known_(name) {
+    if (__now == null) return null
+    var asks = null
+    for (run in __now) {
+      if (run[0] == Fiber.current) return run[1][name]
+      if (!run[0].isDone) asks = run
+    }
+    return asks == null ? null : asks[1][name]
+  }
+  static said_(name) {
+    var said = known_(name)
+    return said == null ? "" : said
   }
 
   // Rewrite the local user's outgoing text before it's sent. The block
@@ -56,15 +77,15 @@ class Chat {
   }
   static runTransform_(payloadJson) {
     var p = JSON.parse(payloadJson)
-    __tx = p
     var t = p["text"]
-    if (__x != null) {
-      for (fn in __x) {
-        if (t == null) break
-        t = fn.call(t)
+    Chat.during_({"chan": p["chan"]}) {
+      if (__x != null) {
+        for (fn in __x) {
+          if (t == null) break
+          t = fn.call(t)
+        }
       }
     }
-    __tx = null
     Host.callJSON("chat.transformResult", {"text": t})
   }
 
@@ -79,34 +100,21 @@ class Chat {
   }
 
   static me as String { Host.callJSON("chat.me") }
-  static chan as String {
-    if (__e != null) return __e["chan"]
-    if (__alias != null) return __alias["chan"]
-    if (__tx != null) return __tx["chan"]
-    return ""
+  static chan as String { said_("chan") }
+  static nick as String { said_("nick") }
+  static text as String { said_("text") }
+  static buddy as String { said_("buddy") }
+  static arg(i as Num) as String { i < Chat.argCount ? known_("args")[i] : "" }
+  static argCount as Num {
+    var args = known_("args")
+    return args == null ? 0 : args.count
   }
-  static nick as String { __e == null ? "" : __e["nick"] }
-  static text as String { __e == null ? "" : __e["text"] }
-  static buddy as String {
-    if (__e == null) return ""
-    var b = __e["buddy"]
-    return b == null ? "" : b
-  }
-  static arg(i as Num) as String {
-    if (__alias == null) return ""
-    var args = __alias["args"]
-    return i < args.count ? args[i] : ""
-  }
-  static argCount as Num { __alias == null ? 0 : __alias["args"].count }
 
   static runAlias_(name, payloadJson) {
     if (__a == null) return
     var fn = __a[name]
     if (fn == null) return
-    __e = null
-    __alias = JSON.parse(payloadJson)
-    fn.call()
-    __alias = null
+    Chat.during_(JSON.parse(payloadJson), fn)
   }
 }
 
@@ -149,7 +157,8 @@ class Sys {
     var fn = __t[id]
     if (fn == null) return
     if (!repeat) __t[id] = null
-    fn.call()
+    // No channel is a timer's.
+    Chat.during_({}, fn)
   }
 }
 

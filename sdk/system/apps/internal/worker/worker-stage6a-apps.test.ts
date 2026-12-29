@@ -6,13 +6,15 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { menuOpening } from "../../../../gui/internal/menu-tree.ts";
-import { UiEnvironment } from "../../../../platform/ui-environment.ts";
+import { UiEnvironment, type LongLineLayout } from "../../../../platform/ui-environment.ts";
+import { installDesktopEnvironment } from "../../../environment/internal/ui-environment.ts";
 import type { KeyboardRegistrationPort } from "../../../../platform/keyboard.ts";
 import { themePalette } from "../../../../platform/theme-palette.ts";
 import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
 import { memoryWidgetState } from "../../../../gui/internal/host-services.ts";
 import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
+import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
 import { bindLifecycleHost } from "../../../../platform/lifecycle.ts";
 import { createCodeEditorCollaborationBinding } from "../../../../platform/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../../../platform/renderer/code-editor-contract.ts";
@@ -43,6 +45,13 @@ import {
 } from "../../../files/internal/vfs-folders.ts";
 
 const TEXT_ENTRY = new URL("../../../../../apps/text/index.ts", import.meta.url).href;
+/** The desktop's dialogs, agreeing to every question ("Join This Document?"). */
+const agree = (alert: (message: string) => Promise<void> = () => Promise.resolve()) =>
+  setDialogWorkerTransport({
+    confirm: () => Promise.resolve(true),
+    alert,
+  } as unknown as Parameters<typeof setDialogWorkerTransport>[0]);
+
 const SHEET_ENTRY = new URL("../../../../../apps/sheet/index.ts", import.meta.url).href;
 
 async function until(
@@ -243,6 +252,17 @@ class MemoryDocVfs {
         this.byId.set(id, updated);
         return Promise.resolve({ ...updated });
       },
+      move: (from: string, to: string) => {
+        const found = this.entries.get(from);
+        const code = !found ? "ENOENT" : this.entries.has(to) ? "EEXIST" : null;
+        if (!found || code)
+          return Promise.reject(Object.assign(new Error(`${String(code)}: ${to}`), { code }));
+        const moved = { ...found, path: to, name: to.slice(to.lastIndexOf("/") + 1) };
+        this.entries.delete(from);
+        this.entries.set(to, moved);
+        this.byId.set(moved.id, moved);
+        return Promise.resolve({ ...moved });
+      },
       remove: (path: string) => {
         const found = this.entries.get(path);
         if (found) {
@@ -264,7 +284,7 @@ class MemoryDocVfs {
   }
 }
 
-function createDesktop(vfs: MemoryDocVfs) {
+function createDesktop(vfs: MemoryDocVfs, longLines?: LongLineLayout) {
   const renderer = new RecordingRenderer();
   const keyboardPort: KeyboardRegistrationPort = {
     push: () => () => {},
@@ -311,6 +331,7 @@ function createDesktop(vfs: MemoryDocVfs) {
       assets: { read: () => Promise.reject(new Error("no asset")) },
       fonts: { ready: () => Promise.resolve() },
       links: { open: () => {} },
+      ...(longLines ? { longLines } : {}),
     },
     (rootNode) => {
       const mounted = widgetKernel(rootNode).mount(renderer, undefined, environment);
@@ -373,7 +394,7 @@ function createDesktop(vfs: MemoryDocVfs) {
     },
     close: async (win) => {
       const cfg = windowDocs.get(win);
-      if (cfg?.beforeClose) await cfg.beforeClose(win);
+      if (cfg?.beforeClose) await cfg.beforeClose(win, { discards: false });
       for (const cb of Array.from(beforeCloseByWindow.get(win) ?? [])) cb();
       windowSystem(win).applyFrameState({ closed: true, visible: false, active: false });
       win.dispose();
@@ -621,6 +642,83 @@ test("apps/text runs in a real worker: writable DocumentCfg, VFS sync/window, sc
   }
 });
 
+test("a file with a very long line opens only where the editor lays out part of a line", async () => {
+  const path = "/Home/Documents/long.json";
+  const long = "a".repeat(3 * 1024 * 1024);
+  // Awaited by hand: Bun's `expect(promise).rejects` stops pumping Worker messages.
+  const refusalOf = (work: Promise<unknown>): Promise<string | null> =>
+    work.then(
+      () => null,
+      (error: unknown) => String(error),
+    );
+  for (const longLines of ["whole", "in-part"] as const) {
+    const vfs = new MemoryDocVfs();
+    vfs.setFile(path, { type: "txt", creator: "text", body: long });
+    const drafts = `${vfsAppDataFolder("text")}/Drafts`;
+    vfs.setFile(`${drafts}/Long`, { type: "txt", creator: "text", body: long });
+    vfs.setFile(`${drafts}/Short`, { type: "txt", creator: "text", body: "Milk" });
+    const said: string[] = [];
+    const desktop = createDesktop(vfs, longLines);
+    const releases = [
+      installDesktopEnvironment(desktop.environment),
+      bindTestStorage(),
+      bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost),
+      bindLifecycleHost({
+        onPageHide: () => () => {},
+        onVisibilityChange: () => () => {},
+        isHidden: () => false,
+      }),
+      setDialogWorkerTransport({
+        alert: (message: string) => {
+          said.push(message);
+          return Promise.resolve();
+        },
+      } as unknown as Parameters<typeof setDialogWorkerTransport>[0]),
+    ];
+    const handle = spawnAppWorker({
+      app: "text",
+      label: "Text",
+      entry: TEXT_ENTRY,
+      context: { ...desktop.context, appId: "text" },
+      current: () => true,
+      apps: makeAppsRuntime(desktop),
+      appsCatalog: STAGE6A_CATALOG,
+      onDeath: () => {},
+    });
+    try {
+      await handle.ready;
+      const app = required(handle.module.create?.(), "text create") as Record<
+        string,
+        (...args: unknown[]) => Promise<unknown>
+      >;
+      // The first thing the app does: no window has told it of its desktop.
+      const opened = await refusalOf(app.show(path));
+      if (longLines === "in-part") {
+        expect(opened).toBeNull();
+        await until(() => desktop.mountedWindows.length === 1, 10_000, "text window mount");
+      } else {
+        const refusal = "This file has lines too long for Text. Try another app.";
+        expect(opened).toContain(refusal);
+        expect(desktop.mountedWindows).toHaveLength(0);
+        // A draft with one is named, and the drafts after it open.
+        await app.show();
+        await until(() => desktop.mountedWindows.length === 1, 10_000, "text window mount");
+        await until(() => said.length === 1, 5_000, "the draft's message");
+        expect(said[0]).toContain("“Long”");
+        // Nor does a script put one into a document that is open.
+        for (const verb of ["insertText", "appendLine", "setContent"])
+          expect(await refusalOf(required(app[verb], verb)({ text: long }))).toContain(refusal);
+        expect(await app.content()).toBe("Milk");
+      }
+      await app.onQuit();
+    } finally {
+      await handle.terminate();
+      for (const release of [...releases].reverse()) release();
+      desktop.dispose();
+    }
+  }
+});
+
 test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awareness across worker and main + openUrl URL rehydration", async () => {
   const vfs = new MemoryDocVfs();
   vfs.setFile("/Home/Documents/collab.txt", {
@@ -638,8 +736,14 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
   const emitterBox: { current: DesktopWorkerStateEmitter | null } = { current: null };
   let joinedRoomId: number | null = null;
   let joinedRoomName: string | null = null;
+  const provenRooms: number[] = [];
+  const askedProofs: [string, string][] = [];
   let joinedRoomCount = 0;
 
+  const alerts: { message: string; answer: () => void }[] = [];
+  const unbindDialogs = agree(
+    (message) => new Promise((answer) => void alerts.push({ message, answer })),
+  );
   const unbindStorage = bindTestStorage();
   const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
   const unbindClip = bindClipboardHost({
@@ -703,6 +807,11 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
             const data = args[3];
             const to = (args[4] as string | null) ?? null;
             roomChannels.get(channelName)?.sends.push({ data, to });
+            return Promise.resolve();
+          }
+          if (name === "rooms.prove") {
+            if (args[1] === null) provenRooms.push(args[0] as number);
+            else askedProofs.push([args[1] as string, args[2] as string]);
             return Promise.resolve();
           }
           if (name === "rooms.leave") {
@@ -848,7 +957,51 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
       "peer window mounted and joined room via openUrl(URL)",
     );
 
-    // 4. Clean quit stops sharing and disposes mirror cleanly.
+    // The page proves who the host is; the guest's window follows what it is told.
+    const guestWin = required(
+      desktop.mountedWindows.find((w) => w.name().startsWith("text-peer:")),
+      "guest win",
+    );
+    const guestRoom = required(joinedRoomId, "guest room id");
+    const page = required(emitterBox.current, "emitter");
+    await until(() => provenRooms.includes(guestRoom), 5_000, "guest asked for proofs");
+    page.pushRoomEvent(guestRoom, "join", "far-host");
+    const presence = { pubkey: hostPubkey, role: "host", screenName: "Ada", docName: "a.txt" };
+    page.pushRoomMessage(guestRoom, "presence", false, "far-host", presence, null);
+    await until(
+      () => askedProofs.some(([peer, key]) => peer === "far-host" && key === hostPubkey),
+      5_000,
+      "guest asked for the host's proof",
+    );
+    expect(textOf(guestWin)).toContain("Connecting to host");
+    page.pushRoomProof(guestRoom, "far-host", {
+      standing: "proven",
+      key: hostPubkey,
+      link: 1,
+    });
+    await until(() => textOf(guestWin).includes("hosted by Ada"), 5_000, "host proven");
+    expect(textOf(guestWin)).not.toContain("Connecting to host");
+    page.pushRoomProof(guestRoom, "far-host", { standing: "failed", key: null, link: 1 });
+    await until(
+      () => textOf(guestWin).includes("The host is unverified"),
+      5_000,
+      "the proof ended",
+    );
+
+    // 4. A text the guest cannot hold ends the session; its window stays until that is read.
+    const farDoc = new Y.Doc();
+    farDoc.getText("content").insert(0, "a".repeat(3 * 1024 * 1024));
+    const far = encoding.createEncoder();
+    syncProtocol.writeUpdate(far, Y.encodeStateAsUpdate(farDoc));
+    page.pushRoomMessage(guestRoom, "y-sync", true, "far-host", encoding.toUint8Array(far), null);
+    farDoc.destroy();
+    await until(() => alerts.length === 1, 10_000, "the session's end is said");
+    expect(alerts[0]?.message).toBe("The shared text has lines too long for Text.");
+    expect(guestWin.isClosed()).toBe(false);
+    alerts[0]?.answer();
+    await until(() => guestWin.isClosed(), 5_000, "the guest's window closes");
+
+    // 5. Clean quit stops sharing and disposes mirror cleanly.
     await app.onQuit();
     expect(workerDeath).toBeNull();
   } finally {
@@ -860,6 +1013,7 @@ test("apps/text YoreLink sharing bridges CodeEditor.collaboration Y.Doc/awarenes
     unbindClip();
     unbindFs();
     unbindStorage();
+    unbindDialogs();
     desktop.dispose();
   }
 });
@@ -886,6 +1040,7 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
   const hostPubkey = "e".repeat(64);
   const joinedRooms: string[] = [];
 
+  const unbindDialogs = agree();
   const unbindStorage = bindTestStorage();
   const unbindFs = bindFileSystem(vfs.asAppVfs() as unknown as FileSystemHost);
   const unbindClip = bindClipboardHost({
@@ -939,7 +1094,7 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
               peers: [],
             });
           }
-          if (name === "rooms.openChannel" || name === "rooms.send" || name === "rooms.leave") {
+          if (["openChannel", "send", "prove", "leave"].some((verb) => name === `rooms.${verb}`)) {
             return Promise.resolve();
           }
           return undefined;
@@ -1036,6 +1191,7 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
     unbindClip();
     unbindFs();
     unbindStorage();
+    unbindDialogs();
     desktop.dispose();
   }
 });

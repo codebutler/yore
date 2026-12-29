@@ -4,8 +4,17 @@ The native desktop's `RTCPeerConnection` (`sdk/platform/native/rtc/`) is
 [libdatachannel](https://github.com/paullouisageneau/libdatachannel) built
 with [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) for DTLS — no OpenSSL,
 no media, no WebSocket — plus pc's own event-queue shim
-(`sdk/platform/native/rtc/yore-rtc.c`), linked into one
+(`sdk/platform/native/yore-native/src/rtc.rs`), linked into one
 `libyore-rtc.dylib` that Bun FFI loads.
+
+`rtc_shown.cpp` beside the shim adds one function to the C interface,
+`yrtc_shown_certificate`: the certificate the other end really showed. It
+includes libdatachannel's `src/capi.cpp`, and `rtc_shown.cmake` (given to CMake
+as `CMAKE_PROJECT_libdatachannel_INCLUDE`) builds it in that file's place, so
+the sources stay as pinned. When the pin moves, look at `capi.cpp` again:
+`getPeerConnection`, `wrap` and `copyAndReturn` are what it uses. Every host
+that builds the library needs the option; without the function
+`peer-connection.ts` does not load the library.
 
 `manifest.json` pins both sources by tag and exact commit, every submodule
 by commit, the one Mbed TLS option enabled through a user config header

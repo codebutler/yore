@@ -16,6 +16,7 @@
 // peer that finishes joining a second after the dialog opens appears in the
 // list without a re-open, and one that goes stale drops out of it.
 
+import { plainName } from "../../sdk/std/plain-name.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -23,7 +24,6 @@ import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import {
   Box,
   Input,
-  Notice,
   foregroundColor as fg,
   inputColor as input,
   type ListViewItem,
@@ -37,6 +37,8 @@ const PUBKEY_RE = /^[0-9a-f]{64}$/;
 interface ServerRow {
   hostname: string;
   pubkey: string;
+  /** What is said of a computer that has not proven its key. */
+  unproven?: string;
 }
 
 /**
@@ -51,7 +53,7 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   // The live selection is DERIVED, not stored: a peer that drops out of the
   // roster while the dialog is open (the lobby sweeps 45s-stale entries) must
   // stop being selected, or the row vanishes while Connect stays armed with an
-  // invisible choice — a 5s wait ending in `remote: peer not found`. Deriving
+  // invisible choice — a 5s wait ending in "Can't find that computer". Deriving
   // it means the row highlight and the button agree by construction, with no
   // cleanup step to forget.
   const selected = computed(() => {
@@ -73,7 +75,8 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   let refresh = () => {};
   let rosterTopic = "";
   try {
-    const { listRemoteShells } = await import("../../sdk/system/shell-server/p2p-client.ts");
+    const { listRemoteShells, listUnprovenShells } =
+      await import("../../sdk/system/shell-server/p2p-client.ts");
     const { ensureOnline } = await import("../../sdk/system/yorenet.ts");
     const {
       start: startLobby,
@@ -82,9 +85,10 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     } = await import("../../sdk/system/shell-server/lobby.ts");
     rosterTopic = TOPIC_ROSTER_CHANGED;
     refresh = () => {
-      servers.set(
-        listRemoteShells().map((r: ServerRow) => ({ hostname: r.hostname, pubkey: r.pubkey })),
-      );
+      servers.set([
+        ...listRemoteShells().map(({ hostname, pubkey }) => ({ hostname, pubkey })),
+        ...listUnprovenShells(),
+      ]);
     };
     await ensureOnline().catch(() => {});
     if (!isStarted()) await startLobby().catch(() => {});
@@ -96,7 +100,10 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   const items = computed<ListViewItem<string>[]>(() =>
     servers.get().map((s) => ({
       id: s.pubkey,
-      label: `${s.hostname} — ${s.pubkey.slice(0, 12)}…`,
+      // No name is long enough to push the key out.
+      label: plainName(s.hostname, 24),
+      detail: `${s.pubkey.slice(0, 12)}…${s.unproven ? ` · ${s.unproven}` : ""}`,
+      ...(s.unproven ? { muted: true } : {}),
     })),
   );
 
@@ -124,16 +131,6 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
       if (v.trim()) clicked.set(null);
     });
 
-  const notice = new Notice()
-    .padX(8)
-    .padY(6)
-    .size(14)
-    .child(
-      new Text(
-        "The other computer must have Settings ▸ Sharing ▸ “Allow remote shell” on, " +
-          "and someone there has to approve the connection.",
-      ).style("inline"),
-    );
   const body = new Box()
     .flexCol()
     .gap(8)
@@ -141,13 +138,12 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     .child(new Text().text("Open a shell on:"))
     .child(list)
     .child(new Text().text("Or connect by pubkey:").foreground(fg(0.6)))
-    .child(manual)
-    .child(notice);
+    .child(manual);
 
   // Opened from a terminal window's "+" menu, so it sheets onto that window.
   const dlg = customDialog({
     parent,
-    title: "Remote shell",
+    title: "Remote Shell",
     body,
     okLabel: "Connect",
     cancelLabel: "Cancel",

@@ -1,3 +1,4 @@
+import { DIRECTIONS_KIND } from "./letter-kind.ts";
 import { CREDITS } from "../../sdk/system/apps/credits.ts";
 import { ALL_EDITIONS, editionDescription } from "./catalog.ts";
 
@@ -38,6 +39,11 @@ const EXTRAS = [
       "Railroads, canals and steamboat rivers, historic county lines, Interstates by year and former places.",
   },
   {
+    id: "atlas-japan-boundaries",
+    label: "Japan municipal boundaries",
+    description: "MLIT’s historical limits of Japan’s cities, towns and villages, 1920–2023.",
+  },
+  {
     id: "atlas-terrain",
     label: "Terrain",
     description: "Natural Earth 1:10m land, water and rivers, worldwide.",
@@ -63,7 +69,7 @@ export const manifest = {
   // Trips (.trip): one window per trip (index.ts's document kind).
   opens: ["trip"],
   // Mail Directions… letters: Mail previews them with Atlas's card (mail-card.ts).
-  mailKinds: ["atlas-directions"],
+  mailKinds: [DIRECTIONS_KIND],
   description:
     "Road atlas of the continental US — pan/zoom, find, pushpins, and highway directions with mileage.",
   credits: [CREDITS.atlasTiles, CREDITS.atlasData],

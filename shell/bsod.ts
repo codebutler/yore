@@ -34,6 +34,17 @@ export function crashScreenReport(): { name: string; message: string; source: st
   return shown ? report : null;
 }
 
+const watchers = new Set<() => void>();
+
+/** Hears of the crash screen just before it opens, to get out of its way: it
+ *  needs the keys and the pointer to start the desktop over. */
+export function onCrashScreen(coming: () => void): Dispose {
+  watchers.add(coming);
+  return () => {
+    watchers.delete(coming);
+  };
+}
+
 // NT's blue screen: solid #0000AA whatever the theme, white technical text.
 const BSOD_BLUE = Color.hex("#0000AA");
 const BSOD_WHITE = Color.hex("#FFFFFF");
@@ -70,6 +81,13 @@ function showBlueScreen(
   if (shown) return;
   shown = true;
   report = { name, message, source };
+  for (const coming of watchers) {
+    try {
+      coming();
+    } catch (error) {
+      console.error("[bsod]", error);
+    }
+  }
 
   const stopLines = [`*** ${message}`];
   if (source) stopLines.push(`*** ${source}`);
@@ -187,11 +205,10 @@ function reportCapabilityGap(error: unknown): boolean {
   capabilityNotices.add(required);
   void import("../sdk/system/dialog.ts")
     .then(({ alertDialog }) =>
-      alertDialog(
-        `This program uses a ${kind} widget, which the Skia renderer cannot draw ` +
-          `yet (it needs ${required}). Its window was not shown.`,
-        { title: "Can't show this window", parent: null },
-      ),
+      alertDialog(`This window can’t be shown here: its ${kind} needs ${required}.`, {
+        title: "Can’t Show Window",
+        parent: null,
+      }),
     )
     .finally(() => capabilityNotices.delete(required));
   return true;

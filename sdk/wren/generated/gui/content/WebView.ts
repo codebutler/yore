@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Notice } from "../status/Notice.ts";
 import { WebViewFormEvent } from "./WebViewFormEvent.ts";
 import { WebViewLoadEvent } from "./WebViewLoadEvent.ts";
 import { WebViewMessageEvent } from "./WebViewMessageEvent.ts";
@@ -13,7 +14,7 @@ export const WebView = defineClass("WebView", {
   module: "gui/content",
   wire: "gui/content.WebView",
   description:
-    "A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop.",
+    "A web page in a box: an address or an HTML document. Links and form submissions come back as events instead of navigating the desktop; a link nobody listens for opens as one in a text does.",
   docs: '```wren\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({}).document("<h1>Hello</h1>")\npage.onLink {|e| System.print(e.href) }\n```',
   extends: Widget,
   constructors: { new: ctor({}, "An empty view.", { host: true }) },
@@ -27,10 +28,11 @@ export const WebView = defineClass("WebView", {
         { scripts: t.optional(t.bool), sameOrigin: t.optional(t.bool), forms: t.optional(t.bool) },
         "WebViewSandbox",
       ),
-      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.",
+      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.",
       {
         wren: { get: "return this.getSandbox()", set: "this.sandbox(value)" },
         reads: t.optional(t.value(WebViewSandbox)),
+        docs: "A page that runs scripts always has an origin of its own: it cannot\nread the desktop's storage or files, nor load the site's own scripts.",
       },
     ),
     bordered: prop(
@@ -40,6 +42,24 @@ export const WebView = defineClass("WebView", {
     ),
   },
   methods: {
+    pictureBar: method(
+      {},
+      t.handle(Notice),
+      "For documents somebody else wrote (`document`): from now on nothing in them is loaded from the web, and this is the bar that says so. It shows only while the document has something there; its Show Pictures loads it in this view from then on. Place it above the view. A page shown by its address (`source`) is not held.",
+      {
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({})\nvar pane = Box.new().flow("column").children([page.pictureBar(), page])\npage.document("<img src=\'https://example.com/map.png\'>")\n```',
+      },
+    ),
+    documentFrom: method(
+      { key: t.string, name: t.string },
+      t.void,
+      "Whose the documents given from now on are, for the picture bar: `key` tells people apart and `name` is shown. A yes there covers the documents of that one only. Say it before the document.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: '```wren\nimport "gui/toolkit" for Box\nimport "gui/content" for WebView\nvar page = WebView.new().sandbox({})\nvar pane = Box.new().flow("column").children([page.pictureBar(), page])\npage.documentFrom("ada", "Ada").document("<img src=\'https://example.com/map.png\'>")\n```',
+      },
+    ),
     source: method(
       { value: t.optional(t.string) },
       t.void,
@@ -92,13 +112,17 @@ export const WebView = defineClass("WebView", {
         ),
       },
       t.void,
-      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed runs the page with the desktop's own permissions.",
-      { fluent: true, nowait: true },
+      "Sandboxes the page: it may do only what `permits` allows (`{}` allows nothing — no scripts, a unique origin, no forms). A view never sandboxed lets the page run scripts and submit forms.",
+      {
+        fluent: true,
+        nowait: true,
+        docs: "A page that runs scripts always has an origin of its own: it cannot\nread the desktop's storage or files, nor load the site's own scripts.",
+      },
     ),
     getSandbox: method(
       {},
       t.optional(t.value(WebViewSandbox)),
-      "What the page may do, or null where the view was never sandboxed (the desktop's own permissions).",
+      "What the page may do, or null where the view was never sandboxed (it may run scripts and submit forms).",
     ),
     bordered: method(
       { value: t.optional(t.bool) },
@@ -122,7 +146,7 @@ export const WebView = defineClass("WebView", {
     Load: event({ e: t.value(WebViewLoadEvent) }, "The page finished loading."),
     Message: event(
       { e: t.value(WebViewMessageEvent) },
-      "A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.",
+      'A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.',
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

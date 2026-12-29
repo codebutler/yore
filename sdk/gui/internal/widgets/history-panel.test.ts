@@ -80,6 +80,8 @@ function setup() {
   const selectedSession = signal<string | null>(null);
   const canRestore = signal(true);
   const versionsUnavailable = signal(false);
+  const versionsNotice = signal<string | null>(null);
+  const earlierOffer = signal<string | null>(null);
   const log: string[] = [];
   const panel = new HistoryPanel({
     timeline,
@@ -88,6 +90,9 @@ function setup() {
     selectedSession,
     canRestore,
     versionsUnavailable,
+    versionsNotice,
+    earlierOffer,
+    onTakeOver: () => log.push("take-over"),
     onJump: (n) => {
       log.push(`jump:${String(n)}`);
       timeline.set({ ...timeline.get(), position: n });
@@ -138,6 +143,8 @@ function setup() {
     selectedSession,
     canRestore,
     versionsUnavailable,
+    versionsNotice,
+    earlierOffer,
     log,
     panel,
     renderer,
@@ -297,7 +304,7 @@ test("Name This Version… names the document as it is now", () => {
 
 test("history off (a share session): steps dim and refuse, versions still preview", () => {
   const { list, savedList, timeline, renderer, log, opacity, text } = setup();
-  const notice = text("History is off");
+  const notice = text("Off while shared");
   expect(widgetKernel(notice).state.layout.hidden).toBe(true);
   timeline.set({ ...timeline.get(), enabled: false });
   expect(widgetKernel(notice).state.layout.hidden).toBe(false);
@@ -311,7 +318,7 @@ test("history off (a share session): steps dim and refuse, versions still previe
 test("a reset names where the history now starts; a limit reports drops; empty Saved says so", () => {
   const { timeline, rowText, text, saved } = setup();
   saved.set({ named: [], sessions: [], older: [] });
-  expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(false);
+  expect(widgetKernel(text("No saved versions")).state.layout.hidden).toBe(false);
   expect(widgetKernel(text("Earlier steps were cleared")).state.layout.hidden).toBe(true);
   timeline.set({ ...timelineOf([], 0), reset: { id: 99, label: "Resize canvas", icon: "resize" } });
   expect(rowText()).toEqual(["Resize canvas"]);
@@ -323,7 +330,7 @@ test("a reset names where the history now starts; a limit reports drops; empty S
 test("a file that keeps no versions says so and offers no Name This Version…", () => {
   const { panel, saved, versionsUnavailable, text, button } = setup();
   saved.set({ named: [], sessions: [], older: [] });
-  const unavailable = text("Version history isn't available for this file");
+  const unavailable = text("No versions are kept here");
   const footer = requiredFixtureValue(
     all(panel).find((n) => n.childNodes.includes(button("Name This Version…"))),
     "history-panel.test.ts: the Name This Version… footer",
@@ -332,6 +339,27 @@ test("a file that keeps no versions says so and offers no Name This Version…",
   expect(widgetKernel(footer).state.layout.hidden).toBe(false);
   versionsUnavailable.set(true);
   expect(widgetKernel(unavailable).state.layout.hidden).toBe(false);
-  expect(widgetKernel(text("No saved versions yet")).state.layout.hidden).toBe(true);
+  expect(widgetKernel(text("No saved versions")).state.layout.hidden).toBe(true);
   expect(widgetKernel(footer).state.layout.hidden).toBe(true);
+});
+
+test("an earlier file's versions are offered while there are some", () => {
+  const { earlierOffer, log, renderer, button, text } = setup();
+  const offer = "An earlier file of this name has 2 versions.";
+  earlierOffer.set(offer);
+  expect(text(offer)).toBeDefined();
+  renderer.emit(press(button("Take Over").id));
+  expect(log).toEqual(["take-over"]);
+});
+
+test("what is true of all saved versions is said above them", () => {
+  const { panel, versionsNotice, text } = setup();
+  expect(all(panel).some((n) => widgetKernel(n).state.content.text?.startsWith("Older"))).toBe(
+    false,
+  );
+  versionsNotice.set("Older versions were let go.");
+  const notice = text("Older versions were let go.");
+  expect(widgetKernel(notice).state.layout.hidden).toBe(false);
+  versionsNotice.set(null);
+  expect(widgetKernel(notice).state.layout.hidden).toBe(true);
 });

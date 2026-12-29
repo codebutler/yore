@@ -57,6 +57,7 @@ export class BrowserKeyboardComposition {
   #delivery: (() => KeyDispatchResult) | null = null;
   readonly ingress: DesktopKeyboardIngress = {
     captureCancellation: (source) => this.#keyboard.captureCancellation(source),
+    admitsText: (source) => this.#keyboard.admitsText(false, source),
     dispatch: (sample, source) => {
       if (this.#delivery && !source) return this.#delivery();
       const desktop = this.#desktop;

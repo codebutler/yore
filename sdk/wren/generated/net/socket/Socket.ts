@@ -12,14 +12,14 @@ export const Socket = defineService("Socket", {
   wire: "net/socket.Socket",
   description:
     "TCP and UDP on the desktop's virtual network: connect out to a host, or listen on a port.",
-  docs: 'A connection carries bytes both ways; text is bytes too (a Wren String\nis its bytes). Everything a program opens is closed when it ends. The\nnetwork must be on (Settings ▸ Network); without it, `connect` fails\nwith "vnet: network is down".\n\n```wren\nimport "net/socket" for Socket\nvar server = Socket.listen(7007)\nserver.onConnection {|e|\n  e.connection.onData {|d| e.connection.send("echo: " + d.bytes) }\n}\nvar c = Socket.connect("127.0.0.1", 7007)\nc.onData {|e| System.print(e.bytes) }\nc.send("hi")\n//> echo: hi\n```',
+  docs: 'A connection carries bytes both ways; text is bytes too (a Wren String\nis its bytes). Everything a program opens is closed when it ends. The\nnetwork must be on (Settings ▸ Network); without it, `connect` fails\nwith "vnet: network is down". This computer\'s own services (its mail, chat,\nfiles and the like) are for its guests: a program is refused there. The\nuser is asked once whether a program may use the network, before it first\nconnects; when they said no, `connect` fails with an error.\n\n```wren\nimport "net/socket" for Socket\nvar server = Socket.listen(7007)\nserver.onConnection {|e|\n  e.connection.onData {|d| e.connection.send("echo: " + d.bytes) }\n}\nvar c = Socket.connect("127.0.0.1", 7007)\nc.onData {|e| System.print(e.bytes) }\nc.send("hi")\n//> echo: hi\n```',
   methods: {
     connect: method(
       { host: t.string, port: t.int },
       t.handle(Connection),
       "Connects to `host` (a name or an address) on TCP `port`.",
       {
-        docs: "Fails when the network is down, the name does not resolve or nothing\nanswers in time.",
+        docs: "Fails when the network is down, the name does not resolve or nothing\nanswers in time. Where Yore runs on a computer of its own, a program is\nasked once before it reaches this computer's programs or the devices on\nits network.",
       },
     ),
     connectUdp: method(

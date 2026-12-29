@@ -696,6 +696,7 @@ function scrollMetricDiffers(
     geometryChanged ||
     a.layout.overflowX !== b.layout.overflowX ||
     a.layout.overflowY !== b.layout.overflowY ||
+    a.layout.position !== b.layout.position ||
     a.layout.paddingRight !== b.layout.paddingRight ||
     a.layout.paddingBottom !== b.layout.paddingBottom ||
     !plainEqual(a.layout.padding, b.layout.padding)

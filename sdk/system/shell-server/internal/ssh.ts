@@ -2,7 +2,7 @@
 // (vendor/ssh-server/). Lazy-loads the engine on first enable.
 
 import { promiseFrom } from "../../../std/promise.ts";
-import { registerService, type TcpConn } from "../../vnet/internal/services.ts";
+import { connSurface, registerService, type TcpConn } from "../../vnet/internal/services.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
 import {
@@ -47,46 +47,23 @@ export function startSshTcp(opts: { port?: number } = {}): void {
   handle = registerService({
     port,
     label: "sshd (Yore Shell)",
+    service: "shell",
     onConnection(conn: TcpConn) {
+      const surface = connSurface(conn);
       if (!getServingEnabledSync()) {
-        try {
-          conn.readable.cancel().catch(() => {});
-        } catch {
-          /* */
-        }
-        try {
-          conn.writable
-            .getWriter()
-            .close()
-            .catch(() => {});
-        } catch {
-          /* */
-        }
+        surface.close();
         return;
       }
-      void handleSshConn(conn).catch((err: unknown) => {
+      void handleSshConn(surface).catch((err: unknown) => {
         console.warn("[shell-server] ssh accept failed:", err);
-        try {
-          conn.readable.cancel().catch(() => {});
-          conn.writable
-            .getWriter()
-            .close()
-            .catch(() => {});
-        } catch {
-          /* */
-        }
+        surface.close();
       });
     },
   });
 }
 
 export function stopSshTcp(): void {
-  if (!handle) return;
-  try {
-    handle.unregister();
-  } catch {
-    /* */
-  }
+  handle?.unregister();
   handle = null;
 }
 
@@ -94,13 +71,7 @@ export function isSshListening(): boolean {
   return !!handle;
 }
 
-async function handleSshConn(conn: TcpConn): Promise<void> {
-  const engine = await loadSshServer();
-  const hostKeyPem = getHostKeyPem(engine);
-  const password = getPassword();
-  const writer = conn.writable.getWriter();
-  const reader = conn.readable.getReader();
-
+async function handleSshConn(surface: ReturnType<typeof connSurface>): Promise<void> {
   const inbound: Uint8Array[] = [];
   let inboundWait: ((b: Uint8Array | null) => void) | null = null;
   let eof = false;
@@ -112,26 +83,16 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
       w(b);
     } else if (b) inbound.push(b);
   };
+  // Before anything is loaded: what arrives until then is kept
+  surface.onData(pushInbound);
+  surface.onClose(() => {
+    eof = true;
+    pushInbound(null);
+  });
 
-  // The reader owns stream failures in its catch below and runs alongside serve().
-  // oxlint-disable-next-line typescript/no-floating-promises
-  (async () => {
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) {
-          eof = true;
-          pushInbound(null);
-          break;
-        }
-        if (value.length) pushInbound(value instanceof Uint8Array ? value : new Uint8Array(value));
-      }
-    } catch {
-      eof = true;
-      pushInbound(null);
-    }
-  })();
-
+  const engine = await loadSshServer();
+  const hostKeyPem = getHostKeyPem(engine);
+  const password = getPassword();
   await engine.serve({
     hostKeyPem,
     password,
@@ -149,11 +110,10 @@ async function handleSshConn(conn: TcpConn): Promise<void> {
         inboundWait = resolve;
       }),
     write: (u8: Uint8Array) => {
-      writer.write(u8).catch(() => {});
+      surface.write(u8);
     },
     close: () => {
-      writer.close().catch(() => {});
-      reader.cancel().catch(() => {});
+      surface.close();
     },
     onShell: (session: SshServerSession) => {
       const shellSurface = {

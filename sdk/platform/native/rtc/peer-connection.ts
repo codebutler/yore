@@ -10,11 +10,18 @@
 // its fallback. Events are real `Event`s on an `EventTarget`, with the
 // `on<event>` properties a browser has.
 //
-// libdatachannel reports from its own threads; yore-rtc.c queues what it
+// The other end has to show the certificate its description names, as a
+// browser asks. libdatachannel refuses another one, and lets an end in that
+// shows none; so nothing of a connection is reported, no open channel and no
+// message, before the certificate it was shown (yore-native's rtc_shown.cpp)
+// is found in the description. A connection without it fails and is closed.
+//
+// libdatachannel reports from its own threads; yore-native's rtc.rs queues what it
 // says, and one poller on this thread drains the queue while any connection
 // is alive. The `yore.rtc.debug` setting ("1") traces every call and event
 // as `[native-rtc]` lines.
 
+import { descriptionPrints } from "../../connection-prints.ts";
 import { flagLog } from "../../perf-debug.ts";
 import { readPersistentValue } from "../../renderer/persistent-storage.ts";
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
@@ -26,6 +33,7 @@ const definitions = {
   yrtc_data_channel: { args: ["i32", "buffer"], returns: "i32" },
   yrtc_next_size: { args: [], returns: "i32" },
   yrtc_take: { args: ["buffer", "i32"], returns: "i32" },
+  yrtc_shown_certificate: { args: ["i32", "buffer", "i32"], returns: "i32" },
   yrtc_log: { args: ["i32"], returns: "void" },
   // Optional strings are pointers, so they may be null.
   rtcSetLocalDescription: { args: ["i32", "ptr"], returns: "i32" },
@@ -55,6 +63,7 @@ interface Rtc {
   yrtc_data_channel(this: void, pc: number, label: Uint8Array): number;
   yrtc_next_size(this: void): number;
   yrtc_take(this: void, out: Uint8Array, capacity: number): number;
+  yrtc_shown_certificate(this: void, pc: number, out: Uint8Array, size: number): number;
   yrtc_log(this: void, level: number): void;
   rtcSetLocalDescription(this: void, pc: number, type: Bytes): number;
   rtcSetRemoteDescription(this: void, pc: number, sdp: Bytes, type: Uint8Array): number;
@@ -218,8 +227,9 @@ class RtcLibrary {
       const channel = this.channels.get(id);
       dbg("channel", id, KIND_NAMES[kind], arg);
       if (!channel) return;
-      if (kind === Kind.Open) channel.opened();
-      else if (kind === Kind.Closed) channel.closed();
+      if (kind === Kind.Open) {
+        if (channel.vouched()) channel.opened();
+      } else if (kind === Kind.Closed) channel.closed();
       else if (kind === Kind.Error) channel.failed(decoder.decode(a));
       else if (kind === Kind.Message) channel.received(a, arg === 1);
       else if (kind === Kind.BufferedLow) channel.drained();
@@ -261,6 +271,8 @@ class NativeDataChannel extends EventTarget {
     readonly id: number,
     label: string,
     private readonly owner: Set<NativeDataChannel>,
+    /** Whether its connection has shown the certificate it has to. */
+    readonly vouched: () => boolean,
   ) {
     super();
     this.label = label;
@@ -373,6 +385,8 @@ class NativePeerConnection extends EventTarget {
   ondatachannel: ((event: RTCDataChannelEvent) => void) | null = null;
   readonly #library: RtcLibrary;
   readonly #channels = new Set<NativeDataChannel>();
+  #refused = false;
+  readonly #vouched = () => this.#isVouched();
 
   constructor(library: RtcLibrary, configuration: RTCConfiguration = {}) {
     super();
@@ -498,7 +512,36 @@ class NativePeerConnection extends EventTarget {
       throw new DOMException("The peer connection is closed", "InvalidStateError");
     const dc = this.#library.rtc.yrtc_data_channel(this.id, cString(label));
     if (dc < 0) throw new DOMException("The data channel was not created", "OperationError");
-    return new NativeDataChannel(this.#library, dc, label, this.#channels);
+    return new NativeDataChannel(this.#library, dc, label, this.#channels, this.#vouched);
+  }
+
+  /** The certificate the other end showed, as descriptionPrints writes one;
+   *  null when it showed none, and while the connection is not connected. */
+  shownCertificate(): string | null {
+    return this.connectionState === "connected" ? this.#shown() : null;
+  }
+
+  #shown(): string | null {
+    const shown = this.#library.read((out, size) =>
+      this.#library.rtc.yrtc_shown_certificate(this.id, out, size),
+    );
+    return shown ? (descriptionPrints(`a=fingerprint:${shown}`)[0] ?? null) : null;
+  }
+
+  /** Asked once the handshake is over. A connection that has not shown the
+   *  certificate its description names fails here, before anything of it is heard. */
+  #isVouched(): boolean {
+    if (this.#refused || this.signalingState === "closed") return false;
+    const shown = this.#shown();
+    if (shown && descriptionPrints(this.remoteDescription?.sdp ?? "").includes(shown)) return true;
+    this.#refused = true;
+    dbg("refused", this.id, shown ?? "no certificate");
+    this.#library.rtc.rtcClosePeerConnection(this.id);
+    this.connectionState = "failed";
+    this.iceConnectionState = "failed";
+    this.#fire("iceconnectionstatechange", new Event("iceconnectionstatechange"));
+    this.#fire("connectionstatechange", new Event("connectionstatechange"));
+    return false;
   }
 
   close(): void {
@@ -541,13 +584,15 @@ class NativePeerConnection extends EventTarget {
   }
 
   state(value: number): void {
-    if (this.connectionState === "closed") return;
-    this.connectionState = CONNECTION_STATES[value] ?? this.connectionState;
+    if (this.connectionState === "closed" || this.#refused) return;
+    const next = CONNECTION_STATES[value] ?? this.connectionState;
+    if (next === "connected" && !this.#isVouched()) return;
+    this.connectionState = next;
     this.#fire("connectionstatechange", new Event("connectionstatechange"));
   }
 
   iceState(value: number): void {
-    if (this.iceConnectionState === "closed") return;
+    if (this.iceConnectionState === "closed" || this.#refused) return;
     this.iceConnectionState = ICE_STATES[value] ?? this.iceConnectionState;
     this.#fire("iceconnectionstatechange", new Event("iceconnectionstatechange"));
   }
@@ -564,7 +609,11 @@ class NativePeerConnection extends EventTarget {
   }
 
   incoming(dc: number, label: string): void {
-    const channel = new NativeDataChannel(this.#library, dc, label, this.#channels);
+    if (!this.#isVouched()) {
+      this.#library.rtc.rtcDelete(dc);
+      return;
+    }
+    const channel = new NativeDataChannel(this.#library, dc, label, this.#channels, this.#vouched);
     this.#fire(
       "datachannel",
       rtcEvent("datachannel", { channel }) as unknown as RTCDataChannelEvent,

@@ -99,7 +99,7 @@ export function createFlashDriver(
     const name = entry.origName || entry.label || entry.name || "movie";
     if (!isMovieFilename(entryFilename(entry))) {
       ownCompletion(
-        alertDialog(`“${name}” isn’t a Flash movie Flash recognises. Supported: .swf .spl`, {
+        alertDialog(`“${name}” is not a Flash movie. Choose a .swf or .spl file.`, {
           parent: parentWindow,
           title: "Unknown movie type",
         }),
@@ -157,13 +157,10 @@ export function createFlashDriver(
   commands.pause.onRun(() => player.pause());
   commands.about.onRun(
     () =>
-      void alertDialog(
-        "Flash — plays .swf Flash movies and games.\n\n" +
-          "Browse the Internet Archive’s curated Flash Games collection, or " +
-          "open your own .swf files.\n\n" +
-          "Powered by Ruffle (vendored), a Flash Player emulator.",
-        { parent: parentWindow, title: "About Flash" },
-      ),
+      void alertDialog("Plays Flash movies with Ruffle, a Flash Player emulator.", {
+        parent: parentWindow,
+        title: "About Flash",
+      }),
   );
   // The recents are listed as the submenu opens.
   recentsMenu.onOpen(() => {

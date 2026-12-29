@@ -43,6 +43,7 @@ import {
   hideWindowGroup,
   onWindowViewportResize,
 } from "../../sdk/system/windows.ts";
+import { isSessionEnding } from "../../sdk/system/windows/state.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
@@ -153,13 +154,13 @@ async function readStickyBody(entryStat: FileEntry, rec: FileEntry | null): Prom
   if (typeof entryStat.body === "string") return entryStat.body;
   if (rec?.type === "note" || entryStat.type === "note") return "";
   const blob = await vfsReadBlob(entryPath(entryStat)).catch(() => null);
-  if (!blob) throw new Error("Only plain text files can be opened as sticky notes.");
+  if (!blob) throw new Error("Only text files can be opened as stickies.");
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (bytes.includes(0)) throw new Error("Only plain text files can be opened as sticky notes.");
+  if (bytes.includes(0)) throw new Error("Only text files can be opened as stickies.");
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    throw new Error("Only plain text files can be opened as sticky notes.");
+    throw new Error("Only text files can be opened as stickies.");
   }
 }
 
@@ -403,8 +404,10 @@ export function create() {
     entry.lastY = geom.y;
     entry.lastW = geom.w;
     entry.lastH = geom.h;
+    // The x and y of a file from elsewhere are its icon's place, not the note's.
+    const kept: Partial<typeof geom> = entry.external ? { w: geom.w, h: geom.h } : geom;
     retirement.own(
-      patchById(entry.id, geom).catch((e: unknown) => {
+      patchById(entry.id, kept).catch((e: unknown) => {
         console.error("[stickies] geom save failed:", e);
       }),
     );
@@ -566,12 +569,13 @@ export function create() {
     if (isQuitting()) return null;
     const finiteOr = (v: number | undefined, fallback: number) =>
       Number.isFinite(v) ? (v as number) : fallback;
-    const fallbackPlacement =
-      external && (!Number.isFinite(rec?.x) || !Number.isFinite(rec?.y))
-        ? pickPlacement(openStickyPositions())
-        : { x: snap(PLACEMENT_BASE_X), y: snap(PLACEMENT_BASE_Y) };
-    const initialX = finiteOr(rec?.x, fallbackPlacement.x);
-    const initialY = finiteOr(rec?.y, fallbackPlacement.y);
+    const placement = external
+      ? pickPlacement(openStickyPositions())
+      : {
+          x: finiteOr(rec?.x, snap(PLACEMENT_BASE_X)),
+          y: finiteOr(rec?.y, snap(PLACEMENT_BASE_Y)),
+        };
+    const { x: initialX, y: initialY } = placement;
     const initialW = finiteOr(rec?.w, DEFAULT_W);
     const initialH = finiteOr(rec?.h, DEFAULT_H);
     const pinned = rec?.pinned !== false;
@@ -752,14 +756,15 @@ export function create() {
   // ── X-button / close / delete flow ────────────────────────────────────
   // Closing a managed sticky deletes (trashes) it; closing an external file
   // opened via Open With flushes any pending edits and closes the window
-  // without deleting the user's file on disk.
+  // without deleting the user's file on disk; so does any at the end of the
+  // session, which finds them here again.
   async function handleClose(win: Window): Promise<void> {
     const entry = entryOf(win);
     if (!entry) {
       hideWindowGroup(win);
       return;
     }
-    if (entry.external) {
+    if (entry.external || isSessionEnding()) {
       await flushSave(entry);
       tearDownWindow(win);
       refreshTray();
@@ -779,7 +784,7 @@ export function create() {
     const name = pathLabel(entry.path);
     if (isUnloved(name, body)) {
       try {
-        await vfsRemove(entry.path);
+        await vfsRemove(entry.path, { id: entry.id });
       } catch (e) {
         console.error("[stickies] delete failed:", e);
       }
@@ -793,7 +798,7 @@ export function create() {
     });
     if (!ok) return;
     try {
-      await vfsMoveToTrash(entry.path);
+      await vfsMoveToTrash(entry.path, { id: entry.id });
     } catch (e) {
       console.error("[stickies] move-to-trash failed:", e);
     }

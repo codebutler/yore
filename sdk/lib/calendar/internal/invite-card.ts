@@ -15,6 +15,8 @@
 // preview registry. Mail owns its placement and lifecycle; this renderer owns
 // only calendar-specific composition and actions.
 
+import { errorText } from "../../../std/errors.ts";
+import { shownName } from "../../../std/shown-name.ts";
 import {
   Box,
   Button,
@@ -78,7 +80,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   }
   if (!message || message.kind !== INVITE_KIND) {
     const err = new Text()
-      .text("(Could not parse invite payload.)")
+      .text("This invitation can’t be read.")
       .foreground(rgb(201, 58, 58))
       .italic();
     return new Box().child(err);
@@ -141,7 +143,8 @@ export function renderInviteCard(envUnknown: unknown): Widget {
   }
   if (invite.meeting) appendRow(card, "Meet in", new Text("Buzz room").style("inline"));
 
-  const orgName = invite.organizer?.name || env?.fromName || "(unknown)";
+  // The name the user knows the sender by, not the letter's own word.
+  const orgName = shownName(env?.fromName) || "(unknown)";
   const orgPub = invite.organizer?.pubkey || env?.from || "";
   appendRow(
     card,
@@ -211,7 +214,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     status.text(kind === "accepted" ? "Accepting…" : "Declining…");
     try {
       const me = await publicIdentity();
-      await respondToInvite(invite, kind, me, env?.from || "");
+      await respondToInvite(invite, kind, me, env?.from || "", env?.fromName);
       status.text(
         kind === "accepted"
           ? getEvent(invite.eventId)
@@ -244,7 +247,7 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
   } catch {
     /* malformed */
   }
-  if (!message) return new Text("(Could not parse calendar message.)");
+  if (!message) return new Text("This calendar message can’t be read.");
   const card = new Box()
     .borderLeft(accentColor(0.7), 3)
     .background(accentColor(0.06))
@@ -252,7 +255,7 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
     .padY(8)
     .flexCol()
     .gap(5);
-  const sender = env?.fromName || "A participant";
+  const sender = shownName(env?.fromName) || "A participant";
   const subject = (env as EnvelopeSlice & { subject?: string }).subject || "";
   const title =
     message.kind === UPDATE_KIND
@@ -295,7 +298,7 @@ export function renderCalendarNotice(kind: string, envUnknown: unknown): Widget 
       void acceptCounter(message.payload, env?.from || "")
         .then(() => status.text("Time changed; attendees notified."))
         .catch((error: unknown) => {
-          status.text(String(error));
+          status.text(errorText(error));
           accept.enabled(true);
         });
     });

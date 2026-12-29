@@ -268,16 +268,6 @@ function buildShell(tk: Engine) {
       for (const [key, label] of rows) panel.child(buildRow(tk, key, label));
     }
 
-    const foot = new Box()
-      .mT(12)
-      .padT(8)
-      .borderTop(accentColor(0.25), 1, "dashed")
-      .size(12)
-      .foreground(foregroundColor(0.45))
-      .align("center")
-      .text("click anywhere or press Esc to dismiss");
-    panel.child(foot);
-
     surface.child(panel).open(desktopEnvironment());
 
     return { surface, panel };

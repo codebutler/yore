@@ -1,6 +1,6 @@
 // The desktop's calendar engine: the event store under /Home/Library/calendar,
 // invitations over YorePost, free/busy over YoreNet, shared calendars over
-// sync, published calendars in /Shared, subscriptions to neighbors'
+// sync, published calendars in a shared folder, subscriptions to neighbors'
 // published files, and the reminders. One engine for every program that
 // opens the calendar; it starts with the first and stops with the last.
 //
@@ -11,6 +11,7 @@
 // Neighbors shares held mounted for them, and the sync status of shared
 // calendars.
 
+import { shownName } from "../../../std/shown-name.ts";
 import { now } from "../../../std/time.ts";
 import { on as busOn } from "../../../system/bus.ts";
 import {
@@ -28,7 +29,9 @@ import { buddies } from "../../../system/presence.ts";
 import { Buzz } from "../../../system/scripting/clients.ts";
 import { fileSharing, sharedFolders } from "../../../system/sharing.ts";
 import { createShare, invite, leaveShare, shares, type SyncShare } from "../../../system/sync.ts";
+import { sharesAreKept } from "../../../system/sync/internal/keeping.ts";
 import { subscribeSyncStatus } from "../../../system/sync/watch.ts";
+import { dateTimeText, timeText } from "../../../system/time-format.ts";
 import { propertyAt } from "../../../std/record.ts";
 import { buildShareLink, SHARE_KIND, type SharePayload } from "./calendar-share.ts";
 import { reconcileHiddenCalendars } from "./calendars.ts";
@@ -48,13 +51,14 @@ import {
 import { meetingPhase } from "./meeting.ts";
 import {
   publicationIsShared,
+  publicFolder,
   publishCalendar,
   published,
   republishAll,
   stopPublishing,
 } from "./publishing.ts";
 import { createCalendarReminders } from "./reminders.ts";
-import { joinCalendarLink, offerShareLink } from "./sharing.ts";
+import { joinCalendarLink, joinedText, offerShareLink } from "./sharing.ts";
 import {
   createCalendar,
   createEvent,
@@ -69,6 +73,7 @@ import {
   newId,
   refreshSubscription,
   resolveConflict,
+  sealOlderRooms,
   setCalendarInfo,
   TOPIC_EVENTS_CHANGED,
   updateEvent,
@@ -133,7 +138,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     dtEnd: number,
   ): Promise<void> {
     const meeting = event.meeting;
-    if (!meeting) return;
+    if (!meeting?.password) return;
     const minutes = meetingPhase({ ...event, dtStart, dtEnd }, now()) === "over";
     traceCalendar("openRoom requested", meeting.room, minutes ? "minutes" : "join");
     await Buzz.openRoom({
@@ -195,6 +200,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     if (running) return;
     running = true;
     await loadAll();
+    observe(sealOlderRooms(), "[calendar] meeting rooms were not sealed:");
     await readShares();
     watchVfs();
     offs.push(
@@ -287,6 +293,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
 
   const core: CalendarCore = {
     now,
+    text: { timeText, dateTimeText },
     async me() {
       const identity = await publicIdentity();
       return { pubkey: identity.pubkey, name: identity.screenName || "" };
@@ -415,6 +422,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
     publishState: () => ({
       fileSharing: fileSharing.get(),
       sharedFolders: sharedFolders.get().length,
+      publicFolder: publicFolder(),
     }),
     published(id) {
       const setting = propertyAt(published(), id);
@@ -437,7 +445,11 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
       await refreshSubscription(id);
     },
     offerLink: (url) => offerShareLink(url),
-    joinLink: (url) => joinCalendarLink(url),
+    async joinLink(url) {
+      const result = await joinCalendarLink(url);
+      // One that is added and followed shows itself.
+      return result === "added" && sharesAreKept() ? "" : joinedText(result);
+    },
     async offerFile(path) {
       const match = /^\/Neighbors\/([^/]+)\/.+\.ics$/i.exec(path);
       const from = match?.[1] ?? "";
@@ -458,7 +470,7 @@ function createDesktopCore(): { core: CalendarCore; start: () => Promise<void> }
         };
       await loadAll();
       return {
-        name: parsed.name || "Subscribed Calendar",
+        name: shownName(parsed.name) || "Subscribed Calendar",
         from,
         problem: "",
         already: listCalendars().some((item) => item.subscription?.source === path),

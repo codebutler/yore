@@ -1,4 +1,5 @@
 import { promiseFrom } from "../../../../std/promise.ts";
+import { YoreError } from "../../../../std/errors.ts";
 import { createSqliteOwner } from "./sqlite-owner.ts";
 import type { SqliteDatabase, SqliteFileHost, SqliteRow } from "./sqlite-host.ts";
 import type { LedgerStore } from "../version-ledger.ts";
@@ -25,6 +26,7 @@ export const NATIVE_SQLITE_USER_FS_SCHEMA_VERSION = 2;
 export const NATIVE_SQLITE_USER_FS_CODEC_VERSION = 1;
 
 const APPLICATION_ID = 0x59554653; // "YUFS"
+const BUSY_TIMEOUT_MS = 5000;
 const RECORD_INVARIANTS = new Set(["id", "parentId", "name", "type", "modifiedAt"]);
 
 type BlobProvenance = {
@@ -77,8 +79,15 @@ function enqueue<T>(queue: StorageQueue, operation: () => Promise<T> | T): Promi
   return result;
 }
 
+/** What a program is told of a failed write: that there is no more room, by name. */
+const named = (error: unknown, host: SqliteFileHost): unknown =>
+  host.isFull(error)
+    ? new YoreError("There is no more room on this disk.", "ENOSPC", { cause: error })
+    : error;
+
 function transact<T, Transaction>(
   queue: StorageQueue,
+  host: SqliteFileHost,
   openDatabase: () => Promise<SqliteDatabase>,
   writable: boolean,
   createTransaction: (
@@ -89,7 +98,9 @@ function transact<T, Transaction>(
   operation: (transaction: Transaction) => Promise<T>,
 ): Promise<T> {
   return enqueue(queue, async () => {
-    const sql = await openDatabase();
+    const sql = await openDatabase().catch((error: unknown) => {
+      throw named(error, host);
+    });
     let active = true;
     let begun = false;
     const persistedAfterCommit = new Set<BlobProvenance>();
@@ -112,6 +123,8 @@ function transact<T, Transaction>(
         try {
           sql.exec("ROLLBACK");
         } catch (rollbackError) {
+          // When it is full, SQLite has taken the transaction back already.
+          if (host.isFull(error)) throw named(error, host);
           throw new AggregateError(
             [error, rollbackError],
             "Native SQLite userFS operation and rollback both failed",
@@ -119,7 +132,7 @@ function transact<T, Transaction>(
           );
         }
       }
-      throw error;
+      throw named(error, host);
     }
   });
 }
@@ -299,45 +312,58 @@ function verifySchema(database: SqliteDatabase, version = NATIVE_SQLITE_USER_FS_
 }
 
 function initializeOrVerifySchema(database: SqliteDatabase) {
-  const applicationId = readPragmaNumber(database, "application_id");
-  const userVersion = readPragmaNumber(database, "user_version");
-  const tables = database
-    .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-    .all();
-  if (applicationId === 0 && userVersion === 0 && tables.length === 0) {
-    database.exec("BEGIN IMMEDIATE");
-    try {
-      createSchema(database);
-      database.exec("COMMIT");
-    } catch (error) {
-      try {
-        database.exec("ROLLBACK");
-      } catch {
-        // Preserve the schema creation failure.
-      }
-      throw error;
-    }
+  const isOurs = () => readPragmaNumber(database, "application_id") === APPLICATION_ID;
+  const version = () => readPragmaNumber(database, "user_version");
+  if (isOurs() && version() === NATIVE_SQLITE_USER_FS_SCHEMA_VERSION) {
+    verifySchema(database);
+    return;
   }
-  if (applicationId === APPLICATION_ID && userVersion === 1) {
-    verifySchema(database, 1);
-    database.exec("BEGIN IMMEDIATE");
-    try {
+  // Several programs may open it at once. The first makes or upgrades it while
+  // the others wait here, so what it is counts only from here on.
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const tables = database
+      .query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .all();
+    if (
+      readPragmaNumber(database, "application_id") === 0 &&
+      version() === 0 &&
+      tables.length === 0
+    ) {
+      createSchema(database);
+    } else if (isOurs() && version() === 1) {
+      verifySchema(database, 1);
       addHistorySchema(database);
       database
         .query("UPDATE metadata SET value = ? WHERE key = 'schema_version'")
         .run(String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION));
       database.exec(`PRAGMA user_version = ${String(NATIVE_SQLITE_USER_FS_SCHEMA_VERSION)}`);
-      database.exec("COMMIT");
-    } catch (error) {
-      try {
-        database.exec("ROLLBACK");
-      } catch (cleanup) {
-        throw new AggregateError([error, cleanup], "History migration and rollback failed");
-      }
-      throw error;
     }
+    verifySchema(database);
+    database.exec("COMMIT");
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK");
+    } catch {
+      // On a full disk SQLite has taken it back already; the caller closes the
+      // database in any case. What went wrong first is what counts.
+    }
+    throw error;
   }
-  verifySchema(database);
+}
+
+/** Switches to WAL. Where two programs do that at once, SQLite tells one at once
+ *  that the database is busy, whatever its busy timeout: it tries again. */
+async function writeAheadLog(database: SqliteDatabase, host: SqliteFileHost): Promise<unknown> {
+  const deadline = performance.now() + BUSY_TIMEOUT_MS;
+  for (;;) {
+    try {
+      return database.query("PRAGMA journal_mode = WAL").get()?.journal_mode;
+    } catch (error) {
+      if (!host.isBusy(error) || performance.now() >= deadline) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 export function createSqliteUserFsStorage({
@@ -362,6 +388,18 @@ export function createSqliteUserFsStorage({
   const databasePath = `${root === "/" ? "" : root}/${NATIVE_SQLITE_USER_FS_DATABASE_FILE}`;
   const owner = createSqliteOwner(databasePath, host);
   const blobProvenance = new WeakMap<Blob, BlobProvenance>();
+  // The content of a stored blob never changes, so one that is still in memory
+  // is not read again. It is always a copy of our own: a caller's Blob may be of
+  // a file, and change with it.
+  const inMemory = new Map<string, WeakRef<Blob>>();
+  const forgotten = new FinalizationRegistry<string>((id) => {
+    if (!inMemory.get(id)?.deref()) inMemory.delete(id);
+  });
+  const remember = (blob: Blob, provenance: BlobProvenance) => {
+    blobProvenance.set(blob, provenance);
+    inMemory.set(provenance.id, new WeakRef(blob));
+    forgotten.register(blob, provenance.id);
+  };
   let database: SqliteDatabase | null = null;
   let rootValidationPromise: Promise<void> | null = null;
   const queue: StorageQueue = { disposed: false, tail: Promise.resolve() };
@@ -390,15 +428,12 @@ export function createSqliteUserFsStorage({
       // persistent WAL mode must wait until the schema/application id proves
       // this is our database.
       opened.exec("PRAGMA foreign_keys = ON");
-      opened.exec("PRAGMA busy_timeout = 5000");
+      opened.exec(`PRAGMA busy_timeout = ${String(BUSY_TIMEOUT_MS)}`);
       if (readPragmaNumber(opened, "foreign_keys") !== 1) {
         throw new Error("Native SQLite userFS could not enable foreign keys");
       }
       initializeOrVerifySchema(opened);
-      const journal = opened.query("PRAGMA journal_mode = WAL").get() as {
-        journal_mode?: unknown;
-      } | null;
-      if (journal?.journal_mode !== "wal") {
+      if ((await writeAheadLog(opened, host)) !== "wal") {
         throw new Error("Native SQLite userFS could not enable WAL mode");
       }
       opened.exec("PRAGMA synchronous = FULL");
@@ -483,7 +518,7 @@ export function createSqliteUserFsStorage({
       const existing = blobProvenance.get(value);
       if (existing) {
         const clone = new Blob([value], { type: existing.mime });
-        blobProvenance.set(clone, existing);
+        remember(clone, existing);
         preparedBlobs.set(value, clone);
         return clone;
       }
@@ -496,7 +531,7 @@ export function createSqliteUserFsStorage({
         bytes,
         persisted: false,
       };
-      blobProvenance.set(clone, provenance);
+      remember(clone, provenance);
       preparedBlobs.set(value, clone);
       return clone;
     }
@@ -590,7 +625,7 @@ export function createSqliteUserFsStorage({
       if (typeof payload === "number" && Number.isFinite(payload)) return payload;
     }
     if (tag === "blob" && encoded.length === 2 && typeof payload === "string") {
-      const prior = loadedBlobs.get(payload);
+      const prior = loadedBlobs.get(payload) ?? inMemory.get(payload)?.deref();
       if (prior) return prior;
       const row = sql.query("SELECT id, mime, size, bytes FROM blobs WHERE id = ?").get(payload);
       const bytes = row?.bytes;
@@ -610,7 +645,7 @@ export function createSqliteUserFsStorage({
       const fallbackBytes = new Uint8Array(copied);
       fallbackBytes.set(bytes);
       const blob = new Blob([copied], { type: row.mime });
-      blobProvenance.set(blob, {
+      remember(blob, {
         id: payload,
         mime: row.mime,
         size: row.size,
@@ -782,11 +817,17 @@ export function createSqliteUserFsStorage({
     }
   };
 
+  // It reads the links once: they are not indexed by blob, so asking for each blob
+  // would read all of them each time. And it is done once, at the end of a
+  // transaction that let go of any: a folder is deleted a record at a time.
+  let blobsLetGo = false;
   const collectUnreferencedBlobs = (sql: SqliteDatabase) => {
+    if (!blobsLetGo) return;
+    blobsLetGo = false;
     sql.exec(`
       DELETE FROM blobs
-      WHERE NOT EXISTS (SELECT 1 FROM record_blobs WHERE record_blobs.blob_id = blobs.id)
-        AND NOT EXISTS (SELECT 1 FROM version_blobs WHERE version_blobs.blob_id = blobs.id)
+      WHERE id NOT IN (SELECT blob_id FROM record_blobs)
+        AND id NOT IN (SELECT blob_id FROM version_blobs)
     `);
   };
 
@@ -954,6 +995,34 @@ export function createSqliteUserFsStorage({
         );
       });
     },
+    versionSizes: () => {
+      return promiseFrom(() => {
+        assertActive();
+        const blobs = new Map<number, { hash: string; bytes: number }[]>();
+        // (A blob the file as it is has too takes nothing for its version.)
+        for (const row of sql
+          .query(
+            `SELECT vid, id, size FROM version_blobs JOIN blobs ON id = blob_id
+             WHERE id NOT IN (SELECT blob_id FROM record_blobs)`,
+          )
+          .all() as { vid: number; id: string; size: number }[]) {
+          const parts = blobs.get(row.vid) ?? [];
+          parts.push({ hash: row.id, bytes: row.size });
+          blobs.set(row.vid, parts);
+        }
+        const rows = sql
+          .query("SELECT vid, record_id, length(snapshot) AS bytes, history FROM versions")
+          .all() as { vid: number; record_id: string; bytes: number; history: string }[];
+        return rows.map((row) => ({
+          recordId: row.record_id,
+          named: !!(JSON.parse(row.history) as { label?: string | null }).label,
+          parts: [
+            { hash: `version ${String(row.vid)}`, bytes: row.bytes },
+            ...(blobs.get(row.vid) ?? []),
+          ],
+        }));
+      });
+    },
     getRecord(id) {
       return promiseFrom(() => {
         assertActive();
@@ -1078,10 +1147,18 @@ export function createSqliteUserFsStorage({
               record.modifiedAt,
               encoded.payload,
             );
-          sql.query("DELETE FROM record_blobs WHERE record_id = ?").run(record.id);
+          const linked = new Set(
+            sql
+              .query("SELECT blob_id FROM record_blobs WHERE record_id = ?")
+              .all(record.id)
+              .map((row) => row.blob_id as string),
+          );
           const link = sql.query("INSERT INTO record_blobs(record_id, blob_id) VALUES (?, ?)");
-          for (const blobId of encoded.blobs.keys()) link.run(record.id, blobId);
-          collectUnreferencedBlobs(sql);
+          for (const blobId of encoded.blobs.keys())
+            if (!linked.delete(blobId)) link.run(record.id, blobId);
+          const unlink = sql.query("DELETE FROM record_blobs WHERE record_id = ? AND blob_id = ?");
+          for (const blobId of linked) unlink.run(record.id, blobId);
+          if (linked.size > 0) blobsLetGo = true;
           return record;
         });
       },
@@ -1089,7 +1166,7 @@ export function createSqliteUserFsStorage({
         return promiseFrom(() => {
           assertActive();
           sql.query("DELETE FROM records WHERE id = ?").run(id);
-          collectUnreferencedBlobs(sql);
+          blobsLetGo = true;
         });
       },
       addVersionSnapshot(input) {
@@ -1107,7 +1184,7 @@ export function createSqliteUserFsStorage({
           assertActive();
           validateSafeNonnegativeInteger(vid, "version id");
           sql.query("DELETE FROM versions WHERE vid = ?").run(vid);
-          collectUnreferencedBlobs(sql);
+          blobsLetGo = true;
         });
       },
       purgeVersions(recordId) {
@@ -1117,7 +1194,7 @@ export function createSqliteUserFsStorage({
           sql.query("DELETE FROM versions WHERE record_id = ?").run(recordId);
           sql.query("DELETE FROM sessions WHERE record_id = ?").run(recordId);
           sql.query("DELETE FROM version_state WHERE record_id = ?").run(recordId);
-          collectUnreferencedBlobs(sql);
+          blobsLetGo = true;
         });
       },
     };
@@ -1163,7 +1240,8 @@ export function createSqliteUserFsStorage({
           const encoded = encodeRecord(rootRecord);
           sql
             .query(
-              "INSERT INTO records(id, parent_id, name, type, modified_at, payload) VALUES (?, ?, ?, ?, ?, ?)",
+              // Another program may have made it since.
+              "INSERT INTO records(id, parent_id, name, type, modified_at, payload) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
             )
             .run(
               rootRecord.id,
@@ -1176,22 +1254,40 @@ export function createSqliteUserFsStorage({
         } else {
           validateRecord(decodeRecord(sql, row));
         }
+      }).catch((error: unknown) => {
+        throw named(error, host);
       }),
     prepareInput,
     read: (operation) =>
       transact(
         queue,
+        host,
         openDatabase,
         false,
         // A readonly ledger must not receive the write transaction's Blob set.
         (sql, assertActive) => createReadTransaction(sql, assertActive),
         operation,
       ),
-    write: (operation) => transact(queue, openDatabase, true, createWriteTransaction, operation),
+    write: (operation) =>
+      transact(
+        queue,
+        host,
+        openDatabase,
+        true,
+        (sql, assertActive, persisted) => {
+          blobsLetGo = false; // by one that was taken back
+          return { sql, tx: createWriteTransaction(sql, assertActive, persisted) };
+        },
+        async ({ sql, tx }) => {
+          const result = await operation(tx);
+          collectUnreferencedBlobs(sql);
+          return result;
+        },
+      ),
     async importVersionSnapshot(input) {
       const prepared = await prepareInput({ snapshot: input.snapshot });
       const snapshot = prepared.snapshot as UserRecord;
-      await transact(queue, openDatabase, true, createWriteTransaction, (transaction) =>
+      await transact(queue, host, openDatabase, true, createWriteTransaction, (transaction) =>
         transaction.importVersionSnapshot({ ...input, snapshot }),
       );
     },
@@ -1212,5 +1308,5 @@ export function createSqliteUserFsStorage({
 }
 
 export function createSqliteUserFs(options: { rootDirectory: string; host: SqliteFileHost }) {
-  return createUserFs({ storage: createSqliteUserFsStorage(options) });
+  return { ...createUserFs({ storage: createSqliteUserFsStorage(options) }), keepsParts: true };
 }

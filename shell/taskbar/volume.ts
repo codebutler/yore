@@ -2,7 +2,7 @@ import type { UiEnvironment } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Volume control tray icon. Registered at boot alongside the clock so
 // the tray strip has a permanent system entry. Click → small vertical
-// slider flyout above the icon; right-click → Mute / Unmute. State
+// slider flyout above the icon; right-click → a menu. State
 // lives in sdk/system/audio.ts (already persisted to localStorage).
 //
 // The slider is a custom widget instead of <input type="range"> so it
@@ -18,6 +18,10 @@ import {
 import type { TrayClickSample } from "../../sdk/system/tray.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/system/audio.ts";
 import { audioProp } from "../../sdk/system/audio/internal/volume.ts";
+import { systemSoundHost } from "../../sdk/platform/system-sound.ts";
+import { openApp } from "../../sdk/system/apps.ts";
+import { plainName } from "../../sdk/std/plain-name.ts";
+import { notify } from "../../sdk/system/notify.ts";
 
 import { getEdge } from "./edge.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
@@ -39,7 +43,7 @@ import {
   Style,
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
+import { primaryScreen } from "../../sdk/platform/screens.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 import { closeOtherTaskbarOverlays, registerTaskbarOverlay } from "./overlay-coordinator.ts";
@@ -132,6 +136,7 @@ function makeSlider(touch: boolean) {
   let dragging = false;
   hitArea.onPointer((e) => {
     if (e.phase === "down") {
+      if (e.button !== 0) return;
       hitArea.capturePointer(e.pointerId);
       dragging = true;
       setFromY(e.clientY);
@@ -252,9 +257,11 @@ function openFlyout(
   // Position centered above the tray icon before the entry transform begins.
   const a = anchor;
   const { width: fw, height: fh } = widget.rect();
-  const { width: viewportWidth, height: viewportHeight } = viewport();
-  const clampX = (v: number) => Math.max(8, Math.min(viewportWidth - fw - 8, v));
-  const clampY = (v: number) => Math.max(8, Math.min(viewportHeight - fh - 8, v));
+  const screen = primaryScreen();
+  const clampX = (v: number) =>
+    Math.max(screen.left + 8, Math.min(screen.left + screen.width - fw - 8, v));
+  const clampY = (v: number) =>
+    Math.max(screen.top + 8, Math.min(screen.top + screen.height - fh - 8, v));
   // Pop the flyout away from the taskbar's docked edge so it never
   // overlaps the bar: above for a bottom bar, below for a top bar, and
   // to the side for a vertical bar. On mobile the tray popup closes when an
@@ -273,7 +280,7 @@ function openFlyout(
     top = clampY((barBottom ?? a.bottom) + 6);
   } else {
     left = clampX(a.left + a.width / 2 - fw / 2);
-    top = Math.max(8, a.top - fh - 6);
+    top = Math.max(screen.top + 8, a.top - fh - 6);
   }
   widget.left(left).top(top);
   if (prefersReducedMotion(environment)) {
@@ -304,6 +311,35 @@ function closeFlyout(opts: { instant?: boolean } = {}) {
   }, 140);
 }
 
+/** Mute and, where the computer's own sound is Yore's to set (Linux), what it
+ *  plays through and the way to the rest. */
+function volumeMenu(): Menu {
+  const menu = new Menu().add(
+    new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => {
+      setMuted(!isMuted());
+    }),
+  );
+  const sound = systemSoundHost();
+  if (!sound) return menu;
+  const outputs = sound.devices()?.outputs ?? [];
+  menu.add(new Menu().separator());
+  if (outputs.length > 1) {
+    for (const { id, label, chosen } of outputs)
+      menu.add(
+        new Menu(plainName(label))
+          .indicator("radio")
+          .checked(chosen)
+          .onClick(() => {
+            sound.chooseOutput(id).catch((error: unknown) => {
+              notify(error instanceof Error ? error.message : String(error), { title: "Sound" });
+            });
+          }),
+      );
+    menu.add(new Menu().separator());
+  }
+  return menu.add(new Menu("Sound Settings…").onClick(() => void openApp("settings-sound")));
+}
+
 export function initVolume(): Dispose {
   addTray({
     id: "volume",
@@ -317,22 +353,14 @@ export function initVolume(): Dispose {
   onTrayContextMenu("volume", (e) => {
     const environment = desktopEnvironment();
     closeFlyout();
-    environment.retirement.own(
-      openContextMenu(
-        e.x,
-        e.y,
-        new Menu().add(
-          new Menu(isMuted() ? "Unmute" : "Mute").onClick(() => {
-            setMuted(!isMuted());
-          }),
-        ),
-        environment,
-      ),
-    );
+    environment.retirement.own(openContextMenu(e.x, e.y, volumeMenu(), environment));
   });
+  // The outputs are known while something hears them.
+  const offDevices = systemSoundHost()?.subscribeDevices(() => {});
   const offAudio = audioProp.on(refreshIcon);
   return () => {
     offAudio();
+    offDevices?.();
     closeFlyout({ instant: true });
   };
 }

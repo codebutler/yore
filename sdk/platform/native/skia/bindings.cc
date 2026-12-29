@@ -12,12 +12,22 @@
 #include "include/gpu/ganesh/SkImageGanesh.h"
 #include "include/gpu/ganesh/SkMeshGanesh.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#ifdef __APPLE__
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendSemaphore.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendSurface.h"
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
-#include "include/ports/SkFontMgr_empty.h"
 #include "include/ports/SkFontMgr_mac_ct.h"
+#else
+#include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
+#include "include/gpu/ganesh/gl/GrGLDirectContext.h"
+#include "include/gpu/ganesh/gl/GrGLInterface.h"
+#include "include/gpu/ganesh/gl/GrGLTypes.h"
+#include "include/gpu/ganesh/gl/egl/GrGLMakeEGLInterface.h"
+#include "include/ports/SkFontMgr_fontconfig.h"
+#include "include/ports/SkFontScanner_FreeType.h"
+#endif
+#include "include/ports/SkFontMgr_empty.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
 using namespace yore::skia;
 namespace yore::skia {
@@ -185,15 +195,138 @@ YORE_EXPORT int ys_paragraph_layout(uint32_t h, float width, double *out,
     return 1;
   });
 }
+#include "include/core/SkBlurTypes.h"
+#include "include/core/SkTextBlob.h"
+#include "modules/skparagraph/include/ParagraphPainter.h"
+#include "modules/skparagraph/src/ParagraphImpl.h"
+#include "pixel-letters.h"
+#include <algorithm>
+#include <map>
+#include <span>
+namespace {
+/** Paints a paragraph with each glyph's characters beside it, which
+ *  Paragraph::paint leaves out: a PDF can then say what a ligature, a joined
+ *  letter or an alternate shape reads as. */
+class TextKeepingPainter final : public ParagraphPainter {
+public:
+  TextKeepingPainter(SkCanvas *canvas, Paragraph &paragraph)
+      : canvas(canvas), text(static_cast<ParagraphImpl &>(paragraph).text()) {
+    // The visitor walks the very blobs that paint() draws: a run's glyphs
+    // are at one address in both.
+    paragraph.visit([&](int, const Paragraph::VisitorInfo *run) {
+      if (!run || !run->count)
+        return;
+      std::vector<uint32_t> at(run->utf8Starts, run->utf8Starts + run->count);
+      starts.insert(starts.end(), at.begin(), at.end());
+      // Past a left-to-right run's last glyph is where its text ends.
+      starts.push_back(run->utf8Starts[run->count]);
+      clusters.emplace(run->glyphs, std::move(at));
+    });
+    starts.push_back(uint32_t(text.size()));
+    std::sort(starts.begin(), starts.end());
+  }
+  void drawTextBlob(const sk_sp<SkTextBlob> &blob, SkScalar x, SkScalar y,
+                    const SkPaintOrID &paint) override {
+    // A line with nothing in it (the last of a text that ends in a line
+    // break) has no blob.
+    if (!blob)
+      return;
+    const auto &ink = std::get<SkPaint>(paint);
+    SkTextBlob::Iter runs(*blob);
+    SkTextBlob::Iter::ExperimentalRun run;
+    while (runs.experimentalNext(&run)) {
+      const size_t count = size_t(run.count);
+      const SkSpan<const SkGlyphID> glyphs(run.glyphs, count);
+      const SkSpan<const SkPoint> positions(run.positions, count);
+      const auto found = clusters.find(run.glyphs);
+      const auto [from, to] = found == clusters.end()
+                                  ? std::pair{0u, 0u}
+                                  : range(found->second);
+      if (from >= to || to > text.size()) {
+        canvas->drawGlyphs(glyphs, positions, {x, y}, run.font, ink);
+        continue;
+      }
+      std::vector<uint32_t> own = found->second;
+      for (auto &at : own)
+        at -= from;
+      canvas->drawGlyphs(glyphs, positions, own,
+                         SkSpan<const char>(text.data() + from, to - from),
+                         {x, y}, run.font, ink);
+    }
+  }
+  void drawTextShadow(const sk_sp<SkTextBlob> &blob, SkScalar x, SkScalar y,
+                      SkColor color, SkScalar blur) override {
+    if (!blob)
+      return;
+    SkPaint paint;
+    paint.setColor(color);
+    paint.setAntiAlias(true);
+    if (blur != 0)
+      paint.setMaskFilter(
+          SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, blur, false));
+    // As shapes: a shadow is not read a second time.
+    const SkPath shape = Paragraph::GetPath(blob.get());
+    if (shape.isEmpty())
+      canvas->drawTextBlob(blob, x, y, paint);
+    else
+      canvas->drawPath(shape.makeOffset(x, y), paint);
+  }
+  void drawRect(const SkRect &rect, const SkPaintOrID &paint) override {
+    canvas->drawRect(rect, std::get<SkPaint>(paint));
+  }
+  void drawFilledRect(const SkRect &rect,
+                      const DecorationStyle &style) override {
+    SkPaint paint(style.skPaint());
+    paint.setStroke(false);
+    canvas->drawRect(rect, paint);
+  }
+  void drawPath(const SkPath &path, const DecorationStyle &style) override {
+    canvas->drawPath(path, style.skPaint());
+  }
+  void drawLine(SkScalar x0, SkScalar y0, SkScalar x1, SkScalar y1,
+                const DecorationStyle &style) override {
+    canvas->drawLine(x0, y0, x1, y1, style.skPaint());
+  }
+  void clipRect(const SkRect &rect) override { canvas->clipRect(rect); }
+  void translate(SkScalar dx, SkScalar dy) override {
+    canvas->translate(dx, dy);
+  }
+  void save() override { canvas->save(); }
+  void restore() override { canvas->restore(); }
+
+private:
+  /** The bytes a run's glyphs stand for: its last cluster ends where the
+   *  next one of the paragraph starts. */
+  std::pair<uint32_t, uint32_t>
+  range(const std::vector<uint32_t> &run) const {
+    const auto [first, last] = std::minmax_element(run.begin(), run.end());
+    const auto end = std::upper_bound(starts.begin(), starts.end(), *last);
+    return {*first, end == starts.end() ? *first : *end};
+  }
+  SkCanvas *canvas;
+  SkSpan<const char> text;
+  std::map<const SkGlyphID *, std::vector<uint32_t>> clusters;
+  std::vector<uint32_t> starts;
+};
+} // namespace
 YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
                                    float y) noexcept {
   return boundary<int>(-1, [&] {
-    get<Text>(h)->paragraph->paint(canvas(c), x, y);
+    auto &paragraph = *get<Text>(h)->paragraph;
+    if (get<Canvas>(c)->keepsText()) {
+      TextKeepingPainter painter(canvas(c), paragraph);
+      paragraph.paint(&painter, x, y);
+    } else if (const float scale = PixelLetters::scale(*canvas(c))) {
+      PixelLettersPainter painter(canvas(c), paragraph, scale);
+      paragraph.paint(&painter, x, y);
+    } else
+      paragraph.paint(canvas(c), x, y);
     return 1;
   });
 }
 
 #include "include/codec/SkCodec.h"
+#include "include/core/SkAnnotation.h"
 #include "include/core/SkFontArguments.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkStream.h"
@@ -204,6 +337,7 @@ YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
 #include "include/effects/SkLumaColorFilter.h"
 #include "include/encode/SkJpegEncoder.h"
 #include "include/encode/SkPngEncoder.h"
+#include "include/docs/SkPDFJpegHelpers.h"
 #include "include/utils/SkParsePath.h"
 #include <cstring>
 namespace {
@@ -1451,6 +1585,74 @@ YORE_EXPORT double ys_picture_bytes(uint32_t h) noexcept {
     return double(get<yore::skia::Picture>(h)->picture->approximateBytesUsed());
   });
 }
+YORE_EXPORT int ys_recorder_keep_text(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    get<Recorder>(h)->keepsText = true;
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_pdf_create(const char *title) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    require(title, "a PDF needs a title");
+    auto file = std::make_shared<PdfFile>();
+    auto metadata = SkPDF::JPEG::MetadataWithCallbacks();
+    metadata.fTitle = SkString(title);
+    // What has no PDF form (a blur, some blends) is drawn as a picture.
+    metadata.fRasterDPI = 300;
+    file->document = SkPDF::MakeDocument(&file->stream, metadata);
+    require(bool(file->document), "PDF export is not available: this Skia library was built without it");
+    return put(file);
+  });
+}
+YORE_EXPORT uint32_t ys_pdf_page(uint32_t h, float width,
+                                 float height) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto file = get<PdfFile>(h);
+    require(bool(file->document), "the PDF is finished");
+    require(!file->active, "a page is already open");
+    require(std::isfinite(width) && std::isfinite(height) && width > 0 &&
+                height > 0,
+            "invalid page size");
+    auto c = std::make_shared<Canvas>();
+    c->pdf = file;
+    c->generation = ++file->generation;
+    file->active = file->document->beginPage(width, height);
+    require(file->active, "the page failed to begin");
+    return put(c);
+  });
+}
+YORE_EXPORT int ys_pdf_link(uint32_t h, const float *bounds, size_t n,
+                            const char *url) noexcept {
+  return boundary<int>(-1, [&] {
+    auto file = get<PdfFile>(h);
+    require(file->active, "no page is open");
+    require(url, "a link needs an address");
+    auto address = SkData::MakeWithCString(url);
+    SkAnnotateRectWithURL(file->active, rect(bounds, n), address.get());
+    return 1;
+  });
+}
+YORE_EXPORT int ys_pdf_end_page(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto file = get<PdfFile>(h);
+    require(file->active, "no page is open");
+    file->active = nullptr;
+    file->document->endPage();
+    return 1;
+  });
+}
+YORE_EXPORT uint32_t ys_pdf_finish(uint32_t h) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto file = get<PdfFile>(h);
+    require(bool(file->document), "the PDF is finished");
+    require(!file->active, "a page is still open");
+    file->document->close();
+    file->document.reset();
+    auto b = std::make_shared<Bytes>();
+    b->data = file->stream.detachAsData();
+    return put(b);
+  });
+}
 YORE_EXPORT int ys_canvas_picture(uint32_t h, uint32_t picture) noexcept {
   return boundary<int>(-1, [&] {
     auto p = get<yore::skia::Picture>(picture);
@@ -1469,9 +1671,20 @@ YORE_EXPORT int ys_canvas_matrix(uint32_t h, float *values, size_t n) noexcept {
 }
 
 // ---------------------------------------------------------------------------
-// CoreText Skia font manager (migrated from fonts.mm as pure C++20)
+// The host's own fonts: CoreText on Apple systems, fontconfig on Linux.
 // ---------------------------------------------------------------------------
 namespace yore::skia {
+sk_sp<SkFontMgr> systemFontManager() {
+#ifdef __APPLE__
+  auto system = SkFontMgr_New_CoreText(nullptr);
+  require(bool(system), "CoreText font manager unavailable");
+#else
+  auto system = SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType());
+  require(bool(system), "fontconfig font manager unavailable");
+#endif
+  return system;
+}
+
 sk_sp<FontCollection> isolatedFonts(const Fonts &fonts) {
   // Typeface is immutable/shareable; provider registries and paragraph caches
   // are not. Each job gets its own registry, collection and fallback manager.
@@ -1486,8 +1699,7 @@ sk_sp<FontCollection> isolatedFonts(const Fonts &fonts) {
   auto collection = sk_make_sp<FontCollection>();
   collection->setAssetFontManager(provider);
   if (fonts.systemFallback) {
-    auto system = SkFontMgr_New_CoreText(nullptr);
-    require(bool(system), "CoreText font manager unavailable");
+    auto system = systemFontManager();
     collection->setDefaultFontManager(std::move(system));
     collection->enableFontFallback();
   } else collection->disableFontFallback();
@@ -1496,12 +1708,11 @@ sk_sp<FontCollection> isolatedFonts(const Fonts &fonts) {
 } // namespace yore::skia
 
 // Private host font service. Registered asset families retain precedence;
-// CoreText supplies only characters absent from those authored stacks.
+// The system manager supplies only characters absent from those authored stacks.
 YORE_EXPORT uint32_t ys_fonts_create_system() noexcept {
   return boundary<uint32_t>(0, [] {
     auto fonts = std::make_shared<Fonts>();
-    auto system = SkFontMgr_New_CoreText(nullptr);
-    require(bool(system), "CoreText font manager unavailable");
+    auto system = systemFontManager();
     fonts->collection->setDefaultFontManager(std::move(system));
     fonts->collection->enableFontFallback();
     fonts->systemFallback = true;
@@ -1510,7 +1721,7 @@ YORE_EXPORT uint32_t ys_fonts_create_system() noexcept {
 }
 
 // Named document fonts are explicitly admitted under a private alias. Never let
-// CoreText's missing-name fallback masquerade as a successfully resolved family.
+// the system manager's missing-name fallback masquerade as a successfully resolved family.
 YORE_EXPORT int ys_fonts_register_system(uint32_t h, const char *family,
                                          const char *alias) noexcept {
   return boundary<int>(-1, [&] {
@@ -1519,8 +1730,7 @@ YORE_EXPORT int ys_fonts_register_system(uint32_t h, const char *family,
     require(fonts->systemFallback, "system font registration requires opt-in");
     require(fonts->provider->matchFamily(alias)->count() == 0,
             "font alias already registered");
-    auto system = SkFontMgr_New_CoreText(nullptr);
-    require(bool(system), "CoreText font manager unavailable");
+    auto system = systemFontManager();
     auto styles = system->matchFamily(family);
     if (styles->count() == 0) return 0;
     // Prepare a replacement registry before publishing any newly admitted face.
@@ -1534,7 +1744,7 @@ YORE_EXPORT int ys_fonts_register_system(uint32_t h, const char *family,
     }
     for (int i = 0; i < styles->count(); ++i) {
       auto face = styles->createTypeface(i);
-      require(bool(face), "CoreText family face unavailable");
+      require(bool(face), "system family face unavailable");
       provider->registerTypeface(std::move(face), SkString(alias));
     }
     fonts->collection->clearCaches();
@@ -1616,6 +1826,7 @@ struct RustSurface : Surface {
 #include "include/core/SkMilestone.h"
 #include "include/gpu/ganesh/GrContextOptions.h"
 #include "include/gpu/ganesh/GrDirectContext.h"
+#ifdef __APPLE__
 #include "src/core/SkReadBuffer.h"
 #include "src/gpu/ganesh/GrPersistentCacheUtils.h"
 #include "src/sksl/SkSLProgramSettings.h"
@@ -1624,6 +1835,7 @@ struct RustSurface : Surface {
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <TargetConditionals.h>
+#endif
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -1638,6 +1850,8 @@ struct RustSurface : Surface {
 #include <unordered_set>
 #include <vector>
 
+// Metal only: GL has no such cache here yet, and the driver keeps its own.
+#ifdef __APPLE__
 extern "C" void *objc_autoreleasePoolPush(void);
 extern "C" void objc_autoreleasePoolPop(void *pool);
 
@@ -2085,6 +2299,7 @@ void deleteProgramCache(GrDirectContextDestroyedContext cache) {
 }
 
 }  // namespace
+#endif
 
 extern "C" {
 
@@ -2159,6 +2374,7 @@ void yore_skia_host_detach_ctx(uint32_t h) noexcept {
   }
 }
 
+#ifdef __APPLE__
 void yore_skia_mtl_programs_warm(const void *mtlDevice, const char *cachePath, const void *seed,
                                  size_t seedSize) noexcept {
   boundary<int>(0, [&] {
@@ -2190,7 +2406,21 @@ void *yore_skia_mtl_context_create(const void *mtlDevice, const void *mtlQueue,
     return static_cast<void *>(ctx.release());
   });
 }
+#else
+void *yore_skia_gl_context_create() noexcept {
+  return boundary<void *>(nullptr, [&] {
+    // The caller made its EGL context current on this thread.
+    auto interface = GrGLInterfaces::MakeEGL();
+    require(bool(interface), "Skia GL interface unavailable");
+    auto ctx = GrDirectContexts::MakeGL(std::move(interface));
+    require(bool(ctx), "Skia GL unavailable");
+    ctx->setResourceCacheLimit(256 * 1024 * 1024);
+    return static_cast<void *>(ctx.release());
+  });
+}
+#endif
 
+#ifdef __APPLE__
 int yore_skia_mtl_context_precompile(void *rawCtx, double budgetMs) noexcept {
   if (!rawCtx) return 0;
   auto *ctx = static_cast<GrDirectContext *>(rawCtx);
@@ -2198,35 +2428,37 @@ int yore_skia_mtl_context_precompile(void *rawCtx, double budgetMs) noexcept {
   if (it == programCaches.end() || ctx->abandoned()) return 0;
   return boundary<int>(0, [&] { return it->second->precompile(ctx, budgetMs); });
 }
+#endif
 
-void yore_skia_mtl_context_destroy(void *rawCtx) noexcept {
+void yore_skia_gpu_context_destroy(void *rawCtx) noexcept {
   if (!rawCtx) return;
   sk_sp<GrDirectContext> ctx(static_cast<GrDirectContext *>(rawCtx));
   ctx->flushAndSubmit(GrSyncCpu::kYes);
   ctx->releaseResourcesAndAbandonContext();
 }
 
-void yore_skia_mtl_context_flush_sync(void *rawCtx) noexcept {
+void yore_skia_gpu_context_flush_sync(void *rawCtx) noexcept {
   if (!rawCtx) return;
   auto *ctx = static_cast<GrDirectContext *>(rawCtx);
   if (!ctx->abandoned()) ctx->flushAndSubmit(GrSyncCpu::kYes);
 }
 
-void yore_skia_mtl_context_flush_surface(void *rawCtx, void *rawSurface) noexcept {
+void yore_skia_gpu_context_flush_surface(void *rawCtx, void *rawSurface) noexcept {
   if (!rawCtx) return;
   static_cast<GrDirectContext *>(rawCtx)->flushAndSubmit(static_cast<SkSurface *>(rawSurface));
 }
 
-int yore_skia_mtl_context_abandoned(void *rawCtx) noexcept {
+int yore_skia_gpu_context_abandoned(void *rawCtx) noexcept {
   if (!rawCtx) return 1;
   return static_cast<GrDirectContext *>(rawCtx)->abandoned() ? 1 : 0;
 }
 
-void yore_skia_mtl_context_abandon(void *rawCtx) noexcept {
+void yore_skia_gpu_context_abandon(void *rawCtx) noexcept {
   if (!rawCtx) return;
   static_cast<GrDirectContext *>(rawCtx)->abandonContext();
 }
 
+#ifdef __APPLE__
 void *yore_skia_mtl_wrap_texture(void *rawCtx, const void *mtlTexture, int width,
                                  int height) noexcept {
   return boundary<void *>(nullptr, [&] {
@@ -2256,6 +2488,47 @@ void *yore_skia_mtl_wrap_drawable(void *rawCtx, const void *mtlTexture, int widt
     return static_cast<void *>(surface.release());
   });
 }
+#else
+/** The caller changed GL state behind Skia's back (its own blit, an import). */
+void yore_skia_gl_reset_state(void *rawCtx) noexcept {
+  if (rawCtx) static_cast<GrDirectContext *>(rawCtx)->resetContext();
+}
+
+/** A render target over framebuffer `fbo` (0: the window's own), whose rows
+ *  run bottom-up as GL's do unless `topLeft`. */
+void *yore_skia_gl_wrap_framebuffer(void *rawCtx, uint32_t fbo, uint32_t format, int width,
+                                    int height, int topLeft) noexcept {
+  return boundary<void *>(nullptr, [&] {
+    auto *ctx = static_cast<GrDirectContext *>(rawCtx);
+    GrGLFramebufferInfo info;
+    info.fFBOID = fbo;
+    info.fFormat = format;
+    auto target = GrBackendRenderTargets::MakeGL(width, height, 0, 8, info);
+    auto surface = SkSurfaces::WrapBackendRenderTarget(
+        ctx, target, topLeft ? kTopLeft_GrSurfaceOrigin : kBottomLeft_GrSurfaceOrigin,
+        kRGBA_8888_SkColorType, SkColorSpace::MakeSRGB(), nullptr);
+    require(bool(surface), "framebuffer wrapping failed");
+    return static_cast<void *>(surface.release());
+  });
+}
+
+/** A surface drawing into the caller's GL_TEXTURE_2D `texture` (RGBA8). */
+void *yore_skia_gl_wrap_texture(void *rawCtx, uint32_t texture, int width, int height) noexcept {
+  return boundary<void *>(nullptr, [&] {
+    auto *ctx = static_cast<GrDirectContext *>(rawCtx);
+    GrGLTextureInfo info;
+    info.fTarget = 0x0DE1; // GL_TEXTURE_2D
+    info.fID = texture;
+    info.fFormat = 0x8058; // GL_RGBA8
+    auto backend = GrBackendTextures::MakeGL(width, height, skgpu::Mipmapped::kNo, info);
+    auto surface = SkSurfaces::WrapBackendTexture(ctx, backend, kBottomLeft_GrSurfaceOrigin, 0,
+                                                  kRGBA_8888_SkColorType,
+                                                  SkColorSpace::MakeSRGB(), nullptr);
+    require(bool(surface), "output texture wrapping failed");
+    return static_cast<void *>(surface.release());
+  });
+}
+#endif
 
 void yore_skia_surface_unref(void *rawSurface) noexcept {
   SkSafeUnref(static_cast<SkSurface *>(rawSurface));
@@ -2383,6 +2656,7 @@ void yore_skia_paragraph_destroy_raw(void *rawParagraph) noexcept {
   delete static_cast<Paragraph *>(rawParagraph);
 }
 
+#ifdef __APPLE__
 uint32_t yore_skia_borrow_metal_texture(uint32_t hostH, const void *mtlTexture, int width,
                                         int height, const void *retainedMtlEvent,
                                         uint64_t eventValue, int opaque,
@@ -2420,5 +2694,36 @@ uint32_t yore_skia_borrow_metal_texture(uint32_t hostH, const void *mtlTexture, 
     return put(result);
   });
 }
+#else
+/** An image over a texture the caller owns (a client's dma-buf imported as an
+ *  EGLImage). `releaseFn` runs once Skia no longer reads it, and also when
+ *  the import fails. `target` is GL_TEXTURE_2D or GL_TEXTURE_EXTERNAL_OES. */
+uint32_t yore_skia_borrow_gl_texture(uint32_t hostH, uint32_t texture, uint32_t target,
+                                     uint32_t format, int width, int height, int opaque,
+                                     int bottomUp, void (*releaseFn)(void *),
+                                     void *releaseCtx) noexcept {
+  return boundary<uint32_t>(0, [&]() -> uint32_t {
+    auto host = get<Host>(hostH);
+    GrGLTextureInfo info;
+    info.fTarget = target;
+    info.fID = texture;
+    info.fFormat = format;
+    auto backend = GrBackendTextures::MakeGL(width, height, skgpu::Mipmapped::kNo, info);
+    auto image = SkImages::BorrowTextureFrom(
+        host->gpu(), backend, bottomUp ? kBottomLeft_GrSurfaceOrigin : kTopLeft_GrSurfaceOrigin,
+        // One with no alpha channel to Skia: what is in it would be drawn on.
+        format == 0x93A1 /* GL_BGRA8_EXT */ ? kBGRA_8888_SkColorType
+        : opaque                            ? kRGB_888x_SkColorType
+                                            : kRGBA_8888_SkColorType,
+        opaque ? kOpaque_SkAlphaType : kPremul_SkAlphaType, SkColorSpace::MakeSRGB(), releaseFn,
+        releaseCtx);
+    require(bool(image), "Skia cannot borrow the client texture");
+    auto result = std::make_shared<Image>();
+    result->host = std::move(host);
+    result->image = std::move(image);
+    return put(result);
+  });
+}
+#endif
 
 } // extern "C"

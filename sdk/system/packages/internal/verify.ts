@@ -5,6 +5,13 @@
 import type { Sha256WorkerRequest, Sha256WorkerReply } from "./sha256-protocol.ts";
 import { workerHost } from "../../../platform/worker-host.ts";
 
+/** Content read a part at a time (openReadSource): a file that is not a Blob
+ *  over the disk everywhere. */
+export interface PieceSource {
+  readonly size: number;
+  read(at: number, count: number): Promise<Uint8Array>;
+}
+
 /** @param {Uint8Array|ArrayBuffer|Blob} bytes */
 export async function sha256Hex(bytes: Uint8Array | ArrayBuffer | Blob) {
   // A Blob may be multi-GB and can't be turned into one ArrayBuffer (exceeds the
@@ -193,22 +200,17 @@ export async function sha256HexOfBlob(
  * @returns {Promise<string>}
  */
 export async function sha256HexOfBlobOffThread(
-  blob: Blob,
+  blob: Blob | PieceSource,
   opts: { onProgress?: (done: number, total: number) => void; sliceBytes?: number } = {},
 ): Promise<string> {
   return sha256HexInWorker(blob, opts);
 }
 
-/**
- * @param {Blob} blob
- * @param {{ onProgress?: (done:number, total:number)=>void, sliceBytes?: number }} opts
- * @returns {Promise<string>}
- */
 async function sha256HexInWorker(
-  blob: Blob,
+  content: Blob | PieceSource,
   {
     onProgress,
-    sliceBytes,
+    sliceBytes = 8 * 1024 * 1024,
   }: { onProgress?: (done: number, total: number) => void; sliceBytes?: number } = {},
 ): Promise<string> {
   const owned = workerHost().createModuleWorker(new URL("./sha256-worker.ts", import.meta.url));
@@ -225,9 +227,25 @@ async function sha256HexInWorker(
         },
         { once: true },
       );
+      let sent = 0;
+      const sendNext = async (source: PieceSource) => {
+        const left = source.size - sent;
+        const piece = left > 0 ? await source.read(sent, Math.min(sliceBytes, left)) : null;
+        // A file cut short since is not what was asked about.
+        if (piece?.length === 0) throw new Error("The file is shorter than it was");
+        if (signal.aborted) return;
+        if (piece) {
+          sent += piece.length;
+          onProgress?.(sent, source.size);
+        }
+        worker.postMessage({ piece } satisfies Sha256WorkerRequest);
+      };
       worker.onmessage = (e: MessageEvent<Sha256WorkerReply>) => {
         const msg = e.data;
         switch (msg.type) {
+          case "next":
+            if (!(content instanceof Blob)) sendNext(content).catch(reject);
+            break;
           case "progress":
             onProgress?.(msg.done, msg.total);
             break;
@@ -242,7 +260,9 @@ async function sha256HexInWorker(
       worker.onerror = (e) => {
         reject(new Error(e.message || "sha256 worker error"));
       };
-      worker.postMessage({ blob, sliceBytes } satisfies Sha256WorkerRequest);
+      if (content instanceof Blob)
+        worker.postMessage({ blob: content, sliceBytes } satisfies Sha256WorkerRequest);
+      else sendNext(content).catch(reject);
     });
   } finally {
     await owned.dispose();
@@ -255,7 +275,7 @@ async function sha256HexInWorker(
  * @param {{ onProgress?: (done:number, total:number)=>void }} [opts]
  */
 export async function verifyBlob(
-  blob: Blob,
+  blob: Blob | PieceSource,
   expectedHex: string,
   opts: { onProgress?: (done: number, total: number) => void } = {},
 ) {

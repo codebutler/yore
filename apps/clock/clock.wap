@@ -1684,7 +1684,13 @@ modules:
     name: ClockData
     code: |
       import "std/color" for Color
+      import "std/signal" for Signal
       import "std/time" for Date
+      import "system/time-format" for TimeFormat
+
+      // Whether the user's clocks have twelve hours, followed as they choose.
+      var TwelveHours = Signal.new(TimeFormat.usesTwelveHours())
+      TimeFormat.onHoursChange { TwelveHours.set(TimeFormat.usesTwelveHours()) }
 
       // One day of the month view: its number, whether it shows (the grid
       // has 42 places; a month needs five or six weeks of them), whether it
@@ -1694,9 +1700,11 @@ modules:
       // The clock's words: what the readout and the calendar's title say.
       class ClockText {
         static time(d as Date) as String {
+          var rest = "%(pad(d.minute)):%(pad(d.second))"
+          if (!TwelveHours.value) return "%(d.hour):%(rest)"
           var hour = d.hour % 12
           if (hour == 0) hour = 12
-          return "%(hour):%(pad(d.minute)):%(pad(d.second)) %(d.hour >= 12 ? "PM" : "AM")"
+          return "%(hour):%(rest) %(d.hour >= 12 ? "PM" : "AM")"
         }
         static date(d as Date) as String { "%(monthName(d.month)[0..2]) %(d.day), %(d.year)" }
         static monthTitle(year as Num, month as Num) as String { "%(monthName(month)) %(year)" }

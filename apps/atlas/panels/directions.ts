@@ -145,7 +145,6 @@ export function buildDirectionsPanel(ctx: AtlasContext): Widget {
         }),
       new Button("Optimize")
         .look("tool")
-        .tooltip("Reorder the stops between the start and the end for the quickest trip")
         .bindEnabled(computed(() => editable.get() && d.canOptimize.get()))
         .onClick(() => {
           if (can()) void d.optimize();
@@ -561,6 +560,7 @@ function stopRow(
               .child(placeList(typing, selected, pick)),
             placement: "bottom-start",
             band: "menu",
+            keyboard: "opener",
             // A press in the field keeps typing; Escape is the field's.
             trigger: field,
             dismissOnEscape: false,

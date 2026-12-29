@@ -80,13 +80,28 @@ windows:
         x: 0
         y: 0
         width: 200
-        height: 22
+        height: 20
         tabIndex: 3
         parent: c_hosts
         binds:
           text: item.name
-          tooltip: item.detail
         props:
+          padding: "0 8"
+          verticalAlignment: middle
+          widthSizing: fill
+      - id: c_hostKey
+        type: Text
+        name: hostKey
+        x: 0
+        y: 18
+        width: 200
+        height: 18
+        tabIndex: 10
+        parent: c_hosts
+        binds:
+          text: item.detail
+        props:
+          foreground: "foreground@0.6"
           padding: "0 8"
           verticalAlignment: middle
           widthSizing: fill
@@ -117,7 +132,7 @@ windows:
         parent: c_documents
         slot: empty
         props:
-          text: Choose a desktop from the Desktops panel, or enter its key.
+          text: No desktop open
       - id: c_statusBar
         type: StatusBar
         name: statusBar
@@ -202,20 +217,20 @@ windows:
           text: "active.value != null && active.value.controlling.value ? \"Release control\" : \"Request control\""
       - id: m_key
         name: sendKey
-        text: Send key or shortcut
+        text: Send Keys
         icon: text-box
         handler: sendKeyRun
         binds:
           enabled: active.value != null && active.value.controlling.value
       - id: m_display
         name: remoteDisplay
-        text: Show remote desktop at actual size
+        text: Actual Size
         icon: expand
         handler: remoteDisplayRun
         binds:
           enabled: active.value != null && active.value.hasFrame.value
           icon: "(active.value == null || active.value.fitting.value) ? \"expand\" : \"monitor\""
-          text: "(active.value == null || active.value.fitting.value) ? \"Show remote desktop at actual size\" : \"Fit remote desktop to window\""
+          text: "(active.value == null || active.value.fitting.value) ? \"Actual Size\" : \"Fit to Window\""
       - id: m_disconnect
         name: disconnect
         text: Disconnect
@@ -238,7 +253,8 @@ windows:
       import "gui/commands" for CommandRunEvent
       import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent, DocumentLayoutPaneNeededEvent
-      import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopDiscoveryHostsEvent, RemoteDesktopHostItem
+      import "net/remote-desktop-client" for RemoteDesktopClient, RemoteDesktopDiscovery, RemoteDesktopDiscoveryHostsEvent, RemoteDesktopHostItem, RemoteDesktopViewer, RemoteDesktopViewerCloseEvent
+      import "system/notify" for Notify
       import "system/program" for Program, UrlEvent
 
       // The window: desktops is a cell of the desktops YoreNet finds, shown by the
@@ -261,7 +277,8 @@ windows:
           dock.configurePanel({"id": "Desktops", "title": "Desktops", "icon": "monitor", "minWidth": 170})
           dock.floating()
           panelsButton.menu(dock.viewMenu())
-          Program.onUrl {|event as UrlEvent| openAddress_(event.url) }
+          // A link only fills in the dialog: connecting is the user's.
+          Program.onUrl {|event as UrlEvent| connectTo_(event.url) }
           // A discovery that cannot start (YoreNet unreachable, or not
           // available on this host) says why in the status bar.
           var failure = Fiber.new {
@@ -279,7 +296,7 @@ windows:
             discovery.start()
             globalStatus.set("")
           }.try()
-          if (failure != null) globalStatus.set("Could not connect to YoreNet: %(failure)")
+          if (failure != null) globalStatus.set("Couldn’t connect to YoreNet: %(failure)")
         }
 
         formUnload(e as WindowUnloadEvent(of Porthole)) {
@@ -287,10 +304,14 @@ windows:
           for (key in _tabs.keys) _tabs[key].viewer.dispose()
         }
 
-        connectRun(e as CommandRunEvent) {
-          var value as String or Null = Windows.ConnectHost.showDialog()
+        connectRun(e as CommandRunEvent) { connectTo_(null) }
+
+        // Ask which desktop, with `start` filled in, and open it.
+        connectTo_(start as String or Null) {
+          var value as String or Null = Windows.ConnectHost.showDialog(start)
           if (value != null) openAddress_(value)
         }
+
         controlRun(e as CommandRunEvent) {
           var tab = active.value
           if (tab != null) tab.viewer.requestOrReleaseControl()
@@ -305,7 +326,9 @@ windows:
         }
         disconnectRun(e as CommandRunEvent) {
           var tab = active.value
-          if (tab != null) tab.viewer.disconnect()
+          if (tab == null) return
+          tab.leaving = true
+          tab.viewer.disconnect()
         }
         desktopOpened(e as ListViewItemDoubleClickEvent(of ListView)) {
           var host = picked.value
@@ -326,7 +349,7 @@ windows:
         openAddress_(value as String) {
           var address = RemoteDesktopClient.resolveRemoteDesktopAddress(value)
           if (address == null) {
-            globalStatus.set("Enter a valid npub, 64-digit host key, or Porthole invite link.")
+            globalStatus.set("Enter a desktop address, key or invite link.")
             return
           }
           var key = address.key
@@ -339,7 +362,11 @@ windows:
           var host = desktops.value.where {|h as RemoteDesktopHostItem| h.key == key }.toList
           var tab = DesktopTab.new(key, host.isEmpty ? "Key %(key[0..7])…" : host[0].name)
           _tabs[key] = tab
-          tab.viewer.onClose {|event| closeTab_(key) }
+          tab.viewer.onClose {|event as RemoteDesktopViewerCloseEvent(of RemoteDesktopViewer)|
+            // Its tab goes, and with it the only place that could say why.
+            if (!tab.leaving) Notify.show(event.reason, {"title": tab.title, "timeout": 10000})
+            closeTab_(key)
+          }
           tabs.set(tabs.value + [{"id": key, "title": tab.title, "icon": "monitor", "closable": true}])
           documents.activeTab(key)
           active.set(tab)
@@ -365,6 +392,8 @@ windows:
       height: 155
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: d_label
         type: Text
@@ -414,9 +443,14 @@ windows:
           defaultButton: true
     commands: []
     code: |
-      import "gui/toolkit" for Button, PressSample, Window
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
 
       class ConnectHost is Window {
+        formLoad(e as WindowLoadEvent(of ConnectHost)) {
+          var start as String or Null = e.arg
+          if (start != null) address.value = start
+        }
+
         cancelClick(e as PressSample(of Button)) { close(null) }
         connectClick(e as PressSample(of Button)) {
           var value = address.value.trim()
@@ -445,15 +479,17 @@ modules:
         _hasFrame as Signal(of Bool)
         _controlling as Signal(of Bool)
         _fitting as Signal(of Bool)
+        _leaving as Bool
 
         construct new(key as String, title as String) {
           _key = key
           _title = title
           _viewer = RemoteDesktopViewer.new()
-          _status = Signal.new("Waiting for this desktop to advertise on YoreNet…")
+          _status = Signal.new("Waiting for this desktop…")
           _hasFrame = Signal.new(false)
           _controlling = Signal.new(false)
           _fitting = Signal.new(true)
+          _leaving = false
           _viewer.onStatus {|event as RemoteDesktopViewerStatusEvent| _status.set(event.text) }
           _viewer.onChange {|event as RemoteDesktopViewerChangeEvent| changed_() }
         }
@@ -462,6 +498,9 @@ modules:
         title { _title }
         title=(value as String) { _title = value }
         viewer { _viewer }
+        // Its end is the user's own doing.
+        leaving { _leaving }
+        leaving=(value as Bool) { _leaving = value }
         status { _status }
         hasFrame { _hasFrame }
         controlling { _controlling }
@@ -473,6 +512,50 @@ modules:
           _fitting.set(_viewer.fitting)
         }
       }
+resources:
+  - name: Help.md
+    text: |
+      # Porthole
+
+      See another Yore desktop in a window, and use it once whoever is there agrees.
+
+      ## Open a desktop
+
+      - **Desktops** lists the computers on YoreNet that let others ask. Double-click
+        one. Each opens in a tab of its own.
+      - A computer that is not in the list: choose **Connect to desktop** in the
+        toolbar and enter its public key, its `npub`, or an invite link you were sent.
+      - The other computer asks its user. Until they answer you see nothing, and they
+        may say no.
+
+      ## Use it
+
+      - **Request control** asks a second time, now for the mouse and the keyboard.
+        Before that you can only look. The same button gives control back.
+      - Click the picture. Every key you press now goes to the other computer,
+        `Escape` and `Tab` among them.
+      - `Ctrl+Alt+Home` gives the keyboard and the pointer back to this desktop and
+        goes to the toolbar (on a Mac without a Home key, `Ctrl+Option+fn+Left`). The
+        status bar says so while the picture has the keyboard.
+      - A program there may hold the pointer, as games do. The first `Escape` lets
+        it go, the next one is sent.
+      - For a shortcut that your browser or your computer keeps to itself, use
+        **Send Keys**, for example `Ctrl+W`.
+      - **Actual Size** turns off fitting it into the window.
+      - A key or a click at the other computer takes control back at once. Ask again
+        to go on.
+
+      ## When the picture stops
+
+      - The other computer is asking its user something, or for a password. A notice
+        says so where the picture was. You can cancel a password question if you have
+        control, with **Cancel** or `Escape`, but a password can only be typed there.
+      - The visit ends when that computer locks, starts its screen saver, or goes
+        offline. Its tab closes, and a notice says why.
+
+      ## Let others see this desktop
+
+      That is in Settings ▸ YoreNet ▸ Remote Desktop. It is off until you turn it on.
 tests:
   - id: t_1
     name: PortholeTests
@@ -506,6 +589,12 @@ tests:
         it.should("open with no desktops and no tabs") {
           var form = TestRun.open("Porthole")
           Expect.value(form["hosts"].rowCount).toEqual(0)
+          Expect.value(form["documents"].getActiveTab()).toEqual(null)
+        }
+        it.should("ask before it opens the desktop a link names") {
+          var form = TestRun.open("Porthole")
+          form.nextDialog("ConnectHost").click("cancelButton")
+          form.app.openUrl("porthole:join?key=%("ab" * 32)&invite=t")
           Expect.value(form["documents"].getActiveTab()).toEqual(null)
         }
         it.should("offer only Connect until a desktop is open") {

@@ -116,7 +116,7 @@ record WindowContentSizeLimits {
 }
 
 record WindowFrameAppearance {
-  clientDecorated as Bool or Null
+  clientDecorated as "no-shadow" or Bool or Null
   independentStack as Bool or Null
   detached as Bool or Null
   group as String or Null
@@ -127,6 +127,7 @@ record WindowFrameAppearance {
   iconImage as String or Null
   taskLabel as String or Null
   contentSizeLimits as WindowContentSizeLimits or Null
+  inputMargins as WindowInputMargins or Null
 }
 
 record WindowFrameOptions {
@@ -161,6 +162,7 @@ record WindowFrameOptions {
   sticky as Bool or Null
   alwaysOnTop as Bool or Null
   minWidth as "content" or Num or Null
+  maxWidth as Num or Null
   minHeight as "content" or Num or Null
   aspectBody as String or Null
   document as Bool or Null
@@ -180,6 +182,13 @@ record WindowGeometry {
   width as Num or Null
   height as Num or Null
   zIndex as Num or Null
+}
+
+record WindowInputMargins {
+  left as Num
+  top as Num
+  right as Num
+  bottom as Num
 }
 
 record WindowOptions {
@@ -2855,7 +2864,8 @@ class Widget is WidgetNode {
   getTabIndex() as Num or Null
 
   // Calls `onShow` when the widget scrolls into view within `root` (by
-  // `marginPx`) and `onHide` when it leaves.
+  // `marginPx`) and `onHide` when it leaves, or is taken out of the window (a
+  // long list's row scrolled far away).
   observeVisibility(root as Widget, marginPx as Num, onShow as Fn(), onHide as Fn()) as Widget
 
   // Keeps one child per item of a Signal (or a Fn) holding a List: render
@@ -4908,6 +4918,14 @@ class Input is TextControl {
   // Hides what is typed (or, given false, shows it again).
   password=(value as Bool)
 
+  // Marks what is typed as a secret, which a design note's picture leaves
+  // out.
+  secret as Bool
+
+  // Marks what is typed as a secret, which a design note's picture leaves
+  // out.
+  secret=(value as Bool)
+
   // Sets the smallest and largest number the field takes, and its step.
   numericBounds as NumericBounds or Null
 
@@ -4925,6 +4943,17 @@ class Input is TextControl {
 
   // Whether what is typed is hidden.
   isPassword() as Bool
+
+  // Marks what is typed as a secret, which a design note's picture leaves
+  // out.
+  secret() as Input
+
+  // Marks what is typed as a secret, which a design note's picture leaves
+  // out.
+  secret(value as Bool) as Input
+
+  // Whether what is typed is marked as a secret.
+  isSecret() as Bool
 
   // Date and time fields edit ISO-shaped text on Skia, validated when the
   // draft commits; DOM uses its native segmented controls. `"color"` is
@@ -4949,9 +4978,9 @@ class Input is TextControl {
   // where none were set.
   getNumericBounds() as NumericBounds or Null
 
-  // The historical flat-input class lost its transparent resting face to the
-  // more-specific global input rule. Preserve what main actually paints:
-  // standard input chrome at rest, with the class's hover/focus refinements.
+  // The field of dialogs: a text field's border and background, which it
+  // keeps while focused and under the pointer (its border is stronger then):
+  // in the window's own colour it would read as no field at all.
   flat() as Input
 }
 

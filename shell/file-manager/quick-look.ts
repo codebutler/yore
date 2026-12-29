@@ -11,12 +11,14 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // repaints the panel.
 //
 // Dismiss: Space, Escape, or click on the dimmed backdrop (anywhere
-// outside the panel).
+// outside the panel). In a standalone app the panel is an OS window of its
+// own with nothing dimmed: a press in the app's window, or another window
+// coming to the front, dismisses it.
 //
 // Renderers are per-type and resolve lazily (readById for docs/images,
-// fetch() for pages, vfsList for folders). Generic `file` entries are
+// fetch() for pages, listForView for folders). Generic `file` entries are
 // identified by content with libmagic (type-detect.js) — text and raster
-// images preview inline, everything else shows the real `file`-style
+// images preview inline, a film plays, everything else shows the real `file`-style
 // description card. Types with nothing to show fall back to "No preview".
 //
 // ── Toolkit widgets via memoized dynamic import ──
@@ -32,13 +34,8 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // and backdrop hit testing. Unlike a popover, it doubles as the dimmed,
 // full-viewport backdrop (flex-centering its content).
 
-import {
-  readById,
-  readBlob,
-  readURL,
-  list as vfsList,
-  resolveAlias,
-} from "../../sdk/system/files.ts";
+import { readById, readBlob, readURL, resolveAlias } from "../../sdk/system/files.ts";
+import { listForView } from "../../sdk/system/files/internal/files-binding.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
 // Type-only (erased at compile time — no runtime toolkit import, so the
 // lazy-load boot-graph note above still holds): the render widgets are
@@ -46,9 +43,12 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isWebAddress } from "../../sdk/platform/web-address.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+import { hasThumbnailEngine, thumbnailEngine } from "../../sdk/platform/thumbnails.ts";
 import { decodeTextPreview, documentPreview, normalizeLineEndings } from "./document-preview.ts";
+export { openingFromElsewhere } from "./document-preview.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -191,6 +191,8 @@ function buildEnginePromise() {
     Box: tk.Box,
     Button: tk.Button,
     Image: tk.Image,
+    MediaControls: tk.MediaControls,
+    VideoPlayer: tk.VideoPlayer,
     Icon: tk.Icon,
     WebView: tk.WebView,
     accent: tk.accentColor,
@@ -221,9 +223,7 @@ function buildShell(tk: Engine): Promise<Shell> {
       .flexCol()
       .items("center")
       .justify("center")
-      .onBackdropPress(() => {
-        closeQuickLook();
-      })
+      .onDismiss(closeQuickLook)
       .open(environment);
 
     const panel = new Box()
@@ -458,6 +458,8 @@ async function renderForEntry(entry: QlEntry, tk: Engine): Promise<QlBodyWidget>
       return renderDoc(entry, tk);
     case "image":
       return renderImage(entry, tk);
+    case "movie":
+      return playsFilms() ? renderFilm(entry, tk) : renderNoPreview(tk);
     case "webpage":
       return renderPage(entry, tk);
     case "folder":
@@ -484,6 +486,8 @@ async function renderDetected(entry: QlEntry, tk: Engine) {
   if (det.mime.startsWith("text/") || det.mime === "application/json") {
     return renderDetectedText(entry, det, tk);
   }
+  if (det.mime.startsWith("video/") && playsFilms())
+    return renderFilm(entry, tk, detectionMeta(entry, det, tk));
   return renderDetectionCard(entry, det, tk);
 }
 
@@ -503,6 +507,19 @@ async function renderDetectedImage(entry: QlEntry, det: QlDetection, tk: Engine)
   box.child(buildPreviewImg(tk, await readURL(entry.path as string)));
   wrap.child(box);
   return wrap;
+}
+
+/** Whether this host plays films: the one that draws their thumbnails does. */
+const playsFilms = () => hasThumbnailEngine() && thumbnailEngine().movies;
+
+// A film's first picture, and the controls to play it.
+async function renderFilm(entry: QlEntry, tk: Engine, meta?: QlBodyWidget) {
+  const { Box, MediaControls, VideoPlayer, percent, viewportHeight } = tk;
+  const player = new VideoPlayer().pixelated(false).source(await readURL(entry.path as string));
+  player.w(percent(100)).h(viewportHeight(50));
+  const wrap = new Box().flexCol().gap(8);
+  if (meta) wrap.child(meta);
+  return wrap.children([player, new MediaControls(player).flexNone()]);
 }
 
 async function renderDetectedText(entry: QlEntry, det: QlDetection, tk: Engine) {
@@ -609,7 +626,9 @@ async function renderPage(entry: QlEntry, tk: Engine) {
   const wrap = new Box().flexRow();
   wrap.w("100%");
   wrap.h("60vh");
-  if (!entry.file) {
+  // The pages that come with Yore have an address here; a list from elsewhere
+  // may name any.
+  if (!entry.file || isWebAddress(entry.file)) {
     wrap.text("(no source)");
     return wrap;
   }
@@ -663,7 +682,7 @@ async function renderFolder(entry: QlEntry, tk: Engine) {
   const wrap = new Box().flexRow().justify("center").minH(120);
   let entries: unknown[] = [];
   try {
-    entries = await vfsList(entry.path as string);
+    entries = await listForView(entry.path as string);
   } catch (err) {
     wrap.text("Cannot list " + String(entry.path) + ": " + (err as Error).message);
     return wrap;

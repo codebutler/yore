@@ -14,6 +14,16 @@ function errorCode(error: unknown): unknown {
   return typeof error === "object" && error !== null ? Reflect.get(error, "code") : undefined;
 }
 
+/** The button that keeps edits the file does not have, in a new file; null
+ *  for an app that cannot. */
+export function recoveryAction(
+  recovery: ExporterCfg["recovery"] | undefined,
+  formatLabel: string | undefined,
+): string | null {
+  if (!recovery || !formatLabel) return null;
+  return recovery.full ? "Save a Copy…" : `Export as ${formatLabel}…`;
+}
+
 /** The notice for a failed save of the document `name` in `appLabel`.
  *  `formatLabel` names the recovery export's format ("Plain Text"). A
  *  recovery that keeps everything is a copy; one that does not is called an
@@ -28,11 +38,17 @@ export function saveFailureNotice(
   const code = errorCode(error);
   const why =
     code === "ENOENT"
-      ? "Its file was replaced or removed outside Yore, so they were not written over it."
-      : code === "EROFS" || code === "EACCES" || code === "EPERM"
-        ? "Its file can't be written."
-        : "The save failed.";
-  const kept = "The window keeps them until it is closed.";
+      ? "The file was replaced or removed."
+      : code === "ECHANGED"
+        ? "Another program changed the file."
+        : code === "EMOVED"
+          ? "Its folder was replaced."
+          : code === "EROFS" || code === "EACCES" || code === "EPERM"
+            ? "The file is read-only."
+            : code === "EFBIG"
+              ? "The document is too large."
+              : "Something went wrong.";
+  const kept = "Closing the window loses them.";
   if (!recovery || !formatLabel)
     return {
       title: appLabel,
@@ -40,11 +56,11 @@ export function saveFailureNotice(
       action: null,
     };
   const how = recovery.full
-    ? `Save a Copy writes them to a new ${formatLabel} file.`
-    : `Export as ${formatLabel} writes them to a new file, but ${recovery.loses}.`;
+    ? "Save a copy to keep them."
+    : `Export to keep them, but ${recovery.loses}.`;
   return {
     title: appLabel,
     text: `Your latest changes to “${name}” are not saved. ${why} ${how} ${kept}`,
-    action: recovery.full ? "Save a Copy…" : `Export as ${formatLabel}…`,
+    action: recoveryAction(recovery, formatLabel),
   };
 }

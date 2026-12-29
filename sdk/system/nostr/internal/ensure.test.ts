@@ -1,8 +1,16 @@
 import { test, expect } from "bun:test";
-import { encodeNpub, decodeNpubOrHex, _resetNostrForTests } from "./ensure.ts";
+import {
+  decodeNpubOrHex,
+  encodeNpub,
+  ensureNostr,
+  nostrAccount,
+  _resetNostrForTests,
+} from "./ensure.ts";
 import { mockReset, mockInject, isMockNostrEnabled } from "./mock.ts";
 import { mediaProxyUrl } from "./media-url.ts";
 import { generateKeypair } from "../../identity/internal/keys.ts";
+import { bindIdentityPersistence } from "../../identity/internal/identity-persistence.ts";
+import type { IdentityRecord } from "../../identity/internal/identity-storage.ts";
 
 test("nip19 encode/decode round-trip", () => {
   const { nostrPubkey } = generateKeypair();
@@ -43,4 +51,63 @@ test("mockInject stores events", () => {
   // isMockNostrEnabled is location-based; just ensure inject doesn't throw
   expect(isMockNostrEnabled()).toBe(false);
   _resetNostrForTests();
+});
+
+/** Runs `work` with an identity kept in memory; answers the relays it called. */
+async function relaysCalled(work: () => Promise<void>): Promise<string[]> {
+  let stored: IdentityRecord | null = null;
+  const release = bindIdentityPersistence({
+    getIdentity: () => Promise.resolve(stored),
+    setIdentity: (record) => {
+      stored = record;
+      return Promise.resolve();
+    },
+    readNeighborIdentity: () => Promise.resolve(null),
+    writeNeighborIdentity: () => Promise.resolve(),
+  });
+  const called: string[] = [];
+  const before = globalThis.WebSocket;
+  globalThis.WebSocket = function (url: string | URL) {
+    called.push(String(url));
+    throw new Error("This test calls nobody.");
+  } as unknown as typeof WebSocket;
+  try {
+    await work();
+  } finally {
+    globalThis.WebSocket = before;
+    _resetNostrForTests();
+    release();
+  }
+  return called;
+}
+
+test("who the user is on Nostr is answered here, without a call to a relay", async () => {
+  const called = await relaysCalled(async () => {
+    const { pubkey, npub, mock } = await nostrAccount();
+    expect(pubkey).toMatch(/^[0-9a-f]{64}$/);
+    expect(npub).toBe(encodeNpub(pubkey));
+    expect(mock).toBe(false);
+  });
+  expect(called).toEqual([]);
+});
+
+test("a desktop under test keeps Nostr in memory, whatever its relay", async () => {
+  const before = process.env["YORE_NET_TEST_RELAY"];
+  try {
+    for (const relay of ["ws://127.0.0.1:8765/", "a slip"]) {
+      process.env["YORE_NET_TEST_RELAY"] = relay;
+      const called = await relaysCalled(async () => {
+        const nostr = await ensureNostr();
+        expect(nostr.mock).toBe(true);
+        const note = await nostr.publish({ kind: 1, content: "hello" });
+        expect((await nostr.query([{ ids: [note.id] }])).map((n) => n.content)).toEqual(["hello"]);
+        expect((await nostrAccount()).mock).toBe(true);
+      });
+      expect(called).toEqual([]);
+    }
+  } finally {
+    if (before === undefined) delete process.env["YORE_NET_TEST_RELAY"];
+    else process.env["YORE_NET_TEST_RELAY"] = before;
+    mockReset();
+  }
 });

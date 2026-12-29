@@ -230,7 +230,7 @@ export function recordView(project: ProjectStore, id: string): Widget {
           .gap(4)
           .bindVisible(computed(() => row.custom.get()))
           .children([
-            new Text("This rule has a custom condition and will be preserved."),
+            new Text("Custom condition"),
             new Button("Replace with visual condition").onClick(() => {
               row.conditions.set([{ field: "", check: "not-empty", value: "" }]);
               row.custom.set(false);

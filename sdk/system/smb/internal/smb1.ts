@@ -47,6 +47,7 @@ import {
   encodeFsFullSizeInfo,
   encodeFsSizeInfo,
   encodeFsVolumeInfo,
+  type SmbLock,
   type SmbServerBackend,
 } from "./smb2.ts";
 
@@ -306,6 +307,15 @@ function ntStatusToDosError(status: number): number {
       return mk(0x01, 6); // ERRDOS / ERRbadfid
     case NTSTATUS.NO_MORE_FILES:
       return mk(0x01, 18); // ERRDOS / ERRnomorefiles
+    case NTSTATUS.SHARING_VIOLATION:
+      return mk(0x01, 32); // ERRDOS / ERRbadshare
+    case NTSTATUS.LOCK_NOT_GRANTED:
+    case NTSTATUS.FILE_LOCK_CONFLICT:
+      return mk(0x01, 33); // ERRDOS / ERRlock
+    case NTSTATUS.DIRECTORY_NOT_EMPTY:
+      return mk(0x01, 145); // ERRDOS / ERROR_DIR_NOT_EMPTY
+    case NTSTATUS.RANGE_NOT_LOCKED:
+      return mk(0x01, 158); // ERRDOS / ERROR_NOT_LOCKED
     case NTSTATUS.OBJECT_NAME_COLLISION:
       return mk(0x01, 80); // ERRDOS / ERRfilexists
     case NTSTATUS.BAD_NETWORK_NAME:
@@ -423,6 +433,8 @@ export function buildSmb1SessionSetupRequest(opts: {
   readonly ansiPassword?: Uint8Array;
   readonly unicodePassword?: Uint8Array;
   readonly unicode?: boolean;
+  /** Later requests may carry Unicode names, whatever this one's strings are. */
+  readonly unicodeNames?: boolean;
 }): Uint8Array {
   const unicode = opts.unicode ?? false;
   const ansiPw = opts.ansiPassword ?? new Uint8Array(0);
@@ -435,7 +447,8 @@ export function buildSmb1SessionSetupRequest(opts: {
   dv.setUint16(8, 1, true); // VcNumber
   dv.setUint16(14, ansiPw.length, true); // OEMPasswordLen
   dv.setUint16(16, uniPw.length, true); // UnicodePasswordLen
-  dv.setUint32(22, SMB1_CAP.NT_SMBS | SMB1_CAP.STATUS32 | (unicode ? SMB1_CAP.UNICODE : 0), true);
+  const names = unicode || opts.unicodeNames ? SMB1_CAP.UNICODE : 0;
+  dv.setUint32(22, SMB1_CAP.NT_SMBS | SMB1_CAP.STATUS32 | names, true);
   const data = concatBytes(
     ansiPw,
     uniPw,
@@ -470,6 +483,8 @@ export function buildSmb1ExtSessionSetupRequest(opts: {
   readonly sessionKey?: number;
   readonly securityBlob: Uint8Array;
   readonly unicode?: boolean;
+  /** Later requests may carry Unicode names, whatever this one's strings are. */
+  readonly unicodeNames?: boolean;
 }): Uint8Array {
   const unicode = opts.unicode ?? false;
   const words = new Uint8Array(24); // WordCount = 12
@@ -485,7 +500,7 @@ export function buildSmb1ExtSessionSetupRequest(opts: {
     SMB1_CAP.NT_SMBS |
     SMB1_CAP.STATUS32 |
     SMB1_CAP.EXTENDED_SECURITY |
-    (unicode ? SMB1_CAP.UNICODE : 0);
+    (unicode || opts.unicodeNames ? SMB1_CAP.UNICODE : 0);
   dv.setUint32(20, caps >>> 0, true); // Capabilities
 
   // [MS-SMB] §2.2.4.6.1: SecurityBlob followed by optional Pad (for Unicode), NativeOS, NativeLanMan.
@@ -723,6 +738,9 @@ interface Smb1Search {
   readonly entries: readonly SmbFileStat[];
   cursor: number;
 }
+
+/** What one answer to a read may hold: NetBIOS counts 17 bits, headers too. */
+const MOST_READ = 0x1fc00;
 
 export class Smb1ServerConnection {
   readonly #backend: SmbServerBackend;
@@ -1002,7 +1020,7 @@ export class Smb1ServerConnection {
           relativePath: oldName.text,
           desiredAccess: ACCESS_MASK.DELETE,
           createDisposition: CREATE_DISP.OPEN,
-          createOptions: CREATE_OPT.NON_DIRECTORY_FILE,
+          createOptions: 0,
         });
         try {
           await this.#backend.rename(opened.handleId, newName.text, false);
@@ -1013,14 +1031,41 @@ export class Smb1ServerConnection {
       }
 
       case SMB1_CMD.CREATE_DIRECTORY:
-      case SMB1_CMD.DELETE_DIRECTORY:
-        // Drop-box policy: subfolders cannot be created or deleted by guests.
-        throw new SmbStatusError(NTSTATUS.ACCESS_DENIED, "drop box disallows directory mutation");
-
-      case SMB1_CMD.FLUSH:
+      case SMB1_CMD.DELETE_DIRECTORY: {
+        // (Whether a guest may is the share's to say: a drop box refuses both.)
+        const makes = hdr.command === SMB1_CMD.CREATE_DIRECTORY;
+        const tree = this.#requireDiskTree(hdr.tid);
+        const opened = await this.#backend.open({
+          ownerSession: this.#sessionKey(hdr.uid),
+          serverName: tree.serverName,
+          shareName: tree.shareName,
+          relativePath: readSmbString(data, 1, opts.unicode, dataOff).text,
+          desiredAccess: makes ? ACCESS_MASK.FILE_READ_ATTRIBUTES : ACCESS_MASK.DELETE,
+          createDisposition: makes ? CREATE_DISP.CREATE : CREATE_DISP.OPEN,
+          createOptions: CREATE_OPT.DIRECTORY_FILE,
+        });
+        try {
+          if (!makes) await this.#backend.setDeleteOnClose(opened.handleId, true);
+        } finally {
+          await this.#backend.closeHandle(opened.handleId, false);
+        }
         return { status: NTSTATUS.SUCCESS, words: new Uint8Array(0), data: new Uint8Array(0) };
+      }
+
+      case SMB1_CMD.FLUSH: {
+        if (words.length < 2) throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "short flush");
+        const fid = new DataView(words.buffer, words.byteOffset).getUint16(0, true);
+        // [MS-CIFS] 2.2.4.6: FID 0xFFFF is every file the client has open.
+        const opens = fid === 0xffff ? [...this.#opens.values()] : [this.#opens.get(fid)];
+        for (const open of opens) {
+          if (!open) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "bad fid");
+          if (open.hostHandleId !== null) await this.#backend.flush(open.hostHandleId);
+        }
+        return { status: NTSTATUS.SUCCESS, words: new Uint8Array(0), data: new Uint8Array(0) };
+      }
 
       case SMB1_CMD.LOCKING_ANDX:
+        await this.#lock(words, data);
         return {
           status: NTSTATUS.SUCCESS,
           words: Uint8Array.from([SMB1_CMD.NO_ANDX_COMMAND, 0, 0, 0]),
@@ -1036,6 +1081,36 @@ export class Smb1ServerConnection {
           `unsupported SMB1 cmd 0x${hdr.command.toString(16)}`,
         );
     }
+  }
+
+  /** [MS-CIFS] §2.2.4.32 SMB_COM_LOCKING_ANDX: first what is let go of, then
+   *  what is locked. Nobody waits for a lock here. */
+  async #lock(words: Uint8Array, data: Uint8Array): Promise<void> {
+    if (!this.#backend.lock || words.length < 16) return;
+    const head = new DataView(words.buffer, words.byteOffset, words.byteLength);
+    const open = this.#opens.get(head.getUint16(4, true));
+    if (!open || open.hostHandleId === null) return;
+    const type = u8(words, 6);
+    const isLarge = (type & 0x10) !== 0;
+    const size = isLarge ? 20 : 10;
+    const unlocks = head.getUint16(12, true);
+    const count = unlocks + head.getUint16(14, true);
+    if (count * size > data.length)
+      throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "short locking_andx");
+    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const number = (at: number) =>
+      isLarge
+        ? dv.getUint32(at, true) * 2 ** 32 + dv.getUint32(at + 4, true)
+        : dv.getUint32(at, true);
+    const parts = Array.from({ length: count }, (_, i): SmbLock => {
+      const at = i * size + (isLarge ? 4 : 2);
+      return {
+        from: number(at),
+        length: number(at + (isLarge ? 8 : 4)),
+        kind: i < unlocks ? "unlock" : type & 1 ? "shared" : "exclusive",
+      };
+    });
+    if (parts.length) await this.#backend.lock(open.hostHandleId, parts);
   }
 
   #sessionKey(uid: number): string {
@@ -1400,11 +1475,14 @@ export class Smb1ServerConnection {
     const rdv = new DataView(rWords.buffer);
     rWords[0] = SMB1_CMD.NO_ANDX_COMMAND;
     rdv.setUint16(4, fid, true);
-    rdv.setUint16(6, opened.stat.attributes & 0xffff, true);
-    rdv.setUint32(8, Math.floor(opened.stat.modifiedMs / 1000) >>> 0, true);
-    rdv.setUint32(12, opened.stat.size >>> 0, true);
-    rdv.setUint16(16, accessMode, true);
-    rdv.setUint16(18, 0, true); // FileTypeDisk
+    if (dv.getUint16(4, true) & 0x01) {
+      // REQ_ATTRIB: a client that did not ask gets zeros.
+      rdv.setUint16(6, opened.stat.attributes & 0xffff, true);
+      rdv.setUint32(8, Math.floor(opened.stat.modifiedMs / 1000) >>> 0, true);
+      rdv.setUint32(12, opened.stat.size >>> 0, true);
+      rdv.setUint16(16, accessMode, true);
+      rdv.setUint16(18, 0, true); // FileTypeDisk
+    }
     rdv.setUint16(22, opened.createAction === CREATE_ACTION.CREATED ? 2 : 1, true);
     return { status: NTSTATUS.SUCCESS, words: rWords, data: new Uint8Array(0) };
   }
@@ -1415,7 +1493,10 @@ export class Smb1ServerConnection {
     const dv = new DataView(words.buffer, words.byteOffset);
     const fid = dv.getUint16(4, true);
     const offsetLow = dv.getUint32(6, true);
-    const maxCountLow = dv.getUint16(10, true);
+    // [MS-SMB] §2.2.4.2.1 MaxCountHigh, where [MS-CIFS] has a timeout: older
+    // clients write one there, which is no length.
+    const isLarge = dv.getUint16(14, true) === 1;
+    const maxCount = Math.min((isLarge ? 0x10000 : 0) + dv.getUint16(10, true), MOST_READ);
     const offsetHigh = words.length >= 24 ? dv.getUint32(20, true) : 0;
     const offset = offsetHigh * 0x100000000 + offsetLow;
 
@@ -1425,9 +1506,9 @@ export class Smb1ServerConnection {
     let chunk: Uint8Array;
     if (open.isPipe) {
       const next = open.pipeOutQueue.shift();
-      chunk = next ? next.subarray(0, maxCountLow) : new Uint8Array(0);
+      chunk = next ? next.subarray(0, maxCount) : new Uint8Array(0);
     } else if (open.hostHandleId !== null) {
-      chunk = await this.#backend.read(open.hostHandleId, offset, maxCountLow);
+      chunk = await this.#backend.read(open.hostHandleId, offset, maxCount);
     } else {
       chunk = new Uint8Array(0);
     }
@@ -1449,17 +1530,20 @@ export class Smb1ServerConnection {
     const dv = new DataView(words.buffer, words.byteOffset);
     const fid = dv.getUint16(4, true);
     const offsetLow = dv.getUint32(6, true);
-    const dataLenLow = dv.getUint16(20, true);
+    // [MS-SMB] §2.2.4.3.1 DataLengthHigh, which [MS-CIFS] reserves: it counts
+    // only in a message that can hold so much.
+    const lengthHigh = packet.length > 0xffff ? dv.getUint16(18, true) : 0;
+    const dataLength = lengthHigh * 0x10000 + dv.getUint16(20, true);
     const dataOffset = dv.getUint16(22, true);
     const offsetHigh = words.length >= 28 ? dv.getUint32(24, true) : 0;
     const offset = offsetHigh * 0x100000000 + offsetLow;
 
     const open = this.#opens.get(fid);
     if (!open) throw new SmbStatusError(NTSTATUS.INVALID_HANDLE, "bad fid");
-    if (dataOffset + dataLenLow > packet.length) {
+    if (dataOffset + dataLength > packet.length) {
       throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "write_andx out of bounds");
     }
-    const payload = packet.subarray(dataOffset, dataOffset + dataLenLow);
+    const payload = packet.subarray(dataOffset, dataOffset + dataLength);
 
     let written: number;
     if (open.isPipe) {
@@ -1723,10 +1807,15 @@ export class Smb1ServerConnection {
       createDisposition: CREATE_DISP.OPEN,
       createOptions: CREATE_OPT.DIRECTORY_FILE,
     });
-    const allEntries = await this.#backend.queryDirectory(opened.handleId, leafPat, {
-      restart: true,
-      maxEntries: 4096,
-    });
+    const allEntries: SmbFileStat[] = [];
+    for (let restart = true; ; restart = false) {
+      const some = await this.#backend.queryDirectory(opened.handleId, leafPat, {
+        restart,
+        maxEntries: 4096,
+      });
+      if (!some.length) break;
+      allEntries.push(...some);
+    }
 
     if (allEntries.length === 0) {
       await this.#backend.closeHandle(opened.handleId, false);

@@ -81,8 +81,10 @@ const git = (cwd, ...args) => {
   return output;
 };
 
-/** @param {string} skia */
-export function verifyNativeSource(skia) {
+/** @param {string} skia
+ * @param {boolean} [withGn] GN is the pinned program too; false where the
+ *   system's own is used. */
+export function verifyNativeSource(skia, withGn = true) {
   if (git(skia, "rev-parse", "HEAD") !== manifest.commit)
     throw new Error("Skia source commit mismatch");
   const modified = git(skia, "diff", "HEAD", "--name-only").split("\n").filter(Boolean).sort();
@@ -98,12 +100,13 @@ export function verifyNativeSource(skia) {
     if (git(directory, "status", "--porcelain", "--untracked-files=no"))
       throw new Error(`Modified dependency: ${path}`);
   }
-  verifyBytes(readFileSync(join(skia, "bin/gn")), manifest.gn.sha256, "GN executable");
+  if (withGn) verifyBytes(readFileSync(join(skia, "bin/gn")), manifest.gn.sha256, "GN executable");
 }
 
 /** @param {string} cache
- * @param {boolean} fetchAllowed */
-function prepare(cache, fetchAllowed) {
+ * @param {boolean} fetchAllowed
+ * @param {boolean} [withGn] */
+function prepare(cache, fetchAllowed, withGn = true) {
   const skia = join(cache, "skia");
   const patches = manifest.patches.map(({ path, sha256: hash }) => {
     const file = join(repository, path);
@@ -125,7 +128,7 @@ function prepare(cache, fetchAllowed) {
   if (!existsSync(join(skia, ".git"))) {
     if (!fetchAllowed) throw new Error("Offline cache lacks Skia sources; use --fetch explicitly");
     mkdirSync(skia, { recursive: true });
-    run("git", ["init", skia]);
+    run("git", ["init", skia], { cwd: cache });
     run("git", ["fetch", "--depth=1", manifest.repository, manifest.commit], { cwd: skia });
     run("git", ["checkout", "--detach", "FETCH_HEAD"], { cwd: skia });
   }
@@ -139,7 +142,7 @@ function prepare(cache, fetchAllowed) {
   const missing = Object.keys(manifest.dependencies).filter(
     (path) => !existsSync(join(skia, path, ".git")),
   );
-  if (missing.length || !existsSync(join(skia, "bin/gn"))) {
+  if (missing.length || (withGn && !existsSync(join(skia, "bin/gn")))) {
     if (!fetchAllowed) throw new Error(`Offline cache lacks dependencies: ${missing.join(", ")}`);
     const depsPath = join(skia, ".native-metal.DEPS");
     // Upstream expects a Python dictionary; JSON string syntax is valid here.
@@ -149,7 +152,7 @@ function prepare(cache, fetchAllowed) {
       env: { ...process.env, GIT_SYNC_DEPS_PATH: depsPath, GIT_SYNC_DEPS_SKIP_EMSDK: "1" },
     });
   }
-  verifyNativeSource(skia);
+  verifyNativeSource(skia, withGn);
   return skia;
 }
 
@@ -193,6 +196,7 @@ export function archivePathsFromGraph(input, targets) {
 /** @param {string} cache
  * @param {unknown} input */
 export function verifyArtifacts(cache, input) {
+  const rebuild = `rebuild it with: bun scripts/native/build-skia-dependencies.mjs --cache "${cache}" --build (compiles what changed: about 10 minutes for new build arguments, an hour for a new source)`;
   const header = z.record(z.string(), z.unknown()).parse(input);
   if (header.schema !== 2 || header.kind !== "native-skia")
     throw new Error("Unsupported native build manifest");
@@ -202,9 +206,9 @@ export function verifyArtifacts(cache, input) {
     evidence.patchSha256 !== patchSetSha256() ||
     evidence.argsSha256 !== manifest.argsSha256
   )
-    throw new Error("Native source, patch or build arguments changed");
+    throw new Error(`Native source, patch or build arguments changed; ${rebuild}`);
   if (evidence.sourceManifestSha256 !== sha256(readFileSync(manifestPath)))
-    throw new Error("Native build manifest changed; rebuild required");
+    throw new Error(`Native build manifest changed; ${rebuild}`);
   for (const file of evidence.artifacts) {
     if (!/^skia\/out\/NativeMetal\/[^/]+\.a$/.test(file.path))
       throw new Error(`Unexpected native artifact path: ${file.path}`);
@@ -222,17 +226,23 @@ function main() {
       i++;
       continue;
     }
-    if (args[i] !== "--build" && args[i] !== "--fetch")
+    if (args[i] !== "--build" && args[i] !== "--fetch" && args[i] !== "--sources")
       throw new Error(`Unknown or incomplete option: ${String(args[i])}`);
   }
   const index = args.indexOf("--cache");
   if (index === -1 || !args[index + 1])
     throw new Error(
-      "Usage: bun scripts/native/build-skia-dependencies.mjs --cache <external directory> [--build] [--fetch]",
+      "Usage: bun scripts/native/build-skia-dependencies.mjs --cache <external directory> [--build] [--fetch] [--sources]",
     );
   const cache = resolve(args[index + 1]);
   if (cache === repository || cache.startsWith(`${repository}/`))
     throw new Error("Native build cache must be outside the source checkout");
+  // Only the pinned, patched sources: another platform's script builds them
+  // (linux/build-skia.sh).
+  if (args.includes("--sources")) {
+    prepare(cache, args.includes("--fetch"), false);
+    return;
+  }
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw new Error("This pinned native configuration currently supports macOS arm64 only");
   const argsBytes = verifyBytes(

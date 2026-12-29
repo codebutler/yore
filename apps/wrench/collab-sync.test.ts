@@ -11,11 +11,15 @@ import { formTypes, readProject, uniqueNames, writeProject } from "./collab-mode
 import {
   addForm,
   addTest,
+  addUserControl,
   blankProject,
   type ProjectDoc,
 } from "../../sdk/wren/runtime/project-model.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
+import { hasCode } from "./live-preview.ts";
+import { changeFromElsewhere, readRunText, readUnasked, type Provenance } from "./provenance.ts";
+import { effect, untrack } from "../../sdk/std/signal.ts";
 import { readYaml } from "../../sdk/wren/runtime/project-yaml.ts";
 /** A file's YAML as plain values, loosely typed like JSON.parse's. */
 
@@ -1335,5 +1339,98 @@ describe("Test files in the shared document", () => {
     const ydoc = new Y.Doc();
     writeProject(ydoc, null, project);
     expect(readProject(ydoc)).toEqual(project);
+  });
+});
+
+describe("Another person's change in the shared document", () => {
+  /** The host's window: its project is the user's, and a preview of its
+   *  UserControl looks at the code each time it changes. */
+  function watched() {
+    const { project, id } = addUserControl(blankProject());
+    const s = session(project);
+    const mine = s.host.serialize();
+    const entry: Provenance = {
+      saved: mine,
+      changedElsewhere: false,
+      ownText: null,
+      scripts: [],
+      unasked: false,
+      allowedCode: new Map(),
+      agreed: true,
+      agreedLibraries: new Set(),
+    };
+    s.host.onRemote(() => {
+      changeFromElsewhere(entry);
+    });
+    const ran: string[] = [];
+    const looks: Promise<void>[] = [];
+    const store = form(s.host, id);
+    const look = async (code: string) => {
+      const run = await readUnasked(
+        entry,
+        () => s.host.serialize(),
+        () =>
+          readRunText(
+            { text: s.host.serialize(), project: s.host.snapshot(), path: "/Home/dial.wrench" },
+            () => Promise.resolve(null),
+            () => Promise.resolve(true),
+          ),
+        (_path, text) => Promise.resolve(entry.agreed || text === mine),
+      );
+      if (run && hasCode(run, [code])) ran.push(code);
+    };
+    const stop = effect(() => {
+      const { code } = store.doc.get();
+      untrack(() => looks.push(look(code)));
+    });
+    return { ...s, id, store, ran, looks, stop, mine };
+  }
+
+  test("a UserControl's code runs in no preview, though its design is open", async () => {
+    const { peer, id, store, ran, looks, stop } = watched();
+    await Promise.all(looks);
+    const own = store.doc.get().code;
+    expect(ran).toEqual([own]);
+    form(peer, id).setCode(`${own}// theirs\n`);
+    expect(store.doc.get().code).toBe(`${own}// theirs\n`);
+    await Promise.all(looks);
+    expect(ran).toEqual([own]);
+    // One that comes while an own edit is looked at.
+    store.setCode(own);
+    form(peer, id).setCode(`${own}// again\n`);
+    await Promise.all(looks);
+    expect(ran).not.toContain(`${own}// again\n`);
+    stop();
+  });
+
+  test("nor when a Code tab gives it to the store before the change is over", async () => {
+    const { peer, id, store, ran, looks, stop, hostSync } = watched();
+    await Promise.all(looks);
+    const own = store.doc.get().code;
+    const text = requiredFixtureValue(hostSync.codeText(id), "the control's shared text");
+    // As the editor does: its document first, the store from it.
+    text.observe(() => {
+      store.setCode(text.toString());
+    });
+    form(peer, id).setCode(`${own}// theirs\n`);
+    expect(store.doc.get().code).toBe(`${own}// theirs\n`);
+    await Promise.all(looks);
+    expect(ran).toEqual([own]);
+    stop();
+  });
+
+  test("it is said before anything sees the project change", () => {
+    const { host, peer } = session();
+    const seen: string[] = [];
+    host.onRemote(() => seen.push("said"));
+    const stop = effect(() => {
+      host.project.get();
+      seen.push("changed");
+    });
+    seen.length = 0;
+    peer.addModule();
+    expect(seen[0]).toBe("said");
+    expect(seen).toContain("changed");
+    stop();
   });
 });

@@ -1,13 +1,13 @@
 // sdk/net/ssh.ts — OpenSSH client for the Yore Shell (`ssh user@host`).
 // Lazy-loads vendor/ssh-client (Go x/crypto/ssh → GOOS=js wasm). JS dials via
-// socket.ts connect; the Go engine runs the SSH handshake + PTY shell over that
+// the vnet's host socket; the Go engine runs the SSH handshake + PTY shell over that
 // duplex. Companion to shell-server's vnet :22 sshd.
 //
 // DOM-free at module load (sockets + wasm_exec are dynamic) so parseSshArgv is
 // bun-testable as a leaf.
 
 import { loadSshClient } from "../platform/vendors/ssh.ts";
-import type { Connection } from "./socket.ts";
+import type { HostSocket } from "../system/vnet/internal/host-socket.ts";
 
 const enc = new TextEncoder();
 
@@ -105,10 +105,10 @@ export async function runSsh(ctx: SshCtx): Promise<number> {
     return 1;
   }
   const { user, host, port, password } = parsed;
-  let sock: Connection;
+  let sock: HostSocket;
   try {
-    const { connect } = await import("./socket.ts");
-    sock = await connect(host, port);
+    const { hostConnect } = await import("../system/vnet.ts");
+    sock = await hostConnect(host, port, "terminal");
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     ctx.stderr.write(enc.encode(`ssh: connect to host ${host} port ${String(port)}: ${message}\n`));
@@ -116,12 +116,12 @@ export async function runSsh(ctx: SshCtx): Promise<number> {
   }
 
   const tcpQ = createSshReadQueue();
-  sock.onData(({ bytes }) => {
+  sock.onData = (bytes) => {
     tcpQ.feed(bytes);
-  });
-  sock.onClose(() => {
+  };
+  sock.onClose = () => {
     tcpQ.eof();
-  });
+  };
 
   const ws = ctx.winsize?.() ?? { cols: 80, rows: 24 };
   try {

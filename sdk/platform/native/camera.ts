@@ -1,8 +1,9 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
-// The native desktop's camera host (sdk/platform/camera.ts) over the native
-// library's camera (yore-native/src/skia/camera.rs): SDL3 frames as RGBA copies, Apple
-// Vision's person mask computed off this thread. Every call is a short copy
-// on the OS main thread (the library's boundary requires it).
+// A native camera host (sdk/platform/camera.ts) over the native library's
+// camera (yore-native/src/skia/camera.rs): SDL3 frames as RGBA copies and, on
+// macOS, Apple Vision's person mask, computed off this thread. Every call is a
+// short copy on the OS main thread (the library's boundary requires it). Linux
+// asks its portal first (linux/camera.ts).
 //
 // macOS asks the user once per app the first time a camera opens; `open`
 // waits for that answer, and a refusal rejects with `NotAllowedError`, as in
@@ -28,6 +29,8 @@ interface CameraSymbols {
   ys_camera_open(width: number, height: number): number;
   ys_camera_state(handle: number): number;
   ys_camera_frame(handle: number, info: Float64Array, length: Float64Array): number;
+}
+interface SegmentSymbols {
   ys_camera_segment(handle: number, on: number): number;
   ys_camera_mask(handle: number, info: Float64Array, length: Float64Array): number;
 }
@@ -42,19 +45,30 @@ const symbols = {
   ys_camera_open: { args: ["i32", "i32"], returns: "u32" },
   ys_camera_state: { args: ["u32"], returns: "i32" },
   ys_camera_frame: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
+} as const;
+const segmentSymbols = {
   ys_camera_segment: { args: ["u32", "i32"], returns: "i32" },
   ys_camera_mask: { args: ["u32", "buffer", "buffer_length"], returns: "u32" },
 } as const;
 
-const dlopen: (path: string, descriptors: typeof symbols) => { symbols: CameraSymbols } =
-  runtimeFFI.dlopen;
+const ffi = runtimeFFI as {
+  dlopen(path: string, descriptors: typeof symbols): { symbols: CameraSymbols };
+  dlopen(path: string, descriptors: typeof segmentSymbols): { symbols: SegmentSymbols };
+};
 
 /** The camera host over the native library at `library`. */
 export function createNativeCameraHost(
   library: string,
-  options: { permissionTimeoutMs?: number } = {},
+  options: {
+    readonly permissionTimeoutMs?: number;
+    /** What is said when nothing came of it in that time. */
+    readonly unanswered?: string;
+    /** Whether the library tells a person from the background. */
+    readonly segments?: boolean;
+  } = {},
 ): CameraHost {
-  const s = dlopen(library, symbols).symbols;
+  const s = ffi.dlopen(library, symbols).symbols;
+  const people = options.segments === false ? null : ffi.dlopen(library, segmentSymbols).symbols;
   const failure = () => String(s.ys_error());
 
   /** Copies a Bytes handle's contents out and releases it. */
@@ -81,6 +95,8 @@ export function createNativeCameraHost(
         () => s.ys_camera_state(handle),
         failure,
         options.permissionTimeoutMs,
+        undefined,
+        options.unanswered,
       );
     } catch (error) {
       release();
@@ -90,15 +106,15 @@ export function createNativeCameraHost(
     let last: CameraPixels | null = null;
     let segmenting = false;
     let mask: CameraPixels | null = null;
-    const segmentation: CameraSegmentation = {
+    const segmentation: CameraSegmentation | null = people && {
       start() {
         if (!handle || segmenting) return;
-        if (s.ys_camera_segment(handle, 1) < 0) throw named(failure());
+        if (people.ys_camera_segment(handle, 1) < 0) throw named(failure());
         segmenting = true;
       },
       stop() {
         if (!handle || !segmenting) return;
-        s.ys_camera_segment(handle, 0);
+        people.ys_camera_segment(handle, 0);
         segmenting = false;
         mask = null;
       },
@@ -108,7 +124,7 @@ export function createNativeCameraHost(
       mask() {
         return promiseFrom(() => {
           if (!handle || !segmenting) return null;
-          const bytes = s.ys_camera_mask(handle, info, info);
+          const bytes = people.ys_camera_mask(handle, info, info);
           if (bytes)
             mask = {
               width: checkedInvariant(info[0], "camera width"),

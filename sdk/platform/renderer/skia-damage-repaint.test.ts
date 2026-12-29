@@ -1,3 +1,4 @@
+import { taken } from "./skia-atlas-fixture.ts";
 import { fixturePromise } from "../../std/testing/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 // A node's own painting changed (#2026): the window's cached raster is
@@ -398,7 +399,7 @@ test("an atlas sprite added by another window leaves this retained picture cache
       "skia-damage-repaint.test.ts:355: expected firstTree.masks.cache.atlas(firstAsset, 24, 24, 1)",
     );
     expect(atlas).not.toBeNull();
-    expect(atlas.sprite(firstAsset, true)).not.toBeNull();
+    expect(taken(atlas).sprite(firstAsset)).not.toBeNull();
     renderer.draw(firstTree);
     await Bun.sleep(5);
     renderer.draw(firstTree);

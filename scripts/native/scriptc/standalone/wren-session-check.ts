@@ -14,7 +14,8 @@
 // "throws" (a Load that raises), "prompt" (⌘Q while the program waits on a
 // prompt), "paints" (a Canvas painted from Wren), "shapes" (a form's
 // Shapes), "opens" (the app's window opens and its Load runs, with no
-// error sheet: a program over a Wrench library).
+// error sheet: a program over a Wrench library; or, for one that does not
+// compile, the message and whether the app still runs to show it).
 
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -36,6 +37,7 @@ import { createAppearancePreferences } from "../../../../sdk/system/appearance/i
 import { createRealFileSystem } from "../../../../sdk/system/files/internal/real-file-system.ts";
 import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
 import { createAppDispatcher } from "../../../../sdk/system/scripting/internal/app-dispatch.ts";
+import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import { testHostPlatform } from "../../../../shell/test-host-platform.ts";
 import { createNativeStorage } from "../../storage.ts";
@@ -44,6 +46,7 @@ import { repository } from "./build.ts";
 import type { AppPackage } from "./package.ts";
 import { loadBindings, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { bindPackagedWren } from "./wren.ts";
+import type { SkiaApi } from "../../../../sdk/platform/renderer/skia-api.ts";
 
 const [scenario = "", id = "", fixture, library] = process.argv.slice(2);
 
@@ -74,14 +77,17 @@ function recordedOps(root: string, home: string) {
     };
   const recorded: RealFileOperations = {
     stat: at(ops.stat.bind(ops)),
+    names: at(ops.names.bind(ops)),
     list: at(ops.list.bind(ops)),
     read: at(ops.read.bind(ops)),
+    readAt: at(ops.readAt.bind(ops)),
     write: at(ops.write.bind(ops)),
     append: at(ops.append.bind(ops)),
     mkdir: at(ops.mkdir.bind(ops)),
     move: at(ops.move.bind(ops)),
     copy: at(ops.copy.bind(ops)),
     remove: at(ops.remove.bind(ops)),
+    placeOf: at(ops.placeOf.bind(ops)),
     pathOfInode: ops.pathOfInode.bind(ops),
     isWritable: at(ops.isWritable.bind(ops)),
     homeDirectory: () => home,
@@ -189,7 +195,11 @@ const releaseWren = bindPackagedWren(() => {
 }, wrenBindings);
 
 const recorded = recordedOps(root, home);
-const files = createRealFileSystem({ ops: recorded.ops, appDataRoot: join(root, "support") });
+const files = createRealFileSystem({
+  ops: recorded.ops,
+  appDataRoot: join(root, "support"),
+  closed: { yore: [] },
+});
 const storage = createNativeStorage(profile);
 const releaseStorage = bindStorageHost(storage);
 const screen = recordingWindowEnvironment(800, 600);
@@ -212,10 +222,19 @@ console.error = (...args: unknown[]) => {
 try {
   const session = await startPackagedSession(appPackage, files, {
     environment,
+    // Nothing here reads a picture.
+    kit: {} as SkiaApi,
     platform: testHostPlatform().platform,
     onSuspend: () => () => {},
     preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-    bindings: await loadBindings(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS)),
+    // As the Bun build gives them: with its native library.
+    bindings: (
+      await loadBindings(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS))
+    ).map(
+      (bind): SingleAppBinding =>
+        (host) =>
+          bind({ ...host, ffiLibrary: join(root, "libyore-skia.dylib") }),
+    ),
     clipboard: {
       readText: () => Promise.resolve(null),
       writeText: () => Promise.resolve(false),
@@ -256,11 +275,15 @@ try {
       report.parked = await until(() => texts().some((text) => text.includes("Your name?")));
       report.shown = texts();
     } else if (scenario === "opens") {
-      report.opened = await until(() => !!session.windows.frontmost(id));
+      // The app's window, or the message of one that cannot open its own.
+      await until(() => session.windows.windows().length > 0);
       // Give a failing Load's sheet time to land.
       await Bun.sleep(2_000);
+      report.opened = !!session.windows.frontmost(id);
       report.titles = session.windows.windows().map((win) => win.getTitle());
       report.shown = texts();
+      // A program whose session has ended is gone, dialogs and all.
+      report.running = !session.signal.aborted;
     } else if (scenario === "paints" || scenario === "shapes") {
       // Each canvas (a Paint handler's, a Shape's retained picture) is sized
       // as the macOS window renderer answers, a display-paced command

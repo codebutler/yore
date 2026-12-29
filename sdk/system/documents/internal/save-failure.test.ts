@@ -1,8 +1,16 @@
 import { expect, test } from "bun:test";
-import { saveFailureNotice } from "./save-failure.ts";
+import { recoveryAction, saveFailureNotice } from "./save-failure.ts";
 import { authorizeDocumentClose } from "./document-close-lifecycle.ts";
 
 const replaced = Object.assign(new Error("ENOENT: id real:1:2"), { code: "ENOENT" });
+
+test("the question of a closing window offers what the notice does", () => {
+  expect(recoveryAction({ format: "txt", full: true }, "Plain Text")).toBe("Save a Copy…");
+  expect(recoveryAction({ format: "html", full: false, loses: "it is flat" }, "Web Page")).toBe(
+    "Export as Web Page…",
+  );
+  expect(recoveryAction(undefined, undefined)).toBeNull();
+});
 
 test("a full recovery copy is offered as Save a Copy", () => {
   const notice = saveFailureNotice(
@@ -14,8 +22,8 @@ test("a full recovery copy is offered as Save a Copy", () => {
   );
   expect(notice.action).toBe("Save a Copy…");
   expect(notice.text).toContain("not saved");
-  expect(notice.text).toContain("replaced or removed outside Yore");
-  expect(notice.text).toContain("new Plain Text file");
+  expect(notice.text).toContain("replaced or removed");
+  expect(notice.text).toContain("Save a copy to keep them");
 });
 
 test("a lossy recovery export says so, and is never called a copy", () => {
@@ -31,8 +39,31 @@ test("a lossy recovery export says so, and is never called a copy", () => {
     "Web Page",
   );
   expect(notice.action).toBe("Export as Web Page…");
-  expect(notice.text).not.toContain("Save a Copy");
+  expect(notice.text).not.toMatch(/save a copy/i);
   expect(notice.text).toContain("not a Page document");
+});
+
+test("a document whose folder is another by now offers a copy", () => {
+  const notice = saveFailureNotice(
+    "settings",
+    "Text",
+    Object.assign(new Error("EMOVED"), { code: "EMOVED" }),
+    { format: "txt", full: true },
+    "Plain Text",
+  );
+  expect(notice.action).toBe("Save a Copy…");
+  expect(notice.text).toContain("Its folder was replaced.");
+});
+
+test("a document too large for its format says so", () => {
+  const notice = saveFailureNotice(
+    "Book",
+    "Page",
+    Object.assign(new Error("The document is too large"), { code: "EFBIG" }),
+    undefined,
+    undefined,
+  );
+  expect(notice.text).toContain("The document is too large.");
 });
 
 test("without a recovery export the notice still says the edits are not saved", () => {
@@ -44,7 +75,7 @@ test("without a recovery export the notice still says the edits are not saved", 
     undefined,
   );
   expect(notice.action).toBeNull();
-  expect(notice.text).toContain("can't be written");
+  expect(notice.text).toContain("read-only");
 });
 
 test("closing a window whose save failed asks first; Cancel keeps it", async () => {

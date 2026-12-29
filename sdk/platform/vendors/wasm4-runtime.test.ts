@@ -137,6 +137,68 @@ test("save state includes private WASM globals; restart resets their initial val
   expect(Object.values(runtime.saveState().globals)).toContain("3");
 });
 
+// update() saves one byte of its memory: diskw(4, 1).
+const SAVING_CART = Uint8Array.from(
+  [
+    [0, 97, 115, 109, 1, 0, 0, 0, 1, 10, 2, 0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 0],
+    [2, 13, 1, 3, 101, 110, 118, 5, 100, 105, 115, 107, 119, 0, 0, 3, 2, 1, 1],
+    [7, 10, 1, 6, 117, 112, 100, 97, 116, 101, 0, 1],
+    [10, 11, 1, 9, 0, 0x41, 4, 0x41, 1, 0x10, 0, 0x1a, 0x0b],
+  ].flat(),
+);
+
+test("somebody else's game leaves the user's saved disk as it is", async () => {
+  const writes: number[][] = [];
+  const runtime = new Wasm4Runtime("own", {
+    readDisk: () => Uint8Array.of(9, 9),
+    writeDisk: (_, bytes) => writes.push([...bytes]),
+    tone: () => {},
+    trace: () => {},
+  });
+  await runtime.load(SAVING_CART);
+  const own = runtime.saveState();
+  const theirs = { ...own, disk: Uint8Array.of(1, 2, 3) };
+  runtime.restoreState(theirs, true);
+  expect([runtime.visiting, [...runtime.disk()]]).toEqual([true, [1, 2, 3]]);
+  runtime.update();
+  expect([...runtime.disk()]).toEqual([0xcf]);
+  // Once more, as after a new connection.
+  runtime.restoreState(theirs, true);
+  expect(writes).toEqual([]);
+  // Started anew, the cartridge has the user's own disk again, and saves it.
+  await runtime.restart();
+  expect([runtime.visiting, [...runtime.disk()]]).toEqual([false, [9, 9]]);
+  runtime.update();
+  expect(writes).toEqual([[0xcf]]);
+  // So it does with a state of the user's own.
+  runtime.restoreState(theirs, true);
+  runtime.restoreState(own);
+  expect(runtime.visiting).toBe(false);
+  expect(writes).toEqual([[0xcf], [9, 9]]);
+});
+
+test("a disk put in during somebody else's game is the user's, and that game never saves to it", async () => {
+  for (const bytes of [[5, 5], []]) {
+    const writes: number[][] = [];
+    const runtime = new Wasm4Runtime("own", {
+      readDisk: () => Uint8Array.of(9, 9),
+      writeDisk: (_, saved) => writes.push([...saved]),
+      tone: () => {},
+      trace: () => {},
+    });
+    await runtime.load(SAVING_CART);
+    runtime.restoreState({ ...runtime.saveState(), disk: Uint8Array.of(1, 2, 3) }, true);
+    expect([...runtime.ownDisk()]).toEqual([9, 9]);
+    runtime.replaceDisk(Uint8Array.from(bytes));
+    expect([runtime.visiting, [...runtime.disk()]]).toEqual([true, [1, 2, 3]]);
+    runtime.update();
+    expect(writes).toEqual([bytes]);
+    expect([...runtime.ownDisk()]).toEqual(bytes);
+    await runtime.restart();
+    expect([runtime.visiting, [...runtime.disk()]]).toEqual([false, bytes]);
+  }
+});
+
 test("imported disk bytes survive restart and export is an isolated copy", async () => {
   const writes: Uint8Array[] = [];
   const runtime = new Wasm4Runtime("disk", {

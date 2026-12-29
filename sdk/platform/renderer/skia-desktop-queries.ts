@@ -51,14 +51,16 @@ export interface SkiaAccessibleRoot {
  *  the desktop's focused widget marked. Frames are measured only when asked
  *  (`frames`): projecting every widget costs far more than the tree, so a
  *  host that polls the tree asks for one frame at a time instead
- *  (`skiaAccessibleFrame`). */
+ *  (`skiaAccessibleFrame`). `only` leaves all roots out but one; null is
+ *  none. */
 export function skiaAccessibleDesktop(
   host: SkiaDesktopEnvironment,
-  options: { readonly frames?: boolean } = {},
+  options: { readonly frames?: boolean; readonly only?: number | null } = {},
 ): readonly SkiaAccessibleRoot[] {
+  const { only } = options;
   const roots: SkiaAccessibleRoot[] = [];
   for (const root of host.inputRoots.snapshot().roots) {
-    if (!root.current()) continue;
+    if (!root.current() || (only !== undefined && root.rootId !== only)) continue;
     const accessible = skiaAccessibleRoot(host.renderer.tree(root.rootId), root.role, options);
     if (accessible) roots.push(accessible);
   }
@@ -75,10 +77,13 @@ export function skiaAccessibleRevision(tree: SkiaTree): string {
 }
 
 /** The desktop's token (`skiaAccessibleRevision`), over the roots it shows. */
-export function skiaAccessibleDesktopRevision(host: SkiaDesktopEnvironment): string {
+export function skiaAccessibleDesktopRevision(
+  host: SkiaDesktopEnvironment,
+  { only }: { readonly only?: number | null } = {},
+): string {
   let token = "";
   for (const root of host.inputRoots.snapshot().roots) {
-    if (!root.current()) continue;
+    if (!root.current() || (only !== undefined && root.rootId !== only)) continue;
     token += `${root.role},${skiaAccessibleRevision(host.renderer.tree(root.rootId))};`;
   }
   return token;
@@ -153,11 +158,13 @@ export interface SkiaKeyDelivery {
  *  context the DOM renderer derives from its focused field. */
 export function skiaKeyboardIngress(
   host: SkiaDesktopEnvironment,
-  keyboard: Pick<UiKeyboard, "dispatch" | "captureCancellation">,
+  keyboard: Pick<UiKeyboard, "dispatch" | "captureCancellation" | "admitsText">,
   delivery: () => SkiaKeyDelivery | null = () => null,
 ): DesktopKeyboardIngress {
   return {
     captureCancellation: (source) => keyboard.captureCancellation(source),
+    admitsText: (source) =>
+      keyboard.admitsText(host.renderer.editingTarget()?.sendsBoth ?? false, source),
     dispatch(sample: DesktopKeySample, source) {
       const event = delivery();
       const editing = host.renderer.editingTarget();
@@ -206,6 +213,23 @@ export function skiaDesktopBackgroundAt(
     return !icon;
   }
   return true;
+}
+
+/** `DesktopProbe.at` over a Skia desktop's roots, topmost first. */
+export function skiaDesktopProbe(
+  host: SkiaDesktopEnvironment,
+  x: number,
+  y: number,
+  skip: ReadonlySet<WidgetId> = new Set(),
+): { readonly root: WidgetId; readonly path: readonly WidgetId[] } | null {
+  for (const root of host.inputRoots.snapshot().roots) {
+    if (skip.has(root.rootId) || !root.current()) continue;
+    const { rect, visible } = root.measure();
+    if (!visible || x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
+    const path = host.renderer.pointerPath(host.renderer.tree(root.rootId), x, y);
+    if (path.length) return { root: root.rootId, path };
+  }
+  return null;
 }
 
 /** The cursor the topmost root under (x, y) asks for, or null for the host's

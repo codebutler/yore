@@ -1,6 +1,8 @@
 // Same-account device roster: discovers other desktops signed into the same
 // Yore/Nostr account over a private Trystero room derived from the account's
 // private key, and supports 1-click folder pairing without pasteable links.
+// An invite is a folder's key, so one goes only to a device that has proven the
+// account's key on its connection (yorenet/internal/peer-proof.ts).
 
 import { bytesToHex } from "../../../std/hex.ts";
 import { promiseFrom } from "../../../std/promise.ts";
@@ -8,6 +10,7 @@ import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { getIdentity as getNetFsIdentity } from "../../neighbors/identity.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getTrystero } from "../../yorenet/internal/fabric.ts";
+import { installPeerProof, UNPROVEN, type PeerProof } from "../../yorenet/internal/peer-proof.ts";
 import {
   ACT_DEV_HELLO,
   ACT_PAIR_PUT,
@@ -101,6 +104,7 @@ export interface RosterRoomTransport {
   ];
   onPeerJoin(fn: (peerId: string) => void): void;
   onPeerLeave(fn: (peerId: string) => void): void;
+  getPeers(): Record<string, unknown>;
   leave(): Promise<void> | void;
 }
 
@@ -111,6 +115,8 @@ export interface DeviceRosterOptions {
   deviceId?: string;
   joinRoom?: (cfg: { appId: string; password: string }, roomName: string) => RosterRoomTransport;
   timeoutMs?: number;
+  /** Decides who is proven, in a test without connections. */
+  proof?: PeerProof;
 }
 
 async function defaultHostname(): Promise<string> {
@@ -138,6 +144,15 @@ export async function createDeviceRoster(
     ? options.joinRoom({ appId: APP_ID, password: derived.secret }, derived.roomName)
     : getTrystero().joinRoom({ appId: APP_ID, password: derived.secret }, derived.roomName);
 
+  const proof =
+    options.proof ??
+    installPeerProof(room, {
+      app: APP_ID,
+      room: derived.roomName,
+      key: () => Promise.resolve(id.signingPubkey),
+    });
+  const isMine = (peerId: string) => proof.keyOf(peerId) === id.signingPubkey;
+
   const devicesByPeerId = new Map<string, RemoteDeviceEntry>();
   const pendingPairs = new Map<string, PendingPair>();
   let localRoomIds = new Set<string>();
@@ -151,11 +166,23 @@ export async function createDeviceRoster(
   function snapshotDevices(): AccountDeviceView[] {
     const byDevice = new Map<string, AccountDeviceView>();
     for (const dev of devicesByPeerId.values()) {
-      byDevice.set(dev.deviceId, {
+      const mine = isMine(dev.peerId);
+      const standing = proof.standing(dev.peerId);
+      // Not proven yet, or another connection of the same device is.
+      if (!mine && (standing === "waiting" || byDevice.get(dev.deviceId))) continue;
+      const seen = {
         deviceId: dev.deviceId,
         hostname: dev.hostname,
         online: true,
         lastSeen: dev.lastSeen,
+      };
+      if (!mine) {
+        const { label } = UNPROVEN[standing === "old" ? "old" : "failed"];
+        byDevice.set(dev.deviceId, { ...seen, shares: [], unproven: label });
+        continue;
+      }
+      byDevice.set(dev.deviceId, {
+        ...seen,
         shares: dev.shares.map((s) => ({
           roomId: s.roomId,
           name: s.name,
@@ -170,6 +197,10 @@ export async function createDeviceRoster(
   function publishDevices(): void {
     status.setAccountDevices(snapshotDevices());
   }
+
+  proof.onChange((peerId) => {
+    if (devicesByPeerId.has(peerId)) publishDevices();
+  });
 
   const [sendPairReq, recvPairReq] = room.makeAction(ACT_PAIR_REQ);
   const [sendPairPut, recvPairPut] = room.makeAction(ACT_PAIR_PUT);
@@ -204,6 +235,8 @@ export async function createDeviceRoster(
       if (payload.deviceId === localDeviceId) return;
       if (!(await verifyPayload(payload as DeviceHelloPayload & Record<string, unknown>))) return;
       await refreshLocalRoomIds();
+      if (!(peerId in room.getPeers())) return;
+      proof.ask(peerId, payload.pubkey);
       devicesByPeerId.set(peerId, {
         peerId,
         deviceId: payload.deviceId,
@@ -225,6 +258,7 @@ export async function createDeviceRoster(
     const shares = await getShares();
     const match = shares.find((s) => s.roomId === req.roomId);
     if (!match) return;
+    if ((await proof.whenProven(peerId)) !== id.signingPubkey) return;
     const inviteUrl = inviteUrlFor(match);
     const base = {
       v: PROTOCOL_VERSION,
@@ -237,16 +271,17 @@ export async function createDeviceRoster(
       ts: Date.now(),
     };
     const sig = await signPayload(base, id.signingPrivateKey);
-    await sendPairPut({ ...base, sig }, peerId);
+    if (isMine(peerId)) await sendPairPut({ ...base, sig }, peerId);
   });
 
-  recvPairPut(async (raw, _peerId) => {
+  recvPairPut(async (raw, peerId) => {
     const put = wirePayload("pairPut", raw);
     if (!put || put.v !== PROTOCOL_VERSION) return;
     if (put.pubkey !== id.signingPubkey) return;
     if (put.deviceId === localDeviceId) return;
     if (!(await verifyPayload(put as PairPutPayload & Record<string, unknown>))) return;
 
+    if (!isMine(peerId)) return;
     const pending = pendingPairs.get(put.reqId);
     if (!pending || pending.roomId !== put.roomId) return;
     pendingPairs.delete(put.reqId);
@@ -280,7 +315,7 @@ export async function createDeviceRoster(
     async requestShare(deviceId, roomId) {
       let targetPeerId: string | null = null;
       for (const dev of devicesByPeerId.values()) {
-        if (dev.deviceId === deviceId) {
+        if (dev.deviceId === deviceId && isMine(dev.peerId)) {
           targetPeerId = dev.peerId;
           break;
         }
@@ -330,6 +365,7 @@ export async function createDeviceRoster(
       }
       devicesByPeerId.clear();
       status.setAccountDevices([]);
+      proof.stop();
       stopping = promiseFrom(() => room.leave());
       return stopping;
     },

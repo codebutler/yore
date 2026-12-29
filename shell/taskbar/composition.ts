@@ -1,5 +1,7 @@
 import { calculatedLength, environmentLength } from "../../sdk/gui/toolkit.ts";
 // Shared taskbar composition: one widget tree and docking behavior for every host.
+import { taskbarCovered } from "./covered.ts";
+import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { publishDesktopObstacle } from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import {
   Box,
@@ -12,11 +14,15 @@ import {
   percent,
   px,
 } from "../../sdk/gui/toolkit.ts";
+import { onScreensChange } from "../../sdk/platform/screens.ts";
+import { signal } from "../../sdk/std/signal.ts";
+import { NO_INSET, primaryInset } from "./primary-inset.ts";
 import { createTaskbarSurface, MOBILE_TASKBAR_HEIGHT } from "./surface.ts";
 import { taskbarButton } from "./keyboard-button.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import type { ReadSignal, Dispose } from "../../sdk/std/signal.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+
 export interface TaskbarDependencies {
   desktopEnvironment: () => UiEnvironment;
   isMobile: () => boolean;
@@ -77,7 +83,15 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
   const atLeft = computed(() => !mobile && taskbarEdge.get() === "left");
   const atRight = computed(() => !mobile && taskbarEdge.get() === "right");
 
+  // The bar is on the primary screen, wherever that is in the desktop.
+  const screenInset = signal(primaryInset());
+
   const root = createTaskbarSurface();
+  root.own(
+    onScreensChange(() => {
+      screenInset.set(primaryInset());
+    }),
+  );
   try {
     // Interactive wallpapers keep clear of the bar.
     root.own(publishDesktopObstacle("taskbar", root));
@@ -87,12 +101,19 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
     root.size(mobile ? 18 : 15);
     root.own(
       effect(() => {
+        // Over the icons still, under every window.
+        root.z(taskbarCovered.get() ? Z_LAYERS.desktop + 1 : Z_LAYERS.taskbar);
+      }),
+    );
+    root.own(
+      effect(() => {
         const upright = vertical.get();
         const hosted = taskbarOwnsFrame();
         if (hosted) {
           const thickness = mobile ? MOBILE_TASKBAR_HEIGHT : upright ? 132 : 28;
           placeTaskbar(mobile ? "top" : taskbarEdge.get(), thickness);
         }
+        const inset = hosted ? NO_INSET : screenInset.get();
         // The bar reaches the screen's edge and pads itself into the host's
         // safe area there (iOS's status bar and home indicator, a notch), so
         // its face runs under them and its controls stay clear; the strut
@@ -122,12 +143,12 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
             paddingLeftSafeArea: safe("left"),
             position: hosted ? "absolute" : "fixed",
             mode: upright ? "column" : "row",
-            top: hosted || atTop.get() || upright ? px(0) : undefined,
-            right: hosted ? px(0) : atRight.get() ? px(0) : upright ? undefined : px(0),
-            bottom: hosted || atBottom.get() || upright ? px(0) : undefined,
-            left: hosted ? px(0) : atLeft.get() ? px(0) : upright ? undefined : px(0),
+            top: hosted || atTop.get() || upright ? px(inset.top) : undefined,
+            right: hosted || atRight.get() || !upright ? px(inset.right) : undefined,
+            bottom: hosted || atBottom.get() || upright ? px(inset.bottom) : undefined,
+            left: hosted || atLeft.get() || !upright ? px(inset.left) : undefined,
           })
-          .w(hosted ? percent(100) : upright ? thick(132) : percent(100))
+          .w(hosted ? percent(100) : upright ? thick(132) : (inset.width ?? percent(100)))
           .h(
             hosted
               ? percent(100)
@@ -138,7 +159,7 @@ export function createTaskbar(dependencies: TaskbarDependencies) {
                     environmentLength("safe-area-inset-top"),
                   )
                 : upright
-                  ? percent(100)
+                  ? (inset.height ?? percent(100))
                   : thick(28),
           )
           .borderTop(

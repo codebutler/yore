@@ -72,9 +72,9 @@ export function enableProxy(): Promise<void> {
         registerService({
           port: binding.port,
           label: `${binding.owner} ${binding.protocol}`,
-          neighbors: binding.neighbors,
-          onConnection: (conn) => {
-            dispatchProxyConnection(conn, binding);
+          service: binding.protocol,
+          onConnection: (conn, opener) => {
+            dispatchProxyConnection(conn, binding, opener);
           },
         }),
       );

@@ -6,6 +6,8 @@ import { mock } from "bun:test";
 import { fixturePromise } from "../../../std/testing/promise.ts";
 import { bytesToHex } from "../../../std/hex.ts";
 import { generateKeypair, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { filesWithSights } from "./sight.fixture.mjs";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 import { sha256Hex } from "./hash.ts";
 import {
@@ -112,6 +114,14 @@ await mock.module("../../files.ts", () => ({
     fixturePromise(() => {
       vfsFiles.delete(path);
       vfsFolders.delete(path);
+    }),
+  /** @param {string} from @param {string} to */
+  rename: (from, to) =>
+    fixturePromise(() => {
+      const moved = vfsFiles.get(from);
+      if (!moved) throw new Error(`ENOENT: ${from}`);
+      vfsFiles.delete(from);
+      vfsFiles.set(to, moved);
     }),
   /** @param {string} path */
   remove: (path) =>
@@ -269,6 +279,10 @@ await mock.module("./lobby.ts", () => ({
     }));
   },
 }));
+
+// What asks for the files bound (a folder's lasting id, the room on its disk)
+// gets these.
+bindFileSystem(filesWithSights(await import("../../files.ts")));
 
 const status = await import("./status.ts");
 const engine = await import("./engine.ts");
@@ -580,6 +594,19 @@ if (mode === "syncignore") {
       "Blossom blob must be encrypted, never plaintext",
     );
     assert.ok((relay.manifests.get("room-blossom")?.length ?? 0) >= 1);
+
+    // A file that is another one by now goes out once sync has looked at it.
+    const noted = aliceShare.synced["offline-note.txt"];
+    if (!noted) throw new Error("expected the note");
+    const { blobRef } = noted;
+    delete noted.blobRef;
+    putFile(`${root}/offline-note.txt`, "something else");
+    await engine.pushShareToOfflineRelay(aliceShare.id);
+    assert.equal(relay.blobs.size, 1);
+    assert.equal(noted.blobRef, undefined);
+    if (blobRef) noted.blobRef = blobRef;
+    putFile(`${root}/offline-note.txt`, "delivered via encrypted blossom relay!");
+    await engine.pushShareToOfflineRelay(aliceShare.id);
 
     // Alice goes offline before Bob starts!
     await engine.stopSession(aliceShare.id);

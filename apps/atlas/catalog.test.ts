@@ -639,5 +639,5 @@ test("Help's History layers section names each layer's source and years", () => 
   ])
     expect(section).toContain(line);
   // The rule is stated once.
-  expect(section).not.toContain("shown as of 1916");
+  expect(section).not.toContain("as of 1916");
 });

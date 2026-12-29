@@ -16,6 +16,8 @@ export interface ExtractJob {
   resourceFork(path: string): Promise<Uint8Array<ArrayBuffer> | null>;
   /** Refuse the job before anything is written (a missing password). */
   check(): Promise<void>;
+  /** Rejects for a place the program that extracts may not write to. */
+  admit(path: string): Promise<void>;
   /** Stops the job between two files. */
   readonly signal: AbortSignal;
   readonly onProgress?: ((progress: ArchiveProgress) => void | Promise<void>) | undefined;
@@ -140,12 +142,14 @@ async function writeAll(
       for (const [i, segment] of segments.entries()) {
         at = join(at, segment);
         if (i === segments.length - 1 || made.has(at)) continue;
+        await job.admit(at);
         await target.mkdir(at);
         made.add(at);
       }
       // The VFS would turn a folder of this name into the file.
       if ((await target.typeAt(at)) === "folder")
         throw new YoreError(`"${at}" is a folder.`, "EISDIR");
+      await job.admit(at);
       await store(at);
       extracted += 1;
     } catch (error) {
@@ -187,6 +191,7 @@ export async function extractBeside(
     return writeAll(parent, job, target, (segments) => [name, ...segments.slice(1)]);
   }
   const root = join(parent, await target.uniqueName(parent, folderNameFor(archivePath)));
+  await job.admit(root);
   await target.mkdir(root);
   return writeAll(root, job, target);
 }

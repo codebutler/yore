@@ -33,7 +33,7 @@ import {
   TURN_WORKER,
 } from "../../sdk/system/kernel/futex.ts";
 import { VfsError } from "../../sdk/system/kernel/wasi.ts";
-import { macVolumeBacking, type MacVfsApi } from "./mac-volume-backing.ts";
+import { macVolumeBacking, type MacStorage, type MacVfsApi } from "./mac-volume-backing.ts";
 
 /** Minimal Atomics.waitAsync typing (lib.dom doesn't yet declare it everywhere).
  * Returns a synchronous "not-equal" or an async Promise resolving on notify. */
@@ -53,6 +53,8 @@ export interface MacMount {
   rootDir: string;
   /** Reject guest writes with EROFS (in-place launches from ISO/Neighbors/read-only). */
   readOnly?: boolean;
+  /** The files it serves from: what the Mac may see of them. */
+  files: MacVfsApi;
 }
 
 export interface MacVolumeServicer {
@@ -68,12 +70,13 @@ export interface MacVolumeServicer {
   /** Drop a mount (unsubscribes its VFS watch). Pair with `_pc_vfs_unmount`. */
   removeMount(prefix: string): void;
   /** Stop the drain loop, unsubscribe all mounts, and wake any parked waiter so
-   * teardown (terminateAllThreads) never leaves the loop or guest pthread parked. */
-  stop(): void;
+   * teardown (terminateAllThreads) never leaves the loop or guest pthread parked.
+   * Resolves once everything the guest wrote is stored. */
+  stop(): Promise<void>;
 }
 
-/** A sdk/system/files/internal that can also be subscribed to for external-change invalidation. */
-export interface SubscribableMacVfs extends MacVfsApi {
+/** Tells of changes others make, so that no old bytes are served. */
+export interface SubscribableMacVfs {
   subscribe?(prefix: string, cb: (e: { path?: string }) => void): () => void;
 }
 
@@ -88,9 +91,8 @@ export interface RingRegion {
 }
 
 export interface MacVolumeServicerOptions {
-  /** Initial mounts. Default one writable mount [{prefix:"/mac", rootDir:"/mac"}];
-   * Executor passes the real Mac-folder rootDir and adds read-only mounts later. */
-  mounts?: MacMount[];
+  /** Initial mounts. More can be added later. */
+  mounts: MacMount[];
   /** SAB data-region size; the read/write chunk cap. Default 256 KiB. Ignored
    * when `ring` is given (the ring's own length wins). */
   dataBytes?: number;
@@ -100,11 +102,13 @@ export interface MacVolumeServicerOptions {
   /** Start the internal waitAsync drain loop (default true). Pass false to drive
    * `serviceOnce()` yourself — tests do this to run without waitAsync. */
   autoDrain?: boolean;
+  /** Told when the storage is full, and asked before anything is given up. */
+  storage?: Pick<MacStorage, "onFailed" | "onUnsaved" | "onPutBack" | "aside">;
 }
 
 export function createMacVolumeServicer(
   vfs: SubscribableMacVfs,
-  opts: MacVolumeServicerOptions = {},
+  opts: MacVolumeServicerOptions,
 ): MacVolumeServicer {
   const ring = opts.ring;
   const sab = ring ? ring.buffer : createSab(opts.dataBytes ?? 256 * 1024);
@@ -122,6 +126,8 @@ export function createMacVolumeServicer(
     unsub: () => void;
   }
   const mounts: Live[] = [];
+  // One for all: a file may be copied from one mount to another and then deleted.
+  const storage: MacStorage = { ...opts.storage };
   const findMount = (p: string): Live | undefined => {
     let best: Live | undefined;
     for (const m of mounts)
@@ -136,7 +142,7 @@ export function createMacVolumeServicer(
 
   function addMount(spec: MacMount): void {
     if (mounts.some((m) => m.prefix === spec.prefix)) return;
-    const backing = macVolumeBacking(vfs, spec.rootDir);
+    const backing = macVolumeBacking(spec.files, spec.rootDir, storage);
     const unsub =
       vfs.subscribe?.(spec.rootDir === "/" ? "/" : spec.rootDir + "/", (e) => {
         if (e.path) backing.invalidatePath(e.path);
@@ -156,6 +162,19 @@ export function createMacVolumeServicer(
   const enoent = (p: string): never => {
     throw new VfsError("ENOENT", p);
   };
+  /** The change in service, if any: there is one request at a time. */
+  let changing: Promise<unknown> = Promise.resolve();
+  function change<T>(
+    p: string,
+    run: (files: Live["backing"], rel: string, m: Live) => Promise<T>,
+  ): Promise<T> {
+    const m = findMount(p);
+    if (!m) return enoent(p);
+    if (m.readOnly) throw new VfsError("EROFS", p);
+    const done = run(m.backing, relOf(p, m), m);
+    changing = done.catch(() => {}); // its caller hears of it
+    return done;
+  }
   const router = {
     stat: (p: string) => {
       const m = findMount(p);
@@ -169,41 +188,20 @@ export function createMacVolumeServicer(
       const m = findMount(p);
       return m ? m.backing.read(relOf(p, m), off, len) : enoent(p);
     },
-    write: (p: string, off: number, bytes: Uint8Array) => {
-      const m = findMount(p);
-      if (!m) return enoent(p);
-      if (m.readOnly) throw new VfsError("EROFS", p);
-      return m.backing.write(relOf(p, m), off, bytes);
-    },
-    truncate: (p: string, size: number) => {
-      const m = findMount(p);
-      if (!m) return enoent(p);
-      if (m.readOnly) throw new VfsError("EROFS", p);
-      return m.backing.truncate(relOf(p, m), size);
-    },
-    mkdir: (p: string) => {
-      const m = findMount(p);
-      if (!m) return enoent(p);
-      if (m.readOnly) throw new VfsError("EROFS", p);
-      return m.backing.mkdir(relOf(p, m));
-    },
-    remove: (p: string) => {
-      const m = findMount(p);
-      if (!m) return enoent(p);
-      if (m.readOnly) throw new VfsError("EROFS", p);
-      return m.backing.remove(relOf(p, m));
-    },
-    move: (src: string, dst: string) => {
-      const m = findMount(src);
-      if (!m) return enoent(src);
-      if (m.readOnly) throw new VfsError("EROFS", src);
-      if (findMount(dst) !== m) throw new VfsError("EXDEV", dst); // cross-mount move
-      return m.backing.move(relOf(src, m), relOf(dst, m));
-    },
+    write: (p: string, off: number, bytes: Uint8Array) =>
+      change(p, (files, rel) => files.write(rel, off, bytes)),
+    truncate: (p: string, size: number) => change(p, (files, rel) => files.truncate(rel, size)),
+    mkdir: (p: string) => change(p, (files, rel) => files.mkdir(rel)),
+    remove: (p: string) => change(p, (files, rel) => files.remove(rel)),
+    move: (src: string, dst: string) =>
+      change(src, (files, rel, m) => {
+        if (findMount(dst) !== m) throw new VfsError("EXDEV", dst); // cross-mount move
+        return files.move(rel, relOf(dst, m));
+      }),
   };
   const servicer = createServicer(sab, router, { byteOffset, byteLength });
 
-  (opts.mounts ?? [{ prefix: "/mac", rootDir: "/mac" }]).forEach(addMount);
+  opts.mounts.forEach(addMount);
 
   let stopped = false;
   const readStopped = () => stopped;
@@ -235,14 +233,19 @@ export function createMacVolumeServicer(
     serviceOnce: () => servicer.service(),
     addMount,
     removeMount,
-    stop() {
+    async stop() {
       stopped = true;
-      for (const m of mounts.splice(0)) m.unsub();
+      const all = mounts.splice(0);
+      for (const m of all) m.unsub();
       try {
         Atomics.notify(v.ctrl, I_TURN);
       } catch {
         /* a non-shared buffer (some test paths) can't be notified — fine */
       }
+      // A Mac that is ended doesn't wait for its answer, but the change goes on.
+      // What only reads is not waited for: a neighbor may be gone.
+      await changing;
+      for (const m of all) await m.backing.settle(); // each may ask something
     },
   };
 }

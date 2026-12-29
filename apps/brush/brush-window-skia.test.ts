@@ -1,6 +1,8 @@
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as dialogs from "../../sdk/system/dialog.ts";
+import * as documents from "../../sdk/system/documents.ts";
 import { canvasDrawing } from "../../sdk/gui/canvas-surface.ts";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -11,8 +13,13 @@ import { themePalette } from "../../sdk/platform/theme-palette.ts";
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "../../sdk/platform/font-assets.ts";
 import { SkiaWidgetRenderer } from "../../sdk/platform/renderer/skia-renderer.ts";
 import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
-import { encodeBrushSurface, pickBrushColor, readBrushPixels } from "./strokes.ts";
-import { createBrushDriver, type BrushEntry } from "./brush-window.ts";
+import {
+  encodeBrushSurface,
+  fillBrushSurface,
+  pickBrushColor,
+  readBrushPixels,
+} from "./strokes.ts";
+import { createBrushDriver, type BrushEntry, type BrushShareModule } from "./brush-window.ts";
 import type { BrushViewHandle } from "./view.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
 
@@ -30,12 +37,13 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-test("the production Brush driver draws every tool on the CPU CanvasKit host", async () => {
+/** A Brush window on the CPU CanvasKit host, its driver still to be made. */
+async function brushWindow() {
   const width = 640;
   const height = 480;
   const output = requiredFixtureValue(
     kit.MakeSurface(width, height),
-    "the production Brush driver draws every tool on the CPU CanvasKit host requires kit.MakeSurface(width, height)",
+    "a CanvasKit surface for the window",
   );
   const assetRoot = resolve(import.meta.dir, "../..");
   const faces = Object.fromEntries(
@@ -80,20 +88,11 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
       typography: { family: "ui", size: 14 },
     },
   });
-  const viewState = { fg: "", coords: "", status: "" };
-  const view = {
-    root: win,
-    canvasHost,
-    setActiveTool: () => {},
-    setActiveSize: () => {},
-    setFg: (value: string) => (viewState.fg = value),
-    setBg: () => {},
-    setStatus: (value: string) => (viewState.status = value),
-    setCoords: (value: string) => (viewState.coords = value),
-    setShareStatus: () => {},
-    clearShareStatus: () => {},
-  } satisfies BrushViewHandle;
-  const entry: BrushEntry = {
+  return { canvasHost, mounted, output, renderer, text, win };
+}
+
+function brushEntry(win: Window, view: BrushViewHandle): BrushEntry {
+  return {
     win,
     view,
     driver: null,
@@ -121,11 +120,35 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     shareInfo: null,
     unfollow: null,
   };
+}
+
+test("the production Brush driver draws every tool on the CPU CanvasKit host", async () => {
+  const { canvasHost, mounted, output, renderer, text, win } = await brushWindow();
+  const viewState = { fg: "", coords: "", status: "" };
+  const view = {
+    root: win,
+    canvasHost,
+    setActiveTool: () => {},
+    setActiveSize: () => {},
+    setFg: (value: string) => (viewState.fg = value),
+    setBg: () => {},
+    setStatus: (value: string) => (viewState.status = value),
+    setCoords: (value: string) => (viewState.coords = value),
+    setReadOnly: () => {},
+    setSharing: () => {},
+    setShareStatus: () => {},
+    clearShareStatus: () => {},
+  } satisfies BrushViewHandle;
+  const entry = brushEntry(win, view);
+  let fileBlob: Blob | null = null;
+  // A real disk's file: what it is comes with its record, its bytes do not.
+  let diskBytes = new Blob([]);
   let writeHandler: (id: string, record: object) => Promise<object> = () =>
     fixturePromise(() => ({}));
   const vfs = {
     isWritablePath: () => true,
-    readById: () => fixturePromise(() => ({ body: "" })),
+    readById: () => fixturePromise(() => ({ body: "", ...(fileBlob ? { blob: fileBlob } : {}) })),
+    readBlob: () => fixturePromise(() => diskBytes),
     writeById: (id: string, record: object) => writeHandler(id, record),
   } as AppVfs;
   let scheduledSave: (() => void) | null = null;
@@ -400,6 +423,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     ).data,
   ).toEqual(beforeRejectedHandleResize);
 
+  const told = spyOn(documents, "documentSaveFailed").mockImplementation(() => {});
   const firstWrite = deferred<object>();
   const secondWrite = deferred<object>();
   const firstWriteEntered = deferred<undefined>();
@@ -443,6 +467,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   )();
   await timerWriteEntered.promise;
   expect(driver.flushSave()).rejects.toBe(timerFailure);
+  expect(told.mock.calls.map(([, error]) => error)).toEqual([firstFailure, timerFailure]);
   await Promise.resolve();
   writeHandler = () => fixturePromise(() => ({}));
   driver.scheduleSave();
@@ -523,8 +548,11 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   preview.backing = (() => {
     throw new Error("preview allocation failed");
   }) as typeof preview.backing;
+  // A guest's window becomes the board.
+  entry.isPeer = true;
   expect(driver.prepCanvas()).rejects.toThrow("preview allocation failed");
   await Promise.resolve();
+  entry.isPeer = false;
   preview.backing = previewBacking;
   expect(readBrushPixels(baseBeforeFailedResize).data).toEqual(beforeFailedResize.data);
   expect(driver.canvasSize()).toEqual({ width: 480, height: 320 });
@@ -555,6 +583,40 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     ).data.some((value) => value !== 255),
   ).toBe(true);
 
+  // A file that is no picture Brush can read: it says so, and what is drawn
+  // cannot be saved over it.
+  // The window of this test is never on a desktop, so it shows when asked.
+  const showing = spyOn(win, "isSuspended").mockReturnValue(false);
+  const refusal = spyOn(dialogs, "alertDialog").mockResolvedValue(undefined);
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  fileBlob = new Blob(["<svg xmlns='http://www.w3.org/2000/svg'/>"]);
+  entry.id = "drawing";
+  entry.path = "/Home/drawing.svg";
+  await driver.loadInto();
+  expect(entry.readOnly).toBe(true);
+  expect(refusal.mock.calls[0]?.[0]).toContain("drawing.svg” is not a picture Brush can open");
+  // The file is a picture again (a version put back).
+  fileBlob = null;
+  await driver.loadInto();
+  expect(entry.readOnly).toBe(false);
+  // A picture on a real disk is shown, not taken for a new one: the next
+  // stroke would have saved an empty picture over it.
+  const drawn = requiredFixtureValue(kit.MakeSurface(9, 7), "a small CanvasKit surface");
+  const shot = drawn.makeImageSnapshot();
+  const png = requiredFixtureValue(shot.encodeToBytes(), "PNG bytes of the small surface");
+  shot.delete();
+  drawn.dispose();
+  diskBytes = new Blob([png.slice()]);
+  await driver.loadInto();
+  expect(driver.canvasSize()).toEqual({ width: 9, height: 7 });
+  diskBytes = new Blob(["not a picture"]);
+  await driver.loadInto();
+  expect(entry.readOnly).toBe(true);
+  expect(refusal).toHaveBeenCalledTimes(2);
+  showing.mockRestore();
+  refusal.mockRestore();
+  logged.mockRestore();
+
   if (entry.saveTimer) clearTimeout(entry.saveTimer);
   mounted.dispose();
   expect(() =>
@@ -567,4 +629,264 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   ).toThrow("not mounted");
   text.dispose();
   output.dispose();
+});
+
+/** The PNG file of a picture of this size in one colour, with a dark corner at
+ *  its lower right. */
+function pictureFile(width: number, height: number, color: string): Blob {
+  const surface = requiredFixtureValue(kit.MakeSurface(width, height), "a surface for the picture");
+  const paint = new kit.Paint();
+  try {
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.parseColorString(color));
+    paint.setColor(kit.parseColorString("#112233"));
+    canvas.drawRect(kit.LTRBRect(width - 10, height - 10, width, height), paint);
+    const image = surface.makeImageSnapshot();
+    try {
+      return new Blob([requiredFixtureValue(image.encodeToBytes(), "the picture's PNG").slice()]);
+    } finally {
+      image.delete();
+    }
+  } finally {
+    paint.delete();
+    surface.dispose();
+  }
+}
+
+/** A Brush window with a file, or a guest's without one, as sharing uses it. */
+async function openedBrush(file: Blob | null) {
+  const window = await brushWindow();
+  const view = {
+    root: window.win,
+    canvasHost: window.canvasHost,
+    setActiveTool: () => {},
+    setActiveSize: () => {},
+    setFg: () => {},
+    setBg: () => {},
+    setStatus: () => {},
+    setCoords: () => {},
+    setReadOnly: () => {},
+    setSharing: () => {},
+    setShareStatus: () => {},
+    clearShareStatus: () => {},
+  } satisfies BrushViewHandle;
+  const entry = brushEntry(window.win, view);
+  entry.isPeer = !file;
+  const done: string[] = [];
+  let content = file;
+  if (file) {
+    entry.id = "picture";
+    entry.path = "/Home/picture.png";
+  }
+  const vfs = {
+    isWritablePath: () => true,
+    readById: () => fixturePromise(() => ({ body: "", blob: content })),
+    readBlob: () => fixturePromise(() => content),
+    writeById: (_id: string, record: { blob: Blob }) =>
+      fixturePromise(() => {
+        done.push("write");
+        content = record.blob;
+        return {};
+      }),
+    checkpointById: (id: string, options: { label?: string }) =>
+      fixturePromise(() => {
+        done.push(`version ${id}: ${options.label ?? ""}`);
+        return null;
+      }),
+  } as unknown as AppVfs;
+  // Nothing is saved on a timer: each test saves when it says so.
+  const driver = createBrushDriver(window.canvasHost, entry, vfs, {
+    setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
+    clearTimeout: () => {},
+  });
+  entry.driver = driver;
+  await driver.ready;
+  const drawing = () => requiredFixtureValue(entry.baseSurface, "the window's picture");
+  const session = {
+    broadcastStroke: () => fixturePromise(() => {}),
+    broadcastCursor: () => {},
+    stopSharing: () => fixturePromise(() => {}),
+    startCursorLoop: () => {},
+    stopCursorLoop: () => {},
+  } satisfies BrushShareModule;
+  return {
+    done,
+    driver,
+    entry,
+    file: () => requiredFixtureValue(content, "the picture's file"),
+    colorAt: (x: number, y: number) => pickBrushColor(drawing(), x, y),
+    fill: (color: string) => {
+      fillBrushSurface(drawing(), color);
+    },
+    stop: async () => {
+      driver.onShareStop(session);
+      await driver.flushSave();
+    },
+    dispose() {
+      window.mounted.dispose();
+      window.text.dispose();
+      window.output.dispose();
+    },
+  };
+}
+
+const guestStroke = (tool: string, at: { x: number; y: number }, color = "#cc0000") => ({
+  strokeId: tool,
+  tool,
+  color,
+  size: 4,
+  point: at,
+  start: at,
+  end: { x: at.x + 3000, y: at.y },
+});
+
+/** What a picture holds: its size and its bytes. */
+function shownBy(driver: { canvasSize(): object; snapshotPng(): Uint8Array }) {
+  return { size: driver.canvasSize(), png: driver.snapshotPng() };
+}
+
+test("a shared picture larger than the board keeps its size and what is outside the board", async () => {
+  const host = await openedBrush(pictureFile(1000, 700, "#336699"));
+  const guest = await openedBrush(null);
+  try {
+    const before = shownBy(host.driver);
+    await host.driver.prepCanvas();
+    // The file was kept as a version, and sharing alone changes nothing.
+    expect(host.done).toEqual(["version picture: Before sharing"]);
+    expect(shownBy(host.driver)).toEqual(before);
+
+    // The guest gets the shared part.
+    await guest.driver.prepCanvas();
+    const board = host.driver.boardSnapshot();
+    expect(board.end).toEqual({ x: 800, y: 500 });
+    guest.driver.drawShared({ tool: "image", color: "#ffffff", size: 1, ...board });
+    expect(guest.driver.canvasSize()).toEqual({ width: 800, height: 500 });
+    expect(guest.colorAt(799, 499)).toBe("#336699");
+
+    // What the guest does stays on the board: a fill, a line past its edge and
+    // a clear.
+    host.driver.drawShared(guestStroke("fill", { x: 5, y: 5 }, "#00aa00"));
+    expect(host.colorAt(799, 499)).toBe("#00aa00");
+    expect(host.colorAt(800, 499)).toBe("#336699");
+    expect(host.colorAt(799, 500)).toBe("#336699");
+    host.driver.drawShared(guestStroke("line", { x: 5, y: 100 }));
+    expect(host.colorAt(799, 100)).toBe("#cc0000");
+    expect(host.colorAt(800, 100)).toBe("#336699");
+    host.driver.drawShared(guestStroke("clear", { x: 0, y: 0 }));
+    expect(host.colorAt(400, 100)).toBe("#ffffff");
+    expect(host.colorAt(900, 100)).toBe("#336699");
+    expect(host.colorAt(995, 695)).toBe("#112233");
+
+    // Stopping saves the whole picture.
+    await host.stop();
+    expect(host.done.at(-1)).toBe("write");
+    const saved = await openedBrush(host.file());
+    try {
+      expect(saved.driver.canvasSize()).toEqual({ width: 1000, height: 700 });
+      expect(saved.colorAt(400, 100)).toBe("#ffffff");
+      expect(saved.colorAt(900, 100)).toBe("#336699");
+      expect(saved.colorAt(995, 695)).toBe("#112233");
+    } finally {
+      saved.dispose();
+    }
+  } finally {
+    host.dispose();
+    guest.dispose();
+  }
+});
+
+test("a shared picture smaller than the board keeps its size, and the guest's board takes it", async () => {
+  const host = await openedBrush(pictureFile(60, 40, "#336699"));
+  const guest = await openedBrush(null);
+  try {
+    const before = shownBy(host.driver);
+    await host.driver.prepCanvas();
+    expect(shownBy(host.driver)).toEqual(before);
+
+    await guest.driver.prepCanvas();
+    expect(guest.driver.canvasSize()).toEqual({ width: 800, height: 500 });
+    const board = host.driver.boardSnapshot();
+    expect(board.end).toEqual({ x: 60, y: 40 });
+    guest.driver.drawShared({ tool: "image", color: "#ffffff", size: 1, ...board });
+    expect(guest.driver.canvasSize()).toEqual({ width: 60, height: 40 });
+    expect(guest.colorAt(0, 0)).toBe("#336699");
+    expect(guest.colorAt(59, 39)).toBe("#112233");
+
+    host.driver.drawShared(guestStroke("line", { x: 5, y: 20 }));
+    await host.stop();
+    const saved = await openedBrush(host.file());
+    try {
+      expect(saved.driver.canvasSize()).toEqual({ width: 60, height: 40 });
+      expect(saved.colorAt(30, 20)).toBe("#cc0000");
+      expect(saved.colorAt(59, 39)).toBe("#112233");
+    } finally {
+      saved.dispose();
+    }
+  } finally {
+    host.dispose();
+    guest.dispose();
+  }
+});
+
+test("a board size that is none leaves the guest with the largest board", async () => {
+  const guest = await openedBrush(null);
+  try {
+    await guest.driver.prepCanvas();
+    for (const end of [undefined, { x: 5000, y: 5000 }, { x: 0, y: -1 }, { x: 1.5, y: NaN }]) {
+      guest.driver.drawShared({ tool: "image", color: "#ffffff", size: 1, end });
+      expect(guest.driver.canvasSize()).toEqual({ width: 800, height: 500 });
+    }
+  } finally {
+    guest.dispose();
+  }
+});
+
+test("a picture that could not be opened is never written", async () => {
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const file = new Blob(["not a picture"]);
+  const brush = await openedBrush(file);
+  try {
+    expect(brush.entry.readOnly).toBe(true);
+    // Neither a save nor the save after a session puts the empty window in
+    // the file.
+    brush.fill("#cc0000");
+    brush.driver.scheduleSave();
+    await brush.driver.flushSave();
+    await brush.stop();
+    expect(brush.done).toEqual([]);
+    expect(brush.file()).toBe(file);
+  } finally {
+    brush.dispose();
+    logged.mockRestore();
+  }
+});
+
+test("a picture that opened but could not be drawn is never written either", async () => {
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const brush = await openedBrush(pictureFile(60, 40, "#336699"));
+  try {
+    const drawing = requiredFixtureValue(brush.entry.baseSurface, "the window's picture");
+    const paint = spyOn(Object.getPrototypeOf(drawing) as typeof drawing, "paint");
+    paint.mockImplementation(() => {
+      throw new Error("no memory for the picture");
+    });
+    try {
+      await brush.driver.loadInto();
+    } finally {
+      paint.mockRestore();
+    }
+    expect(brush.entry.readOnly).toBe(true);
+    brush.driver.scheduleSave();
+    await brush.driver.flushSave();
+    expect(brush.done).toEqual([]);
+    // Read again, it can be drawn on and saved.
+    await brush.driver.loadInto();
+    expect(brush.entry.readOnly).toBe(false);
+    brush.driver.scheduleSave();
+    await brush.driver.flushSave();
+    expect(brush.done).toEqual(["write"]);
+  } finally {
+    brush.dispose();
+    logged.mockRestore();
+  }
 });

@@ -1,6 +1,8 @@
 // The pixel size an encoded image declares in its header (PNG, GIF, JPEG,
 // WebP), read without decoding it — so a Bitmap knows its size before any
-// surface (and its decoder) exists in the thread. Pure.
+// surface (and its decoder) exists in the thread. Pure. It is what the file
+// claims: a decoder may make something else of one that is made to deceive
+// (picture-structure.ts).
 
 export interface ImageSize {
   readonly width: number;
@@ -32,6 +34,10 @@ export function imageSize(b: Uint8Array): ImageSize | null {
     // The first start-of-frame marker holds the size.
     for (let i = 2; i + 9 < b.length; ) {
       if (byte(b, i) !== 0xff) return null;
+      if (byte(b, i + 1) === 0xff) {
+        i++; // any number of these may come before a marker
+        continue;
+      }
       const marker = byte(b, i + 1);
       const length = u16be(b, i + 2);
       if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)

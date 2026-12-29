@@ -2,7 +2,9 @@
 
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { FileHost } from "../host-services.ts";
-import { Widget } from "./widget.ts";
+import { isWebAddress } from "../../../platform/web-address.ts";
+import { keepOrigin, type WorkOrigin } from "../../../platform/work-origin.ts";
+import { Widget, widgetDesignMode } from "./widget.ts";
 
 /**
  * A picture, from an address (a file path's URL, or a data: URL), or
@@ -21,6 +23,8 @@ import { Widget } from "./widget.ts";
  * @wren-design-outline getFile
  */
 export class Image extends Widget {
+  #source: string | null = null;
+
   /** Makes an image from an address, with the text that describes it. */
   constructor(source?: string, alt = "") {
     super("image");
@@ -34,15 +38,31 @@ export class Image extends Widget {
    * @wren-design row=formula
    */
   source(value: string | null): this {
-    return this.content({ imageSource: value ?? undefined });
+    this.#source = value;
+    return this.#load();
+  }
+
+  /** A designer shows no picture from the web, only its place: the program loads
+   *  it when it runs. */
+  #load(): this {
+    const source = this.#source;
+    const held = source !== null && widgetDesignMode(this) && isWebAddress(source);
+    return this.content({ imageSource: held ? undefined : (source ?? undefined) });
+  }
+
+  protected override designModeChanged(value: boolean): void {
+    super.designModeChanged(value);
+    this.#load();
   }
 
   /** The picture's address (null: none). */
   getSource(): string | null {
-    return this.state.content.imageSource ?? null;
+    return this.#source;
   }
 
   #file: string | null = null;
+  /** Who gave the file: it is read for them, whoever shows the picture. */
+  #asked: WorkOrigin = keepOrigin();
   #fileRequest = 0;
   #fileHooked = false;
 
@@ -53,6 +73,7 @@ export class Image extends Widget {
    */
   file(path: string | null): this {
     this.#file = path;
+    this.#asked = keepOrigin();
     const at = ++this.#fileRequest;
     if (!path) return this.source(null);
     const services = this.hostServices;
@@ -69,7 +90,9 @@ export class Image extends Widget {
   }
 
   #readFile(files: FileHost | undefined, path: string, at: number): void {
-    const url = files ? files.fileUrl(path).catch(() => null) : Promise.resolve(null);
+    const url = files
+      ? this.#asked(() => files.fileUrl(path)).catch(() => null)
+      : Promise.resolve(null);
     void url.then((value) => {
       if (at === this.#fileRequest && this.lifecycle !== "disposed") this.source(value);
     });

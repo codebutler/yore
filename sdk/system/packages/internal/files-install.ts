@@ -75,6 +75,11 @@ export interface FilesInstallerUI {
   finish(opts?: { isUpdate?: boolean }): Promise<void>;
 }
 
+/** Where a "files" package's files go: into the browser's cache, under the
+ *  addresses WebLLM asks for, or into a folder, under their own names, where
+ *  a program can open them. */
+export type FilesStoreKind = "cache" | "folder";
+
 export interface FileSpec {
   key: string;
   url: string;
@@ -96,6 +101,17 @@ export interface FileStore {
   put: (scope: string, key: string, blob: Blob) => Promise<void>;
   read: (scope: string, key: string) => Promise<Blob | null>;
   delete: (scope: string, key: string) => Promise<boolean>;
+  /** Fetches a file straight into the store, checking it as it comes, so one
+   *  larger than the memory can be kept. Without it the file is fetched
+   *  first, then checked, then `put`. */
+  fetchInto?: (
+    file: FileSpec,
+    options: {
+      readonly fetchImpl: typeof fetch;
+      readonly signal: AbortSignal;
+      readonly onProgress: (loaded: number) => void;
+    },
+  ) => Promise<void>;
 }
 
 export interface FilesInstallDeps {
@@ -220,12 +236,17 @@ async function runInstallFiles(
         ui.progress(done);
         continue;
       }
-      const blob = await downloadStream(fetchImpl, f.url, {
-        signal,
-        onProgress: (loaded: number) => {
-          ui.progress(done + loaded);
-        },
-      });
+      const before = done;
+      const onProgress = (loaded: number) => {
+        ui.progress(before + loaded);
+      };
+      if (store.fetchInto) {
+        await store.fetchInto(f, { fetchImpl, signal, onProgress });
+        done += f.bytes;
+        ui.progress(done);
+        continue;
+      }
+      const blob = await downloadStream(fetchImpl, f.url, { signal, onProgress });
       // Last file's verify/put is the post-download stall (overall 100%) —
       // flip to indeterminate "Installing". Mid-file verifies keep the
       // determinate bar so later downloads can resume it via progress().

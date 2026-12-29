@@ -14,8 +14,8 @@ export type AddressAnswer =
   | { kind: "noAddressData"; year: number }
   | { kind: "needTiger" };
 
-export const NEED_TIGER_TEXT = "Street addresses need a TIGER edition — choose one in Layers.";
-export const NEED_LOCALITY_TEXT = "Add a town or ZIP code to find a street address.";
+export const NEED_TIGER_TEXT = "This map has no addresses. Choose a TIGER map in Layers.";
+export const NEED_LOCALITY_TEXT = "Add a town or ZIP code.";
 
 /** The sentence for an answer that found nothing to list; null for hits. */
 export function addressNote(a: AddressAnswer): string | null {

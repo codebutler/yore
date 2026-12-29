@@ -15,11 +15,14 @@ export const SyncDevice = defineValue("SyncDevice", {
     hostname: t.string,
     online: t.bool,
     shares: t.list(t.value(SyncDeviceShare)),
+    unproven: t.optional(t.string),
   },
   fieldDocs: {
     deviceId: "The remote device's stable identifier.",
     hostname: "The remote device's computer name.",
     online: "Whether the device is currently online.",
     shares: "Folders synced on that device.",
+    unproven:
+      "Why nothing can be synced from it yet: it needs a newer Yore, or did not prove that it is yours.",
   },
 });

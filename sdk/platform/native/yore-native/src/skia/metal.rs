@@ -40,15 +40,14 @@ use crate::macos::{
 
 use super::bridge::{
     TAG_METAL_APP, last_error_already_set, main_autorelease, main_boundary, require,
-    yore_skia_bytes_put, yore_skia_foreign_get, yore_skia_foreign_put, yore_skia_frame_inspect,
-    yore_skia_frame_set_presented, yore_skia_handle_erase, yore_skia_host_detach_ctx,
-    yore_skia_host_get, yore_skia_host_put, yore_skia_host_use_count,
-    yore_skia_mtl_context_abandon, yore_skia_mtl_context_abandoned, yore_skia_mtl_context_create,
-    yore_skia_mtl_context_destroy, yore_skia_mtl_context_flush_surface,
-    yore_skia_mtl_context_flush_sync, yore_skia_mtl_context_precompile,
-    yore_skia_mtl_programs_warm, yore_skia_mtl_wrap_drawable, yore_skia_mtl_wrap_texture,
-    yore_skia_surface_end_if_present, yore_skia_surface_is_live, yore_skia_surface_put,
-    yore_skia_surface_unref,
+    yore_skia_foreign_get, yore_skia_foreign_put, yore_skia_frame_inspect,
+    yore_skia_frame_set_presented, yore_skia_gpu_context_abandon, yore_skia_gpu_context_abandoned,
+    yore_skia_gpu_context_destroy, yore_skia_gpu_context_flush_surface,
+    yore_skia_gpu_context_flush_sync, yore_skia_handle_erase, yore_skia_host_detach_ctx,
+    yore_skia_host_get, yore_skia_host_put, yore_skia_host_use_count, yore_skia_mtl_context_create,
+    yore_skia_mtl_context_precompile, yore_skia_mtl_programs_warm, yore_skia_mtl_wrap_drawable,
+    yore_skia_mtl_wrap_texture, yore_skia_surface_end_if_present, yore_skia_surface_is_live,
+    yore_skia_surface_put, yore_skia_surface_unref,
 };
 use super::gpu_time::{GpuAttribution, GpuFrameTiming, GpuSpanLog, SkiaSpan};
 use super::sdl::*;
@@ -130,6 +129,8 @@ const WINDOW_UTILITY: c_int = 1 << 2;
 const WINDOW_POPUP_MENU: c_int = 1 << 3;
 const WINDOW_TOOLTIP: c_int = 1 << 4;
 const WINDOW_HIDDEN: c_int = 1 << 5;
+// 1 << 6 is a see-through window, on Linux only.
+const WINDOW_NO_KEYBOARD: c_int = 1 << 7;
 
 // Menu taken-key modifier bits.
 const TAKEN_COMMAND: u32 = 1;
@@ -1829,7 +1830,7 @@ impl Drop for MetalApp {
             self.gpu.get_mut().pending.clear();
             let ctx = self.context.replace(ptr::null_mut());
             if !ctx.is_null() {
-                unsafe { yore_skia_mtl_context_destroy(ctx) };
+                unsafe { yore_skia_gpu_context_destroy(ctx) };
             }
             if self.initialized.replace(false) {
                 // SDL_Quit drops every event watch, the idle wait's too.
@@ -2036,7 +2037,7 @@ impl MetalHost {
         autoreleasepool(|_| {
             let ctx = self.app.context.get();
             if !ctx.is_null() {
-                unsafe { yore_skia_mtl_context_flush_surface(ctx, sk_surface) };
+                unsafe { yore_skia_gpu_context_flush_surface(ctx, sk_surface) };
             }
         });
     }
@@ -2295,7 +2296,7 @@ impl MetalHost {
             }
             let ctx = self.app.context.get();
             if !ctx.is_null() {
-                unsafe { yore_skia_mtl_context_flush_sync(ctx) };
+                unsafe { yore_skia_gpu_context_flush_sync(ctx) };
             }
             *self.layer.borrow_mut() = None;
             let view = self.view.replace(ptr::null_mut());
@@ -2538,7 +2539,7 @@ fn make_app(
     impl Drop for CtxGuard {
         fn drop(&mut self) {
             if !self.0.is_null() {
-                unsafe { yore_skia_mtl_context_destroy(self.0) };
+                unsafe { yore_skia_gpu_context_destroy(self.0) };
             }
         }
     }
@@ -2673,7 +2674,7 @@ fn make_window(
     output_mode: bool,
 ) -> Result<u32, String> {
     require(w > 0 && h > 0, "invalid window dimensions")?;
-    require((flags & !0x3f) == 0, "unknown window flags")?;
+    require((flags & !0xbf) == 0, "unknown window flags")?;
     let popup = (flags & (WINDOW_POPUP_MENU | WINDOW_TOOLTIP)) != 0;
     require(
         (flags & WINDOW_POPUP_MENU) == 0 || (flags & WINDOW_TOOLTIP) == 0,
@@ -2727,6 +2728,9 @@ fn make_window(
     }
     if (flags & WINDOW_TOOLTIP) != 0 {
         sdl_flags |= SDL_WINDOW_TOOLTIP;
+    }
+    if (flags & WINDOW_NO_KEYBOARD) != 0 {
+        sdl_flags |= SDL_WINDOW_NOT_FOCUSABLE;
     }
     if (flags & WINDOW_HIDDEN) != 0 {
         sdl_flags |= SDL_WINDOW_HIDDEN;
@@ -3641,7 +3645,7 @@ pub unsafe extern "C" fn ys_host_test(
                 Ok(1)
             }
             3 => {
-                unsafe { yore_skia_mtl_context_abandon(host.app.context.get()) };
+                unsafe { yore_skia_gpu_context_abandon(host.app.context.get()) };
                 Ok(1)
             }
             4 => {
@@ -3810,7 +3814,7 @@ pub unsafe extern "C" fn ys_frame_acquire(
             require(st.pending.len() < 2, "presentation backpressure")?;
         }
         let ctx = host.app.context.get();
-        if unsafe { yore_skia_mtl_context_abandoned(ctx) } != 0 {
+        if unsafe { yore_skia_gpu_context_abandoned(ctx) } != 0 {
             host.state.borrow_mut().output_complete = false;
             return Err("GPU context lost".to_string());
         }
@@ -4086,7 +4090,7 @@ pub unsafe extern "C" fn ys_frame_present(
         }
 
         let ctx = host.app.context.get();
-        if unsafe { yore_skia_mtl_context_abandoned(ctx) } != 0 {
+        if unsafe { yore_skia_gpu_context_abandoned(ctx) } != 0 {
             host.state.borrow_mut().output_complete = false;
             return Err("GPU context lost".to_string());
         }
@@ -4406,214 +4410,6 @@ pub unsafe extern "C" fn ys_frame_present(
 // ---------------------------------------------------------------------------
 // Exported C ABI: Clipboard
 // ---------------------------------------------------------------------------
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ys_host_clipboard_read(h: u32) -> u32 {
-    main_boundary(0, || {
-        let _ = get_host(h)?;
-        if !unsafe { SDL_HasClipboardText() } {
-            return Ok(0);
-        }
-        let ptr = unsafe { SDL_GetClipboardText() };
-        require(!ptr.is_null(), sdl_error())?;
-        let bytes = unsafe { CStr::from_ptr(ptr) }.to_bytes();
-        let handle = unsafe {
-            yore_skia_bytes_put(
-                bytes.as_ptr(),
-                bytes.len(),
-                c"clipboard copy failed".as_ptr(),
-            )
-        };
-        unsafe { SDL_free(ptr.cast()) };
-        if handle == 0 {
-            Err(last_error_already_set())
-        } else {
-            Ok(handle)
-        }
-    })
-}
-
-/// # Safety
-/// Caller must pass valid pointers for the specified byte lengths (or null when empty).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ys_host_clipboard_write(h: u32, text: *const u8, n: usize) -> c_int {
-    main_boundary(-1, || {
-        let _ = get_host(h)?;
-        require(!text.is_null() && n > 0, "invalid clipboard text span")?;
-        let slice = unsafe { std::slice::from_raw_parts(text, n) };
-        require(
-            slice[n - 1] == 0 && !slice[..n - 1].contains(&0),
-            "invalid clipboard text span",
-        )?;
-        Ok(if unsafe { SDL_SetClipboardText(text.cast::<c_char>()) } {
-            1
-        } else {
-            0
-        })
-    })
-}
-
-fn clipboard_read_mime(h: u32, mime: &CStr) -> u32 {
-    main_boundary(0, || {
-        let _ = get_host(h)?;
-        if !unsafe { SDL_HasClipboardData(mime.as_ptr()) } {
-            return Ok(0);
-        }
-        let mut size: usize = 0;
-        let data = unsafe { SDL_GetClipboardData(mime.as_ptr(), &mut size) };
-        require(!data.is_null(), sdl_error())?;
-        let handle = unsafe {
-            yore_skia_bytes_put(data.cast::<u8>(), size, c"clipboard copy failed".as_ptr())
-        };
-        unsafe { SDL_free(data) };
-        if handle == 0 {
-            Err(last_error_already_set())
-        } else {
-            Ok(handle)
-        }
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ys_host_clipboard_read_html(h: u32) -> u32 {
-    clipboard_read_mime(h, c"text/html")
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ys_host_clipboard_read_png(h: u32) -> u32 {
-    clipboard_read_mime(h, c"image/png")
-}
-
-struct RichClipboard {
-    text: Vec<u8>,
-    html: Vec<u8>,
-}
-
-unsafe extern "C" fn rich_clipboard_data(
-    userdata: *mut c_void,
-    mime: *const c_char,
-    size: *mut usize,
-) -> *const c_void {
-    if userdata.is_null() || size.is_null() {
-        return ptr::null();
-    }
-    let content = unsafe { &*userdata.cast::<RichClipboard>() };
-    let is_html = !mime.is_null() && unsafe { CStr::from_ptr(mime) }.to_bytes() == b"text/html";
-    let bytes = if is_html {
-        &content.html
-    } else {
-        &content.text
-    };
-    unsafe { *size = bytes.len() };
-    bytes.as_ptr().cast()
-}
-
-unsafe extern "C" fn rich_clipboard_cleanup(userdata: *mut c_void) {
-    if !userdata.is_null() {
-        unsafe { drop(Box::from_raw(userdata.cast::<RichClipboard>())) };
-    }
-}
-
-/// # Safety
-/// Caller must pass valid pointers for the specified byte lengths (or null when empty).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ys_host_clipboard_write_rich(
-    h: u32,
-    text: *const u8,
-    n: usize,
-    html: *const u8,
-    m: usize,
-) -> c_int {
-    main_boundary(-1, || {
-        let _ = get_host(h)?;
-        require(!text.is_null() && n > 0, "invalid clipboard text span")?;
-        let text_slice = unsafe { std::slice::from_raw_parts(text, n) };
-        require(
-            text_slice[n - 1] == 0 && !text_slice[..n - 1].contains(&0),
-            "invalid clipboard text span",
-        )?;
-        require(!html.is_null() && m > 0, "invalid clipboard HTML span")?;
-        let html_slice = unsafe { std::slice::from_raw_parts(html, m) };
-        require(
-            html_slice[m - 1] == 0 && !html_slice[..m - 1].contains(&0),
-            "invalid clipboard HTML span",
-        )?;
-        let content = Box::into_raw(Box::new(RichClipboard {
-            text: text_slice[..n - 1].to_vec(),
-            html: html_slice[..m - 1].to_vec(),
-        }))
-        .cast::<c_void>();
-        let types = [
-            c"text/plain;charset=utf-8".as_ptr(),
-            c"text/plain".as_ptr(),
-            c"text/html".as_ptr(),
-        ];
-        Ok(
-            if unsafe {
-                SDL_SetClipboardData(
-                    Some(rich_clipboard_data),
-                    Some(rich_clipboard_cleanup),
-                    content,
-                    types.as_ptr(),
-                    types.len(),
-                )
-            } {
-                1
-            } else {
-                0
-            },
-        )
-    })
-}
-
-unsafe extern "C" fn png_clipboard_data(
-    userdata: *mut c_void,
-    _mime: *const c_char,
-    size: *mut usize,
-) -> *const c_void {
-    if userdata.is_null() || size.is_null() {
-        return ptr::null();
-    }
-    let bytes = unsafe { &*userdata.cast::<Vec<u8>>() };
-    unsafe { *size = bytes.len() };
-    bytes.as_ptr().cast()
-}
-
-unsafe extern "C" fn png_clipboard_cleanup(userdata: *mut c_void) {
-    if !userdata.is_null() {
-        unsafe { drop(Box::from_raw(userdata.cast::<Vec<u8>>())) };
-    }
-}
-
-/// # Safety
-/// Caller must pass valid pointers for the specified byte lengths (or null when empty).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ys_host_clipboard_write_png(h: u32, bytes: *const u8, n: usize) -> c_int {
-    main_boundary(-1, || {
-        let _ = get_host(h)?;
-        require(!bytes.is_null() && n > 0, "empty clipboard PNG")?;
-        let data = Box::into_raw(Box::new(
-            unsafe { std::slice::from_raw_parts(bytes, n) }.to_vec(),
-        ))
-        .cast::<c_void>();
-        let types = [c"image/png".as_ptr()];
-        Ok(
-            if unsafe {
-                SDL_SetClipboardData(
-                    Some(png_clipboard_data),
-                    Some(png_clipboard_cleanup),
-                    data,
-                    types.as_ptr(),
-                    types.len(),
-                )
-            } {
-                1
-            } else {
-                0
-            },
-        )
-    })
-}
 
 // ---------------------------------------------------------------------------
 // Exported C ABI: Window info, hit regions, ops, geometry, display, title, parent
@@ -5485,6 +5281,15 @@ pub unsafe extern "C" fn ys_host_files_export(
     })
 }
 
+/// Only Linux drags files by their place: elsewhere they leave as bytes.
+///
+/// # Safety
+/// Caller must pass valid pointers for the specified byte lengths (or null when empty).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_host_files_drag(h: u32, _list: *const u8, _bytes: usize) -> c_int {
+    main_autorelease(-1, || get_host(h).map(|_| 0))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_host_file_export_pending(h: u32) -> c_int {
     main_boundary(-1, || {
@@ -5725,6 +5530,12 @@ pub unsafe extern "C" fn ys_host_text_geometry_context(
         require(rc == 1, macos_last_error_or("text geometry failed"))?;
         Ok(1)
     })
+}
+
+/// VoiceOver does not say whether it is on: the tree is always wanted.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_host_accessibility_wanted(h: u32) -> c_int {
+    main_boundary(-1, || get_host(h).map(|_| 1))
 }
 
 #[unsafe(no_mangle)]

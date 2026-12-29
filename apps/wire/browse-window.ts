@@ -8,14 +8,16 @@
 // Clicking a folder navigates; clicking a file queues a download. DOM-free:
 // the window mount goes through gui-app's mountToolkitInstanceWindow seam.
 
-import { computed, effect, signal } from "../../sdk/std/signal.ts";
+import { computed, effect, onCleanup, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import {
   Box,
+  Button,
   Command,
   DataTable,
   EmptyState,
   Icon as TableCellIcon,
+  Notice,
   ToolbarItem,
   windowColor as bgWindow,
   Text,
@@ -67,7 +69,8 @@ export async function openBrowse(pubkey: string): Promise<void> {
   showWindowGroup(win);
 }
 
-function buildBrowseView(window: Window, pubkey: string) {
+/** The window's content, for openBrowse and tests. */
+export function buildBrowseView(window: Window, pubkey: string) {
   return mountView(window, (cx) => browseView(cx, pubkey));
 }
 
@@ -75,17 +78,35 @@ function browseView(cx: ViewCx, pubkey: string) {
   const pathSig = signal("/");
   const rowsSig = signal<BrowseEntry[]>([]);
   const statusSig = signal("Loading…");
+  const unprovenSig = signal("");
+  /** The connection the rows are from, or were last asked over. */
+  let source: number | null = null;
+  let turn = 0;
+  let checking = false;
 
-  async function navigate(path: string): Promise<void> {
+  /** Asks for `path`: the computer that has proven to be the person's, or one
+   *  the user agrees to (who is asked only when they asked for the folder). */
+  async function navigate(path: string, mayPrompt = true): Promise<void> {
+    const asked = ++turn;
     pathSig.set(path);
     rowsSig.set([]);
-    statusSig.set("Loading…");
-    const peerId = peerState.peerIdFor(pubkey);
+    source = null;
+    statusSig.set("Checking…");
+    checking = true;
+    const peerId = await peerState.whereTo(pubkey, mayPrompt);
+    if (asked !== turn) return;
+    checking = false;
     if (!peerId) {
-      statusSig.set("Peer is offline.");
+      const there = peerState.peerIdFor(pubkey);
+      statusSig.set(
+        there ? `${peerState.unproven(there, pubkey) || "Unverified"}.` : "Peer is offline.",
+      );
       return;
     }
+    source = peerState.linkOf(peerId);
+    statusSig.set("Loading…");
     const resp = (await net.lsReq(peerId, path)) as LsResponse;
+    if (asked !== turn) return;
     if (!resp.ok) {
       statusSig.set("Error: " + (resp.error || "unknown"));
       return;
@@ -94,6 +115,20 @@ function browseView(cx: ViewCx, pubkey: string) {
     statusSig.set(entries.length === 0 ? "Empty folder." : "");
     rowsSig.set(entries);
   }
+
+  /** Another computer behind the same key has files of its own. */
+  function peersChanged(): void {
+    const peerId = peerState.peerIdFor(pubkey);
+    unprovenSig.set(peerId ? peerState.unproven(peerId, pubkey) : "");
+    if (!peerId || checking || peerState.linkOf(peerId) === source) return;
+    // Nobody is asked about a computer because it has just come.
+    if (source !== null || peerState.mayAsk(peerId, pubkey)) void navigate(pathSig.get(), false);
+  }
+  onCleanup(peerState.subscribe(peersChanged));
+  onCleanup(() => {
+    turn++;
+  });
+  peersChanged();
 
   function onOpen(r: BrowseEntry): void {
     const path = pathSig.get();
@@ -118,7 +153,7 @@ function browseView(cx: ViewCx, pubkey: string) {
   // The peer's folders, asked over the wire: a typed path must be one, and
   // typing completes from the folder being typed into.
   async function listing(path: string): Promise<BrowseEntry[] | null> {
-    const peerId = peerState.peerIdFor(pubkey);
+    const peerId = await peerState.whereTo(pubkey, false);
     if (!peerId) return null;
     const resp = (await net.lsReq(peerId, path)) as LsResponse;
     return resp.ok ? resp.entries || [] : null;
@@ -206,7 +241,34 @@ function browseView(cx: ViewCx, pubkey: string) {
   );
 
   const root = cx.window;
-  root.flexCol().fill().background(bgWindow()).child(area);
+  root
+    .flexCol()
+    .fill()
+    .background(bgWindow())
+    .child(
+      new Notice("error")
+        .flexNone()
+        .flexRow()
+        .gap(8)
+        .padX(8)
+        .padY(4)
+        .child(
+          new Text()
+            .grow()
+            .minW(0)
+            .bindText(
+              computed(() => `${unprovenSig.get()}. This computer may be somebody else’s.`),
+            ),
+        )
+        .child(
+          new Button("Try Again")
+            .flexNone()
+            .bindVisible(computed(() => rowsSig.get().length === 0))
+            .onClick(() => void navigate(pathSig.get())),
+        )
+        .bindVisible(computed(() => unprovenSig.get() !== "")),
+    )
+    .child(area);
 
   void navigate("/");
 

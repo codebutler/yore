@@ -26,8 +26,9 @@ import type {
   CreatableFile,
 } from "./app-registry-types.ts";
 import type { WindowClosedSettlement } from "../../windows/internal/window-close-events.ts";
-import { windowDeparture } from "../../windows/internal/window-departures.ts";
+import { onWindowLeaving, windowDeparture } from "../../windows/internal/window-departures.ts";
 import { appsInCategory } from "./app-categories.ts";
+import { forgetStart } from "./start-window.ts";
 import { makeProgram, type Program } from "../../program/internal/program.ts";
 
 // Injected schedulers may use browser numeric ids or native timer handles.
@@ -46,6 +47,10 @@ export interface AppRuntimeEvents {
    *  cancellations and a failure it has already shown. Fired before the
    *  launch rejects, so a launcher that drops the rejection still shows it. */
   launchFailed?(app: Readonly<{ id: string; label: string }>, error: unknown): void;
+  /** Someone started the screen saver `id`: the host plays it as the idle wait
+   *  would, with the part that ends it on a key or a click, which starts the
+   *  program itself with `startVisual`. */
+  playSaver?(id: string): void;
 }
 
 export interface AppRuntimeScheduling {
@@ -360,6 +365,8 @@ export function createAppRuntime({
     teardowns: Set<() => unknown>;
     resourcesSettled: Promise<void> = Promise.resolve();
     quitting: Promise<void> | null;
+    /** The windows' closes that run: the app may end with any of them. */
+    readonly leaving = new Set<Promise<void>>();
     operationRevision: number;
     tearingDown: boolean;
     /** The app's program worker, when its manifest asks for one (#1973). */
@@ -733,6 +740,16 @@ export function createAppRuntime({
           });
         };
       },
+      /** Whether `keepAlive` keeps it running now. */
+      isKept: () => (processes.get(id)?.keepAlives.size ?? 0) > 0,
+      /** While it quits, or a window of it is closing, the end of that: the
+       *  app may be gone by then, or go on. Null when neither is so. */
+      ending(): Promise<void> | null {
+        const rec = processes.get(id);
+        if (!rec) return null;
+        const going = [...rec.leaving, ...(rec.quitting ? [rec.quitting] : [])];
+        return going.length ? Promise.all(going).then(() => {}) : null;
+      },
     };
   }
 
@@ -1063,7 +1080,7 @@ export function createAppRuntime({
 
   // Graceful, cancellable quit. Drives each of the app's window clusters
   // through the real close flow (closeWindow) so per-window prompts —
-  // document "Delete this draft?", the dirty-cluster discard-changes
+  // document "Save this draft?", the dirty-cluster discard-changes
   // dialog — fire and the user can cancel. The first cancelled close
   // aborts the whole quit (nothing is torn down). Once every window has
   // closed, teardownApp flushes onQuit() and sweeps the leftover footprint
@@ -1077,6 +1094,8 @@ export function createAppRuntime({
     const completion: { settle?: () => void } = {};
     try {
       if (!rec || rec.quitting) return;
+      // Now, not once it has quit: a start that waits for that is a new one.
+      forgetStart(id);
       rec.quitting = new Promise<undefined>((resolve) => {
         completion.settle = () => {
           resolve(undefined);
@@ -1143,6 +1162,7 @@ export function createAppRuntime({
     const keeps = rec.keepsRunning();
     quitDbg(keeps ? "maybeQuit keeps" : "maybeQuit discards", id, rec);
     if (keeps) return;
+    forgetStart(id);
     discardRecord(id, rec);
   }
 
@@ -1292,6 +1312,7 @@ export function createAppRuntime({
     assertLive();
     const rec = processes.get(id) ?? constructingRecords.get(id);
     if (!rec) return;
+    forgetStart(id);
     // A worker app is ended first: nothing waits on a hung program (§ 7.3).
     const worker = rec.worker;
     rec.worker = null;
@@ -1757,6 +1778,22 @@ export function createAppRuntime({
     }, 0);
   });
 
+  // A close is the start of an app's end, as a quit is, and is noted as early:
+  // before the close action and the fade, which the event above comes after.
+  const unsubscribeWindowLeaving = onWindowLeaving((appWindow, over) => {
+    const rec = processes.get(appWindow.app() ?? "");
+    if (!rec?.windows.has(appWindow)) return;
+    // A turn longer: the last window's end is looked at then (above).
+    const noticed = over.then(
+      () =>
+        new Promise<void>((resolve) => {
+          scheduling.setTimeout(resolve, 0);
+        }),
+    );
+    rec.leaving.add(noticed);
+    void noticed.then(() => rec.leaving.delete(noticed));
+  });
+
   // ── Process + service listings ───────────────────────────────────────
 
   // Rows for the Monitor app's Processes tab. Sorted by label.
@@ -1793,6 +1830,13 @@ export function createAppRuntime({
     /** Optional per-package check for multi-package apps: when false, removing
      *  `pkgId` does not require quitting the running owner app. */
     usesPackage?: (pkgId: string) => boolean;
+    /** What runs out of `pkgId` now, by the names the user knows: what a
+     *  question about removing the package tells them they would lose. */
+    runs?: (pkgId: string) => readonly string[];
+    /** Shuts down what runs out of `pkgId`, as the app's own command does and
+     *  with what that asks; false when the user cancelled. Without it the whole
+     *  app quits. */
+    stop?: (pkgId: string) => Promise<boolean>;
     quit?: (() => boolean) | (() => void) | (() => Promise<unknown>);
   }
   const services = new Map<string, ServiceSpec>();
@@ -1813,6 +1857,20 @@ export function createAppRuntime({
       console.warn("[registry] service usesPackage threw:", id, e);
       return true;
     }
+  }
+
+  function serviceRuns(id: string, pkgId: string): readonly string[] {
+    try {
+      return services.get(id)?.runs?.(pkgId) ?? [];
+    } catch (e) {
+      console.warn("[registry] service runs threw:", id, e);
+      return [];
+    }
+  }
+
+  /** Null when the service leaves it to quitting the app. */
+  function stopServiceRuns(id: string, pkgId: string): Promise<boolean> | null {
+    return services.get(id)?.stop?.(pkgId) ?? null;
   }
 
   function listActiveServices() {
@@ -1875,6 +1933,7 @@ export function createAppRuntime({
     try {
       const entry = manifestOf(id);
       if (!entry) return missingApp(id);
+      if (playedByHost(entry, id)) return;
       mod = await raceOperation(operation, loadApp(id, operation));
       trace("loaded", { worker: processes.get(id)?.worker != null });
       if (entry.kind === "app") {
@@ -1922,6 +1981,7 @@ export function createAppRuntime({
     try {
       const entry = manifestOf(id);
       if (!entry) return missingApp(id);
+      if (!isAppActive(id) && playedByHost(entry, id)) return;
       mod = await raceOperation(operation, loadApp(id, operation));
       if (entry.kind === "app") {
         if (mod.isVisible?.()) await raceOperation(operation, mod.hide?.());
@@ -1971,6 +2031,21 @@ export function createAppRuntime({
   // target is already running, this is a no-op.
   const visualStarts = new Map<string, Set<RuntimeOperation>>();
   async function startApp(id: string, ...args: unknown[]) {
+    const entry = manifestOf(id);
+    if (entry && playedByHost(entry, id)) return null;
+    return startVisual(id, ...args);
+  }
+
+  /** A saver lies over everything and takes no input, so only the host's
+   *  runner may put one up: whoever else starts one asks the host to. */
+  function playedByHost(entry: AppManifest, id: string): boolean {
+    if (entry.kind !== "saver" || !events.playSaver) return false;
+    events.playSaver(id);
+    return true;
+  }
+
+  /** What `startApp` does, for the host's own saver runner too. */
+  async function startVisual(id: string, ...args: unknown[]) {
     const operation = beginOperation();
     let starts = visualStarts.get(id);
     if (!starts) visualStarts.set(id, (starts = new Set()));
@@ -2194,6 +2269,7 @@ export function createAppRuntime({
       const failures: unknown[] = [];
       try {
         unsubscribeWindowClosed();
+        unsubscribeWindowLeaving();
       } catch (error) {
         failures.push(error);
       }
@@ -2289,6 +2365,8 @@ export function createAppRuntime({
     listRunningProcesses,
     registerService,
     serviceUsesPackage,
+    serviceRuns,
+    stopServiceRuns,
     listActiveServices,
     notifyServicesChanged,
     loadAppModule,
@@ -2296,6 +2374,7 @@ export function createAppRuntime({
     toggleAppVisibility,
     isAppActive,
     startApp,
+    startVisual,
     stopApp,
     currentVisualId,
     eligibleSaverIds,

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Yore
+Comment=Personal computing that turned out another way
+Exec=yore-session
+TryExec=yore-session
+Type=Application
+DesktopNames=Yore

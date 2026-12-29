@@ -9,6 +9,12 @@ import * as D from "./index.ts";
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Appearance, {
+    setDesktopPicture: async (a, _c) => {
+      await M.setDesktopPicture(a.path, opt(a.fit));
+    },
+    setDarkDesktopPicture: async (a, _c) => {
+      await M.setDarkDesktopPicture(a.path);
+    },
     desktopPictures: (_a, _c) => {
       const r = M.desktopPictures();
       return [...r];
@@ -51,12 +57,6 @@ export const bindings: readonly ServiceBinding[] = [
     },
     clearDesktopPicture: (_a, _c) => {
       M.clearDesktopPicture();
-    },
-    setDarkDesktopPicture: (a, _c) => {
-      M.setDarkDesktopPicture(a.path);
-    },
-    setDesktopPicture: (a, _c) => {
-      M.setDesktopPicture(a.path, opt(a.fit));
     },
     setDesktopPictureFit: (a, _c) => {
       M.setDesktopPictureFit(a.fit);

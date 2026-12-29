@@ -160,9 +160,11 @@ function realImpl<D extends ServiceDesc>(desc: D): ServiceBinding<D>["impl"] {
   return found.impl as ServiceBinding<D>["impl"];
 }
 
+/** What the examples keep; each starts with none of it. */
+const stored = new Map<string, string>();
 let releaseStorage: (() => void) | null = null;
 beforeAll(() => {
-  releaseStorage = bindTestStorage(new Map());
+  releaseStorage = bindTestStorage(stored);
 });
 
 let releaseDesktopUi: (() => void) | null = null;
@@ -176,6 +178,7 @@ afterAll(() => {
 });
 
 function fakeDesktop() {
+  stored.clear();
   // `Fake.*` examples run inside a "test" of their own: fresh fakes each
   // example, and no project to start (the TestRun examples sit under
   // `if (false)`).
@@ -294,7 +297,8 @@ function fakeDesktop() {
     versions.set(path, [v, ...(versions.get(path) ?? [])]);
     return v;
   };
-  const move = (from: string, to: string) => {
+  const move = (from: string, to: string, overwrite = false) => {
+    if (to !== from && entries.has(to) && !overwrite) throw new Error(`EEXIST: ${to}`);
     const e = get(from);
     entries.delete(from);
     const moved = { ...e, path: to, name: to.slice(to.lastIndexOf("/") + 1), parent: parentOf(to) };
@@ -370,8 +374,8 @@ function fakeDesktop() {
       const e = get(srcPath);
       return view(put(dstPath, { type: e.type, body: e.body, bytes: e.bytes }));
     },
-    move: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
-    rename: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
+    move: ({ srcPath, dstPath, opts }) => view(move(srcPath, dstPath, opts?.overwrite)),
+    rename: ({ srcPath, dstPath, opts }) => view(move(srcPath, dstPath, opts?.overwrite)),
     readBlob: ({ path }) => bytesOf(get(path)),
     size: ({ path }) => bytesOf(get(path)).length,
     readText: ({ path }) => {
@@ -507,12 +511,12 @@ function fakeDesktop() {
       }),
   });
 
-  const stored = new Map<string, Map<string, unknown>>();
+  const prefsOf = new Map<string, Map<string, unknown>>();
   const bucket = (app: string) =>
-    stored.get(app) ??
+    prefsOf.get(app) ??
     requiredFixtureValue(
-      stored.set(app, new Map()).get(app),
-      "apps/help/wren-examples.test.ts requires stored.set(app, new Map()).get(app)",
+      prefsOf.set(app, new Map()).get(app),
+      "apps/help/wren-examples.test.ts requires prefsOf.set(app, new Map()).get(app)",
     );
   const prefs = stub(Prefs, {
     get: ({ app, key }) => (bucket(app).get(key) ?? null) as never,

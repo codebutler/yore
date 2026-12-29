@@ -28,6 +28,12 @@ The main window lists the machines you have. From the toolbar you can:
   remove machines that use it — the download is simply offered again the
   next time one starts.
 
+A machine on the network can read and change the files in your home folder.
+The same is true of the programs on a disk image you start a machine from or
+put in it, so use disks from people you trust. In Yore on Linux a machine reaches
+only the folders you share with **Machines on this computer** (Settings ▸ YoreNet ▸
+Sharing).
+
 Each machine lives as a folder under `/Home/Library/machines/vms/<id>/`
 (`vm.json`, optional `snapshot`, optional `disks/hda`). Deleting that
 folder in Filer is the same as Remove.
@@ -283,3 +289,16 @@ TCP/IP control panel for its IP) offers services any guest OS can use:
 
 Guests can also reach each other — every running machine (and the Linux
 app's guest) sits on the same LAN.
+
+## On Linux
+
+Where Yore is the desktop of a Linux computer, PCs, ARM and RISC-V machines run
+in the system's own QEMU, at close to full speed when their processor is the
+computer's. The first start says which packages to install, if any are missing.
+
+- A machine's image is downloaded whole before its first start.
+- Machines share a private network, with a way out to the Internet. It is there
+  while one runs. Rest the pointer on a machine's lamps to see what it runs on and
+  which network it has.
+- Any `.iso` goes into the drive, of any size.
+- Files are not shared over the network with the guest yet.

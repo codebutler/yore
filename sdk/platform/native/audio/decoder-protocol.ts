@@ -4,6 +4,12 @@ export interface AudioFormat {
   channels: number;
   duration: number;
 }
+/** One file's sound, decoded piece by piece; every call is synchronous. */
+export interface NativeAudioDecoder extends AudioFormat {
+  read(frames: number): Float32Array<ArrayBuffer>[];
+  seek(seconds: number): void;
+  close(): void;
+}
 export type AudioDecoderRequest =
   | { id: number; operation: "open"; bytes: ArrayBuffer }
   | { id: number; operation: "read"; frames: number }

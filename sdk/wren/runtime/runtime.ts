@@ -121,7 +121,7 @@ import {
   windowsKeptOpen,
 } from "../../gui/internal/window-presenter.ts";
 import * as browserVfs from "../../system/files.ts";
-import { YoreError } from "../../std/errors.ts";
+import { errorText, YoreError } from "../../std/errors.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { outputLine } from "./terminal-io.ts";
 import { messageDialog } from "../../system/dialog.ts";
@@ -167,6 +167,7 @@ import {
   noteLaunchUrl,
   waitingIntents,
   type ProgramIntent,
+  type ProgramSource,
   type ProgramTerminal,
 } from "../../system/program/internal/program.ts";
 import { locateLibraryLine, type LibraryReader, type ResolvedLibraries } from "./libraries.ts";
@@ -361,6 +362,10 @@ export interface RunInfo {
   readonly shipped?: boolean;
   /** Program.path — the folder it is saved in. */
   readonly path: string;
+  /** What is run, as its file has it (ProgramSpec.source). */
+  readonly source?: ProgramSource;
+  /** A packaged app (ProgramSpec.packaged). */
+  readonly packaged?: boolean;
   /** What a form with StartUpPosition "remember" keys its last place by,
    *  with its form id: the project (the IDE: its file's inode), or the made
    *  app's id. */
@@ -604,7 +609,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   // copy of its document form, made with the document, and runs the rest.
   const docSpec = project.project.app.document;
   const docForm = docSpec ? project.forms.find((f) => f.id === docSpec.form) : undefined;
-  const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
   // Edit and Continue: the code each form and module runs and an apply in flight.
   const live = new Map<string, string>([
@@ -908,6 +912,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         throw new YoreError(`There is no ${name} in the project.`, "NOT_FOUND");
       }
     : externalResource;
+  // What it reads from the user's own library files as it starts. An embedder
+  // that reads them itself says so in its source: a made app has the texts it
+  // was made with, and Wrench those the user was asked about.
+  const imported: string[] = [];
+  const readLibrary: LibraryReader =
+    info.readLibrary ??
+    (async (path) => {
+      const text = await readVfsText(path);
+      // Only what comes with Yore needs no question: a disc or a neighbor's
+      // folder is no more the user's for being read-only.
+      const ours =
+        path.startsWith("/Apps/") && (await browserVfs.stat(path).catch(() => null))?.shipped;
+      if (text !== null && ours !== true) imported.push(text);
+      return text;
+    });
   // The program Program answers for: the project (a made app's, too).
   const session = new ProgramSession({
     environment: desktopEnvironment(),
@@ -934,6 +953,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       title: info.title,
       path: info.path,
       app: info.app,
+      ...(info.source
+        ? {
+            source: () => ({
+              text: "",
+              ...info.source,
+              imported: [...(info.source?.imported ?? []), ...imported],
+            }),
+          }
+        : {}),
+      ...(info.packaged ? { packaged: true } : {}),
       ...(readResource ? { resource: readResource } : {}),
       // A terminal app's process streams are its Terminal (system/terminal).
       ...(info.terminal ? { terminal: programTerminal(info.terminal) } : {}),
@@ -1099,7 +1128,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       console.error("[wren-run] the Run-time error sheet could not open:", error);
       cb.output({
         kind: "error",
-        text: `The Run-time error sheet could not open: ${String(error)}`,
+        text: `The Run-time error sheet could not open: ${errorText(error)}`,
       });
     });
   }
@@ -1156,7 +1185,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function guard(step: () => Promise<void>): void {
     void step().catch((error: unknown) => {
       if (over()) return;
-      cb.output({ kind: "error", text: `The run stopped: ${String(error)}`, stopped: true });
+      cb.output({ kind: "error", text: `The run stopped: ${errorText(error)}`, stopped: true });
       end();
     });
   }
@@ -1647,7 +1676,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     cb.output({ kind: "info", text: `// Run ${info.title}` });
     const preparation = await prepareProgram(project, {
       file: info.file,
-      readLibrary: info.readLibrary ?? readVfsText,
+      readLibrary,
       presentation: {
         mobile: isMobile(),
         rowsDebug: storage.get("yore.wrench.rowsDebug") === "1",
@@ -1773,7 +1802,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       pushBreakpoints();
     } catch (error) {
       if (over()) return;
-      cb.output({ kind: "error", text: `Could not start the Wren VM: ${String(error)}` });
+      cb.output({ kind: "error", text: `Could not start the Wren VM: ${errorText(error)}` });
       end();
       return;
     }
@@ -1932,7 +1961,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   start().catch((error: unknown) => {
     if (over()) return;
-    cb.output({ kind: "error", text: `The run could not start: ${String(error)}` });
+    cb.output({ kind: "error", text: `The run could not start: ${errorText(error)}` });
     end();
   });
 

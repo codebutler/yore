@@ -23,7 +23,9 @@ import { startPackagedSession } from "../../../../shell/platforms/macos-app/sess
 import type { AppPackage } from "./package.ts";
 import { launchEntryPath, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
+import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 import { appBindings } from "./service-bindings.ts";
+import type { SkiaApi } from "../../../../sdk/platform/renderer/skia-api.ts";
 
 /** Where an inode is, found by walking the test's folder (macOS's `/.vol`
  *  is not portable). */
@@ -60,14 +62,17 @@ function recordedOps(root: string, home: string) {
     };
   const recorded: RealFileOperations = {
     stat: at(ops.stat.bind(ops)),
+    names: at(ops.names.bind(ops)),
     list: at(ops.list.bind(ops)),
     read: at(ops.read.bind(ops)),
+    readAt: at(ops.readAt.bind(ops)),
     write: at(ops.write.bind(ops)),
     append: at(ops.append.bind(ops)),
     mkdir: at(ops.mkdir.bind(ops)),
     move: at(ops.move.bind(ops)),
     copy: at(ops.copy.bind(ops)),
     remove: at(ops.remove.bind(ops)),
+    placeOf: at(ops.placeOf.bind(ops)),
     pathOfInode: ops.pathOfInode.bind(ops),
     isWritable: at(ops.isWritable.bind(ops)),
     homeDirectory: () => home,
@@ -91,7 +96,11 @@ for (const id of ["glyphs"]) {
     await writeAppPackage(id, path);
     const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
     const recorded = recordedOps(root, home);
-    const files = createRealFileSystem({ ops: recorded.ops, appDataRoot: appData });
+    const files = createRealFileSystem({
+      ops: recorded.ops,
+      appDataRoot: appData,
+      closed: { yore: [] },
+    });
     const storage = createNativeStorage(profile);
     const releaseStorage = bindStorageHost(storage);
     const screen = recordingWindowEnvironment(800, 600);
@@ -118,6 +127,8 @@ for (const id of ["glyphs"]) {
       const opened: string[] = [];
       const session = await startPackagedSession(appPackage, files, {
         environment,
+        // Nothing here reads a picture.
+        kit: {} as SkiaApi,
         platform: {
           ...testHostPlatform().platform,
           openHttp(url) {
@@ -127,8 +138,12 @@ for (const id of ["glyphs"]) {
         },
         onSuspend: () => () => {},
         preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-        // What the build gives it.
-        bindings: await appBindings(id),
+        // What the build gives it, with its native library.
+        bindings: (await appBindings(id)).map(
+          (bind): SingleAppBinding =>
+            (host) =>
+              bind({ ...host, ffiLibrary: "/no/such/libyore-skia.dylib" }),
+        ),
         clipboard: {
           readText: () => Promise.resolve(null),
           writeText: () => Promise.resolve(false),
@@ -265,6 +280,19 @@ test("a runtime error in a packaged app is reported, not a silently frozen windo
   );
   expect(report.shown).toContain("End");
   expect(report.stillShown).toBe(true);
+  expect(report.quit).toBe(true);
+}, 60_000);
+
+test("a packaged program that does not compile says so before it goes", async () => {
+  // Its run ends as it starts, with no window up yet: the app stays for its
+  // message (Linux and macOS end the process with the app).
+  const report = await wrenSession("opens", "does-not-compile", "does-not-compile.wap");
+  expect(report.titles).toEqual(["Does Not Compile"]);
+  expect(report.shown).toEqual([
+    expect.stringMatching(/^Compile error \(MainForm, line 6\)/),
+    "OK",
+  ]);
+  expect(report.running).toBe(true);
   expect(report.quit).toBe(true);
 }, 60_000);
 

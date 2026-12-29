@@ -39,6 +39,7 @@ import type { ToolbarLabels } from "../toolbar-item.ts";
 import type { WorkerChromeIntent, WorkerToolbarState } from "./widgets/window.ts";
 import type { DrawingFrameTiming, DrawingTarget } from "../../platform/drawing/thread.ts";
 import type { CodeEditorHistory } from "../../platform/renderer/code-editor-contract.ts";
+import type { LongLineLayout } from "../../platform/ui-environment.ts";
 import type { EditingRequest } from "../../platform/renderer/editing-contract.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import type { HistoryLabel, HistoryTimeline } from "./history-timeline.ts";
@@ -308,6 +309,9 @@ export type WorkerMessage =
       /** Worker time in root.flush plus optional mailbox publication. */
       readonly flushMs?: number;
       readonly response?: WidgetEventResponse;
+      /** A key was read after its `until` with its menu still open: the worker
+       *  closed the menu instead of acting on it. */
+      readonly late?: true;
     }
   /** The answer to a `ping`, sent from the message handler itself. */
   | { readonly seq: number; readonly kind: "pong"; readonly to: number }
@@ -336,7 +340,7 @@ export type WorkerMessage =
       readonly kind: "keyboard-grab";
       readonly active: boolean;
       /** Keys main should consume and forward; omitted means the legacy nav set. */
-      readonly keys?: readonly string[];
+      readonly keys?: readonly string[] | "all";
     }
   /** Retry a growable synchronous read with a larger SharedArrayBuffer. */
   | {
@@ -367,6 +371,8 @@ export type WorkerMessage =
       readonly topic: string;
       readonly active: boolean;
     }
+  /** A program that did not come with Yore runs in the worker. */
+  | { readonly seq: number; readonly kind: "stranger" }
   /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath` / `isEjectable`) answered via SAB. */
   | {
       readonly seq: number;
@@ -501,7 +507,12 @@ export interface WorkerWindowHistoryState {
 
 /** Main → worker document/window-policy callback payload. */
 export type WorkerDocumentCallback =
-  | { readonly type: "before-close"; readonly callbackId: number; readonly window: WindowRef }
+  | {
+      readonly type: "before-close";
+      readonly callbackId: number;
+      readonly window: WindowRef;
+      readonly discards: boolean;
+    }
   | {
       readonly type: "export-build";
       readonly callbackId: number;
@@ -569,6 +580,7 @@ export interface WorkerScreensaverState {
   readonly config: {
     readonly timeoutSec: number | null;
     readonly enabled: Readonly<Record<string, boolean>>;
+    readonly locks: boolean;
   };
   readonly active: boolean;
 }
@@ -616,6 +628,14 @@ export interface WorkerWebRequestLogSnapshot {
   };
 }
 
+/** What a peer of a room has proven to the page: whose computer it is. */
+export interface WorkerPeerStanding {
+  readonly standing: "waiting" | "proven" | "old" | "failed";
+  readonly key: string | null;
+  /** Which connection it is, or null when there is none to rely on. */
+  readonly link: number | null;
+}
+
 /** Mirrored public user identity for synchronous `currentIdentity()` reads in workers. */
 export interface WorkerPublicIdentity {
   readonly pubkey: string;
@@ -653,6 +673,9 @@ export interface InitEnvironment {
   readonly colorScheme: "light" | "dark";
   readonly reducedMotion: boolean;
   readonly effectsAvailable: boolean;
+  /** Main's `UiEnvironmentServices.longLines`: an app may ask before its first
+   *  window. */
+  readonly longLines: LongLineLayout;
   readonly nativeWebContent?: boolean;
   readonly viewport: WorkerViewport;
   readonly workArea: WorkerWorkArea | null;
@@ -864,7 +887,16 @@ export type MainMessage =
       readonly reducedMotion: boolean;
     }
   /** A key routed to the worker's active transient keyboard grab (open menu/popover). */
-  | { readonly seq: number; readonly kind: "keyboard-event"; readonly sample: KeyValueSample }
+  | {
+      readonly seq: number;
+      readonly kind: "keyboard-event";
+      readonly sample: KeyValueSample;
+      /** When the key is too old to act on (`wallMs`): main is about to close
+       *  the menu it was for. */
+      readonly until?: number;
+    }
+  /** Main closed the worker's menus itself: the worker closes its own. */
+  | { readonly seq: number; readonly kind: "close-menus" }
   /** Lifecycle event from a main-thread speech audio playback owned by this worker. */
   | {
       readonly seq: number;
@@ -1001,6 +1033,14 @@ export type MainMessage =
       readonly event: "join" | "leave";
       readonly peerId: string;
     }
+  /** What a peer of a worker-proxied YoreNet room has proven to the page now. */
+  | {
+      readonly seq: number;
+      readonly kind: "room-proof";
+      readonly roomId: number;
+      readonly peerId: string;
+      readonly proof: WorkerPeerStanding;
+    }
   /** Incoming message on a worker-proxied YoreNet room channel. */
   | {
       readonly seq: number;
@@ -1069,6 +1109,15 @@ export type MainMessage =
       readonly method: string;
       readonly args: readonly unknown[];
     }
+  /** What a widget is, in the app's own words (`widget-path.ts`): main's
+   *  stand-in for it knows its kind and state, never its class. Answered by a
+   *  `reply` with `WidgetStep[]`, or null when the widget is gone. */
+  | {
+      readonly seq: number;
+      readonly kind: "describe-widget";
+      readonly window: WindowRef;
+      readonly id: WidgetId;
+    }
   /** Abort a previously forwarded `AbortSignal` on an in-flight RPC. */
   | {
       readonly seq: number;
@@ -1082,6 +1131,8 @@ export type MainMessage =
       readonly to: number;
       readonly result?: unknown;
       readonly error?: string;
+      /** The error's `code`, when it has one (`EEXIST`). */
+      readonly errorCode?: string;
     }
   /** Main's answer to a worker `claim-drawing-target` request (concrete host adapter attaches native transferables). */
   | {

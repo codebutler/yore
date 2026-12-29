@@ -11,8 +11,9 @@ export interface SkiaVideoSurface {
   sync(content: ContentState): void;
   command(action: MediaPlayerAction): void;
   image(): SkiaImage | null;
-  /** Called after a desktop frame actually presented this surface. */
-  presented(): void;
+  /** Called after a desktop frame actually presented this surface, with the
+   *  size of its box in pixels of the screen. */
+  presented(width: number, height: number): void;
   dispose(): void;
 }
 export type SkiaVideoFactory = (

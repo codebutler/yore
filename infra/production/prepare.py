@@ -248,6 +248,14 @@ def stage_release(
             dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
 
+    # Which commit this is, for whoever reports something about it (shell/version.ts).
+    commit = subprocess.run(
+        ["git", "-C", str(repo_root), "rev-parse", "--verify", "-q", "HEAD"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    (assets / "version.json").write_text(json.dumps({"commit": commit}))
+
     (release / "large-assets.json").write_text(json.dumps(manifest, sort_keys=True))
     for name in ("worker.js", "package-route.js", "range.js", "wrangler.toml"):
         shutil.copyfile(HERE / name, release / name)

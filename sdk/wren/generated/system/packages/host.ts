@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
-import { nul } from "../../../bindings/marshal.ts";
+import { compact, nul } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/packages.ts";
 import * as D from "./index.ts";
 
@@ -14,7 +14,12 @@ export const bindings: readonly ServiceBinding[] = [
       return r.map((x) => x);
     },
     install: async (a, c) => await M.install(a.id, { program: c.program }),
-    remove: async (a, c) => await M.remove(a.id, { program: c.program }),
+    remove: async (a, c) =>
+      await M.remove(a.id, {
+        ...((r) => ({ ...compact(r) }))(a.options),
+        parent: c.window,
+        program: c.program,
+      }),
     ensureDisc: async (a, c) => await M.ensureDisc(a.id, { program: c.program }),
     ensurePackage: async (a, c) => {
       const r = await M.ensurePackage(a.id, { program: c.program });

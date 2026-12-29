@@ -157,3 +157,19 @@ test("failed or cancelled enumeration closes readers already opened", async () =
     expect(closes).toBe(abort ? 2 : 1);
   }
 });
+
+test("what a symbolic link in the folder leads to is not uploaded", async () => {
+  const link = { type: "file", linkTarget: "/elsewhere" };
+  const files = await collectDirectoryUpload(
+    "/picked",
+    () =>
+      fixturePromise(() => [
+        { name: "key", path: "/picked/key", ...link },
+        { name: "up", path: "/picked/up", ...link, type: "folder" },
+        { name: "own", path: "/picked/own", type: "file" },
+      ]),
+    () => fixturePromise(() => new Blob([])),
+    new AbortController().signal,
+  );
+  expect(files.map((file) => file.path)).toEqual(["own"]);
+});

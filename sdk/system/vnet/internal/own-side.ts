@@ -1,25 +1,20 @@
-// Whose connection it is: this computer's own and its guests', or anyone
-// else's. A listener that is not for YoreNet neighbors asks this about each
-// sender; what it cannot place is not ours.
+// Which addresses are this computer's own, and which lead into its networks.
+// This is about where a connection goes. Who opened one is never told by an
+// address (services.ts).
 
-import { isOverlayAddress, sourceMatchesPeer } from "./overlay/routing.ts";
+import { isOverlayAddress } from "./overlay/routing.ts";
 import { LEGACY_GATEWAY_CIDR6, parseCidr, parseCidr6 } from "./config.ts";
 import { parseIp, parseIpv6Text } from "./wan/codecs.ts";
 import { WAN_ROUTER_IP } from "../wan/config.ts";
 
 export interface OwnNetwork {
-  /** This computer's key, null while it has none. */
-  pubkey(): string | null;
   /** The guests' IPv4 and IPv6 networks, as address/prefix. */
   gatewayCidr: string;
   gatewayCidr6: string;
 }
 
-/** Tells an address of this computer or of a guest of its own from any other. */
-export type OwnSide = (address: string) => boolean;
-
 /** The address's bytes; an IPv4 address written as an IPv6 one is IPv4. */
-function addressBytes(address: string): Uint8Array | null {
+export function addressBytes(address: string): Uint8Array | null {
   const text = address.trim().replace(/%.*$/, "");
   try {
     const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(text)?.[1] ?? text;
@@ -43,23 +38,30 @@ function inNetwork(address: Uint8Array, network: Uint8Array, prefix: number): bo
   });
 }
 
-export function ownSide(own: OwnNetwork): OwnSide {
-  const lan4 = parseCidr(own.gatewayCidr);
-  const network4 = parseIp(lan4.network);
-  const lan6 = parseCidr6(own.gatewayCidr6);
+/** The link-local address a stack gives an interface by itself, from its MAC
+ *  (RFC 4291, modified EUI-64). It is in no list of configured addresses. */
+export function linkLocalOf(mac: string): string {
+  const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0] = mac
+    .split(":")
+    .map((part) => parseInt(part, 16));
+  const word = (high: number, low: number) => ((high << 8) | low).toString(16);
+  return `fe80::${word(a ^ 2, b)}:${word(c, 0xff)}:${word(0xfe, d)}:${word(e, f)}`;
+}
+
+/**
+ * Tells the addresses the stack itself holds from any other. `held` lists the
+ * interfaces' addresses, with or without a prefix length.
+ */
+export function heldAddress(held: () => readonly string[]): (address: string) => boolean {
   return (address) => {
     const bytes = addressBytes(address);
     if (!bytes) return false;
-    if (bytes.length === 4) return bytes[0] === 127 || inNetwork(bytes, network4, lan4.prefix);
-    // A YoreNet address belongs to a key, whatever the LAN is configured to be.
-    if (isOverlayAddress(bytes)) {
-      const pubkey = own.pubkey();
-      return pubkey !== null && sourceMatchesPeer(bytes, pubkey);
-    }
-    const loopback = bytes.every((byte, i) => byte === (i === 15 ? 1 : 0));
-    // Only the LAN has link-local addresses: YoreNet carries none.
-    const linkLocal = bytes[0] === 0xfe && ((bytes[1] ?? 0) & 0xc0) === 0x80;
-    return loopback || linkLocal || inNetwork(bytes, lan6.network, lan6.prefix);
+    if (bytes.length === 4 ? bytes[0] === 127 : bytes.every((b, i) => b === (i === 15 ? 1 : 0)))
+      return true;
+    return held().some((own) => {
+      const mine = addressBytes(own.replace(/\/\d+$/, ""));
+      return mine?.length === bytes.length && mine.every((byte, i) => byte === bytes[i]);
+    });
   };
 }
 
@@ -72,10 +74,7 @@ const ROUTER_IP = parseIp(WAN_ROUTER_IP);
  * that names one is no answer. Text that is no address leads nowhere, and
  * counts as well.
  */
-export function inOwnNetworks(
-  address: string,
-  lan: Pick<OwnNetwork, "gatewayCidr" | "gatewayCidr6">,
-): boolean {
+export function inOwnNetworks(address: string, lan: OwnNetwork): boolean {
   const bytes = addressBytes(address);
   if (!bytes) return true;
   if (bytes.length === 4) {

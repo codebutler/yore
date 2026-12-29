@@ -27,11 +27,12 @@ import { verifyProof, type SignedProof } from "../../../system/proof.ts";
 import type { InvitePayload } from "./protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../../system/presence.ts";
-import { markPrivateRoom } from "../../../system/presence/internal/roster.ts";
+import { isAtComputer, markPrivateRoom } from "../../../system/presence/internal/roster.ts";
+import { UNPROVEN } from "../../../system/yorenet/internal/peer-proof.ts";
 import { messageDing } from "./sounds.ts";
 import { installPresenceProtocol } from "../../../system/presence/internal/protocol.ts";
 import { emit as busEmit, on as busOn } from "../../../system/bus.ts";
-import { proxyPeerIdFor } from "../../../system/presence.ts";
+import { isProxyPeerId, proxyPeerIdFor } from "../../../system/presence.ts";
 import {
   TOPIC_PROXY_ROOM_CHAT,
   TOPIC_PROXY_ROOM_PRESENCE,
@@ -118,6 +119,7 @@ type RoomEntry = {
     onPeerLeave: (fn: (peerId: string) => void) => void;
   };
   actions: RoomActions;
+  proof: JoinedRoomEntry["proof"];
 };
 
 type RoomState = {
@@ -137,6 +139,7 @@ type RoomState = {
   listeners: Set<RoomListener>;
   receivedAnyBackfill: boolean;
   presence?: { stop: () => void } | null;
+  offProof?: () => void;
 };
 
 // ── wire message shapes ─────────────────────────────────────────────────
@@ -409,10 +412,51 @@ export function onRoomEvent(slug: string, fn: (event: string, data: RoomEventDat
   return () => state.listeners.delete(fn);
 }
 
-export function roomMembers(slug: string): RoomMember[] {
+/** What is to be said of the computer a member is at: nothing when it has
+ *  proven to be theirs, or to host them as a guest, or still has time to. */
+export function unprovenMember(
+  state: Pick<RoomState, "entry">,
+  peerId: string,
+  pubkey: string,
+): string {
+  const { proof } = state.entry;
+  if (!proof || isProxyPeerId(peerId)) return "";
+  const standing = proof.standing(peerId);
+  if (standing === "waiting") return "";
+  const key = proof.keyOf(peerId);
+  if (key !== null && (key === pubkey || isAtComputer(pubkey, key))) return "";
+  return UNPROVEN[standing === "old" ? "old" : "failed"].label;
+}
+
+export function roomMembers(slug: string): (RoomMember & { unproven: string })[] {
   const state = rooms.get(slug);
-  if (!state) return [];
-  return [...state.members.values()];
+  return state ? membersToShow(state) : [];
+}
+
+/** Who is in the room, each with what is to be said of its computer. Of those who
+ *  go by one key only the proven ones are shown, whoever came first; while there
+ *  is none, one that still has time to prove it. */
+export function membersToShow(
+  state: Pick<RoomState, "entry" | "members">,
+): (RoomMember & { unproven: string })[] {
+  const PROVEN = 0;
+  const PROVING = 1;
+  const UNSURE = 2;
+  const members = [...state.members].map(([peerId, member]) => {
+    const unproven = unprovenMember(state, peerId, member.pubkey);
+    const isWaiting = !isProxyPeerId(peerId) && state.entry.proof?.standing(peerId) === "waiting";
+    const standing = unproven ? UNSURE : isWaiting ? PROVING : PROVEN;
+    return { ...member, unproven, standing };
+  });
+  const best = new Map<string, (typeof members)[number]>();
+  for (const member of members)
+    if (member.standing < (best.get(member.pubkey)?.standing ?? Infinity))
+      best.set(member.pubkey, member);
+  return members.flatMap(({ standing, ...member }, i) => {
+    const first = best.get(member.pubkey);
+    const isShown = standing === PROVING ? first === members[i] : first?.standing === standing;
+    return isShown ? [member] : [];
+  });
 }
 
 export function roomTopic(slug: string) {
@@ -543,6 +587,7 @@ export async function leaveRoom(slug: string) {
     state.presence.stop();
     state.presence = null;
   }
+  state.offProof?.();
   leaveChatRoom(slug, state.entry.transportName);
   rooms.delete(slug);
   if (state.password !== null) markPrivateRoom(slug, false);
@@ -742,6 +787,8 @@ export async function handlePresence(state: RoomState, payload: unknown, peerId:
       screenName: inner.screenName,
       ts: inner.ts,
     });
+    const proof = state.entry.proof;
+    if (proof && proof.keyOf(peerId) === null) proof.ask(peerId);
     if (!knownPubkey) {
       emit(state, "system", { kind: "joined", pubkey: inner.pubkey, screenName: inner.screenName });
     }
@@ -1071,6 +1118,9 @@ function wireActions(state: RoomState) {
     a.recvPresence((p, peerId) => {
       roomAuthDebug("recv-presence", { slug: state.slug, mode: modeFor(state) });
       return handlePresence(state, p, peerId);
+    });
+    state.offProof = state.entry.proof?.onChange((peerId) => {
+      if (rooms.get(state.slug) === state && state.members.has(peerId)) emit(state, "members");
     });
     a.recvChat((p, peerId) => handleChat(state, p, peerId));
     a.recvTopic((p) => handleTopic(state, p));

@@ -102,10 +102,14 @@ export function createDocumentHost(options: {
       for (const on of follows.get(entry.id) ?? []) on.onGone();
     }
   };
-  const move = (path: string, destination: string): Entry => {
+  const move = (path: string, destination: string, overwrite = false): Entry => {
     const entry = stat(path);
     if (!entry) throw new YoreError(`There is no ${path}.`, "ENOENT");
-    if (files.exists(destination)) throw new YoreError(`${destination} already exists.`, "EEXIST");
+    if (files.exists(destination) && destination !== path) {
+      if (!overwrite) throw new YoreError(`${destination} already exists.`, "EEXIST");
+      remove(destination);
+    }
+    if (destination === path) return entry;
     files.write(destination, entry.body, entry.type);
     files.remove(path);
     ids.delete(path);
@@ -144,8 +148,8 @@ export function createDocumentHost(options: {
         draft: isDraftPath(doc.cfg, path),
         edited: isWindowDocumentEdited(win),
         confirmDelete: () =>
-          promiseFrom(() => dialogs.take<string>("Delete this draft?", "Cancel") === "Delete"),
-        beforeClose: () => doc.cfg.beforeClose?.(win),
+          promiseFrom(() => dialogs.take<string>("Save this draft?", "Cancel") === "Delete"),
+        beforeClose: (closing) => doc.cfg.beforeClose?.(win, closing),
         current: () => !win.isClosed(),
       }))
     )
@@ -159,8 +163,7 @@ export function createDocumentHost(options: {
       const deps: KindDeps = {
         taskStarted,
         readById: (id) => promiseFrom(() => (scope.aborted ? null : readById(id))),
-        writeById: (id, record) =>
-          promiseFrom(() => (scope.aborted ? undefined : writeById(id, record))),
+        writeById: (id, record) => promiseFrom(() => (scope.aborted ? {} : writeById(id, record))),
         pathFor: (id) => promiseFrom(() => pathFor(id)),
         follow: (id, on) => {
           const listeners = follows.get(id) ?? new Set();
@@ -214,7 +217,7 @@ export function createDocumentHost(options: {
         },
         isDraftPath,
         documentsFolder: () => vfsFolder("documents"),
-        removeDraft: (path, edited) => {
+        removeDraft: (path, _id, edited) => {
           return promiseFrom(() => {
             if (edited) trash(path);
             else remove(path);
@@ -252,6 +255,8 @@ export function createDocumentHost(options: {
             return session;
           });
         },
+        // A link's invite is asked about, answered as any dialog (Fake.dialogs).
+        confirmJoin: () => promiseFrom(() => dialogs.take<boolean>("Join This Document?", false)),
         noteParticipants: () => {},
         showInvite: (session) => {
           return promiseFrom(() => {

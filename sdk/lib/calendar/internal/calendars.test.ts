@@ -61,6 +61,13 @@ test("calendar metadata keeps theme colors", () => {
   expect(parseCalendarInfo('{"v":1,"id":"family","name":"Family","color":"invalid"}')).toBeNull();
 });
 
+test("a calendar's name is kept as it was written", () => {
+  for (const name of ["👨‍👩‍👧 Family", "می‌خواهم", "Two\nlines"])
+    expect(parseCalendarInfo(JSON.stringify({ v: 1, id: "a", name, color: "share" }))?.name).toBe(
+      name,
+    );
+});
+
 test("subscription metadata validates its source and host", () => {
   const base = {
     v: 1,
@@ -179,4 +186,19 @@ test("imported event titles retain String coercion receiver, hint and failure id
     rejected = error;
   }
   expect(rejected).toBe(failure);
+});
+
+test("a file's name is one a disk takes, whatever the title", () => {
+  const bytes = (name: string) => new TextEncoder().encode(name).length;
+  for (const title of ["é".repeat(400), "🎉".repeat(400), "x".repeat(400)]) {
+    const name = fileNameFor(title, "11111111-2222-3333-4444-555555555555", true);
+    expect(bytes(name)).toBeLessThan(250);
+    expect(name).not.toContain("\ufffd");
+    // No character was cut in two.
+    expect(new TextDecoder().decode(new TextEncoder().encode(name))).toBe(name);
+  }
+  // oxlint-disable-next-line no-control-regex -- the characters it must take out
+  expect(fileNameFor("a\u0000b\u001bc/d", "id", false)).not.toMatch(/[\u0000-\u001f/]/);
+  expect(fileNameFor("\u0000", "id", false)).toContain("event");
+  expect(fileNameFor("..", "id", false)).not.toMatch(/^\.+$/);
 });

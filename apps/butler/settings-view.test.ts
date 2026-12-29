@@ -35,10 +35,6 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
   const view = buildButlerSettingsView(recordingWindow(renderer), {
-    modelOptions: [
-      { value: "small", label: "Small" },
-      { value: "large", label: "Large" },
-    ],
     engineOptions: [
       { header: "Local" },
       { value: "sam", label: "SAM" },
@@ -73,10 +69,15 @@ test("B.U.T.L.E.R. Settings retains refreshed controls, callbacks, and disposal"
   expect(done).toBeDefined();
 
   view.handle.refresh({
+    models: [
+      { value: "small", label: "Small" },
+      { value: "large", label: "Large" },
+    ],
     model: "large",
     tools: true,
     engine: "piper",
     voice: false,
+    tips: true,
     proactive: "tray",
     proactiveVoice: true,
   });

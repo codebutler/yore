@@ -7,7 +7,6 @@ import {
   computed,
   signal,
   effect,
-  foregroundColor as fg,
   type ReadSignal,
   type SelectEntry,
 } from "../../sdk/gui/toolkit.ts";
@@ -218,7 +217,6 @@ export function buildBindingEditor(opts: {
   const linkOn = signal(opts.twoWay ?? false);
   const linkBox = new Checkbox("Link (two-way)")
     .ariaLabel("Link (two-way)")
-    .tooltip("Two-way: the row writes back to the cell")
     .bindChecked(computed(() => linkOn.get() && canLink.get()))
     .bindEnabled(canLink)
     .onChange((on) => {
@@ -268,16 +266,7 @@ export function buildBindingEditor(opts: {
             .onChange((on) => {
               transformOn.set(on);
             }),
-          new Box()
-            .flexCol()
-            .gap(4)
-            .bindVisible(transformOn)
-            .children([
-              new Text("Use value for the source’s current value. Transforms are one-way.")
-                .size(12)
-                .foreground(fg(0.65)),
-              transformEditor,
-            ]),
+          new Box().flexCol().gap(4).bindVisible(transformOn).children([transformEditor]),
         ]),
       new Box()
         .flexCol()

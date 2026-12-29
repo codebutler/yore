@@ -1,7 +1,8 @@
 // Retained MediaPlayer widget (#950).
 
-import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
-import { Widget } from "./widget.ts";
+import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { isWebAddress } from "../../../platform/web-address.ts";
+import { Widget, widgetDesignMode } from "./widget.ts";
 
 /**
  * What `AudioPlayer` and `VideoPlayer` share: a source, the transport
@@ -58,14 +59,25 @@ export class MediaPlayer extends Widget {
    * @wren-design row=formula
    */
   source(value: string | null): this {
-    if (this.state.content.mediaSource === (value ?? undefined)) return this;
+    if (untrack(() => this.#source.get()) === value) return this;
     if (this.#playing.get()) this.pause();
     this.#playing.set(false);
     this.#currentTime.set(0);
     this.#duration.set(0);
-    this.content({ mediaSource: value ?? undefined });
     this.#source.set(value);
-    return this;
+    return this.#load();
+  }
+
+  /** A designer loads nothing from the web: the program does when it runs. */
+  #load(): this {
+    const source = untrack(() => this.#source.get());
+    const held = source !== null && widgetDesignMode(this) && isWebAddress(source);
+    return this.content({ mediaSource: held ? undefined : (source ?? undefined) });
+  }
+
+  protected override designModeChanged(value: boolean): void {
+    super.designModeChanged(value);
+    this.#load();
   }
 
   /** Current source address; reactive when read inside an effect. */

@@ -1,32 +1,22 @@
-import { itemAt } from "../../../sdk/std/array.ts";
-// Run one eval scenario against an engine and grade it. Dependency-injected
-// (engine + execToolCall + specs + persona) so suite.test.js drives it with a
-// MOCK engine headless, and scripts/eval/ drives it with a REAL WebLLM engine
-// in the browser. Tools-on scenarios go through the real tool loop
-// (runGrammarToolTurn); tools-off scenarios do a plain chat completion.
+// Run one eval scenario against a model and grade it. Dependency-injected
+// (model + execToolCall + specs + persona) so suite.test.ts drives it with a
+// MOCK model headless, and scripts/eval/ drives it with a REAL one. Tools-on
+// scenarios go through the real tool loop (runToolTurn); tools-off scenarios
+// are one plain answer.
 
-import { runGrammarToolTurn, type ToolTurnDeps } from "../tool-loop.ts";
+import type { LanguageModelMessage } from "../../../sdk/system/language-models.ts";
+import { conversation, runToolTurn, type ToolTurnDeps } from "../tool-loop.ts";
 import type { Scenario, RanCall } from "./suite.ts";
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-const stripThink = (s: string | undefined | null) =>
-  (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
 
-/**
- * @param {Scenario} scenario
- * @param {{ engine: ToolTurnDeps['engine'], execToolCall: ToolTurnDeps['execToolCall'],
- *   specs: ToolTurnDeps['specs'], persona?: string, extra?: object }} deps
- * @returns {Promise<{ calls: RanCall[], reply: string, ms: number, steps: number,
- *   grade: { pass: boolean, notes: string } }>}
- */
 export async function runScenario(
   scenario: Scenario,
   deps: {
-    engine: ToolTurnDeps["engine"];
+    model: ToolTurnDeps["model"];
     execToolCall: ToolTurnDeps["execToolCall"];
     specs: ToolTurnDeps["specs"];
     persona?: string;
-    extra?: object;
   },
 ): Promise<{
   calls: RanCall[];
@@ -35,8 +25,8 @@ export async function runScenario(
   steps: number;
   grade: { pass: boolean; notes: string };
 }> {
-  const { engine, execToolCall, specs, persona = "You are B.U.T.L.E.R.", extra = {} } = deps;
-  const history: { role: string; content: string }[] = [];
+  const { model, execToolCall, specs, persona = "You are B.U.T.L.E.R." } = deps;
+  const history: LanguageModelMessage[] = [];
   const allCalls: RanCall[] = [];
   let elapsedMs = 0;
   let last: {
@@ -57,19 +47,15 @@ export async function runScenario(
     const t0 = now();
     let text = "";
     if (scenario.tools) {
-      const out = await runGrammarToolTurn(
+      const out = await runToolTurn(
         persona,
         history,
-        { engine, execToolCall: recExec, specs, extra },
+        { model, execToolCall: recExec, specs },
         new AbortController().signal,
       );
       text = out.text;
     } else {
-      const res = await engine.chat.completions.create({
-        messages: [{ role: "system", content: persona }, ...history],
-        ...extra,
-      });
-      text = stripThink(itemAt(res?.choices ?? [], 0)?.message?.content);
+      text = await model.ask({ messages: conversation(persona, history) });
     }
     history.push({ role: "assistant", content: text });
     elapsedMs += now() - t0;

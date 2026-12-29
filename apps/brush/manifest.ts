@@ -1,5 +1,9 @@
 import { CREDITS } from "../../sdk/system/apps/credits.ts";
 
+/** 480 × 320, all white. */
+const BLANK =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAFAAQAAAABMs5LWAAAAVElEQVR42u3LMQ0AAAwDoPo33YpYsgt+0oPIsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsizLsvyZB9kVuVcvW5ZEAAAAAElFTkSuQmCC";
+
 export const manifest = {
   label: "Brush",
   kind: "app",
@@ -28,7 +32,9 @@ export const manifest = {
       label: "Image",
       type: "image",
       defaultName: "New Image",
-      defaultRecord: { type: "image", creator: "brush", body: "" },
+      // A white picture of the usual size: an empty file is none to a
+      // program that reads the file itself.
+      defaultRecord: { type: "image", creator: "brush", body: BLANK },
     },
   ],
   module: () => import("./index.ts"),

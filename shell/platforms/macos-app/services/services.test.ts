@@ -16,6 +16,13 @@ import bindPdf from "./pdf.ts";
 import bindWorkers from "./workers.ts";
 import { pdfEngine, pdfEngineBound, PdfOpenError } from "../../../../sdk/platform/pdf.ts";
 import { placeDroppedFiles } from "./external-files.ts";
+import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
+import { createNativeStorage } from "../../../../scripts/native/storage.ts";
+import bindLetterCards from "./letter-cards.ts";
+import { ensurePreviewKind, hasPreviewRenderer } from "../../../../sdk/system/mail/previews.ts";
+import { manifest as atlas } from "../../../../apps/atlas/manifest.ts";
+import { Box } from "../../../../sdk/gui/toolkit.ts";
+import type { PreviewHost } from "../../../../sdk/gui/internal/host-services.ts";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -62,6 +69,7 @@ test("a dropped file keeps its own path; one with none is copied to the Desktop"
   const files = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => root },
     appDataRoot: join(root, "support"),
+    closed: { yore: [] },
   });
   cleanups.push(bindFileSystem(files));
   await files.mkdir(desktop);
@@ -124,3 +132,41 @@ test("the PDF binding opens, draws and searches with PDFium, asks for a password
     await engine.rasterize(opened.id, 0, 1).catch((error: unknown) => String(error)),
   ).toContain("not open");
 }, 60_000);
+
+test("an app with a Preview draws Calendar's and Atlas's letters itself", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "yore-cards-")));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const storage = createNativeStorage(root);
+  cleanups.push(() => {
+    storage.dispose();
+  });
+  cleanups.push(bindStorageHost(storage));
+  cleanups.push(
+    bindFileSystem(
+      createRealFileSystem({
+        closed: { yore: [] },
+        ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => root },
+        appDataRoot: join(root, "support"),
+      }),
+    ),
+  );
+  let previews: PreviewHost | undefined;
+  cleanups.push(
+    await bindLetterCards({
+      ...hostWith(() => {}),
+      provide(service, value) {
+        if (service === "previews") previews = value as PreviewHost;
+        return () => {
+          previews = undefined;
+        };
+      },
+    }),
+  );
+  for (const kind of ["calendar-invite", ...atlas.mailKinds]) {
+    expect(hasPreviewRenderer(kind)).toBe(false);
+    expect(await ensurePreviewKind(kind)).toBe(true);
+    expect(hasPreviewRenderer(kind)).toBe(true);
+  }
+  // A letter the mail service never filed gets none.
+  expect(await previews?.mount(new Box(), "never-filed")).toBe(null);
+});

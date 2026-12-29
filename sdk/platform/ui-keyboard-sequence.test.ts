@@ -1496,3 +1496,27 @@ test("captured cleanup publishes retirement before reentrant owner teardown", ()
     if (teardown !== "keyboard") keyboard.dispose();
   }
 });
+
+test("a first handler hears a key before what is open; an exclusive one leaves only the focused widget", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  const hear = (name: string) => () => void calls.push(name);
+  const downs = (): string[] => {
+    keyboard.dispatch(key("down"));
+    const heard = calls.splice(0);
+    keyboard.dispatch(key("up"));
+    calls.length = 0;
+    return heard;
+  };
+  keyboard.push("desktop", hear("desktop"), { tier: "global" });
+  keyboard.push("widget", hear("widget"), { tier: "semantic" });
+  const first = keyboard.push("first", hear("first"), { tier: "first" });
+  keyboard.push("menu", hear("menu"));
+  expect(downs()).toEqual(["first", "menu", "widget", "desktop"]);
+  const mode = keyboard.push("mode", hear("mode"), { tier: "first", exclusive: true });
+  expect(downs()).toEqual(["mode", "first", "widget"]);
+  mode();
+  first();
+  expect(downs()).toEqual(["menu", "widget", "desktop"]);
+  expect(() => keyboard.push("menu", () => undefined, { exclusive: true })).toThrow();
+});

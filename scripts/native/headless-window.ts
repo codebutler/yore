@@ -168,6 +168,7 @@ export function createHeadlessWindow(
     textInputActive: () => textInputActive,
     textAccessibility() {},
     accessibilityTree() {},
+    accessibilityWanted: () => 0,
     accessibilityTreeFrames() {},
     readClipboardText: () => clipboard.text,
     writeClipboardText(text) {
@@ -188,6 +189,7 @@ export function createHeadlessWindow(
     },
     exportFile: () => false,
     exportFiles: () => false,
+    dragFiles: () => false,
     fileExportPending: () => false,
     printPdf(pdf, options) {
       if (!options.destination) {

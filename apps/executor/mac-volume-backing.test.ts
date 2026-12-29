@@ -374,6 +374,9 @@ describe("macVolumeBacking — through the real futex servicer", () => {
 });
 
 describe("createMacVolumeServicer — wiring", () => {
+  const macDisk = (files: ReturnType<typeof makeVfs>) => [
+    { prefix: "/mac", rootDir: "/mac", files },
+  ];
   test("exposes a SharedArrayBuffer and services one request via serviceOnce", async () => {
     const vfs = makeVfs({
       "/mac": { type: "folder" },
@@ -385,13 +388,13 @@ describe("createMacVolumeServicer — wiring", () => {
         finderFlags: 0,
       },
     });
-    const svc = createMacVolumeServicer(vfs, { autoDrain: false });
+    const svc = createMacVolumeServicer(vfs, { autoDrain: false, mounts: macDisk(vfs) });
     expect(svc.sab).toBeInstanceOf(SharedArrayBuffer);
     const v = viewsOf(svc.sab);
     encodeRequest(v, OP.STAT, { path: "/mac/.finf/App" });
     await svc.serviceOnce();
     expect(JSON.parse(dec(decodeResponse(v).bytes))).toEqual({ type: "file", size: 16 });
-    svc.stop();
+    await svc.stop();
   });
 
   test("maps a ring carved from a larger shared buffer (the wasm heap case)", async () => {
@@ -413,6 +416,7 @@ describe("createMacVolumeServicer — wiring", () => {
     });
     const svc = createMacVolumeServicer(vfs, {
       autoDrain: false,
+      mounts: macDisk(vfs),
       ring: { buffer: big, byteOffset, byteLength },
     });
     expect(svc.sab).toBe(big);
@@ -423,11 +427,11 @@ describe("createMacVolumeServicer — wiring", () => {
     encodeRequest(v, OP.STAT, { path: "/mac/.finf/App" });
     await svc.serviceOnce();
     expect(JSON.parse(dec(decodeResponse(v).bytes))).toEqual({ type: "file", size: 16 });
-    svc.stop();
+    await svc.stop();
   });
 
   test("subscribes for invalidation and stop() unsubscribes", () => {
-    return fixturePromise(() => {
+    return fixturePromise(async () => {
       let subCount = 0;
       const subscription: { prefix: string | null } = { prefix: null };
       const vfs = makeVfs({ "/mac": { type: "folder" } });
@@ -437,10 +441,10 @@ describe("createMacVolumeServicer — wiring", () => {
         subscription.prefix = p;
         return realSub(p, cb);
       };
-      const svc = createMacVolumeServicer(vfs, { autoDrain: false });
+      const svc = createMacVolumeServicer(vfs, { autoDrain: false, mounts: macDisk(vfs) });
       expect(subCount).toBe(1);
       expect(subscription.prefix).toBe("/mac/");
-      svc.stop();
+      await svc.stop();
     });
   });
 
@@ -452,9 +456,9 @@ describe("createMacVolumeServicer — wiring", () => {
     });
     const svc = createMacVolumeServicer(vfs, {
       autoDrain: false,
-      mounts: [{ prefix: "/mac", rootDir: "/Home/Library/Mac" }],
+      mounts: [{ prefix: "/mac", rootDir: "/Home/Library/Mac", files: vfs }],
     });
-    svc.addMount({ prefix: "/ext-0", rootDir: "/Home/Documents", readOnly: true });
+    svc.addMount({ prefix: "/ext-0", rootDir: "/Home/Documents", files: vfs, readOnly: true });
     const v = viewsOf(svc.sab);
     const call = async (
       op: Parameters<typeof encodeRequest>[1],
@@ -483,7 +487,7 @@ describe("createMacVolumeServicer — wiring", () => {
     // removeMount drops it: the path no longer resolves.
     svc.removeMount("/ext-0");
     expect(JSON.parse(dec((await call(OP.STAT, { path: "/ext-0/Game.app" })).bytes))).toBeNull();
-    svc.stop();
+    await svc.stop();
   });
 
   test("an external write evicts the plain-file read cache (live re-read)", async () => {
@@ -491,7 +495,7 @@ describe("createMacVolumeServicer — wiring", () => {
       "/mac": { type: "folder" },
       "/mac/f.txt": { type: "file", bytes: enc("one") },
     });
-    const svc = createMacVolumeServicer(vfs, { autoDrain: false });
+    const svc = createMacVolumeServicer(vfs, { autoDrain: false, mounts: macDisk(vfs) });
     const v = viewsOf(svc.sab);
     const read = async () => {
       encodeRequest(v, OP.READ, { path: "/mac/f.txt", offset: 0, argLen: 64 });
@@ -503,6 +507,6 @@ describe("createMacVolumeServicer — wiring", () => {
     // the subscription → invalidatePath → the next guest read is live.
     await vfs.write("/mac/f.txt", { blob: new Blob([enc("two")]) });
     expect(await read()).toBe("two"); // re-read is live, not the cached "one"
-    svc.stop();
+    await svc.stop();
   });
 });

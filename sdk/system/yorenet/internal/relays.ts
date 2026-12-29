@@ -14,19 +14,61 @@ export const YORENET_RELAYS: readonly string[] = [
   "wss://relay.nostr.dev.br",
 ];
 
+/** A desktop under test: it meets others at the test's own relay, or nobody. */
+export interface TestNetwork {
+  /** The test's relay on this computer; null for no relay at all. */
+  readonly relay: string | null;
+}
+
+/**
+ * The test network a page address (`?mocknet=1`, with `netrelay=<url>` for a
+ * relay) or a native test's `YORE_NET_TEST_RELAY` asks for; null for the real
+ * YoreNet. A relay that is not on this computer, or not a relay's address, is
+ * no relay: a test never ends up on the public ones by a slip.
+ */
+export function testNetwork(search: string, nativeRelay?: string): TestNetwork | null {
+  const params = new URLSearchParams(search);
+  const mock = params.get("mocknet") === "1";
+  const asked = (mock && params.get("netrelay")) || nativeRelay;
+  if (!mock && !asked) return null;
+  return { relay: asked ? loopbackRelay(asked) : null };
+}
+
+/** The test network this desktop is on, or this program of one; null for the
+ *  real YoreNet. */
+export function ownTestNetwork(): TestNetwork | null {
+  const { location, Bun } = globalThis as {
+    readonly location?: { readonly search?: string };
+    readonly Bun?: { readonly env?: { readonly YORE_NET_TEST_RELAY?: string } };
+  };
+  // Native hosts have no location.
+  return testNetwork(location?.search ?? "", Bun?.env?.YORE_NET_TEST_RELAY);
+}
+
+function loopbackRelay(value: string): string | null {
+  if (!URL.canParse(value)) return null;
+  const url = new URL(value);
+  return ["ws:", "wss:"].includes(url.protocol) &&
+    ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
+    ? url.href
+    : null;
+}
+
 export function relayConfigFor(
   given: Pick<NostrRoomConfig, "relayConfig">,
-  testRelay: string | null,
+  test: TestNetwork | null,
 ): RelayConfig {
+  // Trystero takes an empty list as it is: such a room meets nobody.
+  if (test && !test.relay) return { urls: [] };
   if (given.relayConfig != null) return given.relayConfig;
-  if (testRelay) return { urls: [testRelay], redundancy: 1 };
+  if (test?.relay) return { urls: [test.relay], redundancy: 1 };
   return { urls: [...YORENET_RELAYS] };
 }
 
 /** Applied by the fabric's one joinRoom wrapper to every app's room. */
 export function withRelayConfig<T extends NostrRoomConfig>(
   config: T,
-  testRelay: string | null,
+  test: TestNetwork | null,
 ): T & { relayConfig: RelayConfig } {
-  return { ...config, relayConfig: relayConfigFor(config, testRelay) };
+  return { ...config, relayConfig: relayConfigFor(config, test) };
 }

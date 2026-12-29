@@ -55,8 +55,7 @@ export function createBrowserSpeechAudio(): SpeechAudio {
     resume: async () => {
       const audio = ensure();
       if (audio.state !== "running") {
-        if (!primeAudioForGesture())
-          throw new Error("Speech requires audio activation; click the speech button again");
+        if (!primeAudioForGesture()) throw new Error("Click the speech button again");
         await audio.resume();
       }
       if (audio.state !== "running") throw new Error("Speech audio is not running");

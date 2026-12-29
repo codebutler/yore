@@ -190,6 +190,7 @@ function makeBackend(): {
     statHandle: (h) => host.statHandle(h),
     queryDirectory: (h, pat, o) => host.queryDirectory(h, pat, o),
     fsSpace: (_srv, name) => host.fsSpace(name),
+    flush: (h) => host.flush(h),
     closeHandle: (h, a) => host.closeHandle(h, a),
     closeSession: (k) => host.closeSessionHandles(k),
   };
@@ -204,12 +205,11 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
     let msgId = 0n;
 
     // 1. SMB2 NEGOTIATE (propose up to 3.1.1)
-    const negResp = await server.handleMessage(
-      buildSmb2NegotiateRequest({
-        messageId: msgId++,
-        clientGuid: new Uint8Array(16).fill(0x11),
-      }),
-    );
+    const hello = buildSmb2NegotiateRequest({
+      messageId: msgId++,
+      clientGuid: new Uint8Array(16).fill(0x11),
+    });
+    const negResp = await server.handleMessage(hello);
     if (!negResp) throw new Error("expected negResp");
     expect(parseSmb2Header(negResp)?.status).toBe(NTSTATUS.SUCCESS);
     const negParsed = parseSmb2NegotiateResponse(negResp);
@@ -373,6 +373,31 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
     const fsAttrs = new DataView(fsAttrBuf.buffer, fsAttrBuf.byteOffset).getUint32(0, true);
     expect((fsAttrs & 0x00040000) === 0).toBe(true);
 
+    // No file has a second, short name.
+    const shortName = await server.handleMessage(
+      buildSmb2QueryInfoRequest({
+        messageId: msgId++,
+        sessionId,
+        treeId: diskTreeId,
+        fileId: rootFid,
+        infoType: SMB2_INFO_TYPE.FILE,
+        infoClass: FILE_INFO_CLASS.ALTERNATE_NAME,
+      }),
+    );
+    expect(parseSmb2Header(shortName ?? new Uint8Array(0))?.status).toBe(NTSTATUS.NOT_SUPPORTED);
+    // Nor extended attributes: Linux takes any other answer for a failed read.
+    const attributes = await server.handleMessage(
+      buildSmb2QueryInfoRequest({
+        messageId: msgId++,
+        sessionId,
+        treeId: diskTreeId,
+        fileId: rootFid,
+        infoType: SMB2_INFO_TYPE.FILE,
+        infoClass: FILE_INFO_CLASS.FULL_EA,
+      }),
+    );
+    expect(parseSmb2Header(attributes ?? new Uint8Array(0))?.status).toBe(NTSTATUS.NO_EAS_ON_FILE);
+
     // 6. Compounded related request: CREATE + READ + CLOSE in a single message
     const c1 = buildSmb2CreateRequest({
       messageId: msgId++,
@@ -478,6 +503,48 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
       buildSmb2TreeDisconnectRequest({ messageId: msgId++, sessionId, treeId: diskTreeId }),
     );
     await server.handleMessage(buildSmb2LogoffRequest({ messageId: msgId++, sessionId }));
+
+    // What the client offered is said again, signed: another offer than the one
+    // that came was changed on its way.
+    const body = hello.subarray(64);
+    const dialects = body.subarray(36, 36 + new DataView(body.buffer, 64).getUint16(2, true) * 2);
+    const offer = concatBytes(
+      body.subarray(8, 28),
+      body.subarray(4, 6),
+      body.subarray(2, 4),
+      dialects,
+    );
+    const again = async (as: bigint, input: Uint8Array) => {
+      const answer = await server.handleMessage(
+        buildSmb2IoctlRequest({
+          messageId: msgId++,
+          sessionId: as,
+          treeId: ipcTreeId,
+          fileId: pipeFid,
+          ctlCode: FSCTL.VALIDATE_NEGOTIATE_INFO,
+          input,
+        }),
+      );
+      return parseSmb2Header(answer ?? new Uint8Array(0))?.status;
+    };
+    // The session that ended is asked nothing more, and the next one is.
+    expect(await again(sessionId, offer)).toBe(NTSTATUS.USER_SESSION_DELETED);
+    const entered = await server.handleMessage(
+      buildSmb2SessionSetupRequest({
+        messageId: msgId++,
+        sessionId: 0n,
+        securityBuffer: new Uint8Array(0),
+      }),
+    );
+    const next = parseSmb2Header(entered ?? new Uint8Array(0));
+    if (!next) throw new Error("expected another session");
+    expect(next.status).toBe(NTSTATUS.SUCCESS);
+    expect(next.sessionId).not.toBe(sessionId);
+    expect(await again(next.sessionId, offer)).toBe(NTSTATUS.SUCCESS);
+    const changed = offer.slice();
+    changed[4] = 0x99;
+    await again(next.sessionId, changed);
+    expect(server.isOver).toBe(true);
     await server.close();
   });
 
@@ -489,4 +556,29 @@ describe("SMB2/3 server connection ([MS-SMB2])", () => {
     const parsed = parseSmb2NegotiateResponse(resp);
     expect(parsed?.dialectRevision).toBe(SMB2_DIALECT.WILDCARD);
   });
+});
+
+test("a listing whose entries lie in one another is refused", () => {
+  const entry = (name: string, next: number) => {
+    const letters = new Uint8Array(
+      Uint16Array.from({ length: name.length }, (_, at) => name.charCodeAt(at)).buffer,
+    );
+    const bytes = new Uint8Array(Math.max(next, 104 + letters.length));
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0, next, true);
+    view.setUint32(60, letters.length, true);
+    bytes.set(letters, 104);
+    return bytes;
+  };
+  const read = (...parts: Uint8Array[]) =>
+    parseDirectoryEntries(
+      FILE_INFO_CLASS.ID_BOTH_DIRECTORY,
+      Uint8Array.from(parts.flatMap((each) => [...each])),
+    ).map(({ name }) => name);
+  expect(read(entry("a", 112), entry("b", 0))).toEqual(["a", "b"]);
+  expect(read()).toEqual([]);
+  expect(() => read(entry("abcd", 8), entry("b", 0))).toThrow("damaged");
+  expect(() => read(entry("x".repeat(256), 0))).toThrow("damaged");
+  // It says that there is more, and there is none.
+  expect(() => read(entry("a", 112))).toThrow("damaged");
 });

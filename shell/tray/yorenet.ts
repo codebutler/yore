@@ -36,6 +36,7 @@ import {
   cancelConnect,
   getState,
   getLastError,
+  getRelayCount,
   networkState,
   peerStats,
   TOPIC_NETWORK_ACTIVITY,
@@ -63,7 +64,7 @@ const TRAY_ICON = "px-modem";
 
 // State → tint. Semantic colors (never raw CSS) keep both themes in sync.
 //   offline    : dim  — present but inert
-//   connecting : warn — in progress
+//   connecting : warn — in progress, or online with no relay that answers
 //   online     : accent at 0 peers (reachable, nobody around yet),
 //                success once at least one peer is connected
 const TRAY_COLOR = {
@@ -81,13 +82,16 @@ const LABEL_PER_STATE: Record<string, string> = {
 function updateTrayForState() {
   const state = getState();
   let label, color;
-  if (state === "online") {
+  if (state === "online" && !getRelayCount()) {
+    color = TRAY_COLOR.connecting;
+    label = "YoreNet — Reconnecting…";
+  } else if (state === "online") {
     const { peerCount } = peerStats.get();
     color = peerCount > 0 ? TRAY_COLOR.peered : TRAY_COLOR.alone;
     label =
       peerCount === 0
-        ? "YoreNet — online (no peers found yet)"
-        : `YoreNet — online (${String(peerCount)} peer${peerCount === 1 ? "" : "s"})`;
+        ? "YoreNet — Online"
+        : `YoreNet — Online (${String(peerCount)} peer${peerCount === 1 ? "" : "s"})`;
   } else {
     color = state === "connecting" ? TRAY_COLOR.connecting : TRAY_COLOR.offline;
     label = LABEL_PER_STATE[state] || LABEL_PER_STATE.offline;

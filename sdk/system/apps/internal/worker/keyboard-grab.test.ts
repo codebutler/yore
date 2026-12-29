@@ -9,5 +9,6 @@ test("a worker's key handler takes only the keys it needs from the focused field
   expect(keysForGrab("wren-rename", ["Enter", "Escape"])).toEqual(["Enter", "Escape"]);
   // An address being edited: Space, Home and End are the field's.
   expect(keysForGrab("address-field-edit")).toEqual(["Escape", "ArrowUp", "ArrowDown", "Enter"]);
-  for (const key of [" ", "Tab", "Home"]) expect(keysForGrab("context-menu")).toContain(key);
+  for (const key of [" ", "Tab", "Home"]) expect(keysForGrab("select")).toContain(key);
+  expect(keysForGrab("context-menu", "all")).toBe("all");
 });

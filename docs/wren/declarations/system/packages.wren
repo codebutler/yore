@@ -3,6 +3,10 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record RemovePackageOptions {
+  confirm as Bool or Null
+}
+
 // Packages: the heavy content apps fetch on demand — encyclopedias, maps,
 // guest systems, language models.
 class Packages {
@@ -14,10 +18,13 @@ class Packages {
   // the user cancels it.
   static install(id as String) as Bool
 
-  // Removes the package `id` (its disc to the Trash, or its cached files),
-  // shutting down the app using it first; false when that app would not stop
-  // or nothing was installed.
+  // Removes the package `id` (its disc to the Trash, or its cached files);
+  // false when it stays or was not installed.
   static remove(id as String) as Bool
+
+  // Removes the package `id` (its disc to the Trash, or its cached files);
+  // false when it stays or was not installed.
+  static remove(id as String, options as RemovePackageOptions) as Bool
 
   // Makes sure the disc `id` is installed and mounted (the Setup wizard runs
   // only when it must fetch); answers its `/Discs` path.

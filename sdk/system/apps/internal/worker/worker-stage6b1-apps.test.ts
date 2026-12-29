@@ -41,6 +41,7 @@ import {
   registerDesktopWorkerServiceHandlers,
   registerDesktopWorkerStateBridge,
 } from "./worker-service-handlers.ts";
+import { setPermissionsWorkerTransport } from "../../../scripting/internal/permissions.ts";
 import { required } from "../../../../std/testing/required.ts";
 import {
   vfsAppDataFolder,
@@ -249,6 +250,17 @@ class MemoryDocVfs {
         this.entries.set(found.path, updated);
         this.byId.set(id, updated);
         return Promise.resolve({ ...updated });
+      },
+      move: (from: string, to: string) => {
+        const found = this.entries.get(from);
+        const code = !found ? "ENOENT" : this.entries.has(to) ? "EEXIST" : null;
+        if (!found || code)
+          return Promise.reject(Object.assign(new Error(`${String(code)}: ${to}`), { code }));
+        const moved = { ...found, path: to, name: to.slice(to.lastIndexOf("/") + 1) };
+        this.entries.delete(from);
+        this.entries.set(to, moved);
+        this.byId.set(moved.id, moved);
+        return Promise.resolve({ ...moved });
       },
       remove: (path: string) => {
         const found = this.entries.get(path);
@@ -481,7 +493,7 @@ function createDesktop(vfs: MemoryDocVfs) {
     },
     close: async (win) => {
       const cfg = windowDocs.get(win);
-      if (cfg?.beforeClose) await cfg.beforeClose(win);
+      if (cfg?.beforeClose) await cfg.beforeClose(win, { discards: false });
       for (const cb of Array.from(beforeCloseByWindow.get(win) ?? [])) cb();
       windowSystem(win).applyFrameState({ closed: true, visible: false, active: false });
       win.dispose();
@@ -876,6 +888,14 @@ test("apps/scribe runs in a real worker: Wren bindings bootstrap, Run VM + Scree
       dropletCalls.push(String(inode));
       return "/Home/Applications/hello.wap";
     },
+    "droplets.noteScriptEdited": async (...args) => {
+      const { noteScriptEdited } = await import("../../../scripting.ts");
+      await noteScriptEdited(...(args as Parameters<typeof noteScriptEdited>));
+    },
+    "droplets.wasWrittenHere": async (source) => {
+      const { wasWrittenHere } = await import("../../../scripting.ts");
+      return wasWrittenHere(source as Parameters<typeof wasWrittenHere>[0]);
+    },
     "audio.beep": async (opts) => {
       const { beep } = await import("../../../audio.ts");
       beep((opts as Parameters<typeof beep>[0] | undefined) ?? {});
@@ -998,6 +1018,23 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
   const unbindApps = bindAppRuntime({ APPS: {} } as unknown as AppRuntime);
   const openedApps: Array<{ id: string; args: unknown[] }> = [];
 
+  // The desktop's saved answers: none. (The worker asks the desktop for them.)
+  const unbindAnswers = setPermissionsWorkerTransport({
+    loadPermissions: () => Promise.resolve([]),
+    setPermission: () => Promise.resolve(),
+  });
+  // As the desktop answers them (boot-services-full.ts).
+  const unbindDesktopHandlers = registerDesktopWorkerServiceHandlers({
+    "droplets.noteScriptEdited": async (...args) => {
+      const { noteScriptEdited } = await import("../../../scripting.ts");
+      await noteScriptEdited(...(args as Parameters<typeof noteScriptEdited>));
+    },
+    "droplets.wasWrittenHere": async (source) => {
+      const { wasWrittenHere } = await import("../../../scripting.ts");
+      return wasWrittenHere(source as Parameters<typeof wasWrittenHere>[0]);
+    },
+  });
+
   const deaths: Error[] = [];
   const handle = spawnAppWorker({
     app: "wrench",
@@ -1082,6 +1119,10 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
     expect(docJson).toContain("stage6b1-worker-test");
     await wrench.save();
 
+    // What a script put in is asked about; here the user has written the same.
+    const { noteScriptEdited } = await import("../../../scripting.ts");
+    await noteScriptEdited("answered", "", docJson);
+
     // Run the project (F5): Form should mount a new window via mountBuiltWindow -> mountExistingWindow!
     await wrench.startProject();
     await until(
@@ -1108,6 +1149,8 @@ test("apps/wrench runs in a real worker: DocumentCfg templates/sources/help, scr
   } finally {
     await handle.terminate();
     desktop.dispose();
+    unbindDesktopHandlers();
+    unbindAnswers();
     unbindApps();
     unbindVfs();
     unbindBridge();

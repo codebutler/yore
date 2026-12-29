@@ -52,8 +52,9 @@ test("the shared slice session discovers only Calc and releases hosts after its 
       host.environment.dispose();
     },
   });
+  let stopProviders = async () => {};
   try {
-    await startAppProviders();
+    stopProviders = await startAppProviders();
     expect(Object.keys(APPS)).toEqual(["calc"]);
     expect(APPS.calc?.label).toBe("Calc");
     expect(session.owner.backgroundServices).toEqual([]);
@@ -65,6 +66,7 @@ test("the shared slice session discovers only Calc and releases hosts after its 
     expect(() => services.engine("doom")).toThrow("unavailable: engine doom on scriptc");
     expect(() => services.webContent()).toThrow("unavailable: web content on scriptc");
   } finally {
+    await stopProviders();
     await session.dispose();
     await session.dispose();
     releaseStorage();

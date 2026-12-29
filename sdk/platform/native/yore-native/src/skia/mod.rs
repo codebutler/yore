@@ -2,7 +2,7 @@
 //!
 //! Replaces:
 //! - `sdk/platform/native/skia/metal.mm` (`metal.rs`, `gpu_time.rs`, `sdl.rs`)
-//! - `sdk/platform/native/skia/camera.mm` (`camera.rs`)
+//! - `sdk/platform/native/skia/camera.mm` (`camera.rs`, `camera_macos.rs`)
 //! - `sdk/platform/native/skia/paragraph-jobs.cc` (`paragraph_jobs.rs`)
 //! - `sdk/platform/native/webgl/skia-image.mm` (`webgl_image.rs`)
 
@@ -10,30 +10,43 @@ pub mod gpu_time;
 pub mod pad_wake;
 pub mod sdl;
 
-#[cfg(all(feature = "skia", target_os = "macos"))]
+#[cfg(all(feature = "skia", any(target_os = "macos", target_os = "linux")))]
 pub mod camera;
+#[cfg(all(feature = "skia", target_os = "macos"))]
+pub mod camera_macos;
 #[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub mod metal;
 #[cfg(all(feature = "skia", target_vendor = "apple"))]
 pub mod native_loop;
-#[cfg(all(feature = "skia", target_vendor = "apple"))]
+#[cfg(feature = "skia")]
 pub mod paragraph_jobs;
+#[cfg(feature = "skia")]
+pub mod sdl_clipboard;
 #[cfg(all(feature = "skia", feature = "webgl", target_os = "macos"))]
 pub mod webgl_image;
 
-#[cfg(all(feature = "skia", target_vendor = "apple"))]
+#[cfg(feature = "skia")]
 pub(crate) mod bridge {
     use std::ffi::{CString, c_char, c_int, c_void};
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
+    #[cfg(target_vendor = "apple")]
     use objc2::rc::autoreleasepool;
 
+    /// Objective-C's autorelease pool on Apple systems; nothing elsewhere.
+    #[cfg(not(target_vendor = "apple"))]
+    fn autoreleasepool<R>(f: impl FnOnce(()) -> R) -> R {
+        f(())
+    }
+
+    #[cfg(target_vendor = "apple")]
     pub const TAG_METAL_APP: u32 = 1;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub const TAG_CAMERA: u32 = 2;
     pub const TAG_TEXT_JOB: u32 = 3;
 
     unsafe extern "C" {
+        #[cfg(target_vendor = "apple")]
         fn pthread_main_np() -> c_int;
 
         pub fn yore_skia_clear_error();
@@ -57,8 +70,10 @@ pub(crate) mod bridge {
         ) -> u32;
         pub fn yore_skia_host_get(h: u32) -> *mut c_void;
         pub fn yore_skia_host_use_count(h: u32) -> usize;
+        #[cfg(target_vendor = "apple")]
         pub fn yore_skia_host_detach_ctx(h: u32);
 
+        #[cfg(target_vendor = "apple")]
         /// Starts warming Metal's cache with the stored programs and the
         /// seed (the bytes of a program file, copied), on threads of its
         /// own; once per process (`WarmJob`, bindings.cc).
@@ -68,6 +83,7 @@ pub(crate) mod bridge {
             seed: *const c_void,
             seed_size: usize,
         );
+        #[cfg(target_vendor = "apple")]
         pub fn yore_skia_mtl_context_create(
             mtl_device: *const c_void,
             mtl_queue: *const c_void,
@@ -75,19 +91,23 @@ pub(crate) mod bridge {
         ) -> *mut c_void;
         /// Precompiles stored GPU programs for `budget_ms`; returns how many
         /// are left (`ProgramCache`, bindings.cc).
+        #[cfg(target_vendor = "apple")]
         pub fn yore_skia_mtl_context_precompile(raw_ctx: *mut c_void, budget_ms: f64) -> c_int;
-        pub fn yore_skia_mtl_context_destroy(raw_ctx: *mut c_void);
-        pub fn yore_skia_mtl_context_flush_sync(raw_ctx: *mut c_void);
-        pub fn yore_skia_mtl_context_flush_surface(raw_ctx: *mut c_void, raw_surface: *mut c_void);
-        pub fn yore_skia_mtl_context_abandoned(raw_ctx: *mut c_void) -> c_int;
-        pub fn yore_skia_mtl_context_abandon(raw_ctx: *mut c_void);
+        pub fn yore_skia_gpu_context_destroy(raw_ctx: *mut c_void);
+        #[cfg(target_vendor = "apple")]
+        pub fn yore_skia_gpu_context_flush_sync(raw_ctx: *mut c_void);
+        pub fn yore_skia_gpu_context_flush_surface(raw_ctx: *mut c_void, raw_surface: *mut c_void);
+        pub fn yore_skia_gpu_context_abandoned(raw_ctx: *mut c_void) -> c_int;
+        pub fn yore_skia_gpu_context_abandon(raw_ctx: *mut c_void);
 
+        #[cfg(target_vendor = "apple")]
         pub fn yore_skia_mtl_wrap_texture(
             raw_ctx: *mut c_void,
             mtl_texture: *const c_void,
             width: c_int,
             height: c_int,
         ) -> *mut c_void;
+        #[cfg(target_vendor = "apple")]
         pub fn yore_skia_mtl_wrap_drawable(
             raw_ctx: *mut c_void,
             mtl_texture: *const c_void,
@@ -142,7 +162,32 @@ pub(crate) mod bridge {
         pub fn yore_skia_paragraph_put_raw(raw_paragraph: *mut c_void) -> u32;
         pub fn yore_skia_paragraph_destroy_raw(raw_paragraph: *mut c_void);
 
-        #[cfg(feature = "webgl")]
+        #[cfg(target_os = "linux")]
+        pub fn yore_skia_gl_context_create() -> *mut c_void;
+        #[cfg(target_os = "linux")]
+        pub fn yore_skia_gl_reset_state(raw_ctx: *mut c_void);
+        #[cfg(target_os = "linux")]
+        pub fn yore_skia_gl_wrap_texture(
+            raw_ctx: *mut c_void,
+            texture: u32,
+            width: c_int,
+            height: c_int,
+        ) -> *mut c_void;
+        #[cfg(target_os = "linux")]
+        pub fn yore_skia_borrow_gl_texture(
+            host_h: u32,
+            texture: u32,
+            target: u32,
+            format: u32,
+            width: c_int,
+            height: c_int,
+            opaque: c_int,
+            bottom_up: c_int,
+            release_fn: Option<unsafe extern "C" fn(*mut c_void)>,
+            release_ctx: *mut c_void,
+        ) -> u32;
+
+        #[cfg(all(feature = "webgl", target_vendor = "apple"))]
         pub fn yore_skia_borrow_metal_texture(
             host_h: u32,
             mtl_texture: *const c_void,
@@ -178,7 +223,11 @@ pub(crate) mod bridge {
     }
 
     pub fn main_thread() -> Result<(), String> {
-        if unsafe { pthread_main_np() != 0 } {
+        #[cfg(target_vendor = "apple")]
+        let main = unsafe { pthread_main_np() != 0 };
+        #[cfg(not(target_vendor = "apple"))]
+        let main = unsafe { libc::gettid() == libc::getpid() };
+        if main {
             Ok(())
         } else {
             Err("Skia/SDL handle requires OS main thread".to_string())
@@ -213,6 +262,7 @@ pub(crate) mod bridge {
         })
     }
 
+    #[cfg(target_vendor = "apple")]
     pub fn main_autorelease<R: Copy, F: FnOnce() -> Result<R, String>>(failed: R, f: F) -> R {
         main_boundary(failed, || autoreleasepool(|_| f()))
     }

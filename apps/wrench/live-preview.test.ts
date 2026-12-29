@@ -2,10 +2,17 @@ import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import type { BoundPreview } from "../../sdk/wren/runtime/design-preview.ts";
-import { formAppProject, type ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
+import {
+  addModule,
+  addUserControl,
+  formAppProject,
+  serializeProject,
+  type ProjectDoc,
+} from "../../sdk/wren/runtime/project-model.ts";
 import { addControl, type ControlSpec } from "../../sdk/wren/runtime/form-model.ts";
 import {
   createLivePreview,
+  hasCode,
   previewNeeded,
   samePreview,
   staleBindings,
@@ -431,4 +438,16 @@ test("staleBindings marks the one selected control's failed rows for Properties"
   expect(staleBindings(bound, [{ id: "c2" }], failed)).toBe(bound);
   expect(staleBindings(bound, [{ id: "c1" }, { id: "c2" }], failed)).toBe(bound);
   expect(staleBindings(bound, [{ id: "c1" }], undefined)).toBe(bound);
+});
+
+test("a control's preview is what was asked about: the project's code and its libraries' controls", () => {
+  const project = addModule(formAppProject()).project;
+  const library = addUserControl(formAppProject()).project;
+  const helper = requiredFixtureValue(project.modules.at(-1), "the module").code;
+  const dial = requiredFixtureValue(library.userControls.at(-1), "the control").doc.code;
+  const may = { project, libraries: new Map([["/Home/dials.wrench", serializeProject(library)]]) };
+  expect(hasCode(may, [helper, dial])).toBe(true);
+  // Not imported, or the file says something else by now.
+  expect(hasCode({ project }, [helper, dial])).toBe(false);
+  expect(hasCode(may, [helper, `${dial}// more`])).toBe(false);
 });

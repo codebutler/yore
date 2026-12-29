@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TcpConn } from "./services.ts";
-import type { HostSocket } from "./host-socket.ts";
+import { adaptByteStream, type HostSocket } from "./host-socket.ts";
 import { handleSocks5Connection, SOCKS5_PORT, SOCKS5_REP } from "./socks5.ts";
 import { parseIpv6Text } from "./wan/codecs.ts";
 import { IDENTITY_YORE, toIpv6 } from "./yore6-addr.ts";
@@ -132,6 +132,28 @@ describe("SOCKS5 gateway proxy (M8.4)", () => {
     expect(new TextDecoder().decode(await client.readBytes(5))).toBe("HELLO");
 
     await client.close();
+  });
+
+  test("hands over all that came before the other side closed", async () => {
+    // A real socket: all of it may come before the proxy listens
+    const upstream = adaptByteStream({
+      readable: new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (let i = 0; i < 50; i++) controller.enqueue(new Uint8Array(1000).fill(i));
+          controller.close();
+        },
+      }),
+      writable: new WritableStream<Uint8Array>(),
+    });
+    const client = makeClientPair(() => Promise.resolve(upstream));
+    client.write(Uint8Array.of(0x05, 0x01, 0x00));
+    await client.readBytes(2);
+    client.write(Uint8Array.of(0x05, 0x01, 0x00, 0x01, 10, 0, 2, 1, 0, 80));
+    await client.readBytes(10);
+
+    const received = await client.readBytes(50_000);
+    expect(received[49_999]).toBe(49);
+    await client.done;
   });
 
   test("supports IPv4 and IPv6 (yore6) destinations even with 1-byte chunk splits", async () => {

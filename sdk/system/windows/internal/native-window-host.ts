@@ -41,10 +41,14 @@ import { frameHitRegions, frameResizes } from "../../../gui/internal/window-fram
 import type { DesktopRootHost } from "./semantic-window-mounts.ts";
 import type { WindowManifest } from "./window-mount-contract.ts";
 import type {
+  SheetMotion,
   WindowPresentationPeer,
   WindowPresentationRequest,
 } from "./window-presentation-contract.ts";
+import { dismissOverlay } from "../../../gui/internal/widgets/overlay.ts";
 import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
+import { inputRoutingScopeFor } from "../../../gui/internal/input-routing-scope.ts";
+import { nextPointerPress } from "../../../platform/renderer/pointer-press.ts";
 import { mountedEnvironmentOf } from "../../../gui/environment.ts";
 import { SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
@@ -54,6 +58,7 @@ import {
   noteNativePump,
 } from "../../../platform/native/window-host/frame-profile.ts";
 import { coalesceNativeWheels } from "../../../platform/native/native-input-dispatch.ts";
+import { hearNativeGamepad } from "../../../platform/native/gamepads.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { frameDue } from "./frame-due.ts";
@@ -94,10 +99,14 @@ export interface NativeWindowPolicy {
   open(request: NativeOpenRequest): void;
 }
 
-/** A file (its absolute path) or URL macOS asked the app to open. */
+/** A file (its absolute path) or URL the system asked the app to open, or a
+ *  command to run in it (`yore-terminal -e vim`: from the command line only,
+ *  never from a URL). */
 export interface NativeOpenRequest {
-  readonly kind: "file" | "url";
+  readonly kind: "file" | "url" | "command";
   readonly value: string;
+  readonly args?: readonly string[];
+  readonly cwd?: string;
 }
 
 /** The desktop window system's policy, read when it is needed (the host is
@@ -162,8 +171,8 @@ interface WindowRecord {
   /** Under its display link, the ticks left out to drain its presentation
    *  queue (present-drain.ts). */
   readonly drain: PresentDrain;
-  /** The frame's active state when last carried to the OS window. */
-  active: boolean;
+  /** It was the active window the keys go to, when last carried to the OS. */
+  leads: boolean;
   /** Where the frame was moved while the OS owned its place (maximized or
    *  minimized): applied once it is a plain window again (a restore puts
    *  the frame back where it was before the zoom). */
@@ -197,11 +206,19 @@ interface WindowRecord {
   disposed: boolean;
 }
 
+/** A `panel` is what an overlay over the whole desktop holds: this app has
+ *  no desktop to cover, so its panel is a window over the one it was opened
+ *  from, nothing is dimmed, and it takes the keyboard as a menu does (its
+ *  keys are its window's). */
+type PopupKind = "menu" | "tooltip" | "panel";
+
 /** A floating root shown in a popup OS window of the window it was opened
- *  from (`kind: "menu"` or `"tooltip"`). */
+ *  from. */
 interface PopupRecord {
   readonly root: WidgetNode;
-  readonly kind: "menu" | "tooltip";
+  readonly kind: PopupKind;
+  /** The keyboard is its while it is open. */
+  readonly takesKeyboard: boolean;
   /** The window whose coordinates it lies in, and whose child it is. */
   readonly base: WindowRecord;
   os: NativeSkiaWindow | null;
@@ -211,15 +228,22 @@ interface PopupRecord {
 }
 
 /** Which popup window a root that is not an app window gets, from what it
- *  declares: a popover or a menu is a menu, a tooltip a tooltip. Anything
- *  else (a modal's backdrop, the dock's drag guides) is drawn over a
- *  window. */
-function popupKind(root: WidgetNode): "menu" | "tooltip" | null {
+ *  declares: a popover or a menu is a menu, a tooltip a tooltip, an overlay
+ *  that dims the desktop a panel. Anything else (a sheet's dim, the dock's
+ *  drag guides) is drawn over a window. */
+function popupKind(root: WidgetNode): PopupKind | null {
   const state = widgetKernel(root).state;
   if (state.semantics.role === "tooltip") return "tooltip";
   if (root.kind === "popover" || state.semantics.role === "menu") return "menu";
+  if (state.content.surface?.backdrop) return "panel";
   return null;
 }
+
+/** Whether the keyboard goes to a popup's window as it opens: to a menu's, a
+ *  popover's and a panel's, not to a tooltip's, nor to one that says its keys
+ *  are its opener's. */
+const popupTakesKeyboard = (root: WidgetNode, kind: PopupKind): boolean =>
+  kind !== "tooltip" && widgetKernel(root).state.interactions.keysWithOpener !== true;
 
 /** A `size` rect centred on `display`, screen points. */
 function centredOn(
@@ -308,6 +332,12 @@ export interface NativeWindowHost extends DesktopRootHost {
   dispose(quitting?: boolean): void;
 }
 
+/** The largest a popup may be on the desktop. */
+export interface PopupRoom {
+  readonly width: number;
+  readonly height: number;
+}
+
 export function createNativeWindowHost(
   app: NativeSkiaApp,
   render: NativeWindowRenderer,
@@ -318,6 +348,12 @@ export function createNativeWindowHost(
      *  windows from their frames' hit regions, in AppKit's tracking loops,
      *  instead of Yore. */
     readonly osFrameGestures?: boolean;
+    /** What is behind a window shows where it draws nothing (`seeThrough`),
+     *  and the OS gives a popup no shadow. */
+    readonly seeThroughPopups?: boolean;
+    /** The largest a popup may be beside the taskbar, where the OS does not
+     *  say (null: it is not known). */
+    readonly popupRoom?: () => PopupRoom | null;
     /** Runs the menu bar item the user chose (app event 38: its command id). */
     readonly menuCommand?: (id: string) => void;
   } = {},
@@ -326,6 +362,8 @@ export function createNativeWindowHost(
   const byOs = new Map<NativeSkiaWindow, WindowRecord>();
   const popups = new Map<WidgetNode, PopupRecord>();
   const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
+  /** The windows that had lent their keyboard to a popup that closed. */
+  const lenders = new WeakMap<NativeSkiaWindow, WindowRecord>();
   /** Ticks left out to drain a window's presentation queue, and the gaps
    *  that windows closed since had left (`drained`). */
   let drainSkipsGone = 0;
@@ -520,12 +558,20 @@ export function createNativeWindowHost(
     if (popup.os) {
       popupsByOs.delete(popup.os);
       const os = popup.os;
+      if (popup.takesKeyboard) lenders.set(os, popup.base);
       try {
         render.releasePopup(popup.root);
       } finally {
         os.dispose();
       }
     }
+  }
+
+  /** A sheet's parent slides to make room for it. Where the window system
+   *  moves the windows, it does that: here nothing would show for as long. */
+  async function slide(motion: SheetMotion): Promise<void> {
+    if (osFrameGestures) motion.step(1);
+    else await motion.slide();
   }
 
   function isSheet(record: WindowRecord): boolean {
@@ -594,10 +640,10 @@ export function createNativeWindowHost(
           .h(rect.height);
       },
       async appear(motion) {
-        if (motion) await motion.slide();
+        if (motion) await slide(motion);
       },
       async dismiss(hide, motion) {
-        if (motion) await motion.slide();
+        if (motion) await slide(motion);
         const receipt = hide();
         return !!receipt?.current() && !receipt.visible;
       },
@@ -615,7 +661,7 @@ export function createNativeWindowHost(
   /** Whether one of the window's popups holds its keyboard (a menu). */
   function hasPopups(record: WindowRecord): boolean {
     for (const popup of popups.values())
-      if (popup.base === record && popup.os && popup.kind === "menu") return true;
+      if (popup.base === record && popup.os && popup.takesKeyboard) return true;
     return false;
   }
 
@@ -640,6 +686,7 @@ export function createNativeWindowHost(
     const popup: PopupRecord = {
       root: widget,
       kind,
+      takesKeyboard: popupTakesKeyboard(widget, kind),
       base,
       os: null,
       bounds: null,
@@ -648,9 +695,21 @@ export function createNativeWindowHost(
     popups.set(widget, popup);
     let mounted: UiMount;
     try {
-      // A popup menu (and so a popover) takes the keyboard while it is open
-      // (SDL_WINDOW_POPUP_MENU); a tooltip never does.
-      mounted = render.mountPopup(widget, environment, mountOptions, base.win, kind === "menu");
+      mounted = render.mountPopup(
+        widget,
+        environment,
+        mountOptions,
+        base.win,
+        popup.takesKeyboard,
+        kind === "panel"
+          ? {
+              seeThrough: options.seeThroughPopups === true,
+              // Where the window system places the windows, no app knows
+              // where its own is, and a popup is kept on the screen for it.
+              area: () => (osFrameGestures ? null : floatingArea(widget)),
+            }
+          : undefined,
+      );
     } catch (error) {
       forgetPopup(popup);
       throw error;
@@ -699,11 +758,15 @@ export function createNativeWindowHost(
     if (!popup || popup.disposed) return null;
     const { usable } = popup.base.os.displayBounds();
     const at = popup.base.screen;
+    // Where the desktop places the windows it moves the popup to where there is
+    // room, but one that is too long for that stays so.
+    const most = options.popupRoom?.();
     return {
       left: usable.x - at.x,
       top: usable.y - at.y,
       width: usable.width,
       height: usable.height,
+      ...(most ? { most } : {}),
     };
   }
 
@@ -724,7 +787,9 @@ export function createNativeWindowHost(
         width: rect.width,
         height: rect.height,
         borderless: true,
-        kind: popup.kind,
+        kind: popup.kind === "panel" ? "menu" : popup.kind,
+        ...(popup.kind === "panel" && options.seeThroughPopups ? { seeThrough: true } : {}),
+        takesKeyboard: popup.takesKeyboard,
         parent: popup.base.os,
         offset: { x: rect.x, y: rect.y },
         hidden: true,
@@ -751,6 +816,33 @@ export function createNativeWindowHost(
     render.showPopup(popup.root, popup.os, placed);
   }
 
+  /** The desktop put a popup elsewhere than asked, to keep it in sight. What
+   *  opens from it (a submenu) is placed by where it is. One that asks for its
+   *  first place again and is moved as before gets no second event: `bounds` is
+   *  then where it asked to be. */
+  function popupMoved(popup: PopupRecord, x: number, y: number) {
+    const { bounds, os, kind } = popup;
+    if (!bounds || !os || popup.disposed || kind === "panel") return;
+    const by = { x: x - bounds.left, y: y - bounds.top };
+    if (by.x === 0 && by.y === 0) return;
+    const root = widgetKernel(popup.root);
+    const { left, top } = root.state.layout;
+    if (left?.unit !== "px" || top?.unit !== "px") return;
+    root.layout({
+      left: { unit: "px", value: left.value + by.x },
+      top: { unit: "px", value: top.value + by.y },
+    });
+    popup.bounds = { ...bounds, left: x, top: y };
+    render.showPopup(popup.root, os, popup.bounds);
+  }
+
+  /** Another window has the user now: the panels of `except`'s stay. */
+  function dismissPanels(except: WindowRecord | null) {
+    for (const popup of popups.values())
+      if (popup.kind === "panel" && popup.base !== except && !popup.disposed)
+        dismissOverlay(popup.root);
+  }
+
   /** What the OS sent a popup window: its pointer and keys are its base
    *  window's input; its focus is its base window's (a popup menu takes the
    *  keyboard from it while it is open, and gives it back). */
@@ -758,20 +850,32 @@ export function createNativeWindowHost(
     const kind = event.values[0];
     if (kind === 10) {
       // Focus moves between the window and its popups as they open and
-      // close; the app leaving with a menu open is the app leaving.
-      if (!app.status().active) {
-        if (focused === popup.base.win) focused = null;
-        batch.focusLost = true;
-      }
+      // close; the app leaving with a menu open is its window's loss.
+      if (!app.status().active) osEvent(popup.base, event);
       return;
     }
+    // The window system took the popup down.
+    if (kind === 1 && popup.kind === "panel") dismissOverlay(popup.root);
     if (kind === 11 || kind === 1) return;
+    if (kind === 28 && osFrameGestures)
+      popupMoved(popup, event.values[2] ?? 0, event.values[3] ?? 0);
     if (kind !== undefined && kind >= 2 && kind <= 9) {
       inputWindow = popup.base;
       render.popupInput(popup.root, event);
     }
     // VoiceOver pressing or focusing an item of a menu.
     if (kind === 20 || kind === 21) render.popupInput(popup.root, event);
+  }
+
+  /** What the OS had sent a popup before it heard that the popup closed: its
+   *  keys and text are its window's, which has the keyboard back. Without the
+   *  release of the key that closed it, that key would count as held, and the
+   *  text after it would go nowhere. */
+  function closedPopupEvent(os: NativeSkiaWindow, event: NativeSkiaAppEvent) {
+    const base = lenders.get(os);
+    const kind = event.values[0];
+    if (!base || base.disposed || !base.key || kind === undefined) return;
+    if (kind >= 6 && kind <= 9) osEvent(base, event);
   }
 
   function mountWindow(win: Window, presentation?: WindowManifest) {
@@ -788,6 +892,7 @@ export function createNativeWindowHost(
       // owner and out of the Dock's window list. An app's own utility-framed
       // window (`utility`: Yore's compact frame) is an ordinary window.
       ...(presentation?.toolWindow ? { kind: "utility" as const } : {}),
+      ...(presentation?.seeThrough ? { seeThrough: true } : {}),
       hidden: true,
     });
     let record: WindowRecord | undefined;
@@ -805,7 +910,7 @@ export function createNativeWindowHost(
         minimized: false,
         maximized: false,
         key: false,
-        active: false,
+        leads: false,
         pending: null,
         title: null,
         regionsFrom: "",
@@ -845,6 +950,7 @@ export function createNativeWindowHost(
         windowSystem(win).frameId(),
         os,
         placement(() => created),
+        presentation?.seeThrough,
       );
     } catch (error) {
       if (record) forget(record);
@@ -898,6 +1004,7 @@ export function createNativeWindowHost(
         }
         // Another window took the keyboard: one lent to a popup is gone too.
         for (const other of records.values()) other.lentToPopup = false;
+        dismissPanels(record);
         focused = win;
         record.key = true;
         render.input(win, event);
@@ -935,6 +1042,7 @@ export function createNativeWindowHost(
         trace(win, "os minimized");
         if (record.minimized) return;
         record.minimized = true;
+        render.releasePointer(win);
         if (!windowSystem(win).frameState().minimized) policy.minimize(win);
         return;
       case 31:
@@ -958,10 +1066,23 @@ export function createNativeWindowHost(
           windowSystem(win).applyFrameState({ maximized: true });
         return;
       case 32:
+        windowSystem(win).outOfSight(false);
         render.exposed(win);
+        return;
+      case 40:
+        windowSystem(win).outOfSight(false);
+        render.awaited(win);
+        return;
+      case 41:
+        // Minimized by the desktop, or on another virtual one: a Wayland
+        // window is told only that nobody can see it.
+        trace(win, "os out of sight");
+        windowSystem(win).outOfSight(true);
         return;
       case 33:
       case 34:
+      // Its last frame was shown: the turn this event makes draws the next.
+      case 42:
         return;
       default:
         render.input(win, event);
@@ -1032,14 +1153,27 @@ export function createNativeWindowHost(
     if (state.minimized !== record.minimized) {
       record.minimized = state.minimized;
       trace(win, state.minimized ? "ask minimize" : "ask restore");
-      if (state.minimized) os.minimize();
-      else os.restore();
+      if (state.minimized) {
+        render.releasePointer(win);
+        os.minimize();
+      } else os.restore();
     } else if (!state.minimized && state.maximized !== record.maximized) {
       record.maximized = state.maximized;
       trace(win, state.maximized ? "ask maximize" : "ask unmaximize");
       if (osFrameGestures) {
         if (state.maximized) os.maximize();
         else os.restore();
+        // The OS sizes and places the window, in its own time: until then the
+        // frame is as large as the window still is. Drawn at the size it is
+        // to have, it would show that for a moment in a window of another
+        // size. Only a tile is a place of Yore's own.
+        if (windowAnimationState(win).snapRegion === null) {
+          record.pending = null;
+          const { width, height } = record.screen;
+          const frame = win.frame();
+          if (width > 0 && height > 0 && (frame.width !== width || frame.height !== height))
+            win.setGeometry({ width, height });
+        }
       } else if (state.maximized) {
         // A window that is not resizable is not zoomed by the OS: it takes
         // its display's usable area itself. Maximized again on its way back
@@ -1124,16 +1258,21 @@ export function createNativeWindowHost(
     if (shown !== record.shown) {
       record.shown = shown;
       if (shown) os.show();
-      else if (!state.minimized) os.hide();
+      else {
+        render.releasePointer(win);
+        if (!state.minimized) os.hide();
+      }
     }
     // Yore activated the window (a new window, a close that activates the
-    // one behind): it becomes the key window. Only on the change: a dialog
-    // keeps its owner painted active beside it, and asking for both would
-    // pass the key window back and forth for ever.
+    // one behind): it becomes the key window. Only on the change, and only the
+    // one the keys go to: a dialog's owner and the windows of a group are
+    // painted active beside it, and asking for them too would pass the key
+    // window back and forth for ever, or take one of them for it.
     if (shown && !state.minimized) {
-      const activated = state.active && !record.active;
-      record.active = state.active;
-      if (activated && !record.key) {
+      const leads = state.active && policy.isInputLead(win);
+      const asks = leads && !record.leads && !record.key;
+      record.leads = leads;
+      if (asks) {
         record.key = true;
         focused = win;
         os.focus();
@@ -1172,7 +1311,8 @@ export function createNativeWindowHost(
         if (record && !record.disposed) osEvent(record, event);
         else {
           const popup = popupsByOs.get(event.window);
-          if (popup && !popup.disposed) popupEvent(popup, event);
+          if (popup) popupEvent(popup, event);
+          else closedPopupEvent(event.window, event);
         }
       }
     });
@@ -1180,7 +1320,21 @@ export function createNativeWindowHost(
     // the same batch; losing it with no window of ours gaining it is the app
     // going to the background. A key window that closed lost nothing: the
     // window system has already activated the one behind it.
-    if (batch.focusLost && focused === null) policy.deactivate();
+    if (batch.focusLost && focused === null) {
+      policy.deactivate();
+      dismissPanels(null);
+      // Whatever took the focus is outside every menu and palette left open
+      // here, though no press of it reaches this app.
+      const [record] = records.values();
+      const environment = record && mountedEnvironmentOf(record.win);
+      if (environment)
+        inputRoutingScopeFor(environment).pointerDown({
+          press: nextPointerPress(),
+          clientX: -1,
+          clientY: -1,
+          targetWidgets: [],
+        });
+    }
     batch.focusLost = false;
     nativePhase("size", () => {
       for (const record of records.values()) {
@@ -1293,6 +1447,7 @@ export function createNativeWindowHost(
   /** An app-wide event: a quit, a terminate request to answer, something
    *  to open, a menu bar item chosen. */
   function appEvent(event: NativeSkiaAppEvent, closing: boolean, quitting: boolean) {
+    if (hearNativeGamepad(event.values)) return;
     switch (event.values[0]) {
       case 1:
         // The quit that follows the last window's close request is that

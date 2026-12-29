@@ -81,7 +81,8 @@ export const manifest = {
       returns: { type: "int" },
     },
     run: {
-      description: "Start the frontmost project (as F5 does).",
+      description:
+        "Start the frontmost project (as F5 does). One the user did not write or save themselves is asked about first.",
       args: {},
     },
     end: {

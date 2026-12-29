@@ -12,6 +12,8 @@ import {
   createDesktopWindowSystem,
 } from "../../windows/internal/desktop-window-binding.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
+import { bindInputObservers } from "../../../platform/input.ts";
+import { screensaverActive } from "../../screensaver/internal/active.ts";
 import { mountDesktopLayer } from "../../wallpaper.ts";
 
 let host: ReturnType<typeof recordingWindowEnvironment>;
@@ -401,4 +403,32 @@ test("failed external presentation leaves ordinary Window.show available", async
   await win.show(null, undefined, undefined, undefined, host.environment);
   expect(host.windows.presented.at(-1)?.window).toBe(win);
   win.dispose();
+});
+
+test("a saver a program puts up itself ends on a press; one the runner plays is the runner's", () => {
+  let send: (input: never) => void = () => {};
+  const off = bindInputObservers({
+    onInput: (hear: (input: never) => void) => {
+      send = hear;
+      return () => {};
+    },
+  } as unknown as Parameters<typeof bindInputObservers>[0]);
+  const act = (phase: string) => {
+    send({ type: "pointer", sample: { phase } } as never);
+  };
+  try {
+    const options = { kind: "saver", environment: host.environment } as const;
+    const layer = mountDesktopLayer(new Box(), options);
+    act("move");
+    expect(layer.isVisible()).toBe(true);
+    screensaverActive.set(true);
+    act("down");
+    expect(layer.isVisible()).toBe(true);
+    screensaverActive.set(false);
+    act("down");
+    expect(layer.isVisible()).toBe(false);
+  } finally {
+    screensaverActive.set(false);
+    off();
+  }
 });

@@ -1,0 +1,5 @@
+#!/bin/sh
+# The guest's session: Yore when it is installed, else stock Weston, which
+# shows that the guest's display, input and GL work without Yore.
+command -v yore-session >/dev/null && exec yore-session
+exec weston --backend=drm --idle-time=0 --log="$HOME/weston.log"

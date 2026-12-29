@@ -1,0 +1,243 @@
+#!/bin/sh
+# Yore's login screen, as greetd's greeter (yore-login-screen on).
+#
+# Whatever goes wrong here, somebody must still be able to log in. A greeter
+# that ends with no session to start ends greetd with it, so this ends by itself
+# only once greetd has one, and otherwise gives the screen to a login in text.
+# The desktop says how it goes in files, because a program that crashes or
+# hangs says nothing else that can be trusted:
+#   beat     a number that changes, from the first picture that was shown on
+#   started  greetd has a session: this must end now
+#   keyboard the layout and the variant chosen, a line each
+#   faults   how often it failed since the computer started
+# And this says to the start-up picture, which has the display until then
+# (start-up/hand-over):
+#   ready    the login screen wants it
+#   text     there is a login in text instead
+
+# sh ends a script whose special builtin (`:`) cannot be redirected: such a one
+# is only ever in a shell of its own here.
+
+# How long the first picture may take, and a later beat, in seconds.
+SLOW=30 HUNG=15
+# How it ends for the login in text (scripts/native/linux/ending.ts).
+TEXT=76
+
+unset WAYLAND_DISPLAY DISPLAY
+
+usable() { mkdir -p "$1" 2>/dev/null && [ -O "$1" ] && (: >"$1/.used") 2>/dev/null && rm -f "$1/.used"; }
+run=""
+for folder in "${YORE_GREETER_RUN:-/run/yore-greeter}" "${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/yore-greeter}"; do
+  if [ -n "$folder" ] && usable "$folder"; then run=$folder && break; fi
+done
+[ -n "$run" ] || run=$(mktemp -d "${TMPDIR:-/tmp}/yore-greeter.XXXXXX" 2>/dev/null)
+state=${YORE_GREETER_STATE:-/var/lib/yore-greeter}
+usable "$state" || state=$run
+
+say() { echo "[yore-greeter] $*" >>"$log" 2>/dev/null; }
+log=/dev/null
+if [ -n "$run" ]; then
+  log=$state/greeter.log
+  [ ! -f "$log" ] || mv -f "$log" "$log.old" 2>/dev/null
+fi
+
+# Waits for the start-up picture to give the display away, if there is one; a
+# little only, for it gives up by itself. A login in text waits until it is gone
+# altogether: it would wipe the text as it goes.
+take_display() {
+  picture=${YORE_HAND_OVER_RUN:-/run/yore-start-up}
+  [ -e "$picture/waiting" ] || return
+  (: >"$run/$1") 2>/dev/null
+  tenths=0
+  while [ -e "$picture/waiting" ] && [ "$tenths" -lt 100 ]; do
+    [ "$1" = text ] || [ ! -e "$picture/free" ] || return 0
+    tenths=$((tenths + 1))
+    sleep 0.1
+  done
+}
+
+# A login in text, for good. One that ends well has started a session.
+text_login() {
+  trap - TERM INT HUP
+  [ -z "$run" ] || (: >"$run/text") 2>/dev/null
+  take_display text
+  while :; do
+    if command -v tuigreet >/dev/null; then
+      tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session && exit 0
+    fi
+    # greetd's own.
+    # It takes its limit of wrong passwords for a good end.
+    if command -v agreety >/dev/null; then agreety --max-failures 1000 --cmd yore-session && exit 0; fi
+    sleep 2
+  done
+}
+
+# greetd keeps what a login screen that crashed had begun, and would refuse the
+# first login after it.
+cancel_login() {
+  yore-compositor --cancel-login >>"$log" 2>&1 &
+  helper=$!
+  (sleep 3; kill -KILL "$helper") 2>/dev/null &
+  wait "$helper"
+}
+
+[ -n "$run" ] || text_login
+# What went wrong a while ago may have passed: it gets one more try.
+if [ -n "$(find "$run/faults" -mmin +10 2>/dev/null)" ]; then echo 1 2>/dev/null >"$run/faults"; fi
+faults=$(cat "$run/faults" 2>/dev/null)
+case $faults in '' | *[!0-9]*) faults=0 ;; esac
+# One that failed twice is not waited for at each login again.
+[ "$faults" -lt 2 ] || text_login
+command -v yore-compositor >/dev/null || text_login
+
+# The keyboard of the computer, or the one chosen here. What the file of that
+# says goes to the login screen as it is, so it may only be names.
+keyboard() {
+  layout="" variant=""
+  unset XKB_DEFAULT_LAYOUT XKB_DEFAULT_VARIANT XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
+  if [ -r "$run/keyboard" ]; then
+    { read -r layout; read -r variant; } <"$run/keyboard"
+    case $layout$variant in *[!A-Za-z0-9_,-]*) layout="" variant="" ;; esac
+  fi
+  computers=$("${YORE_LOGIN_KEYBOARD:-/usr/lib/yore/login-keyboard}" 2>/dev/null)
+  line() { printf '%s\n' "$computers" | sed -n "$1p"; }
+  if [ -n "$computers" ]; then
+    [ -n "$layout" ] || layout=$(line 1) variant=$(line 2)
+    XKB_DEFAULT_MODEL=$(line 3) XKB_DEFAULT_OPTIONS=$(line 4)
+    export XKB_DEFAULT_MODEL XKB_DEFAULT_OPTIONS
+  fi
+  [ -z "$layout" ] || export XKB_DEFAULT_LAYOUT="$layout" XKB_DEFAULT_VARIANT="$variant"
+}
+
+screen="" watcher=""
+# Asks it to end; one that does not is ended. Not a second longer than it: turning
+# off waits for every program here.
+end_screen() {
+  kill -TERM "$screen" 2>/dev/null
+  for _ in 1 2 3 4; do
+    sleep 1
+    kill -0 "$screen" 2>/dev/null || return 0
+  done
+  kill -KILL "$screen" 2>/dev/null
+}
+# Ends a login screen that shows nothing, hangs, or does not leave. It compares
+# what the file says and not when: a computer that slept has not hung.
+watch() {
+  last="" still=0
+  while sleep 1; do
+    if [ -e "$run/started" ]; then
+      sleep 2
+      kill -KILL "$screen" 2>/dev/null
+      return
+    fi
+    beat=$(cat "$run/beat" 2>/dev/null)
+    if [ "$beat" != "$last" ]; then last=$beat still=0; continue; fi
+    still=$((still + 1))
+    if [ -n "$last" ]; then limit=$HUNG; else limit=$SLOW; fi
+    [ "$still" -ge "$limit" ] || continue
+    say "the login screen shows nothing any more"
+    end_screen
+    return
+  done
+}
+# Whether every monitor's socket says that nothing is in it. One that cannot
+# say, and a computer that names none, may well show a picture.
+no_monitor() {
+  sockets=""
+  for socket in "${YORE_MONITORS:-/sys/class/drm}"/card*-*/status; do
+    # What a picture is written to memory with is no monitor.
+    case $socket in *-Writeback-*) continue ;; esac
+    is=""
+    { read -r is <"$socket"; } 2>/dev/null
+    [ "$is" = disconnected ] || return 1
+    sockets=1
+  done
+  [ -n "$sockets" ]
+}
+# No monitor is no fault: Yore's login screen has nothing to be on, and the
+# login in text is there until one comes, should the sockets be wrong. Ends the
+# script when somebody logged in with it. One that fails is not taken again, and
+# with none left Yore's is tried, monitor or not.
+broken="" blind=""
+until_monitor() {
+  text=""
+  for name in tuigreet agreety; do
+    case $broken in *"$name"*) continue ;; esac
+    if command -v "$name" >/dev/null; then text=$name && break; fi
+  done
+  [ -n "$text" ] || { blind=1 && return; }
+  say "no monitor: a login in text until there is one"
+  (: >"$run/text") 2>/dev/null
+  take_display text
+  # A program in the background has the terminal's keys only from here.
+  if [ "$text" = tuigreet ]; then
+    tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session <&3 &
+  else
+    agreety --max-failures 1000 --cmd yore-session <&3 &
+  fi
+  screen=$! came=""
+  [ -z "$stopping" ] || end_screen &
+  while kill -0 "$screen" 2>/dev/null; do
+    sleep 1
+    no_monitor && continue
+    came=1
+    end_screen
+    break
+  done
+  wait "$screen"
+  status=$?
+  screen=""
+  [ -z "$stopping" ] || exit 0
+  # One that was told to end may call that a good end, with nobody logged in.
+  [ -n "$came" ] || [ "$status" != 0 ] || exit 0
+  # It was ended in the middle of its work: the terminal is as it had it.
+  stty sane <&3 2>/dev/null
+  cancel_login
+  [ -n "$came" ] || broken="$broken $text"
+}
+exec 3<&0
+stopping=""
+stop() {
+  stopping=1
+  [ -z "$screen" ] || end_screen &
+}
+trap stop TERM INT HUP
+
+while :; do
+  # greetd may have been stopped while there was nothing to end.
+  [ -z "$stopping" ] || exit 0
+  rm -f "$run/beat" "$run/started" "$run/ready" "$run/text"
+  if [ -z "$blind" ] && no_monitor; then
+    until_monitor
+    continue
+  fi
+  keyboard
+  take_display ready
+  # A disk that is full or broken by now must not keep the screen away.
+  (: >>"$log") 2>/dev/null || log=/dev/null
+  HOME="$state" yore-compositor --login "$run" >>"$log" 2>&1 &
+  screen=$!
+  [ -z "$stopping" ] || end_screen &
+  watch &
+  watcher=$!
+  while :; do wait "$screen"; status=$?; kill -0 "$screen" 2>/dev/null || break; done
+  screen=""
+  kill "$watcher" 2>/dev/null
+  # However it ended: greetd starts the session once this is gone.
+  if [ -e "$run/started" ]; then rm -f "$run/faults"; exit 0; fi
+  # greetd itself is being stopped.
+  [ -z "$stopping" ] || exit 0
+  if [ -s "$run/beat" ] && [ "$status" = "$TEXT" ]; then text_login; fi
+  # The keyboard chosen here may be what it cannot do.
+  rm -f "$run/keyboard"
+  faults=$((faults + 1))
+  echo "$faults" >"$run/faults"
+  say "the login screen ended with status $status"
+  if [ "$faults" -ge 2 ]; then
+    cancel_login
+    text_login
+  fi
+  # Early in a start the graphics may not be there yet.
+  sleep 5
+  [ -z "$stopping" ] || exit 0
+done

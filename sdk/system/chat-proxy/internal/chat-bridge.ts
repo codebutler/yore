@@ -2,6 +2,7 @@
 // Does not touch apps/buzz (no storage / UI). Wire format matches rooms.ts.
 // Each proxy TCP session speaks as its own ephemeral GuestIdentity.
 
+import { YoreError } from "../../../std/errors.ts";
 import {
   joinChatRoom,
   leaveChatRoom,
@@ -125,6 +126,7 @@ function refreshHostRoomList(): void {
 }
 
 function guestPresencePayload(id: GuestIdentity, status = id.status): PresencePayload {
+  const host = hostIdentity();
   return {
     pubkey: id.signingPubkey,
     ecdhPubkey: id.ecdhPubkey,
@@ -136,6 +138,7 @@ function guestPresencePayload(id: GuestIdentity, status = id.status): PresencePa
     nowPlaying: "",
     playingGame: "",
     ts: Date.now(),
+    ...(host ? { host: host.signingPubkey } : {}),
     peerId: selfPeerId(),
     presenceVersion: 2,
   };
@@ -328,14 +331,17 @@ export function deliverLocalRoomChatToGuests(
   }
 }
 
+const PEER_OFFLINE = "Peer offline";
+
+/** Sends a guest's message; answers "" or what kept it from being sent. */
 export async function sendImToPubkey(
   identity: GuestIdentity,
   pubkey: string,
   text: string,
   style: ChatStyle = {},
-): Promise<boolean> {
+): Promise<string> {
   const actions = getLobbyActions();
-  if (!actions) return false;
+  if (!actions) return PEER_OFFLINE;
 
   // Local host identity — deliver to our own peer id (the loopback) so the Buzz app recv path runs.
   const host = hostIdentity();
@@ -345,10 +351,10 @@ export async function sendImToPubkey(
     const payload = await signedGuestIm(identity, pubkey, body);
     try {
       await actions.sendIm(payload, selfPeerId());
-      return true;
+      return "";
     } catch (e) {
       warn("bridge: sendIm to host failed", String(e));
-      return false;
+      return PEER_OFFLINE;
     }
   }
 
@@ -361,13 +367,13 @@ export async function sendImToPubkey(
       text,
       !!style.action,
     );
-    return true;
+    return "";
   }
 
   let peerId: PeerTarget | null = resolvePeer(pubkey);
   if (!peerId) {
     if (pubkey === identity.signingPubkey) peerId = selfPeerId();
-    else return false;
+    else return PEER_OFFLINE;
   }
   if (isProxyPeerId(peerId)) {
     deliverLocalImToGuest(
@@ -377,17 +383,17 @@ export async function sendImToPubkey(
       text,
       !!style.action,
     );
-    return true;
+    return "";
   }
   const body: { text: string; action?: boolean } = { text };
   if (style.action) body.action = true;
   const payload = await signedGuestIm(identity, pubkey, body);
   try {
     await actions.sendIm(payload, peerId);
-    return true;
+    return "";
   } catch (e) {
     warn("bridge: sendIm failed", String(e));
-    return false;
+    return e instanceof YoreError && e.code === "unproven" ? e.message : PEER_OFFLINE;
   }
 }
 

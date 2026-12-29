@@ -1,12 +1,18 @@
 // Online roster: who's connected to the lobby right now, what their
 // announced status / screen name / pubkeys are. Also drives the local
 // idle timer that auto-flips Available → Idle after 5 minutes.
+//
+// An announcement is signed, which says who made it and not whose computer
+// sent it. That is what the computer proves on its connection
+// (yorenet/internal/peer-proof.ts): somebody proven is listed before anybody
+// else who goes by the same key, and the others are said to be unproven.
 
 import { getLobbyActions, selfPeerId } from "../../chat/internal/lobby.ts";
 import type { LobbyRoom } from "../../chat/internal/lobby.ts";
 import { sign, checkLobbyPresence } from "../../chat/internal/protocol.ts";
 import type { PresencePayload } from "../../chat/internal/protocol.ts";
 import { current as currentIdentity } from "../../identity/internal/keys.ts";
+import { UNPROVEN, type PeerProof } from "../../yorenet/internal/peer-proof.ts";
 import { log, dbg, warn, shortPub } from "../../chat/internal/debug.ts";
 import { doorOpen, doorSlam } from "../../chat/internal/sounds.ts";
 import { activityProp } from "../../awareness/internal/activity.ts";
@@ -71,9 +77,23 @@ export interface RosterEntry {
   ts: number;
   /** The peer id their messages come from. */
   peerId: string;
+  /** Whether the computer they are at has proven to be theirs. */
+  proven: boolean;
+  /** What to say of one that has not: "Needs a newer Yore", "Unverified", or "" (it has, or still may). */
+  unproven: string;
 }
 
-// pubkey → roster entry (includes the Trystero / synthetic peerId)
+interface Heard {
+  readonly entry: Omit<RosterEntry, "proven" | "unproven">;
+  /** The key their computer has to prove: their own, or their host's. */
+  readonly computer: string;
+}
+/** What each peer last announced: peer id → pubkey → announcement. */
+const heard = new Map<string, Map<string, Heard>>();
+/** Who has proven what in the lobby. */
+let proof: PeerProof | null = null;
+
+// pubkey → who is listed for it, the best of `heard`
 const roster = new Map<string, RosterEntry>();
 
 /** The bus topic `buddies` changes on. */
@@ -112,8 +132,6 @@ function maybePlayDoor(fn: () => Promise<void>): void {
   lastDoorTs = now;
   Promise.resolve(fn()).catch(() => {});
 }
-// pubkey → peerId (for resolving outgoing IMs to a peer-id)
-const pubkeyIndex = new Map<string, string>();
 let myStatus = "available";
 let myAwayMsg = "";
 let myRooms: string[] = [];
@@ -155,24 +173,98 @@ function notify(): void {
   busEmit(TOPIC_PRESENCE_CHANGED);
 }
 
+/** A guest hosted here is this desktop's own; anybody else proves it. */
+function isProven(peerId: string, { computer }: Heard): boolean {
+  return isProxyPeerId(peerId) || proof?.keyOf(peerId) === computer;
+}
+
+/** Lists the best of what was heard for `pubkey`: a proven one, then the latest. */
+function list(pubkey: string): void {
+  let best: RosterEntry | null = null;
+  for (const [peerId, said] of heard) {
+    const at = said.get(pubkey);
+    if (!at) continue;
+    const proven = isProven(peerId, at);
+    if (best && (best.proven === proven ? at.entry.ts <= best.ts : best.proven)) continue;
+    const standing = proof?.standing(peerId) ?? "waiting";
+    const unproven =
+      proven || standing === "waiting" ? "" : UNPROVEN[standing === "old" ? "old" : "failed"].label;
+    best = { ...at.entry, proven, unproven };
+  }
+  if (best) roster.set(pubkey, best);
+  else roster.delete(pubkey);
+}
+
+/** Which connection of the lobby `peerId` stands for now (PeerProof.linkOf). */
+export function lobbyLinkOf(peerId: string): number | null {
+  return proof?.linkOf(peerId) ?? null;
+}
+
+/** Whether `pubkey` is proven in the lobby to be at the computer that has proven
+ *  `computer`: their own, or that of the desktop that hosts them as a guest. */
+export function isAtComputer(pubkey: string, computer: string): boolean {
+  const transport = presenceWorkerTransport();
+  if (transport) {
+    // The list has no word on who hosts whom, but where each is: a host is
+    // listed at the peer its guests are at.
+    const entry = transport.getByPubkey(pubkey);
+    return (
+      !!entry?.proven &&
+      transport.recordsForPeer(entry.peerId).some((each) => each.proven && each.pubkey === computer)
+    );
+  }
+  for (const [peerId, said] of heard) {
+    const at = said.get(pubkey);
+    if (at?.computer === computer && isProven(peerId, at)) return true;
+  }
+  return false;
+}
+
+/** Whether the computer at `peerId` is proven to be that of whoever goes by
+ *  `pubkey`, once it has had its time to prove it. */
+export async function provenToBe(peerId: string, pubkey: string): Promise<boolean> {
+  const said = () => heard.get(peerId)?.get(pubkey);
+  if (!said()) return false;
+  if (!isProxyPeerId(peerId)) await proof?.whenProven(peerId);
+  const at = said();
+  return !!at && isProven(peerId, at);
+}
+
+/**
+ * Waits until the computer `pubkey` is at has proven to be theirs (true), or has not in time (false).
+ *
+ * @example
+ * ```wren
+ * import "system/presence" for Presence
+ * System.print(Presence.whenProven("nobody")) //> false
+ * ```
+ */
+export function whenProven(pubkey: string): Promise<boolean> {
+  const entry = getByPubkey(pubkey);
+  if (!entry || presenceWorkerTransport()) return Promise.resolve(entry?.proven ?? false);
+  return provenToBe(entry.peerId, pubkey);
+}
+
 export function putRoster(
   peerId: string,
   inner: PresencePayload,
 ): { isFirst: boolean; applied: boolean; offline: boolean } {
-  const prev = roster.get(inner.pubkey);
-  if (prev && prev.ts && (inner.ts < prev.ts || (inner.ts === prev.ts && prev.peerId !== peerId))) {
-    dbg("presence: dropping stale ts from", shortPub(inner.pubkey));
+  const { pubkey } = inner;
+  const said = heard.get(peerId) ?? new Map<string, Heard>();
+  if (inner.ts < (said.get(pubkey)?.entry.ts ?? 0)) {
+    dbg("presence: dropping stale ts from", shortPub(pubkey));
     return { isFirst: false, applied: false, offline: false };
   }
-  const isFirst = !prev;
+  const isFirst = !roster.has(pubkey);
   if (inner.status === "offline") {
-    roster.delete(inner.pubkey);
-    pubkeyIndex.delete(inner.pubkey);
-    return { isFirst: false, applied: true, offline: true };
+    said.delete(pubkey);
+    if (!said.size) heard.delete(peerId);
+    list(pubkey);
+    return { isFirst: false, applied: true, offline: !isFirst && !roster.has(pubkey) };
   }
-  const entry: RosterEntry = {
+  const entry = {
     peerId,
-    pubkey: inner.pubkey,
+    pubkey,
     ecdhPubkey: inner.ecdhPubkey,
     screenName: inner.screenName,
     status: inner.status,
@@ -185,9 +277,10 @@ export function putRoster(
     card: inner.card ?? null,
     ts: inner.ts,
   };
-  roster.set(inner.pubkey, entry);
-  pubkeyIndex.set(inner.pubkey, peerId);
-  return { isFirst, applied: true, offline: false };
+  said.set(pubkey, { entry, computer: inner.host ?? pubkey });
+  heard.set(peerId, said);
+  list(pubkey);
+  return { isFirst, applied: roster.get(pubkey)?.peerId === peerId, offline: false };
 }
 
 /**
@@ -209,7 +302,7 @@ export function getRoster(): RosterEntry[] {
 export function findPeerByPubkey(pubkey: string): string | null {
   const transport = presenceWorkerTransport();
   if (transport) return transport.findPeerByPubkey(pubkey);
-  return pubkeyIndex.get(pubkey) || null;
+  return roster.get(pubkey)?.peerId ?? null;
 }
 
 /** The roster entry for `pubkey`, or null when they are not online. */
@@ -275,8 +368,8 @@ export function adoptLocalPresence(payload: PresencePayload): void {
 export function removeLocalPresence(pubkey: string): void {
   const prev = roster.get(pubkey);
   if (!prev || !isProxyPeerId(prev.peerId)) return;
-  roster.delete(pubkey);
-  pubkeyIndex.delete(pubkey);
+  heard.delete(prev.peerId);
+  list(pubkey);
   notify();
 }
 
@@ -418,10 +511,13 @@ async function handleIncomingPresence(payload: unknown, peerId: string): Promise
     warn("presence: malformed payload from", peerId);
     return;
   }
+  // The name of a guest hosted here is not a peer's to take.
+  if (isProxyPeerId(peerId)) return;
   const checked = await checkLobbyPresence(payload, peerId);
   if (!checked.ok) return;
   const inner = payload as PresencePayload;
   // Same pubkey from a second tab / re-announce: latest ts wins (putRoster).
+  proof?.ask(peerId, inner.host ?? inner.pubkey);
   const { isFirst, applied, offline } = putRoster(peerId, inner);
   if (!applied) return;
   if (offline) {
@@ -482,18 +578,25 @@ function handlePeerJoin(peerId: string): void {
 }
 
 function handlePeerLeave(peerId: string): void {
-  const gone = recordsForPeer(peerId);
-  if (gone.length === 0) {
+  const said = heard.get(peerId);
+  if (!said) {
     dbg("lobby peer left (unknown):", peerId);
     return;
   }
-  for (const rec of gone) {
-    log("lobby peer left: peerId=" + peerId, "pubkey=" + shortPub(rec.pubkey));
-    roster.delete(rec.pubkey);
-    pubkeyIndex.delete(rec.pubkey);
+  heard.delete(peerId);
+  for (const pubkey of said.keys()) {
+    log("lobby peer left: peerId=" + peerId, "pubkey=" + shortPub(pubkey));
+    list(pubkey);
   }
   notify();
   maybePlayDoor(doorSlam);
+}
+
+function handleProof(peerId: string): void {
+  const said = heard.get(peerId);
+  if (!said) return;
+  for (const pubkey of said.keys()) list(pubkey);
+  notify();
 }
 
 let running = false;
@@ -503,10 +606,12 @@ export function isPresenceRunning(): boolean {
   return running;
 }
 
-export function start(room: LobbyRoom): void {
+export function start(room: LobbyRoom, lobbyProof: PeerProof): void {
   // Idempotent — ensureBuzzService and the Buzz app may both call start.
   if (running) return;
   running = true;
+  proof = lobbyProof;
+  proof.onChange(handleProof);
   const meetingAway = storedMeetingAway();
   statusState = reduceStatus(statusState, {
     type: "preferences",
@@ -582,8 +687,10 @@ export function stop(): void {
   lastDoorTs = 0;
   stopUserActivity?.();
   stopUserActivity = null;
+  proof?.stop();
+  proof = null;
+  heard.clear();
   roster.clear();
-  pubkeyIndex.clear();
   myStatus = "available";
   myAwayMsg = "";
   myRooms = [];
@@ -620,8 +727,9 @@ export function resetPresenceForTests(): void {
   idleTimer = null;
   suppressDoorUntil = 0;
   lastDoorTs = 0;
+  proof = null;
+  heard.clear();
   roster.clear();
-  pubkeyIndex.clear();
   myStatus = "available";
   myAwayMsg = "";
   myRooms = [];

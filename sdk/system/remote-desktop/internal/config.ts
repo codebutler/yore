@@ -1,10 +1,11 @@
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { property } from "../../bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import { remoteDesktopInputActive } from "../../../platform/desktop-remote-input.ts";
 import { peerPolicy } from "../../yorenet/internal/peer-policy.ts";
 import { remoteDesktopWorkerTransport } from "./transport.ts";
 
-const KEY = "yore.remoteDesktop.serving";
+const KEY = systemPreference("yore.remoteDesktop.serving");
 const CLIPBOARD_KEY = "yore.remoteDesktop.clipboard";
 const MAX_VIEWERS_KEY = "yore.remoteDesktop.maxViewers";
 const ALLOW_RESIZE_KEY = "yore.remoteDesktop.allowResize";
@@ -16,7 +17,8 @@ export type ClipboardSyncMode = "off" | "host-to-client" | "client-to-host" | "b
 export const DEFAULT_MAX_VIEWERS = 4;
 export const MAX_VIEWERS_LIMIT = 8;
 
-function parseClipboardMode(raw: string | null): ClipboardSyncMode {
+/** The mode `raw` names; off for anything else. */
+export function parseClipboardMode(raw: string | null): ClipboardSyncMode {
   if (raw === "host-to-client" || raw === "client-to-host" || raw === "bidirectional") return raw;
   return "off";
 }

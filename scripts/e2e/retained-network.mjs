@@ -153,9 +153,7 @@ try {
   await win.getByRole("button", { name: "Copied!", exact: true }).waitFor();
 
   await win.getByRole("tab", { name: "Internet", exact: true }).click();
-  await win
-    .getByText("Route guest traffic to the internet (Wisp uplink)", { exact: true })
-    .waitFor();
+  await win.getByText("Let machines reach the Internet", { exact: true }).waitFor();
   const provider = win.locator('select:has(option[value="custom"])');
   if (await provider.count()) {
     await provider.selectOption("custom");

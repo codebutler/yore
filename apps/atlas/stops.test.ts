@@ -513,7 +513,7 @@ describe("addresses and edition switches", () => {
     addr = m.stops.get()[2];
     expect(requiredFixtureValue(addr, "expected addr").missingOn).toBe("built-in");
     expect(requiredFixtureValue(addr, "expected addr").note).toBe(
-      "Street addresses need a TIGER edition — choose one in Layers.",
+      "This map has no addresses. Choose a TIGER map in Layers.",
     );
 
     // On 1992 the address is not in that year's ranges: "Not in the 1992 map".

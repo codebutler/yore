@@ -16,7 +16,7 @@ if (!isolated) {
       new Response(child.stderr).text(),
     ]);
     expect(exitCode, `${stdout}\n${stderr}`).toBe(0);
-    expect(`${stdout}\n${stderr}`).toContain("4 pass");
+    expect(`${stdout}\n${stderr}`).toContain("7 pass");
   });
 } else {
   interface FakePeerRoom {
@@ -157,6 +157,25 @@ if (!isolated) {
   }));
   if (roomMock) await roomMock;
 
+  // Peer id → the key it has proven; whoever hosts here has MINE.
+  const MINE = "5f".repeat(32);
+  const proven = new Map<string, string>();
+  const waiting = new Set<string>();
+  const changes = new Set<(peer: string) => void>();
+  const keysMock = mock.module("../../sdk/net/peer-keys.ts", () => ({
+    peerKeys: () => ({
+      keyOf: (peer: string) => proven.get(peer) ?? null,
+      unproven: (peer: string) =>
+        waiting.has(peer) ? "" : proven.has(peer) ? "Unverified" : "Needs a newer Yore",
+      onChange: (fn: (peer: string) => void) => changes.add(fn),
+    }),
+  }));
+  if (keysMock) await keysMock;
+  const identityMock = mock.module("../../sdk/system/identity.ts", () => ({
+    publicIdentity: () => Promise.resolve({ pubkey: MINE }),
+  }));
+  if (identityMock) await identityMock;
+
   const { createWasm4Netplay, normalizeRoomCode } = await import("./net.ts");
   const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 15));
 
@@ -288,6 +307,143 @@ if (!isolated) {
       p2.leave();
       host.leave();
     }
+  });
+
+  test("a guest takes the game from its host alone, and each input as its sender's", async () => {
+    const state = (first: number): Wasm4SavedState => ({
+      memory: Uint8Array.of(first, 0, 0, 0),
+      globals: {},
+      disk: new Uint8Array(),
+    });
+    const taken: number[] = [];
+    const remotes: [number, number][] = [];
+    const notices: string[] = [];
+    const host = createWasm4Netplay({
+      onStatus() {},
+      onRemoteGamepad() {},
+      exportState: () => Promise.resolve(state(1)),
+      importState: () => Promise.resolve(),
+    });
+    const guest = createWasm4Netplay({
+      onStatus() {},
+      onRemoteGamepad: (slot, mask) => remotes.push([slot, mask]),
+      exportState: () => Promise.reject(new Error("guest does not export")),
+      importState: (given) => {
+        taken.push(given.memory[0] ?? -1);
+        return Promise.resolve();
+      },
+      onNotice: (message) => notices.push(message),
+    });
+    try {
+      await host.host("trio");
+      await guest.join("trio");
+      await flush();
+      expect(new Set(taken)).toEqual(new Set([1]));
+      const before = taken.length;
+      const other = hub.join("yore-wasm4-trio");
+      const says = (hostPeerId: string) => {
+        other.channel("ctrl").send({ type: "slots", hostPeerId, slots: { [other.peerId]: 0 } });
+        other.byteChannel("sync").send(Uint8Array.of(7, 0, 0, 0), undefined, {
+          type: "sync",
+          globals: {},
+          diskLength: 0,
+        });
+      };
+      says(other.peerId);
+      says("peer-1");
+      remotes.length = 0;
+      // Not known to the guest yet: no place, whatever it says.
+      other.byteChannel("in").send(Uint8Array.of(0, 1));
+      await flush();
+      expect(taken).toHaveLength(before);
+      expect(guest.status()).toMatchObject({ playerIndex: 1, players: 3 });
+      expect(remotes).toEqual([]);
+      // The host has given it the third place by now.
+      other.byteChannel("in").send(Uint8Array.of(0, 1));
+      await flush();
+      expect(remotes).toEqual([[2, 1]]);
+      host.leave();
+      await flush();
+      expect(notices.at(-1)).toBe("Netplay host disconnected");
+      other.leave();
+    } finally {
+      guest.leave();
+      host.leave();
+    }
+  });
+
+  /** A game whose memory starts with `first`, and what it takes from others. */
+  function player(first: number) {
+    const taken: number[] = [];
+    const notices: string[] = [];
+    const game = createWasm4Netplay({
+      onStatus() {},
+      onRemoteGamepad() {},
+      exportState: () =>
+        Promise.resolve({ memory: Uint8Array.of(first), globals: {}, disk: new Uint8Array() }),
+      importState: (given) => {
+        taken.push(given.memory[0] ?? -1);
+        return Promise.resolve();
+      },
+      onNotice: (message) => notices.push(message),
+    });
+    return { game, taken, notices };
+  }
+
+  test("a new room's code names its host, and only that computer is taken for it", async () => {
+    const host = player(1);
+    const guest = player(2);
+    const third = player(3);
+    try {
+      const code = await host.game.host();
+      expect(code).toMatch(/^[0-9a-hjkmnp-tv-z]{6}-[0-9a-hjkmnp-tv-z]{10}$/);
+      expect(normalizeRoomCode(code)).toBe(code);
+      const [hostPeer = ""] = [...hub.members.keys()].slice(-1);
+      waiting.add(hostPeer);
+      await guest.game.join(code);
+      await flush();
+      // Another one in the room, with a key of its own.
+      const other = hub.join(`yore-wasm4-${code}`);
+      proven.set(other.peerId, "77".repeat(32));
+      other
+        .channel("ctrl")
+        .send({ type: "slots", hostPeerId: other.peerId, slots: { [other.peerId]: 0 } });
+      other
+        .byteChannel("sync")
+        .send(Uint8Array.of(7), undefined, { type: "sync", globals: {}, diskLength: 0 });
+      await flush();
+      expect(guest.taken).toEqual([]);
+      expect(guest.notices).toEqual([
+        "Somebody else says they host this room. Waiting for the real host.",
+      ]);
+      // The host proves its key, and is asked again for what it said before.
+      waiting.delete(hostPeer);
+      proven.set(hostPeer, MINE);
+      for (const changed of changes) changed(hostPeer);
+      await flush();
+      expect(guest.taken.length).toBeGreaterThan(0);
+      expect(new Set(guest.taken)).toEqual(new Set([1]));
+      expect(guest.game.status().playerIndex).toBe(1);
+      // A proof that ended is none.
+      const before = guest.game.status().players;
+      proven.delete(hostPeer);
+      for (const changed of changes) changed(hostPeer);
+      await third.game.join(code);
+      await flush();
+      expect(guest.game.status().players).toBe(before);
+      other.leave();
+    } finally {
+      third.game.leave();
+      guest.game.leave();
+      host.game.leave();
+    }
+  });
+
+  test("a code that names another computer is not hosted here", async () => {
+    const { game } = player(1);
+    const refused = await game.host("aaaaaa-bbbbbbbbbb").then(() => "hosted", String);
+    expect(refused).toContain("another computer");
+    expect(game.status().active).toBe(false);
   });
 
   test("leaving a session zeroes remote gamepads and resets status to inactive", async () => {

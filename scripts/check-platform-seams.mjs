@@ -6,7 +6,7 @@
 // platform root binds it. This gate fails, naming the file and function, when
 // - an exported `bind*` has no entry (and is not excluded below);
 // - an entry or exclusion names a function that no longer exists;
-// - a YoreOS host adapter (shell/, scripts/native/desktop*.ts) binds a seam
+// - a YoreOS host adapter (shell/, scripts/native/desktop*.ts, scripts/native/linux/desktop.ts) binds a seam
 //   its entry does not list it for, or a listed adapter no longer binds it;
 // - a platform root (shell/platforms/) binds a seam other than through
 //   `bindSeam("<seam>", …)`, or binds one that YoreOS's adapters bind too
@@ -91,8 +91,8 @@ export const EXCLUDED = {
 
 /**
  * Compositions outside the platform roots and YoreOS's host adapters that
- * bind seams for themselves: tests' fixtures, probes, benchmarks, tools and
- * worker entries. They are not platforms, so the registry does not describe
+ * bind seams for themselves: tests' fixtures, probes, benchmarks, tools,
+ * worker entries, and Linux's login screen, which runs no app. They are not platforms, so the registry does not describe
  * them; they are named here so a new one is a decision.
  */
 export const TOOLS = [
@@ -101,6 +101,7 @@ export const TOOLS = [
   "scripts/e2e/fixtures/canvas-keyboard-owner.mjs",
   "scripts/e2e/fixtures/dom-owner.ts",
   "scripts/e2e/retained-terminal-surface.mjs",
+  "scripts/native/linux/login.ts",
   "scripts/native/scriptc/generated-bindings-check.ts",
   "scripts/native/scriptc/glyphs/app.ts",
   "scripts/native/scriptc/standalone/bun-app-worker.ts",
@@ -113,6 +114,7 @@ export const TOOLS = [
   "scripts/poc/wren-gen.poc.ts",
   "scripts/poc/wrench-scene-bench.poc.mjs",
   "scripts/test-preload.js",
+  "shell/platforms/linux-netd/page-worker.ts",
 ];
 
 const SEAM_DIRS = ["sdk/platform", "sdk/system"];
@@ -249,7 +251,8 @@ export function checkSeams({ root, seams, excluded, tools }) {
     if (
       entry.unbound &&
       entry.owner["macos-app"] !== "unavailable" &&
-      entry.owner["ios-app"] !== "unavailable"
+      entry.owner["ios-app"] !== "unavailable" &&
+      entry.owner["linux-app"] !== "unavailable"
     )
       failures.push(`shell/platforms/seams.ts: ${entry.seam} is unbound but not unavailable`);
     if (entry.adapters?.length && entry.owner.yoreos === "unavailable")
@@ -276,12 +279,16 @@ export function checkSeams({ root, seams, excluded, tools }) {
   const byName = new Map(seams.map((entry) => [entry.seam, entry]));
   const hostFiles = [
     ...sources(root, "shell"),
-    ...sources(root, "scripts").filter((file) => /^scripts\/native\/desktop[^/]*\.ts$/.test(file)),
+    ...sources(root, "scripts").filter((file) =>
+      /^scripts\/native\/(?:desktop[^/]*|linux\/desktop)\.ts$/.test(file),
+    ),
   ];
   const isRoot = (/** @type {string} */ file) => file.startsWith(ROOTS);
   /** @type {Map<string, Set<string>>} seam → host files that call it */
   const boundBy = new Map();
   for (const file of hostFiles) {
+    // A worker entry beside a root binds what its own realm has.
+    if (tools.includes(file)) continue;
     const calls = findSeamCalls(read(file), all);
     for (const call of calls) {
       const where = `${file}:${String(call.line)}`;

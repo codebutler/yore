@@ -52,7 +52,7 @@ const WEB = `<article class="post"><header><h2 id="t">Title <code>x</code></h2><
 
 test("a paste in the document's vocabulary comes back unchanged", () => {
   const own =
-    '<h1>Title</h1><p style="text-align: center">Centred <b>bold</b> <a href="https://example.com/">link</a></p><ul><li>one</li></ul><table><tbody><tr><td colspan="2">wide</td></tr></tbody></table>';
+    '<h1>Title</h1><p style="text-align:center">Centred <b>bold</b> <a href="https://example.com/">link</a></p><ul><li>one</li></ul><table><tbody><tr><td colspan="2">wide</td></tr></tbody></table>';
   expect(normalize(own)).toBe(own);
 });
 

@@ -387,6 +387,8 @@ class Store(of T) {
     path = Store.resolve_(path)
     if (_watch != null) _watch.cancel()
     _path = path
+    // A session that somebody else hosts has the records, not the file.
+    if (guest_) return this
     _state.set("loading")
     _error.set(null)
     var loaded = load_(path)
@@ -403,11 +405,17 @@ class Store(of T) {
   // one's id. A change someone else makes lands in the records in place;
   // a change made here is written to the list once the host is there
   // (`state` is "loading" until then, and nothing can be added or removed).
-  // A Store may persist and share both: the host keeps the file. Returns
+  // A Store may persist and share both: the host keeps the file, and one
+  // that joins somebody else's session leaves its own file as it is. Returns
   // the Store, so `Store.new(Item).share(link, "items")` reads as one.
   share(link, name as String) as Store(of T) {
     Ensure.string(name, "name")
     if (_shared != null) Fiber.abort("The Store is already shared.")
+    // What was changed here before belongs in the file still.
+    if (_saveTimer != null) {
+      _saveTimer.cancel()
+      save_()
+    }
     _link = link
     _shared = link.list(name)
     var self = this
@@ -428,7 +436,7 @@ class Store(of T) {
             self.pullShared_()
           }
         }
-        if (self.stateCell_.value == "loading") self.stateCell_.set("ready")
+        if (self.stateCell_.value == "loading") Signal.untrack { self.ready_() }
       } else if (self.stateCell_.value == "ready") {
         self.stateCell_.set("loading")
       }
@@ -436,6 +444,8 @@ class Store(of T) {
     return this
   }
   stateCell_ { _state }
+  // Whether the records are those of a session somebody else hosts.
+  guest_ { _shared != null && _link.role != "host" }
   // Whether this program hosts the session and its list is still empty.
   seeds_ { _link.role == "host" && _shared.count == 0 }
   // The records' ids, in order (what a shared list keys them by).
@@ -529,15 +539,18 @@ class Store(of T) {
       for (fn in fns) call_(fn, message)
       return message
     }
+    ready_()
+    return null
+  }
+  ready_() {
     _state.set("ready")
     var fns = _readyFns
     _readyFns = []
     for (fn in fns) call_(fn, null)
-    return null
   }
   // Another program wrote the file: read it again, and start the history over.
   changedOnDisk_(e) {
-    if (_path == null || e.path != _path || e.kind != null) return
+    if (_path == null || guest_ || e.path != _path || e.kind != null) return
     var text = Files.exists(_path) ? Files.readText(_path) : null
     if (text == _lastWritten) return
     var error = load_(_path)
@@ -547,14 +560,14 @@ class Store(of T) {
   // saved soon (a burst of changes is one write).
   dirty_() {
     if (!_pulling) pushShared_()
-    if (_path == null) return
+    if (_path == null || guest_) return
     if (_saveTimer != null) _saveTimer.cancel()
     var self = this
     _saveTimer = Timer.new({"interval": 400, "once": true}).onTick { self.save_() }
   }
   save_() {
     _saveTimer = null
-    if (_path == null) return
+    if (_path == null || guest_) return
     var text = JSON.stringify(_items.value.map {|r| plain_(r) }.toList)
     if (text == _lastWritten) return
     _lastWritten = text

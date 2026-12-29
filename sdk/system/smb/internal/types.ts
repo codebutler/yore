@@ -50,6 +50,16 @@ export const NTSTATUS = {
   OBJECT_PATH_NOT_FOUND: 0xc000003a,
   /** A file cannot be opened because the share access flags are incompatible. */
   SHARING_VIOLATION: 0xc0000043,
+  /** An operation involving EAs failed because the file system does not support EAs. */
+  EAS_NOT_SUPPORTED: 0xc000004f,
+  /** The file for which EAs were requested has no EAs. */
+  NO_EAS_ON_FILE: 0xc0000052,
+  /** A requested read/write cannot be granted due to a conflicting file lock. */
+  FILE_LOCK_CONFLICT: 0xc0000054,
+  /** A requested file lock cannot be granted due to other existing locks. */
+  LOCK_NOT_GRANTED: 0xc0000055,
+  /** The range specified in NtUnlockFile was not locked. */
+  RANGE_NOT_LOCKED: 0xc000007e,
   /** A non-close operation has been requested of a file object that has a delete pending. */
   DELETE_PENDING: 0xc0000056,
   /** When trying to update a password, this return status indicates that the value provided as the current password is not correct. */
@@ -76,6 +86,10 @@ export const NTSTATUS = {
   DIRECTORY_NOT_EMPTY: 0xc0000101,
   /** A requested opened file is not a directory. */
   NOT_A_DIRECTORY: 0xc0000103,
+  /** Insufficient system resources exist to complete the API. */
+  INSUFFICIENT_RESOURCES: 0xc000009a,
+  /** Too many files are opened on a remote server. */
+  TOO_MANY_OPENED_FILES: 0xc000011f,
   /** The I/O request was canceled. */
   CANCELLED: 0xc0000120,
   /** The file has been closed because the session was closed. */

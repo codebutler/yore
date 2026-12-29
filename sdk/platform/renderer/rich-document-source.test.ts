@@ -49,8 +49,8 @@ test("anonymous inline slices retain their original parent boundaries", () => {
 });
 
 test("invalid and atomic interior boundaries cannot silently become nearby carets", () => {
-  const { index } = source('<p>a<img src="/img/clipart/a.svg"><!--c--><br>b</p>');
-  for (const child of [1, 2, 3])
+  const { index } = source('<p>a<img src="/img/clipart/a.svg"><br>b</p>');
+  for (const child of [1, 2])
     expect(() => index.position({ path: [0, child], offset: 0 })).toThrow();
   expect(() => index.position({ path: [10], offset: 0 })).toThrow("path is invalid");
   expect(() => index.position({ path: [], offset: -1 })).toThrow("boundary is invalid");

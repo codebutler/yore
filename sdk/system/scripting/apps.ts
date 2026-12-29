@@ -37,12 +37,11 @@
  */
 
 import type { JsonValue } from "../../std/json-value.ts";
-import { createAppDispatcher } from "./internal/app-dispatch.ts";
 import { programSpec, type Program } from "../program/internal/program.ts";
 import { appControlGate } from "./internal/app-control.ts";
-import { safeJsonable } from "./internal/safe-jsonable.ts";
 import { provideAppWindows } from "./internal/app-windows.ts";
 import { scriptingTellTransport } from "./internal/tell-transport.ts";
+import { dispatcherOf, type Dispatcher } from "./internal/dispatcher.ts";
 
 /** Who is asking: permission answered "Once" lasts as long as this signal.
  *  A Wren script's binding supplies an untrusted `program` and is asked before
@@ -85,36 +84,7 @@ export interface AppInfo {
   readonly isRunning: boolean;
 }
 
-type Dispatcher = ReturnType<typeof createAppDispatcher>;
-type WindowSnapshot = ReturnType<Dispatcher["getWindow"]>;
-
-/** Everything a dispatcher needs, loaded on first use (it pulls in the
- *  window manager). */
-let depsPromise: Promise<
-  Omit<Parameters<typeof createAppDispatcher>[0], "checkPermission">
-> | null = null;
-function deps() {
-  return (depsPromise ??= (async () => {
-    const [registry, wmIndex, actions, guiApp, dictionary] = await Promise.all([
-      import("../apps.ts"),
-      import("../windows/internal/index.ts"),
-      import("../windows.ts"),
-      import("../windows/toolkit-app.ts"),
-      import("./dictionary.ts"),
-    ]);
-    return {
-      registry,
-      wm: {
-        activateWindow: wmIndex.activateWindow,
-        restoreWindow: actions.restoreWindow,
-        frontmostWindow: guiApp.frontmostAppWindow,
-        clampToViewport: wmIndex.clampToViewport,
-      },
-      serialize: safeJsonable,
-      dictionary: { getVerbDecl: dictionary.getVerbDecl, validateArgs: dictionary.validateArgs },
-    };
-  })());
-}
+type WindowSnapshot = Awaited<ReturnType<Dispatcher["getWindow"]>>;
 
 /** One gated dispatcher per untrusted script caller (`signal`), plus a shared
  *  trusted dispatcher for first-party desktop TypeScript (no `program`, or a
@@ -133,14 +103,14 @@ function isUntrustedProgram(program: Program | undefined): boolean {
 
 function dispatcher(options?: CallerOptions): Promise<Dispatcher> {
   if (!isUntrustedProgram(options?.program)) {
-    return (trustedDispatcher ??= deps().then((base) => createAppDispatcher(base)));
+    return (trustedDispatcher ??= dispatcherOf());
   }
   const signal = options?.signal;
   const key = signal ?? anyCaller;
   let d = dispatchers.get(key);
   if (!d) {
     const gate = appControlGate(signal);
-    d = deps().then((base) => createAppDispatcher({ ...base, checkPermission: gate.check }));
+    d = dispatcherOf(gate.check);
     dispatchers.set(key, d);
   }
   return d;
@@ -165,7 +135,7 @@ const json = (value: unknown): JsonValue => (value ?? null) as JsonValue;
  * ```
  */
 export async function list(): Promise<AppInfo[]> {
-  return (await dispatcher(undefined)).listApps() as AppInfo[];
+  return (await (await dispatcher(undefined)).listApps()) as AppInfo[];
 }
 
 /** Whether an app with this id is installed. */
@@ -230,7 +200,7 @@ export async function isVisible(id: string): Promise<boolean> {
  */
 export async function windows(id: string): Promise<AppWindow[]> {
   const d = await dispatcher(undefined);
-  return d.windows(id).map((snapshot) => windowFor(snapshot));
+  return (await d.windows(id)).map((snapshot) => windowFor(snapshot));
 }
 
 /**
@@ -286,7 +256,8 @@ export async function tell(
     return json(await remote(id, verb, args ?? null, wireOpts));
   }
   const d = await dispatcher(options);
-  return json(await d.tell(id, verb, args ?? null, wireOpts));
+  const caller = options.program && programSpec(options.program).title;
+  return json(await d.tell(id, verb, args ?? null, wireOpts, caller));
 }
 
 /**
@@ -418,7 +389,7 @@ export class AppWindow {
       return win;
     };
     provideAppWindows(async (win) => {
-      const snapshot = (await dispatcher(undefined)).windowSnapshot(win);
+      const snapshot = await (await dispatcher(undefined)).windowSnapshot(win);
       return snapshot ? windowFor(snapshot) : null;
     });
   }
@@ -462,7 +433,7 @@ export class AppWindow {
 
   /** Reads its properties again, now. */
   async refresh(): Promise<void> {
-    this.#snapshot = (await dispatcher(undefined)).getWindow(this.#ref());
+    this.#snapshot = await (await dispatcher(undefined)).getWindow(this.#ref());
   }
 
   /** Changes its title. */

@@ -28,14 +28,18 @@ export interface VerbDefinition<
 > {
   readonly input: I;
   readonly output: O;
-  readonly run: (args: InferVerbSchema<I>) => InferVerbSchema<O> | Promise<InferVerbSchema<O>>;
+  /** `caller` is the name of the program that calls, when it is known. */
+  readonly run: (
+    args: InferVerbSchema<I>,
+    caller?: string,
+  ) => InferVerbSchema<O> | Promise<InferVerbSchema<O>>;
 }
 
 /** Declare a typed, schema-validated scripting verb (`docs/app-isolation.md` §4). */
 export function verb<I extends VerbSchema, O extends VerbSchema>(
   input: I,
   output: O,
-  run: (args: InferVerbSchema<I>) => InferVerbSchema<O> | Promise<InferVerbSchema<O>>,
+  run: VerbDefinition<I, O>["run"],
 ): VerbDefinition<I, O> {
   return { input, output, run };
 }

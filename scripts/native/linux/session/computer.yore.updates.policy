@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Yore</vendor>
+  <vendor_url>https://yore.computer/</vendor_url>
+  <icon_name>computer.yore.software-update</icon_name>
+  <action id="computer.yore.updates.update">
+    <description>Update the computer's software</description>
+    <message>A password is needed to update the software of this computer.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+  <action id="computer.yore.updates.go-back">
+    <description>Go back to the previous version of Yore</description>
+    <message>A password is needed to put the previous version of Yore back.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+  <action id="computer.yore.updates.install">
+    <description>Install software an app needs</description>
+    <message>A password is needed to install software on this computer.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

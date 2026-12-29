@@ -1,6 +1,6 @@
-// Remote Notify transport installed inside an isolated app worker realm
-// (#2703). On the main thread this stays null and notify.ts builds desktop
-// toasts directly; inside a worker it forwards notifications to main.
+// Who shows this realm's notices, when that is not its own desktop's toasts
+// (drawn.ts): inside an isolated app worker, main (#2703); in a packaged app,
+// its window once it has one.
 
 import type { NotifyOptions, ProgressNotifyOptions, ProgressUpdate } from "../../notify.ts";
 
@@ -29,7 +29,7 @@ export interface NotifyWorkerTransport {
 
 let transport: NotifyWorkerTransport | null = null;
 
-/** Install the remote notify transport for an app worker realm. */
+/** Has `next` show this realm's notices from now on. */
 export function setNotifyWorkerTransport(next: NotifyWorkerTransport): () => void {
   transport = next;
   return () => {
@@ -37,7 +37,7 @@ export function setNotifyWorkerTransport(next: NotifyWorkerTransport): () => voi
   };
 }
 
-/** The active remote notify transport, or null on the main thread. */
+/** Who shows them, or null: this desktop, as toasts. */
 export function notifyWorkerTransport(): NotifyWorkerTransport | null {
   return transport;
 }

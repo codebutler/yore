@@ -1,92 +1,187 @@
 // Pure merge decisions for folder-sync. Bun-tested; no I/O.
+//
+// Two rules stand above the rest: what was changed here is never written over
+// by what comes in, and a deletion never wins against a change. Which of two
+// versions is the newer one is read from what each says it took the place of
+// (`past`); a Yore that does not say it is believed only where nothing here
+// can be lost.
 
-import { TOMBSTONE_TTL_MS, type ShareRole, type SyncEntry, type VectorClock } from "./protocol.ts";
-import { conflictName, basename } from "./paths.ts";
+import {
+  PAST_MAX,
+  TOMBSTONE_TTL_MS,
+  type ShareRole,
+  type SyncEntry,
+  type VectorClock,
+} from "./protocol.ts";
 import { propertyAt } from "../../../std/record.ts";
 
+/** What tells one version of a path from another: its content, or that it is gone. */
+export function versionOf(entry: Pick<SyncEntry, "type" | "hash" | "deleted">): string {
+  const content = entry.type === "folder" ? "folder" : entry.hash;
+  return entry.deleted ? `-${content}` : content;
+}
+
+/** The versions `entry` took the place of. A deletion says what it deleted. */
+function replaced(entry: SyncEntry): string[] {
+  const past = entry.past ?? [];
+  if (!entry.deleted) return past;
+  const deleted = versionOf({ ...entry, deleted: false });
+  return past.includes(deleted) ? past : [deleted, ...past];
+}
+
+function lineage(own: string, ...parts: string[][]): string[] {
+  return Array.from(new Set(parts.flat()))
+    .filter((version) => version !== own)
+    .slice(0, PAST_MAX);
+}
+
+/** `next` as the version that takes the place of `prev`. */
+export function succeed(prev: SyncEntry | null, next: SyncEntry): SyncEntry {
+  const own = versionOf(next);
+  return {
+    ...next,
+    rev: (prev ? (prev.rev ?? 1) : 0) + 1,
+    past: prev ? lineage(own, [versionOf(prev)], replaced(prev)) : [],
+  };
+}
+
+/** `entry` as it is kept here once `other` was seen beside it: whoever comes
+ *  with `other` later is behind. */
+export function including(entry: SyncEntry, other: SyncEntry | null): SyncEntry {
+  if (!other) return entry;
+  return {
+    ...entry,
+    past: lineage(versionOf(entry), replaced(entry), [versionOf(other)], replaced(other)),
+  };
+}
+
+/** Whether a Yore that does not count versions made this deletion: it does
+ *  not ask before many, nor look twice. */
+export function hastyDeletion(entry: SyncEntry): boolean {
+  return !!entry.deleted && !entry.past?.includes(versionOf({ ...entry, deleted: false }));
+}
+
+export type Relation = "same" | "newer" | "older" | "apart";
+
+/** What `remote` is to `ours`. `hadOurs`: whoever made `remote` is known to
+ *  have had `ours` before; only a Yore that does not count versions needs it. */
+export function relate(ours: SyncEntry, remote: SyncEntry, hadOurs: boolean): Relation {
+  const own = versionOf(ours);
+  const theirs = versionOf(remote);
+  if (own === theirs) return "same";
+  const covers = replaced(remote).includes(own);
+  const covered = replaced(ours).includes(theirs);
+  // A Yore that does not count may have gone back to an earlier text, or have
+  // deleted again what was taken back.
+  const later = remote.rev === undefined && hadOurs && remote.mtime > ours.mtime;
+  if (covers && covered) {
+    if (later) return "newer";
+    // Each was in the other's place once: the later one, and where neither is
+    // later they went apart, or both would wait for the other for good.
+    if (remote.rev === ours.rev) return "apart";
+    return (remote.rev ?? 0) > (ours.rev ?? 0) ? "newer" : "older";
+  }
+  if (covers) return "newer";
+  if (covered) return later ? "newer" : "older";
+  if (remote.rev !== undefined || remote.deleted || ours.deleted) return "apart";
+  return hadOurs ? "newer" : "apart";
+}
+
+/** Which of two versions made apart keeps the name. Every desktop comes to
+ *  the same answer. */
+export function winsName(a: SyncEntry, b: SyncEntry): boolean {
+  if (a.type !== b.type) return a.type === "folder";
+  if (a.mtime !== b.mtime) return a.mtime > b.mtime;
+  return a.hash > b.hash;
+}
+
 export type MergeOp =
-  | { op: "noop" }
-  | { op: "download"; remote: SyncEntry }
-  | { op: "delete-local"; remote: SyncEntry }
-  | { op: "conflict"; remote: SyncEntry; conflictBasename: string }
-  | { op: "offer" }; // local has bytes peer may need; wait for need
+  /** Nothing to do; `adopt`: note that the peer has the same. */
+  | { op: "noop"; adopt?: boolean }
+  /** The peer is behind: it hears of ours. */
+  | { op: "offer" }
+  | { op: "download" }
+  | { op: "delete-local" }
+  /** Deleted there, changed here: ours stays, and everybody hears it. */
+  | { op: "keep" }
+  /** Changed on both: both stay. `remoteWins`: theirs gets the name. */
+  | { op: "conflict"; remoteWins: boolean };
 
 export interface MergeInput {
-  /** Last successfully synced state for this path (null if never synced). */
-  synced: SyncEntry | null;
-  /** Current on-disk hash; null if path missing. Folders use "". */
-  diskHash: string | null;
-  /** Current on-disk type; null if missing. */
-  diskType: "file" | "folder" | null;
+  /** What this desktop has now (`localVersion`); null: never had the path. */
+  ours: SyncEntry | null;
   remote: SyncEntry;
-  /** Peer hostname for conflict filenames. */
-  peerHostname: string;
+  /** See `relate`. */
+  hadOurs: boolean;
   /** Local share's role (defaults to `"read-write"`). */
   localRole?: ShareRole;
   /** Remote peer's verified role (defaults to `"read-write"`). */
   remoteRole?: ShareRole;
 }
 
-export function decideMerge(input: MergeInput): MergeOp {
-  const { synced, diskHash, diskType, remote, peerHostname, localRole, remoteRole } = input;
+export function decideMerge({ ours, remote, hadOurs, localRole, remoteRole }: MergeInput): MergeOp {
   // Never accept mutations from a read-only peer.
   if (remoteRole === "read-only") return { op: "noop" };
-
-  const localExists = diskHash !== null && diskType !== null;
-  const localDirty =
-    localExists &&
-    (synced == null || synced.hash !== diskHash || !!synced.deleted || synced.type !== diskType);
-
-  if (remote.deleted) {
-    if (!localExists) return { op: "noop" };
-    // Unchanged since last sync → apply tombstone.
-    if (synced && !synced.deleted && synced.hash === diskHash && synced.type === diskType) {
-      return { op: "delete-local", remote };
-    }
-    // Local changed (or never synced) while peer deleted → keep local.
-    if (localDirty || !synced) {
+  if (!ours) return remote.deleted ? { op: "noop" } : { op: "download" };
+  const relation = relate(ours, remote, hadOurs);
+  if (ours.type !== remote.type && !ours.deleted && relation !== "older") {
+    // A file and a folder of one name are never versions of each other.
+    if (remote.deleted) return { op: localRole === "read-only" ? "noop" : "keep" };
+    return { op: "conflict", remoteWins: !winsName(ours, remote) };
+  }
+  switch (relation) {
+    case "same":
+      return { op: "noop", adopt: true };
+    case "older":
+      return localRole === "read-only" ? { op: "noop" } : { op: "offer" };
+    case "newer":
+      return { op: remote.deleted ? "delete-local" : "download" };
+    case "apart":
+      if (remote.deleted)
+        return ours.deleted
+          ? { op: "noop", adopt: true }
+          : { op: localRole === "read-only" ? "noop" : "keep" };
+      if (ours.deleted) return { op: "download" };
+      // A read-only desktop mirrors: what was changed there steps aside.
       return {
         op: "conflict",
-        remote,
-        conflictBasename: conflictName(basename(remote.path) || "file", peerHostname),
+        remoteWins: localRole === "read-only" || !winsName(ours, remote),
       };
-    }
-    return { op: "delete-local", remote };
   }
+}
 
-  if (!localExists) {
-    return { op: "download", remote };
+/** What is at a path of the disk. */
+export type DiskState =
+  | { at: "there"; type: "file" | "folder"; hash: string; size: number; mtime: number }
+  | { at: "gone" };
+
+/** The version this desktop has: what was last noted of it, and what
+ *  happened to it on the disk since. */
+export function localVersion(
+  path: string,
+  noted: SyncEntry | null,
+  disk: DiskState,
+  me: string,
+  now: number,
+): SyncEntry | null {
+  if (disk.at === "gone") {
+    if (!noted || noted.deleted) return noted;
+    const { blobRef: _, ...last } = noted;
+    return succeed(noted, { ...last, deleted: true, deletedAt: now, mtime: now, peer: me, seq: 0 });
   }
+  const { type, hash, size, mtime } = disk;
+  if (noted && !noted.deleted && versionOf(noted) === versionOf({ type, hash })) return noted;
+  return succeed(noted, { path, type, hash, size, mtime, peer: me, seq: 0 });
+}
 
-  if (remote.type === "folder" && diskType === "folder") {
-    return { op: "noop" };
-  }
-
-  if (remote.hash === diskHash && remote.type === diskType) {
-    return { op: "noop" };
-  }
-
-  // We haven't changed since last sync → take peer's version.
-  if (synced && !synced.deleted && synced.hash === diskHash && synced.type === diskType) {
-    return { op: "download", remote };
-  }
-
-  // Peer matches what we last synced; we have local edits → they can need from us
-  // unless this desktop joined as read-only (never offers local mutations back).
-  if (synced && !synced.deleted && remote.hash === synced.hash && localDirty) {
-    return localRole === "read-only" ? { op: "noop" } : { op: "offer" };
-  }
-
-  // Both diverged.
-  if (remote.hash !== diskHash) {
-    return {
-      op: "conflict",
-      remote,
-      conflictBasename: conflictName(basename(remote.path) || "file", peerHostname),
-    };
-  }
-
-  return { op: "noop" };
+/** Whether so many of the `known` files went at once that the user is asked. */
+export function manyDeleted(
+  gone: number,
+  known: number,
+  limits: { many: number; part: number },
+): boolean {
+  if (!known || !gone) return false;
+  return gone === known || (gone >= limits.many && gone >= known * limits.part);
 }
 
 /** Merge two vector clocks (component-wise max). */
@@ -122,8 +217,6 @@ export interface TombstoneGcInput {
   now: number;
   /** Tombstone TTL in ms (defaults to TOMBSTONE_TTL_MS = 30 days). */
   ttlMs?: number;
-  /** Relative paths that must not be collected yet (e.g. startupBaseline). */
-  protectedPaths?: { has(path: string): boolean };
 }
 
 export interface TombstoneGcResult {
@@ -139,10 +232,10 @@ export interface TombstoneGcResult {
  *    (requires at least one known remote peer and `seq > 0`), or
  * 2. The tombstone has exceeded `ttlMs` (default 30 days) since deletion.
  *
- * Non-deleted entries and paths in `protectedPaths` are never collected.
+ * Non-deleted entries are never collected.
  */
 export function gcTombstones(input: TombstoneGcInput): TombstoneGcResult {
-  const { synced, peerClocks, knownPeers, selfPubkey, now, protectedPaths } = input;
+  const { synced, peerClocks, knownPeers, selfPubkey, now } = input;
   const ttlMs = input.ttlMs ?? TOMBSTONE_TTL_MS;
 
   const remotePeers = new Set<string>(Object.keys(peerClocks));
@@ -157,7 +250,7 @@ export function gcTombstones(input: TombstoneGcInput): TombstoneGcResult {
   const removed: string[] = [];
 
   for (const [path, entry] of Object.entries(synced)) {
-    if (!entry.deleted || protectedPaths?.has(path)) {
+    if (!entry.deleted) {
       next[path] = entry;
       continue;
     }

@@ -60,6 +60,8 @@ export function createTestShelf(): TestShelf {
       isOwner: true,
       role: "read-write",
       offlineRelay: false,
+      question: null,
+      problems: [],
     },
   ];
   const packages = seedPackages.map((p) => ({ ...p }));
@@ -124,6 +126,8 @@ export function createTestShelf(): TestShelf {
         isOwner: true,
         role: "read-write",
         offlineRelay: false,
+        question: null,
+        problems: [],
       };
       shares.push(made);
       return { ...made };

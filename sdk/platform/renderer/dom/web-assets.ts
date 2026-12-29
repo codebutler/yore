@@ -2,6 +2,10 @@
 // never files from the viewer's VFS. The gateway keeps them on the site's origin.
 import { WEB_ASSET_ROOT } from "../web-document-policy.ts";
 
+/** The style sheet that names those fonts, as a file of the repository: what a
+ *  packaged app that shows such pages carries, with the fonts in it. */
+export const WEB_FONT_SHEET = "sdk/platform/renderer/dom/styles/fonts.css";
+
 export async function serveWebAsset(
   path: string,
   method: string,

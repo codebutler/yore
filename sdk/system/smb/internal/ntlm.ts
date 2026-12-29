@@ -3,8 +3,15 @@
 //
 // All wire layouts and steps quote [MS-NLMP], [MS-SPNG], and [RFC4178] verbatim.
 
-import { concatBytes, decodeOem, decodeUtf16Le, encodeOem, encodeUtf16Le } from "./types.ts";
-import { computeNtlmv2Response, rc4 } from "./crypto.ts";
+import {
+  concatBytes,
+  constantTimeEqual,
+  decodeOem,
+  decodeUtf16Le,
+  encodeOem,
+  encodeUtf16Le,
+} from "./types.ts";
+import { computeNtlmv2Response, hmacMd5, md4, md5, rc4 } from "./crypto.ts";
 
 // ── ASN.1 / DER & SPNEGO ([RFC4178] §4, [MS-SPNG] §2.2.1) ──────────────────
 
@@ -53,7 +60,7 @@ function readDer(bytes: Uint8Array, offset: number): DerNode | null {
     const count = firstLen & 0x7f;
     if (count === 0 || count > 4 || pos + count > bytes.length) return null;
     len = 0;
-    for (let i = 0; i < count; i++) len = (len << 8) | (bytes[pos++] ?? 0);
+    for (let i = 0; i < count; i++) len = len * 256 + (bytes[pos++] ?? 0);
   }
   if (pos + len > bytes.length) return null;
   return { tag, content: bytes.subarray(pos, pos + len), next: pos + len };
@@ -140,6 +147,7 @@ export function encodeSpnegoNegTokenResp(opts: {
   readonly negState?: number;
   readonly supportedMech?: Uint8Array;
   readonly responseToken?: Uint8Array;
+  readonly mechListMic?: Uint8Array;
 }): Uint8Array {
   const fields: Uint8Array[] = [];
   if (opts.negState !== undefined) {
@@ -150,6 +158,9 @@ export function encodeSpnegoNegTokenResp(opts: {
   }
   if (opts.responseToken) {
     fields.push(derTlv(0xa2, derTlv(0x04, opts.responseToken)));
+  }
+  if (opts.mechListMic) {
+    fields.push(derTlv(0xa3, derTlv(0x04, opts.mechListMic)));
   }
   // NegotiationToken ::= CHOICE { negTokenResp [1] NegTokenResp }
   return derTlv(0xa1, derTlv(0x30, concatBytes(...fields)));
@@ -163,6 +174,10 @@ export function unwrapSpnegoOrRawNtlm(token: Uint8Array): {
   readonly wrappedInSpnego: boolean;
   readonly ntlm: Uint8Array | null;
   readonly negState?: number;
+  /** The mechanisms the first message offers, as they were written. */
+  readonly mechList?: Uint8Array;
+  /** What proves that nobody changed that list on the way. */
+  readonly mechListMic?: Uint8Array;
 } {
   if (isNtlmSignature(token)) {
     return { wrappedInSpnego: false, ntlm: token };
@@ -178,13 +193,15 @@ export function unwrapSpnegoOrRawNtlm(token: Uint8Array): {
     const seq = readDer(choice.content, 0);
     if (!seq || seq.tag !== 0x30) return { wrappedInSpnego: true, ntlm: null };
     const fields = readChildren(seq.content);
+    const mechList = fields.find((n) => n.tag === 0xa0)?.content;
     const mechTokenWrapper = fields.find((n) => n.tag === 0xa2);
-    if (!mechTokenWrapper) return { wrappedInSpnego: true, ntlm: null };
+    if (!mechTokenWrapper) return { wrappedInSpnego: true, ntlm: null, mechList };
     const octets = readDer(mechTokenWrapper.content, 0);
-    if (!octets || octets.tag !== 0x04) return { wrappedInSpnego: true, ntlm: null };
+    if (!octets || octets.tag !== 0x04) return { wrappedInSpnego: true, ntlm: null, mechList };
     return {
       wrappedInSpnego: true,
       ntlm: isNtlmSignature(octets.content) ? octets.content : null,
+      mechList,
     };
   }
 
@@ -201,14 +218,17 @@ export function unwrapSpnegoOrRawNtlm(token: Uint8Array): {
         negState = enumNode.content[0];
       }
     }
+    const micWrapper = fields.find((n) => n.tag === 0xa3);
+    const mechListMic = micWrapper && readDer(micWrapper.content, 0)?.content;
     const respTokenWrapper = fields.find((n) => n.tag === 0xa2);
-    if (!respTokenWrapper) return { wrappedInSpnego: true, ntlm: null, negState };
+    if (!respTokenWrapper) return { wrappedInSpnego: true, ntlm: null, negState, mechListMic };
     const octets = readDer(respTokenWrapper.content, 0);
     if (!octets || octets.tag !== 0x04) return { wrappedInSpnego: true, ntlm: null, negState };
     return {
       wrappedInSpnego: true,
       ntlm: isNtlmSignature(octets.content) ? octets.content : null,
       negState,
+      mechListMic,
     };
   }
 
@@ -473,6 +493,9 @@ export function buildNtlmChallenge(opts: {
   readonly serverChallenge: Uint8Array;
   readonly clientFlags: number;
   readonly timestamp: bigint;
+  /** The client may choose the session's key, which it needs only when it says
+   *  who it is. */
+  readonly keyExchange?: boolean;
 }): Uint8Array {
   // [MS-NLMP] §2.2.2.5:
   // "A==1: The choice of character set encoding MUST be Unicode.
@@ -491,12 +514,16 @@ export function buildNtlmChallenge(opts: {
   if ((opts.clientFlags & NTLM_FLAG.NEGOTIATE_SIGN) !== 0) {
     flags |= NTLM_FLAG.NEGOTIATE_SIGN;
   }
+  // SMB seals its messages itself; who wants that asks for it here, too, and
+  // leaves when it is not granted.
+  flags |= opts.clientFlags & NTLM_FLAG.NEGOTIATE_SEAL;
   if ((opts.clientFlags & NTLM_FLAG.NEGOTIATE_128) !== 0) {
     flags |= NTLM_FLAG.NEGOTIATE_128;
   }
   if ((opts.clientFlags & NTLM_FLAG.NEGOTIATE_56) !== 0) {
     flags |= NTLM_FLAG.NEGOTIATE_56;
   }
+  if (opts.keyExchange) flags |= opts.clientFlags & NTLM_FLAG.NEGOTIATE_KEY_EXCH;
 
   const targetNameBytes = useUnicode ? encodeUtf16Le(opts.serverName) : encodeOem(opts.serverName);
 
@@ -640,4 +667,73 @@ export function buildNtlmAuthenticate(opts: {
   dv.setUint32(60, flags >>> 0, true);
 
   return { message: out, exportedSessionKey };
+}
+
+// ── Who a client is, as the server checks it ([MS-NLMP] §3.2.5.1.2) ─────────
+
+/** A version 2 answer: the proof, and what it proves (§2.2.2.8). */
+const PROOF = 16;
+const PAIRS_AT = PROOF + 28;
+/** Where the third message has the code over all three. */
+const MIC_AT = 72;
+const MIC_PROVIDED = 0x2;
+
+/** What is kept of a password. It opens the door as the password itself does:
+ *  keep it as carefully. */
+export const ntPasswordHash = (password: string): Uint8Array => md4(encodeUtf16Le(password));
+
+/** The session's key when the client knows the password behind `ntHash`, else
+ *  null. Only version 2 is accepted: the older ones can be guessed by who
+ *  listens. */
+export function checkNtlmAuthenticate(opts: {
+  /** The client's first and third message, and ours between them. */
+  readonly negotiate: Uint8Array;
+  readonly challenge: Uint8Array;
+  readonly authenticate: Uint8Array;
+  readonly serverChallenge: Uint8Array;
+  readonly ntHash: Uint8Array;
+}): Uint8Array | null {
+  const said = parseNtlmMessage(opts.authenticate);
+  if (said?.type !== 3 || said.isAnonymous || said.ntResponse.length < PAIRS_AT) return null;
+  const proof = said.ntResponse.subarray(0, PROOF);
+  const proven = said.ntResponse.subarray(PROOF);
+  const key = hmacMd5(opts.ntHash, encodeUtf16Le(said.user.toUpperCase() + said.domain));
+  if (!constantTimeEqual(proof, hmacMd5(key, concatBytes(opts.serverChallenge, proven))))
+    return null;
+  const base = hmacMd5(key, proof);
+  const sessionKey =
+    said.flags & NTLM_FLAG.NEGOTIATE_KEY_EXCH ? rc4(base, said.encryptedRandomSessionKey) : base;
+  if (sessionKey.length !== 16) return null;
+  const flags = decodeAvPairs(said.ntResponse.subarray(PAIRS_AT)).find(
+    ({ id }) => id === AV_ID.FLAGS,
+  );
+  if (((flags?.value[0] ?? 0) & MIC_PROVIDED) !== 0) {
+    if (opts.authenticate.length < MIC_AT + 16) return null;
+    const third = opts.authenticate.slice();
+    const mic = third.slice(MIC_AT, MIC_AT + 16);
+    third.fill(0, MIC_AT, MIC_AT + 16);
+    const right = hmacMd5(sessionKey, concatBytes(opts.negotiate, opts.challenge, third));
+    if (!constantTimeEqual(mic, right)) return null;
+  }
+  return sessionKey;
+}
+
+/** NTLM's signature under the first thing one side signs ([MS-NLMP] §3.4.4.2):
+ *  what SPNEGO puts under its list of mechanisms. */
+export function ntlmFirstSignature(
+  side: "client" | "server",
+  sessionKey: Uint8Array,
+  flags: number,
+  text: Uint8Array,
+): Uint8Array {
+  const way = side === "client" ? "client-to-server" : "server-to-client";
+  const magic = (kind: string) =>
+    new TextEncoder().encode(`session key to ${way} ${kind} key magic constant\0`);
+  const strength = flags & NTLM_FLAG.NEGOTIATE_128 ? 16 : flags & NTLM_FLAG.NEGOTIATE_56 ? 7 : 5;
+  const signing = md5(concatBytes(sessionKey, magic("signing")));
+  const sealing = md5(concatBytes(sessionKey.subarray(0, strength), magic("sealing")));
+  const sum = hmacMd5(signing, concatBytes(new Uint8Array(4), text)).subarray(0, 8);
+  const checksum = flags & NTLM_FLAG.NEGOTIATE_KEY_EXCH ? rc4(sealing, sum) : sum;
+  // Version 1, the checksum, the number 0.
+  return concatBytes(Uint8Array.of(1, 0, 0, 0), checksum, new Uint8Array(4));
 }

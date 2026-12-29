@@ -10,6 +10,7 @@ import { desktopEnvironment } from "../../system/environment/internal/ui-environ
 
 import { fromEngineUrl } from "./url.ts";
 import type { Window } from "../../gui/toolkit.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { readLocalStorage } from "../../platform/storage.ts";
 import { requiredItem } from "../../std/array.ts";
 
@@ -294,6 +295,7 @@ export function showContextMenuAt(
   info: GeckoContextMenuInfo,
   actions: GeckoChromeActions,
   point: { x: number; y: number },
+  environment: UiEnvironment = desktopEnvironment(),
 ): void {
   const items = contextMenuItems(info, actions);
   dbg("contextmenu", {
@@ -317,7 +319,7 @@ export function showContextMenuAt(
                 .onClick(() => item.action?.()),
         ),
       );
-      openContextMenu(point.x, point.y, menu, desktopEnvironment());
+      openContextMenu(point.x, point.y, menu, environment);
     },
   );
 }

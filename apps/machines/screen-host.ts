@@ -27,6 +27,7 @@ interface VmBackend {
     diskOverlay?: unknown,
     nvram?: unknown,
     vmId?: string,
+    signal?: AbortSignal,
   ): Promise<VmHandle>;
 }
 
@@ -51,7 +52,7 @@ export function findManagerWindow(): Window | null {
 // vm-window.js. `win` is an opaque yore-window handle, resized through
 // `win.setGeometry(...)`; guest geometry comes from the backend's
 // value-only GuestDisplay channel.
-function fitWindowToGuest(win: Window, host: Box, display: GuestDisplay): void {
+export function fitWindowToGuest(win: Window, host: Box, display: GuestDisplay): void {
   let latest: { width: number; height: number } | null = null;
   let waiting: (() => void) | null = null;
   let disposed = false;
@@ -108,13 +109,11 @@ function fitWindowToGuest(win: Window, host: Box, display: GuestDisplay): void {
 }
 
 /**
- * Boot `backend` into vm-view's retained `screenHost` and fit `winEl` (the
- * yore-window) to the guest's resolution once
- * booted. Returns the backend's `VmHandle` (opaque to the DOM-free caller).
+ * Boot `backend` into vm-view's retained `screenHost`. Returns the backend's
+ * `VmHandle` (opaque to the DOM-free caller).
  */
 export async function bootGuestScreen(
   host: Box,
-  winEl: Window,
   backend: unknown,
   profile: unknown,
   savedState: unknown,
@@ -122,8 +121,9 @@ export async function bootGuestScreen(
   diskOverlay?: unknown,
   nvram?: unknown,
   vmId?: string,
+  signal?: AbortSignal,
 ): Promise<VmHandle> {
-  const handle = await (backend as VmBackend).boot(
+  return (backend as VmBackend).boot(
     host,
     profile,
     savedState,
@@ -131,7 +131,6 @@ export async function bootGuestScreen(
     diskOverlay,
     nvram,
     vmId,
+    signal,
   );
-  if (handle.display) fitWindowToGuest(winEl, host, handle.display);
-  return handle;
 }

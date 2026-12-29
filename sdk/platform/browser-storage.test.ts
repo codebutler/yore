@@ -28,7 +28,7 @@ test("factory reset rejects blocked and failed deletion instead of claiming succ
         expect(resetBrowserProfileStorage(undefined)).rejects.toBe(failure);
         await Promise.resolve();
       } else {
-        expect(resetBrowserProfileStorage(undefined)).rejects.toThrow("close other Yore tabs");
+        expect(resetBrowserProfileStorage(undefined)).rejects.toThrow("Close other Yore tabs");
         await Promise.resolve();
       }
     }

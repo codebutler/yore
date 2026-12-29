@@ -1,5 +1,7 @@
 import { uniqueName } from "../../../system/files.ts";
 import { joinShare } from "../../../system/sync.ts";
+import { sharesAreKept } from "../../../system/sync/internal/keeping.ts";
+import { isFolderTaken } from "../../../system/sync/internal/placing.ts";
 import { traceCalendar } from "./debug.ts";
 import { calendarRoot } from "./calendars.ts";
 import { parseShareLink } from "./calendar-share.ts";
@@ -21,15 +23,24 @@ export async function joinCalendarLink(raw: string): Promise<JoinCalendarResult>
   if (!link) throw new Error("That is not a calendar share link.");
   const basename = await uniqueName(calendarRoot(), link.name);
   const target = `${calendarRoot()}/${basename}`;
-  const share = await joinShare(link.syncUrl, { localRoot: target });
+  const share = await joinShare(link.syncUrl, { localRoot: target }).catch((error: unknown) => {
+    // The name is a new one, so what is in the way is around it (placing.ts).
+    if (isFolderTaken(error))
+      throw new Error("Stop sharing Calendar’s own folder first: Settings ▸ Sync ▸ Leave.", {
+        cause: error,
+      });
+    throw error;
+  });
   const location = joinLocation(target, share.localRoot, calendarRoot());
   traceCalendar("share joined", share.localRoot, location);
   return location;
 }
 
-/** Where an already-joined calendar lives, for the "already joined" message. */
-export function alreadyJoinedMessage(result: JoinCalendarResult, localRoot: string): string {
-  return result === "already-elsewhere"
-    ? `This calendar is already synced into ${localRoot}. Move that folder into Calendar to see it.`
-    : `This calendar is already joined in ${localRoot}.`;
+/** What to say of a calendar whose link was joined. Whether it goes on
+ *  following the others is the platform's to say. */
+export function joinedText(result: JoinCalendarResult): string {
+  if (result === "already-elsewhere")
+    return "Already synced. Move its folder into Calendar to see it.";
+  const done = result === "added" ? "Calendar added." : "Calendar already joined.";
+  return sharesAreKept() ? done : `${done} Changes by others don’t arrive here yet.`;
 }

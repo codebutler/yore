@@ -32,6 +32,7 @@ import {
   type SkiaKeyDelivery,
 } from "../skia-desktop-queries.ts";
 import { UiKeyboard } from "../../ui-keyboard.ts";
+import { admittedText, type TypedText } from "../../typed-text.ts";
 import { isApplePlatform } from "../../system-info.ts";
 import { editorClipboardChord, type EditorKeyboardPlatform } from "../editor-key.ts";
 import type {
@@ -64,6 +65,8 @@ export interface BrowserSkiaDesktopInput {
   pointer(sample: DesktopPointerSample): boolean;
   wheel(sample: DesktopWheelSample): boolean;
   key(sample: DesktopKeySample): KeyDispatchResult | null;
+  /** Whether typed or composed text goes to the focused widget now. */
+  admitsText(): boolean;
   /** The page lost the keyboard or a pointer stream ended without a sample. */
   cancelPointer(pointerId: number): void;
   /** The browser window lost focus: every live input session ends. */
@@ -969,6 +972,14 @@ export async function createBrowserSkiaDesktop(
       listen(view, "keyup", key, { capture: true });
       // Text and composition from the field go to the focused editor.
       let composing = false;
+      const type = (text: TypedText) => {
+        const admitted = admittedText(
+          text,
+          input.admitsText(),
+          host.renderer.editingTarget()?.composing ?? false,
+        );
+        if (admitted) host.renderer.textInput(admitted);
+      };
       const take = () => {
         const value = field.value;
         field.value = "";
@@ -978,7 +989,7 @@ export async function createBrowserSkiaDesktop(
         composing = true;
       });
       listen(field, "compositionupdate", (event: CompositionEvent) => {
-        host.renderer.textInput({
+        type({
           type: "preedit",
           text: event.data,
           start: event.data.length,
@@ -988,18 +999,16 @@ export async function createBrowserSkiaDesktop(
       listen(field, "compositionend", (event: CompositionEvent) => {
         composing = false;
         take();
-        if (event.data) host.renderer.textInput({ type: "text", text: event.data });
-        else host.renderer.textInput({ type: "preedit", text: "", start: 0, length: 0 });
+        if (event.data) type({ type: "text", text: event.data });
+        else type({ type: "preedit", text: "", start: 0, length: 0 });
       });
       listen(field, "input", (event: InputEvent) => {
         if (composing || event.isComposing) return;
         const value = take();
-        if (value)
-          host.renderer.textInput({
-            type: "text",
-            text: value,
-            ...(event.inputType === "insertFromPaste" ? { source: "paste" as const } : {}),
-          });
+        if (!value) return;
+        if (event.inputType === "insertFromPaste")
+          host.renderer.textInput({ type: "text", text: value, source: "paste" });
+        else type({ type: "text", text: value });
       });
       listen(field, "blur", () => {
         if (composing) host.renderer.textInput({ type: "cancel-composition" });

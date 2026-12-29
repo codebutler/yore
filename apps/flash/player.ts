@@ -1,5 +1,5 @@
-// The Flash app's player: a Canvas running a Flash session (sdk/lib/flash.ts:
-// the Ruffle core in its own worker), one session per movie.
+// The Flash app's player: a Canvas running a Flash session (sdk/lib/flash.ts,
+// which Ruffle plays), one session per movie.
 import { Widget, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { startFlash, type FlashSession } from "../../sdk/lib/flash.ts";
 
@@ -85,7 +85,7 @@ export class FlashConsole extends Widget {
       (error: unknown) => {
         if (starting.signal.aborted) return;
         this.#starting = null;
-        const message = `Ruffle couldn’t play “${name}”: ${error instanceof Error ? error.message : String(error)}`;
+        const message = `Couldn’t play “${name}”: ${error instanceof Error ? error.message : String(error)}`;
         this.#report({ name, started: false, error: message }, message);
       },
     );

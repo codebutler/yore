@@ -12,8 +12,13 @@ function readU32(bytes: Uint8Array, off: number): number {
   return new DataView(bytes.buffer, bytes.byteOffset + off, 4).getUint32(0, true);
 }
 
+/** Whether a file is a program or a library, whatever it is called. */
+export function isCode(bytes: Uint8Array): boolean {
+  return bytes[0] === 0x4d && bytes[1] === 0x5a; // "MZ"
+}
+
 export function sniffExeKind(bytes: Uint8Array): ExeKind {
-  if (bytes.length < 0x40 || bytes[0] !== 0x4d || bytes[1] !== 0x5a) return "unknown"; // "MZ"
+  if (bytes.length < 0x40 || !isCode(bytes)) return "unknown";
   const eLfanew = readU32(bytes, 0x3c);
   if (eLfanew >= 0x40 && eLfanew + 4 <= bytes.length) {
     if (

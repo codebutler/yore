@@ -8,6 +8,7 @@ import {
   ensureLinuxImage,
   EngineTooOldError,
   ImageTooOldError,
+  LinuxSystemUnreachableError,
 } from "./linux-channel.ts";
 import { getPackage } from "./registry.ts";
 import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/abi.js";
@@ -216,7 +217,7 @@ test("resolveLinuxChannel keeps legacy pointers usable for MMU but rejects absen
       (reason: unknown) => reason,
     );
     expect(error).toBeInstanceOf(Error);
-    if (error instanceof Error) expect(error.message).toContain("has not been published");
+    if (error instanceof Error) expect(error.message).toContain("not published yet");
   }
   const mmu = await resolveLinuxChannel({
     mode: "mmu",
@@ -266,7 +267,7 @@ test("resolveLinuxChannel (offline) checks only the selected mode's installed im
   ]);
 });
 
-test("resolveLinuxChannel (offline, nothing installed) rethrows", async () => {
+test("resolveLinuxChannel (offline, nothing installed) says the server is out of reach", async () => {
   const fetchImpl =
     /** @type {unknown} */ (
       () => {
@@ -284,7 +285,7 @@ test("resolveLinuxChannel (offline, nothing installed) rethrows", async () => {
       (reason: unknown) => reason,
     );
     expect(error).toBeInstanceOf(Error);
-    if (error instanceof Error) expect(error.message).toContain("offline");
+    expect(error).toBeInstanceOf(LinuxSystemUnreachableError);
   }
 });
 
@@ -663,4 +664,46 @@ test("the linux registry row's preflight runs the ABI guard on entry.minEngine (
     );
     expect(error).toBeInstanceOf(ImageTooOldError);
   }
+});
+
+test("a system that cannot be had stops the image before it is downloaded", async () => {
+  const system = "/nix/store/33333333333333333333333333333333-wasm-system";
+  const pointer = {
+    ...LATEST,
+    minEngine: ENGINE_ABI,
+    system,
+  };
+  const fetched: string[] = [];
+  const fetchImpl = ((url: string) => {
+    fetched.push(url);
+    return Promise.resolve(Response.json(pointer));
+  }) as unknown as typeof fetch;
+  let writes = 0;
+  const vfs = {
+    stat: () => fixturePromise(() => null),
+    readBlob: (p: string) => fixturePromise(() => legacyImageMember(p)),
+    write: () => {
+      writes += 1;
+      return fixturePromise(() => ({ id: "x", path: "" }));
+    },
+    mkdir: () => {
+      writes += 1;
+      return Promise.resolve();
+    },
+  };
+  const gone = new Error("gone");
+  const error = await ensureLinuxImage({
+    vfs,
+    fetchImpl,
+    beforeDownload: (offer) => {
+      expect(offer).toEqual({ system, cacheBaseUrl: LATEST.nixCacheBaseUrl });
+      return Promise.reject(gone);
+    },
+  }).then(
+    () => null,
+    (reason: unknown) => reason,
+  );
+  expect(error).toBe(gone);
+  expect(fetched).toHaveLength(1);
+  expect(writes).toBe(0);
 });

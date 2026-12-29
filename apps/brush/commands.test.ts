@@ -191,6 +191,20 @@ test("Clear Canvas is off while the window is read-only", () => {
   view.dispose();
 });
 
+test("a picture Brush could not open cannot be shared", () => {
+  const calls: string[] = [];
+  const view = buildBrushView(recordingWindow(), opts(calls));
+  const share = requiredFixtureValue(view.handle.root.command("brush.share"), "the share command");
+  view.handle.setReadOnly(true);
+  expect(share.isEnabled()).toBe(false);
+  expect(share.run()).toBe(false);
+  expect(calls).toEqual([]);
+  // A session under way can always be ended.
+  view.handle.setSharing(true);
+  expect(share.isEnabled()).toBe(true);
+  view.dispose();
+});
+
 test("a joining peer's window has the same commands but no YoreLink one, and no doc.*", () => {
   const view = buildBrushView(recordingWindow(), opts([], { canShare: false }));
   const win = view.handle.root;

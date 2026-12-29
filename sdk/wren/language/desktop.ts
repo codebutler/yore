@@ -4,8 +4,9 @@
 // service cache — not app state — so it lives at module level.
 
 import { signal, type ReadSignal } from "../../gui/toolkit.ts";
-import { APPS, openApp } from "../../system/apps.ts";
+import { APPS } from "../../system/apps.ts";
 import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
+import { Help } from "../../system/scripting/clients.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import type { HelpRef } from "./types.ts";
@@ -53,5 +54,5 @@ export function wrenLibrary(): ReadSignal<WrenLibrary | null> {
 
 /** Open Help at a class's page, or at `app`'s help when there is none. */
 export async function openWrenHelp(page: HelpRef | null, app?: string): Promise<void> {
-  await openApp("help", page ? { wrenClass: page.wrenClass } : app ? { app } : {});
+  await Help.open(page ? { wrenClass: page.wrenClass } : app ? { app } : {});
 }

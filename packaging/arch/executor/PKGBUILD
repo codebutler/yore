@@ -1,0 +1,41 @@
+# The engine of Yore's Executor: runs programs of the classic Mac OS, each of
+# their windows a window of the desktop. It is no program one starts by hand.
+#
+#   scripts/native/linux/build-emulators.sh <folder> executor
+pkgname=yore-executor
+pkgver=2026.12
+pkgrel=1
+_commit=35e3557e083bf5f3fc6b22c536d20c7e5f0bf37d
+pkgdesc="Runs programs of the classic Mac OS"
+arch=(aarch64)
+url="https://github.com/codebutler/executor"
+license=(MIT)
+# By the files where the number counts: makepkg writes in the one it was built
+# with, and no update to another is made without a new build of this.
+depends=(libboost_filesystem.so libboost_program_options.so libreadline.so gcc-libs wayland)
+makedepends=(bison boost cmake git ninja perl python ruby wayland-protocols)
+options=(!debug)
+
+prepare() {
+  # By its commit, which also names those of its parts. EMULATOR_SOURCE: another
+  # copy of it, to build what is not published.
+  local source="${EMULATOR_SOURCE:-https://github.com/codebutler/executor.git}"
+  [ -d executor/.git ] || git init -q executor
+  cd executor
+  git fetch -q --depth 1 "$source" "$_commit"
+  git checkout -q --force --detach "$_commit"
+  git submodule update --init --depth 1 --force -- \
+    PowerCore cmrc cxmon lmdb lmdbxx multiversal syn68k tests/googletest
+  bash scripts/apply-native-patches.sh
+}
+
+build() {
+  cmake -S executor -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DFRONT_ENDS=wayland-windows
+  cmake --build build --target executor-wayland-windows -j "${JOBS:-$(nproc)}"
+}
+
+package() {
+  install -Dm755 build/executor "$pkgdir/usr/lib/yore/executor/executor"
+  install -Dm644 executor/COPYING "$pkgdir/usr/share/licenses/$pkgname/COPYING"
+}

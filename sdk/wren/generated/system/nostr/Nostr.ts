@@ -204,7 +204,7 @@ export const Nostr = defineService("Nostr", {
     mediaProxyUrl: method(
       { remoteUrl: t.string },
       t.string,
-      "Build the SW media-proxy URL for an https remote. Relative to page base.",
+      "Build the SW media-proxy URL for an https remote: the one path beside sw.js.",
     ),
     resolveMediaDisplayUrl: method(
       { remoteUrl: t.string },

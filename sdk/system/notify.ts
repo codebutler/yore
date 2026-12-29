@@ -26,8 +26,7 @@
  */
 // Shared transient desktop notifications. The complete surface is ordinary
 // YoreUI composition; the renderer owns the final screen-level mount.
-import { Progress } from "../gui/toolkit.ts";
-import { actionRow, buildToast } from "./notify/internal/toast.ts";
+import { drawnNotices } from "./notify/internal/drawn.ts";
 import { notifyWorkerTransport } from "./notify/internal/transport.ts";
 
 /** How a notification looks and how long it stays. */
@@ -153,23 +152,9 @@ export function notify(
   opts: NotifyOptions = {},
   onAction?: (label: string) => void,
 ): Notification {
-  const remote = notifyWorkerTransport();
-  if (remote) {
-    const handle = remote.show(text, opts, onAction);
-    return notification(() => {
-      handle.dismiss();
-    });
-  }
-  const timeout = opts.timeout ?? 4500;
-  const { toast, body, dismiss } = buildToast(opts);
-  body.text(text);
-  if (opts.actions?.length) toast.child(actionRow(opts.actions, onAction, dismiss));
-  if (timeout > 0)
-    setTimeout(() => {
-      dismiss(1);
-    }, timeout);
+  const handle = (notifyWorkerTransport() ?? drawnNotices).show(text, opts, onAction);
   return notification(() => {
-    dismiss(3);
+    handle.dismiss();
   });
 }
 
@@ -200,44 +185,16 @@ export function notifyProgress(
   opts: ProgressNotifyOptions = {},
   onAction?: (label: string) => void,
 ): ProgressNotification {
-  const remote = notifyWorkerTransport();
-  if (remote) {
-    const handle = remote.progress(text, opts, onAction);
-    return progressNotification(
-      (progress) => {
-        handle.update(progress);
-      },
-      (finalText) => {
-        handle.done(finalText);
-      },
-      () => {
-        handle.dismiss();
-      },
-    );
-  }
-  const { toast, body, dismiss } = buildToast(opts);
-  body.text(text);
-  const bar = new Progress().wFull().mT(6).h(12).value(null);
-  toast.child(bar);
-  const actions = opts.actions?.length ? actionRow(opts.actions, onAction, dismiss) : null;
-  if (actions) toast.child(actions);
-
+  const handle = (notifyWorkerTransport() ?? drawnNotices).progress(text, opts, onAction);
   return progressNotification(
     (progress) => {
-      if (progress.text != null) body.text(progress.text);
-      if (progress.value == null || !progress.max) bar.value(null);
-      else bar.value((progress.value / progress.max) * 100);
+      handle.update(progress);
     },
     (finalText) => {
-      if (finalText != null) body.text(finalText);
-      bar.dispose();
-      actions?.dispose();
-      setTimeout(() => {
-        dismiss(1);
-      }, 2000);
+      handle.done(finalText);
     },
     () => {
-      dismiss(3);
+      handle.dismiss();
     },
   );
 }

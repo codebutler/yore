@@ -9,6 +9,17 @@ on:
   push:
     branches:
       - main
+    # A merge that changes nothing a preview serves needs no sync: the paths
+    # excluded below, and prose about the repository. The catalogs job's
+    # follow-up commit waits for the next merge; each sync copies the whole tree.
+    paths-ignore:
+      - ".github/**"
+      - ".claude/**"
+      - "infra/**"
+      - "docs/superpowers/**"
+      - "CLAUDE.md"
+      - "blog/feed.xml"
+      - "apps/help/sdk-index.json"
   workflow_dispatch:
 
 concurrency:

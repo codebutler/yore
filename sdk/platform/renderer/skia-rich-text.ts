@@ -5,6 +5,7 @@ import { promiseFrom } from "../../std/promise.ts";
 import { SkiaRichParagraphCache } from "./skia-rich-paragraph.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { skiaColor } from "./skia-values.ts";
+import { MAX_PICTURE_PIXELS } from "./picture-limit.ts";
 // The Skia realization of the retained `RichTextEditor`. The document, its
 // selection and its history belong to the toolkit's shared rich editing owner
 // (the same one the DOM renderer projects); this port lays its presented tree
@@ -22,12 +23,13 @@ import {
   RICH_TEXT_DROP_INPUT_TYPE,
 } from "./rich-text-drag.ts";
 import {
-  pdfFromImagePages,
-  pdfPageSlices,
-  pdfPrintableWidth,
-  type PdfImagePage,
-  type PdfPageSetup,
-} from "./pdf-image-pages.ts";
+  pagesOfPicture,
+  pdfOfPicture,
+  type DocumentPages,
+  type DocumentPagesOptions,
+  type PageLink,
+} from "./document-pages.ts";
+import { pdfPrintableWidth, type PdfPageSetup } from "./pdf-image-pages.ts";
 import { richStandaloneHtml } from "./rich-standalone-html.ts";
 import { readRichDocument } from "./rich-text-blocks-read.ts";
 import type { InputColor, SkiaApi, SkiaCanvas, SkiaSvgDocument } from "./skia-api.ts";
@@ -109,9 +111,6 @@ type RichTextEvent = Extract<
   }
 >;
 
-/** The most pixels a picture may decode to (50 megapixels: a large photo). */
-const MAX_PICTURE_PIXELS = 50_000_000;
-
 export interface SkiaRichTextServices {
   readonly kit: SkiaApi;
   readonly text: SkiaText;
@@ -181,6 +180,32 @@ type RichFindTree = {
   readonly selections: RichTextTreeSelection[];
   readonly rects?: readonly (readonly Rect[])[];
 };
+
+/** Every link of a document that names an address outside it. */
+function documentLinks(
+  root: RichTextTreeNode,
+  rangeRects: (range: RichTextTreeSelection) => PageLink["rects"],
+): PageLink[] {
+  const links: PageLink[] = [];
+  const visit = (node: RichTextTreeNode, path: readonly number[]) => {
+    const href =
+      node.nodeType === 1 && node.tagName === "A" ? propertyAt(node.attributes, "href") : undefined;
+    if (href !== undefined && URL.canParse(href))
+      links.push({
+        href: new URL(href).href,
+        rects: rangeRects({
+          anchor: { path, offset: 0 },
+          focus: { path, offset: node.childNodes.length },
+        }),
+      });
+    else
+      node.childNodes.forEach((child, index) => {
+        visit(child, [...path, index]);
+      });
+  };
+  visit(root, []);
+  return links;
+}
 
 export class SkiaRichText {
   caretStyle: TextCaretStyle = "block";
@@ -1671,7 +1696,7 @@ export class SkiaRichText {
         this.services.invalidate();
         return null;
       case "export-pdf":
-        return { type: "bytes-task", value: this.#exportPdf(action.page) };
+        return { type: "bytes-task", value: this.#exportPdf() };
       // The renderer answers these with its own focus and geometry.
       case "focus":
       case "read-host-rect":
@@ -1720,19 +1745,18 @@ export class SkiaRichText {
     );
   }
 
-  /** The document as it lays out now, drawn at twice its size on white and
-   * cut into letter pages (`pdf-image-pages.ts`), as the browser renderer's
-   * raster export cuts its picture. One page is drawn and encoded per task,
-   * so a long document never holds the desktop for its whole length; the
+  /** The document as it lays out now, on letter pages (`document-pages.ts`),
+   * cut where the browser renderer's export cuts its picture. One page is
+   * drawn per task, so a long document never holds the desktop; the
    * picture is leased, so an edit meanwhile does not change what prints. */
-  async #exportPdf(page?: PdfPageSetup): Promise<Uint8Array> {
+  async #exportPdf(): Promise<Uint8Array> {
     await this.#owner.flush();
     this.#check();
-    if (page) return this.#printPdf(page);
     const picture = this.#surface.documentPicture();
+    const { root } = this.#presented().presentation;
     if (!picture) throw new Error("Rich PDF export requires a presented layout");
     try {
-      return pdfFromImagePages(await this.#pdfPages(picture, page), page);
+      return await pdfOfPicture(...this.#paged(picture, root));
     } finally {
       picture.release();
     }
@@ -1742,7 +1766,9 @@ export class SkiaRichText {
    *  paper (theme colours through `printPalette`; a colour the document
    *  chose prints as chosen), as the browser's print sheet re-points its
    *  tokens, then cut into the print's pages. */
-  async #printPdf(page: PdfPageSetup): Promise<Uint8Array> {
+  async printedPages(page: PdfPageSetup, title?: string): Promise<DocumentPages> {
+    await this.#owner.flush();
+    this.#check();
     const { look } = this.services;
     const root = this.#presented().presentation.root;
     // Laid out at the page's width, in the profile's printed type with no
@@ -1779,70 +1805,44 @@ export class SkiaRichText {
         release: () => {},
         ready: (visible: { top: number; bottom: number }) => layout.paintReady(visible),
         unbreakable: layout.unbreakable(),
+        rangeRects: (range: RichTextTreeSelection) => layout.treeRanges(range),
       };
-      return pdfFromImagePages(await this.#pdfPages(picture, page), page);
+      return await pagesOfPicture(...this.#paged(picture, root, { page, title }));
     } finally {
       layout.dispose();
     }
   }
 
-  async #pdfPages(
-    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>> & {
-      /** Spans a page must not end inside (a print's lines). */
-      readonly unbreakable?: readonly { readonly top: number; readonly bottom: number }[];
-    },
-    page?: PdfPageSetup,
-  ): Promise<PdfImagePage[]> {
-    const scale = 2;
-    const width = Math.max(1, Math.ceil(picture.width * scale));
-    const height = Math.ceil(picture.height * scale);
-    const { kit } = this.services;
-    const pages: PdfImagePage[] = [];
-    const spans = (picture.unbreakable ?? []).map(({ top, bottom }) => ({
-      top: top * scale,
-      bottom: bottom * scale,
-    }));
-    for (const slice of pdfPageSlices(width, height, page, spans)) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      this.#check();
-      const rows = Math.max(1, slice.height);
-      const surface = kit.MakeSurface(width, rows);
-      if (!surface) throw new Error("Rich PDF export could not make a raster surface");
-      try {
-        const canvas = surface.getCanvas();
-        canvas.scale(scale, scale);
-        canvas.translate(0, -slice.top / scale);
-        const visible = {
-          top: slice.top / scale,
-          bottom: (slice.top + rows) / scale,
-        };
-        const started = performance.now();
-        for (;;) {
+  /** `picture` to be cut into pages, waiting for late geometry. */
+  #paged(
+    picture: NonNullable<ReturnType<SkiaRichSurface["documentPicture"]>>,
+    root: RichTextTreeNode,
+    options: Pick<DocumentPagesOptions, "page" | "title"> = {},
+  ): Parameters<typeof pdfOfPicture> {
+    return [
+      this.services.kit,
+      {
+        width: picture.width,
+        height: picture.height,
+        draw: (canvas, visible) => {
+          picture.draw(canvas, 0, 0, visible);
+        },
+        ready: picture.ready,
+        links: documentLinks(root, picture.rangeRects),
+        unbreakable: picture.unbreakable,
+      },
+      {
+        ...options,
+        pictures: true,
+        check: () => {
           this.#check();
+        },
+        drawing: async (draw) => {
           this.services.text.beginFrame();
-          await awaitEditingGeometry(() => {
-            canvas.clear(kit.WHITE);
-            picture.draw(canvas, 0, 0, visible);
-          }, this.#geometryLifetime.signal);
-          if (picture.ready(visible)) break;
-          if (performance.now() - started > 5000)
-            throw new Error("Rich PDF paragraph tiles are unavailable");
-          await new Promise((resolve) => setTimeout(resolve, 16));
-        }
-        surface.flush();
-        const image = surface.makeImageSnapshot();
-        try {
-          const jpeg = image.encodeToBytes(kit.ImageFormat.JPEG, 92);
-          if (!jpeg) throw new Error("Rich PDF page could not be encoded");
-          pages.push({ jpeg, width, height: rows });
-        } finally {
-          image.delete();
-        }
-      } finally {
-        surface.dispose();
-      }
-    }
-    return pages;
+          await awaitEditingGeometry(draw, this.#geometryLifetime.signal);
+        },
+      },
+    ];
   }
 
   /** The text position at a point in the renderer's coordinates (where

@@ -1,3 +1,4 @@
+import { noteWindowLeaving } from "./window-departures.ts";
 import type { Dispose } from "../../../gui/widget-kernel.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { UiScheduler } from "../../../platform/ui-environment.ts";
@@ -105,6 +106,7 @@ export class DesktopWindowSystem {
   #nextWindowZ: number = WINDOW_Z.windowBase;
   #nextStickyZ: number = WINDOW_Z.sticky;
   #nextAlwaysOnTopZ: number = WINDOW_Z.alwaysOnTop;
+  #frontQuestion: Window | null = null;
   #disposed = false;
   #presentationRevision = 0;
   get presentationRevision(): number {
@@ -383,7 +385,10 @@ export class DesktopWindowSystem {
 
   #raiseWindow(win: Window): ReturnType<Window["applyFrameState"]> | null {
     const record = this.#registrations.get(win);
-    if (!record?.active) return null;
+    // A closing window is on its way out: raising it, as the OS giving it the
+    // keyboard back asks, would keep it for good. Showing it again clears
+    // `closed` before it is raised.
+    if (!record?.active || windowSystem(win).frameState().closed) return null;
     const operation = ++this.#activationOperation;
     const ownsOperation = () => this.#current(record) && operation === this.#activationOperation;
     const group = this.members(win);
@@ -429,8 +434,10 @@ export class DesktopWindowSystem {
     // Tool windows are part of their owner: the owner and its tool windows
     // are active together, whichever of them is raised.
     const tools = new Set(this.#toolFamilies(ordered));
-    const raiseUnder = this.#ownerChain(win).filter((owner) => !orderedSet.has(owner));
     const raiseOver = this.#ownedDescendants(win).filter((owned) => !orderedSet.has(owned));
+    const raiseUnder = this.#familyUnder(win).filter(
+      (each) => !orderedSet.has(each) && !raiseOver.includes(each),
+    );
     const deactivated: Array<ReturnType<Window["applyFrameState"]>> = [];
     for (const item of this.windows()) {
       if (!ownsOperation()) return null;
@@ -539,7 +546,8 @@ export class DesktopWindowSystem {
         candidate._presentationAlive() &&
         !windowSystem(candidate).frameState().pinned &&
         !windowSystem(candidate).frameState().offDesktop &&
-        !windowSystem(candidate).frameState().minimized
+        !windowSystem(candidate).frameState().minimized &&
+        !windowSystem(candidate).frameState().closed
       ) {
         if (!ownsOperation()) return;
         this.bringToFront(candidate);
@@ -551,7 +559,9 @@ export class DesktopWindowSystem {
       if (!ownsOperation()) return;
       if (!candidate._presentationAlive()) continue;
       const state = windowSystem(candidate).frameState();
-      if (state.pinned || state.offDesktop || state.minimized) continue;
+      // One that is closing is on its way out: activating it would keep it.
+      if (state.pinned || state.offDesktop || state.minimized || state.closed) continue;
+      if (this.#ownerAway(candidate)) continue;
       const zIndex = windowSystem(candidate).authoredGeometry().zIndex ?? 0;
       if (!ownsOperation()) return;
       visible.push({ window: candidate, zIndex });
@@ -625,7 +635,12 @@ export class DesktopWindowSystem {
         !windowSystem(candidate).frameState().closed,
     );
     return (
-      all.find((candidate) => !windowSystem(candidate).frameState().minimized) ?? all.at(-1) ?? null
+      all.find(
+        (candidate) =>
+          !windowSystem(candidate).frameState().minimized && !this.#ownerAway(candidate),
+      ) ??
+      all.filter((candidate) => !this.#ownerAway(candidate)).at(-1) ??
+      null
     );
   }
 
@@ -718,12 +733,18 @@ export class DesktopWindowSystem {
       const registration = this.registration(member);
       if (!registration) continue;
       let cancel = () => {};
-      cancel = registration.delay(this.showHideMilliseconds, () => {
+      const over = this.#noteHiding(registration);
+      const cancelDelay = registration.delay(this.showHideMilliseconds, () => {
         if (this.#hideDelays.get(member) === cancel) this.#hideDelays.delete(member);
         if (transition.current())
           minimized.set(member, windowSystem(member).applyFrameState({ minimized: true }));
         settleIfComplete();
+        over();
       });
+      cancel = () => {
+        cancelDelay();
+        over();
+      };
       this.#hideDelays.set(member, cancel);
     }
   }
@@ -741,12 +762,34 @@ export class DesktopWindowSystem {
     if (!transition.current() || !registration.current()) return false;
     this.removeFromActiveStack(win);
     let cancel = () => {};
-    cancel = registration.delay(milliseconds, () => {
+    const over = this.#noteHiding(registration);
+    const cancelDelay = registration.delay(milliseconds, () => {
       if (this.#hideDelays.get(win) === cancel) this.#hideDelays.delete(win);
       if (transition.current()) windowSystem(win).applyFrameState({ minimized: true });
+      over();
     });
+    cancel = () => {
+      cancelDelay();
+      over();
+    };
     this.#hideDelays.set(win, cancel);
     return true;
+  }
+
+  /** Tells that a window fades out to be set aside; returns what says that
+   * this is over. A window that goes meanwhile ends it too. */
+  #noteHiding(registration: DesktopWindowRegistration): () => void {
+    let stopWatching = () => {};
+    let over = () => {};
+    const isOver = new Promise<void>((resolve) => {
+      over = () => {
+        stopWatching();
+        resolve();
+      };
+    });
+    stopWatching = registration.onTerminal(over);
+    noteWindowLeaving(registration.window, isOver);
+    return over;
   }
 
   showMember(win: Window): boolean {
@@ -803,6 +846,17 @@ export class DesktopWindowSystem {
     const authorization =
       pendingAuthorization instanceof Promise ? await pendingAuthorization : pendingAuthorization;
     if (!authorization?.current()) return null;
+    const deciding = this.#afterAccepted(win, authorization);
+    noteWindowLeaving(win, deciding);
+    return deciding;
+  }
+
+  /** What an accepted close comes to, once the window's own close action (a
+   * save, a draft put away) has run. */
+  async #afterAccepted(
+    win: Window,
+    authorization: DesktopWindowCloseAuthorization,
+  ): Promise<DesktopWindowCloseDecision | null> {
     const action = getWindowCloseAction(win);
     if (action) {
       const result = await action(win);
@@ -1151,6 +1205,38 @@ export class DesktopWindowSystem {
     return out;
   }
 
+  /** Whether a window `win` belongs to is minimized or rolled up: `win` is out
+   *  of sight with it. */
+  #ownerAway(win: Window): boolean {
+    return this.#ownerChain(win).some((owner) => {
+      const { minimized, collapsed } = windowSystem(owner).frameState();
+      return minimized || collapsed;
+    });
+  }
+
+  /** What `win` is raised over: its owners, and what else they own, which
+   *  stays above them. From the bottom, each over its own owner, otherwise in
+   *  the order they are in. */
+  #familyUnder(win: Window): Window[] {
+    const chain = this.#ownerChain(win);
+    const [root] = chain;
+    if (!root) return [];
+    const line = new Set([...chain, win]);
+    const z = (each: Window) => windowSystem(each).authoredGeometry().zIndex ?? 0;
+    const family = this.#ownedDescendants(root);
+    const out: Window[] = [];
+    const add = (each: Window) => {
+      if (out.includes(each) || each === win) return;
+      out.push(each);
+      family
+        .filter((owned) => this.#ownerFor(owned) === each)
+        .sort((a, b) => Number(line.has(a)) - Number(line.has(b)) || z(a) - z(b))
+        .forEach(add);
+    };
+    add(root);
+    return out;
+  }
+
   #ownedDescendants(win: Window): Window[] {
     const out: Window[] = [];
     let frontier = [win];
@@ -1239,6 +1325,26 @@ export class DesktopWindowSystem {
     );
   }
 
+  /** Of the open questions about permission the one that can be answered now
+   *  (dialog/internal/in-front.ts) lies over the others. */
+  frontQuestion(win: Window | null): void {
+    const before = this.#frontQuestion;
+    this.#frontQuestion = win;
+    for (const each of [before, win])
+      if (each && this.#isRegistered(each)) each.setGeometry({ zIndex: this.#nextZ(each) });
+  }
+
+  /** A question lies over every window, wherever its parent is. */
+  #questionZ(win: Window): number {
+    return WINDOW_Z.question + (win === this.#frontQuestion ? 50 : 1);
+  }
+
+  /** A sheet lies on its parent. */
+  #sheetZ(sheet: Window, parentZ: number): number {
+    const onParent = parentZ + 2;
+    return windowSystem(sheet).isQuestion() ? Math.max(onParent, this.#questionZ(sheet)) : onParent;
+  }
+
   #nextZ(win: Window): number {
     const transient = this.#transients.find((item) => item.win === win);
     if (transient) {
@@ -1252,7 +1358,7 @@ export class DesktopWindowSystem {
               windowSystem(transient.parent).authoredGeometry().zIndex ?? WINDOW_Z.windowBase;
           }
         }
-        return parentZ + 2;
+        return this.#sheetZ(win, parentZ);
       }
       return (
         WINDOW_Z.dialog +
@@ -1260,6 +1366,7 @@ export class DesktopWindowSystem {
         1
       );
     }
+    if (windowSystem(win).isQuestion()) return this.#questionZ(win);
     if (windowSystem(win).frameState().pinned) {
       this.#nextStickyZ++;
       if (this.#nextStickyZ >= WINDOW_Z.windowBase) this.#nextStickyZ = WINDOW_Z.sticky + 1;
@@ -1295,7 +1402,8 @@ export class DesktopWindowSystem {
           item !== pending &&
           !this.#transients.some((transient) => transient.win === item && transient.current()) &&
           !windowSystem(item).frameState().pinned &&
-          !windowSystem(item).isAlwaysOnTop(),
+          !windowSystem(item).isAlwaysOnTop() &&
+          !windowSystem(item).isQuestion(),
       )
       .sort(
         (a, b) =>
@@ -1308,9 +1416,9 @@ export class DesktopWindowSystem {
         if (sheet.parent !== parent || !sheet.current() || sheet.win === pending) continue;
         if (seen.has(sheet.win)) continue;
         seen.add(sheet.win);
-        const sheetZ = parentZ + 2;
+        const sheetZ = this.#sheetZ(sheet.win, parentZ);
         sheet.win.setGeometry({ zIndex: sheetZ });
-        this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
+        if (sheetZ < WINDOW_Z.alwaysOnTop) this.#nextWindowZ = Math.max(this.#nextWindowZ, sheetZ);
         placeSheets(sheet.win, sheetZ, seen);
       }
     };

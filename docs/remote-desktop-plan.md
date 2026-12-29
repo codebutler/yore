@@ -1171,7 +1171,7 @@ Keep physical key events separate from text: `key`, `code`, location, modifiers,
 
 Specify one insertion executor per event stream. A printable key must not insert once through key handling and again through text commit. Cancel preedit on focus change, lease loss, resize, or disconnect. Use explicit source-scoped key tracking so lost key-up never leaves modifiers stuck; a reset is cancellation, not a replay of arbitrary keys into newly focused controls.
 
-The viewer captures keys only while its display has control focus. Escape/release returns focus to client chrome; “Send key…” handles chords intercepted by the local browser or OS where the host can accept a semantic equivalent. Advertise platform layout/modifier information. Browser fullscreen, OS dialogs, clipboard reads, and pointer lock may still require a real local gesture; remote authorization does not manufacture browser user activation.
+The viewer captures keys only while its display has control focus. Every key goes to the host then, Escape included; Ctrl+Alt+Home lets the pointer go and returns the focus to client chrome; “Send key…” handles chords intercepted by the local browser or OS where the host can accept a semantic equivalent. Advertise platform layout/modifier information. Browser fullscreen, OS dialogs, clipboard reads, and pointer lock may still require a real local gesture; remote authorization does not manufacture browser user activation.
 
 Cursor state is separately negotiated. Use host cursor semantics or bounded bitmap/hotspot for guest cursors. Declare whether capture already includes the cursor so the client does not draw it twice. Local pointer prediction can be added later; it must not hide host-side hit-test or focus errors.
 

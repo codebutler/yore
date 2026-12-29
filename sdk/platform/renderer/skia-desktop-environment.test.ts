@@ -436,6 +436,68 @@ test("desktop Skia broker owns one semantic route across roots and rejects direc
   }
 });
 
+test("a window takes the pointer in the margins it asked for, where the pointer is", async () => {
+  const current = await hostFixture({ width: 200, height: 120 });
+  const inner = new Box().wFull().hFull();
+  const seen: string[] = [];
+  inner.onPointer((event) =>
+    seen.push(`${event.phase} ${String(event.clientX)},${String(event.clientY)}`),
+  );
+  const root = new Box().w(100).h(60).child(inner);
+  const mounted = current.host.environment.mount(root);
+  const tree = current.host.renderer.tree(root.id);
+  try {
+    current.host.renderer.command(tree, {
+      type: "window-frame",
+      id: root.id,
+      command: { type: "set-geometry", geometry: { left: 50, top: 30 } },
+    });
+    const at = (x: number, y: number) => {
+      const receipt = current.host.inputRoots.snapshot().roots[0].measure();
+      const { rect } = receipt;
+      return (
+        x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom && receipt.hit(x, y)
+      );
+    };
+    expect([at(45, 60), at(60, 60)]).toEqual([false, true]);
+    current.host.renderer.command(tree, {
+      type: "window-frame",
+      id: root.id,
+      command: {
+        type: "set-appearance",
+        appearance: { inputMargins: { left: 10, top: 10, right: 10, bottom: 10 } },
+      },
+    });
+    expect([at(45, 60), at(155, 95), at(39, 60), at(161, 60)]).toEqual([true, true, false, false]);
+    current.host.inputRoots.snapshot().roots[0].pointer({
+      type: "down",
+      x: 45,
+      y: 60,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      modifiers: { shift: false, ctrl: false, alt: false, meta: false },
+    });
+    expect(seen).toContain("down 45,60");
+    // It cannot take presses far from what it shows.
+    current.host.renderer.command(tree, {
+      type: "window-frame",
+      id: root.id,
+      command: {
+        type: "set-appearance",
+        appearance: { inputMargins: { left: 40, top: -50, right: 1e9, bottom: Number.NaN } },
+      },
+    });
+    const { rect } = current.host.inputRoots.snapshot().roots[0].measure();
+    expect([rect.left, rect.top, rect.right, rect.bottom]).toEqual([18, 30, 182, 90]);
+  } finally {
+    mounted.dispose();
+    current.host.dispose();
+  }
+});
+
 test("desktop input roots expose exact reverse paint revisions and cancel while retiring", async () => {
   const current = await hostFixture({ width: 40, height: 20 });
   const lower = new Box().w(20).h(20);
@@ -1904,6 +1966,22 @@ test("paint and release failures retain both errors and release only once", asyn
     expect(current.events).toEqual(["acquire:0", "release:0"]);
     current.host.dispose();
     expect(current.events).toHaveLength(2);
+  } finally {
+    current.dispose();
+  }
+});
+
+test("a scale taken from the pixels fits them, and one that is too big does not", async () => {
+  const current = await acquiredHostFixture();
+  try {
+    // 385 x (481 / 385) is a hair over 481.
+    const surfacePixels = { width: 481, height: 200 };
+    const at = (scale: number) => ({ geometry: { width: 385, height: 160, scale }, surfacePixels });
+    expect(385 * (481 / 385)).toBeGreaterThan(481);
+    current.host.updateGeometry(at(481 / 385));
+    expect(() => {
+      current.host.updateGeometry(at(1.26));
+    }).toThrow("surface capacity is 481x200");
   } finally {
     current.dispose();
   }

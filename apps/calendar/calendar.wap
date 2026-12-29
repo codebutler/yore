@@ -2065,7 +2065,7 @@ windows:
           visible: "view.value == \"agenda\""
         props:
           bordered: false
-          empty: "No events in the next 90 days."
+          empty: "No events in 90 days"
           heightSizing: "fill"
           widthSizing: "fill"
       - id: c_agRow
@@ -2534,6 +2534,7 @@ windows:
           })
           _stops.add(Signal.effect {
             timeline.value
+            TwelveHours.value
             Signal.untrack {
               hours.refresh()
               allDayStrip.refresh()
@@ -2740,7 +2741,7 @@ windows:
         calShareRun(e as CommandRunEvent) {
           var info = pickedCalendar.value
           if (info == null || info.kind == "mine" || info.kind == "pending" || info.kind == "subscription") {
-            Dialog.alert("Choose a calendar other than My Calendar to share.", {"title": "Share Calendar"})
+            Dialog.alert("My Calendar can’t be shared. Choose another one.", {"title": "Share Calendar"})
             return
           }
           if (!confirmPublishedShare_(info)) return
@@ -2763,7 +2764,7 @@ windows:
         calUnsubscribeRun(e as CommandRunEvent) {
           var info = pickedCalendar.value
           if (info == null) return
-          if (!Dialog.confirm("Unsubscribe from %(info.name)? The cached calendar will move to Trash.", {"title": "Unsubscribe", "okLabel": "Unsubscribe"})) return
+          if (!Dialog.confirm("Unsubscribe from %(info.name)?", {"title": "Unsubscribe", "okLabel": "Unsubscribe"})) return
           attempt_ { Cal.book.unsubscribe(info.id) }
         }
 
@@ -2772,7 +2773,7 @@ windows:
           if (info == null) return
           var choice as PublishChoice or Null = Windows.PublishCalendar.showDialog(info.id)
           if (choice == null) return
-          if (Cal.book.publishState(info.id).shared && !Dialog.confirm("This calendar has other people's events. Publishing shows them to everyone on YoreNet who can see your shared folder.", {"title": "Publish shared calendar", "okLabel": "Publish"})) return
+          if (Cal.book.publishState(info.id).shared && !Dialog.confirm("Publish other people’s events too? Everyone who can see your shared folder can read this calendar.", {"title": "Publish Shared Calendar", "okLabel": "Publish"})) return
           attempt_ {
             var problem = Cal.book.publish(info.id, choice["busyOnly"], choice["notes"])
             if (problem != "") Dialog.alert(problem, {"title": "Publish to Neighbors"})
@@ -2804,15 +2805,15 @@ windows:
           if (!Dialog.confirm("Stop sharing %(info.name)?", {"title": "Stop sharing calendar", "okLabel": "Stop Sharing"})) return
           attempt_ {
             Cal.book.stopSharing(info.id)
-            Dialog.alert("Sharing stopped. The calendar stays on this desktop.", {"title": "Stop sharing calendar"})
+            Dialog.alert("Sharing stopped. The calendar stays here.", {"title": "Stop Sharing"})
           }
         }
 
         calLeaveRun(e as CommandRunEvent) {
           var info = pickedCalendar.value
           if (info == null) return
-          var choice = Dialog.show("Leave %(info.name)? You can keep its folder here or move it to Trash.", {"title": "Leave shared calendar", "buttons": ["Keep Local", "Move to Trash", "Cancel"]})
-          if (choice != "Keep Local" && choice != "Move to Trash") return
+          var choice = Dialog.show("Leave %(info.name)?", {"title": "Leave Calendar", "buttons": ["Keep a Copy", "Move to Trash", "Cancel"]})
+          if (choice != "Keep a Copy" && choice != "Move to Trash") return
           attempt_ { Cal.book.leave(info.id, choice == "Move to Trash") }
         }
 
@@ -2829,14 +2830,14 @@ windows:
         // neighbor too.
         confirmPublishedShare_(info as CalendarInfo) as Bool {
           if (!info.published || info.kind == "shared") return true
-          return Dialog.confirm("This calendar is published to everyone on YoreNet who can see your shared folder. Sharing it now will also publish other people's events.", {"title": "Share published calendar", "okLabel": "Share Anyway"})
+          return Dialog.confirm("Share this calendar? It is published, so everyone who can see your shared folder will see other people’s events too.", {"title": "Share Published Calendar", "okLabel": "Share Anyway"})
         }
 
         // A calendar action that may fail says why in a sheet.
         attempt_(fn as Fn) {
           var fiber = Fiber.new { fn.call() }
           fiber.try()
-          if (fiber.error != null) Dialog.alert("Calendar could not complete that action: %(fiber.error)", {"title": "Calendar"})
+          if (fiber.error != null) Dialog.alert("That didn’t work: %(fiber.error)", {"title": "Calendar"})
         }
 
         // ── Reading the calendar ──────────────────────────────────────────
@@ -2896,7 +2897,7 @@ windows:
             return
           }
           if (offer.already) return
-          if (!Dialog.confirm("Subscribe to “%(offer.name)” from %(offer.from)? It stays read-only and updates when %(offer.from) changes it.", {"title": "Subscribe in Calendar", "okLabel": "Subscribe"})) return
+          if (!Dialog.confirm("Subscribe to “%(offer.name)” from %(offer.from)?", {"title": "Subscribe in Calendar", "okLabel": "Subscribe"})) return
           attempt_ { Cal.book.subscribe(path) }
         }
 
@@ -2907,11 +2908,10 @@ windows:
             Dialog.alert(offer.problem, {"title": "Add shared calendar"})
             return
           }
-          if (!Dialog.confirm("Add the shared calendar “%(offer.name)”? Everyone with its share link can see and change its events. The link is the calendar's key.", {"title": "Add shared calendar", "okLabel": "Add to Calendar"})) return
+          if (!Dialog.confirm("Add “%(offer.name)”? Everyone with its link can see and change its events.", {"title": "Add Shared Calendar", "okLabel": "Add", "defaultButton": "cancel"})) return
           attempt_ {
-            var result = Cal.book.joinLink(url)
-            if (result == "already-elsewhere") Dialog.alert("This calendar is already synced outside Calendar. Move its folder into Calendar to see it.", {"title": "Already joined"})
-            if (result == "already-here") Dialog.alert("This calendar is already joined.", {"title": "Already joined"})
+            var note = Cal.book.joinLink(url)
+            if (note != "") Dialog.alert(note, {"title": "Add shared calendar"})
           }
           this.show()
           this.activate()
@@ -4247,11 +4247,11 @@ windows:
           var form = form_()
           var check = Cal.book.check(form)
           if (check.problem != null) {
-            Dialog.alert(check.problem, {"title": "Can't save the event"})
+            Dialog.alert(check.problem, {"title": "Can’t Save Event"})
             return
           }
           if (check.confirm != null && !Dialog.confirm(check.confirm, {"title": "Move event", "okLabel": "Move"})) return
-          if (check.propose && !Dialog.confirm("Propose a new time to the organizer?", {"title": "Propose new time", "okLabel": "Propose"})) return
+          if (check.propose && !Dialog.confirm("Propose a new time to the organizer?", {"title": "Propose New Time", "okLabel": "Propose"})) return
           if (done_ { Cal.book.save(form) }) close()
         }
 
@@ -4263,7 +4263,7 @@ windows:
           if (value == null) return
           var form = value.form
           if (value.recurring && form.occurrence != 0) {
-            var choice = Dialog.show("Delete only this occurrence, or every occurrence of the event?", {"title": "Delete event", "buttons": ["Only This One", "All of Them", "Cancel"]})
+            var choice = Dialog.show("Delete only this event, or all its repeats?", {"title": "Delete Event", "buttons": ["Only This One", "All of Them", "Cancel"]})
             if (choice != "Only This One" && choice != "All of Them") return
             if (done_ { Cal.book.remove(form.id, form.occurrence, choice == "All of Them") }) close()
             return
@@ -4289,7 +4289,7 @@ windows:
           var fiber = Fiber.new { fn.call() }
           fiber.try()
           if (fiber.error == null) return true
-          Dialog.alert("Calendar could not save that: %(fiber.error)", {"title": "Event"})
+          Dialog.alert("Couldn’t save the event: %(fiber.error)", {"title": "Event"})
           return false
         }
       }
@@ -4596,7 +4596,7 @@ windows:
         props:
           font: "default 12px"
           foreground: "foreground@0.7"
-          text: "Everyone with this link can read and change the calendar. The link is its key."
+          text: "Everyone with this link can change the calendar."
           widthSizing: "fill"
       - id: s_people
         type: ListView
@@ -4609,7 +4609,7 @@ windows:
           items: "people"
         props:
           bordered: true
-          empty: "No known people yet. Paste a Mail address below."
+          empty: "No people"
           heightSizing: "fill"
           widthSizing: "fill"
       - id: s_row
@@ -4773,7 +4773,7 @@ windows:
           if (info == null) return
           var fiber = Fiber.new { Clipboard.write(Cal.book.inviteLink(info.id)) }
           fiber.try()
-          if (fiber.error != null) Dialog.alert("Calendar could not make the link: %(fiber.error)", {"title": "Share Calendar"})
+          if (fiber.error != null) Dialog.alert("Couldn’t make the link: %(fiber.error)", {"title": "Share Calendar"})
         }
 
         cancelClick(e as PressSample(of Button)) { close(null) }
@@ -4783,13 +4783,13 @@ windows:
           var key = manualKey.value.trim()
           if (key != "") {
             if (!CalendarView.isMailKey(key)) {
-              Dialog.alert("That Mail address must be 64 hexadecimal characters.", {"title": "Share Calendar"})
+              Dialog.alert("A Mail address has 64 hex digits.", {"title": "Share Calendar"})
               return
             }
             if (!keys.contains(key)) keys.add(key)
           }
           if (keys.count == 0) {
-            Dialog.alert("Select someone or enter a Mail address.", {"title": "Share Calendar"})
+            Dialog.alert("Choose a person or enter a Mail address.", {"title": "Share Calendar"})
             return
           }
           close(keys)
@@ -4800,7 +4800,7 @@ windows:
       name: PublishCalendar
       text: Publish to Neighbors
       width: 400
-      height: 300
+      height: 244
       resizable: false
       maximizable: false
       handlers:
@@ -4812,7 +4812,7 @@ windows:
         x: 0
         y: 0
         width: 400
-        height: 300
+        height: 244
         tabIndex: 0
         props:
           flow: "column"
@@ -4842,7 +4842,7 @@ windows:
         props:
           font: "default 12px"
           foreground: "foreground@0.7"
-          text: "Every neighbor on YoreNet who can see this desktop under /Neighbors can read this calendar. There is no per-person list."
+          text: "Everyone who can see your shared folder can read this calendar."
           widthSizing: "fill"
       - id: p_full
         type: Radio
@@ -4884,18 +4884,6 @@ windows:
           enabled: "!busyOnly.value"
         props:
           text: "Include notes"
-      - id: p_limit
-        type: Text
-        name: limitText
-        width: 376
-        height: 48
-        tabIndex: 6
-        parent: p_root
-        props:
-          font: "default 11px"
-          foreground: "foreground@0.6"
-          text: "Files over 900 KiB cannot be published (Neighbors has a 1 MiB read limit). Renaming this calendar leaves the published filename unchanged until you stop and publish again."
-          widthSizing: "fill"
       - id: p_sharing
         type: Text
         name: sharingText
@@ -5030,7 +5018,7 @@ windows:
         parent: v_root
         props:
           foreground: "foreground@0.75"
-          text: "Two desktops changed this event at once. Keep one version; the others are deleted."
+          text: "Choose the version to keep. The others are deleted."
           widthSizing: "fill"
       - id: v_list
         type: ListView
@@ -5182,7 +5170,7 @@ windows:
           var fiber = Fiber.new { Cal.book.keepVersion(_id, item.path) }
           fiber.try()
           if (fiber.error != null) {
-            Dialog.alert("Calendar could not keep that version: %(fiber.error)", {"title": "Choose Event Version"})
+            Dialog.alert("Couldn’t keep that version: %(fiber.error)", {"title": "Choose Event Version"})
             return
           }
           close(true)
@@ -5198,6 +5186,12 @@ modules:
       import "lib/calendar" for Calendar, CalendarAgendaRow, CalendarAvailability, CalendarBook, CalendarCategory, CalendarChip, CalendarDay, CalendarEventSummary, CalendarInfo, CalendarPerson, CalendarTimeline, EventEditor, EventForm
       import "std/color" for Color
       import "std/font" for Font
+      import "std/signal" for Signal
+      import "system/time-format" for TimeFormat
+
+      // Whether the user's clocks have twelve hours, followed as they choose.
+      var TwelveHours = Signal.new(TimeFormat.usesTwelveHours())
+      TimeFormat.onHoursChange { TwelveHours.set(TimeFormat.usesTwelveHours()) }
 
       // How an editor window is opened: an event (its id, the occurrence
       // opened and its times) or a new one on a day.
@@ -5407,6 +5401,7 @@ modules:
         }
 
         static hourLabel(h as Num) as String {
+          if (!TwelveHours.value) return "%(h):00"
           if (h == 0) return "12 AM"
           if (h == 12) return "12 PM"
           return h < 12 ? "%(h) AM" : "%(h - 12) PM"
@@ -5523,8 +5518,8 @@ modules:
       class EditorView {
         static banner(editor as EventEditor or Null) as String {
           if (editor == null) return ""
-          if (editor.readOnly) return editor.readOnlyNote != "" ? editor.readOnlyNote : "This event comes from a subscribed calendar."
-          if (editor.conflict) return "Two desktops changed this event at once. Choose a version to keep."
+          if (editor.readOnly) return editor.readOnlyNote != "" ? editor.readOnlyNote : "Subscribed calendar"
+          if (editor.conflict) return "Changed on two desktops. Choose a version."
           return editor.organizer
         }
 
@@ -5580,12 +5575,12 @@ modules:
       class PublishView {
         static sharingNote(state as PublishState or Null) as String {
           if (state == null || (state.fileSharing && state.sharedFolders > 0)) return ""
-          return state.sharedFolders > 0 ? "File Sharing is off. Continue to turn it on." : "No folder is shared. Continue to turn on File Sharing and share /Shared."
+          return state.sharedFolders > 0 ? "This turns on File Sharing." : state.fileSharing ? "This shares %(state.publicFolder)." : "This turns on File Sharing and shares %(state.publicFolder)."
         }
 
         static okLabel(state as PublishState or Null) as String {
           if (state == null || (state.fileSharing && state.sharedFolders > 0)) return "Publish"
-          return state.fileSharing ? "Share /Shared & Publish" : "Turn On File Sharing & Publish"
+          return state.fileSharing ? "Share %(state.publicFolder) & Publish" : "Turn On File Sharing & Publish"
         }
       }
 
@@ -5613,7 +5608,7 @@ resources:
       - Right-click a calendar in the Calendars list, including My Calendar, and choose
         **Publish to Neighbors…**. Calendar writes an `.ics` snapshot into the
         `Calendars` subfolder of a shared folder. If File Sharing is off, the dialog
-        asks before turning it on and sharing `/Shared`.
+        asks before turning it on and sharing your folder for neighbors.
       - **Every neighbor on YoreNet who can see this desktop under `/Neighbors` can
         read the file.** There is no per-person list. The default includes titles,
         times and places. Notes are off by default; you can opt in. **Busy times
@@ -5624,7 +5619,8 @@ resources:
         because it may include other people's events.
       - Calendar updates the file while it runs and catches up the next time it opens.
         **Stop Publishing** moves the file to Trash. Renaming a calendar leaves its
-        published filename in place until you stop and publish it again. If its
+        published filename in place until you stop and publish it again. A file over
+        900 KiB cannot be published. If its
         folder is no longer shared, the file stays local and the sidebar says
         “not shared.”
 
@@ -5687,6 +5683,8 @@ resources:
       - **Join Room** opens the room in Buzz before or during the meeting. The
         five-minute notice also has **Join**. Member names appear in Buzz after you
         join; private room names are not announced in public presence.
+      - The event's own file keeps the password sealed for you: a copy of the file,
+        or a program that reads it, does not have it. The invitation in Mail does.
       - YorePost seals the invitation. The room password hides the room itself,
         including its members and activity, and protects live lines, topic, presence,
         and history replies. The room name alone no longer leads to the room.
@@ -5777,6 +5775,12 @@ tests:
         it.should("show the calendar first on a phone, the Calendars panel a step away") {
           var form = TestRun.open("CalendarWindow")
           Expect.value(form["dock"].phonePane).toEqual("center")
+        }
+        it.should("name the folder that publishing shares") {
+          TestRun.open("CalendarWindow")
+          var state = Cal.book.publishState("events")
+          Expect.value(state.publicFolder).toEqual("/Public")
+          Expect.value(PublishView.sharingNote(state)).toEqual("This turns on File Sharing and shares /Public.")
         }
         it.should("count today's events in the status bar") {
           var form = TestRun.open("CalendarWindow")

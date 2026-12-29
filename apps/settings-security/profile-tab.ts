@@ -1,6 +1,7 @@
 // Profile Transfer tab for Settings ▸ Security (#2706).
 // Browser hosts render the unified atomic single-file profile exporter;
-// native desktop hosts render imported browser folder-grant reauthorization.
+// native desktop hosts render imported browser folder-grant reauthorization;
+// Yore on Linux renders what brings an exported profile to the computer.
 
 import { computed, signal } from "../../sdk/std/signal.ts";
 import {
@@ -21,6 +22,7 @@ import {
   foregroundColor as fg,
   successColor as success,
   warningColor as warn,
+  type Window,
 } from "../../sdk/gui/toolkit.ts";
 import {
   dismissImportedHostMount,
@@ -33,22 +35,13 @@ import {
   type ProfileMigrationStatus,
 } from "../../sdk/system/profile-migration.ts";
 
+import { formatBytes, hostProfileImport } from "./profile-import.ts";
+import { buildProfileImportPanel } from "./profile-import-panel.ts";
+
 export interface ProfileTransferTab {
   readonly widget: Box;
   refresh(): Promise<void>;
   readonly pendingCount: ReturnType<typeof computed<number>>;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-}
-
-function backendLabel(backend: ProfileMigrationStatus["homeBackend"]): string {
-  if (backend === "opfs") return "OPFS (yorefs)";
-  if (backend === "indexeddb") return "IndexedDB (yore-vfs fallback)";
-  return "Native SQLite";
 }
 
 function flushPanel(title: string): Frame {
@@ -57,11 +50,28 @@ function flushPanel(title: string): Frame {
   return panel;
 }
 
-function hint(text: string): Text {
-  return new Text().size(13).lineHeight(1.4).foreground(fg(0.55)).text(text);
+/** The tab where profiles are brought to the computer. */
+function buildImportTab(
+  profile: NonNullable<ReturnType<typeof hostProfileImport>>,
+  window: Window,
+): ProfileTransferTab {
+  return {
+    widget: new Box()
+      .flexCol()
+      .p(8)
+      .grow()
+      .minH(0)
+      .scrollY()
+      .child(buildProfileImportPanel(profile, window)),
+    refresh: () => profile.refresh(),
+    pendingCount: computed(() => 0),
+  };
 }
 
-export function buildProfileTransferTab(): ProfileTransferTab {
+export function buildProfileTransferTab(window: Window): ProfileTransferTab {
+  const profile = hostProfileImport();
+  if (profile) return buildImportTab(profile, window);
+
   const status = signal<ProfileMigrationStatus | null>(null);
   const loadError = signal<string | null>(null);
   const loading = signal(false);
@@ -95,19 +105,15 @@ export function buildProfileTransferTab(): ProfileTransferTab {
   const passphraseValidation = computed(() => {
     const pass = passphrase.get();
     const confirm = confirmPassphrase.get();
-    if (!pass && !confirm) return { ok: false, note: "Enter a 16–1024 character passphrase." };
+    if (!pass && !confirm) return { ok: false, note: "16 characters or more" };
     if (pass.length < 16)
       return {
         ok: false,
-        note: `Passphrase needs at least 16 characters (${String(pass.length)}/16).`,
+        note: `Too short: ${String(pass.length)} of 16 characters`,
       };
-    if (pass.length > 1024)
-      return { ok: false, note: "Passphrase must be at most 1024 characters." };
-    if (pass !== confirm) return { ok: false, note: "Passphrases do not match." };
-    return {
-      ok: true,
-      note: "Passphrase confirmed — identity keys will be encrypted with AES-256-GCM.",
-    };
+    if (pass.length > 1024) return { ok: false, note: "Too long: 1024 characters at most" };
+    if (pass !== confirm) return { ok: false, note: "The passphrases don’t match" };
+    return { ok: true, note: "" };
   });
 
   const canStartExport = computed(() => {
@@ -206,7 +212,7 @@ export function buildProfileTransferTab(): ProfileTransferTab {
     mountNotice.set(null);
     try {
       await dismissImportedHostMount(key);
-      mountNotice.set("Imported folder grant dismissed.");
+      mountNotice.set("Folder dismissed.");
       await refresh();
     } catch (error) {
       mountError.set(error instanceof Error ? error.message : String(error));
@@ -218,34 +224,31 @@ export function buildProfileTransferTab(): ProfileTransferTab {
   // ── Profile Storage Summary Panel ──
   const summaryMeta = computed(() => {
     const s = status.get();
-    if (!s) return loading.get() ? "Inspecting profile storage…" : "Profile status unavailable.";
-    if (!s.canExport) {
-      const auth = s.authorizedHostMounts.length;
+    if (!s) return loading.get() ? "Checking…" : "Not available";
+    if (s.canReauthorizeHostMounts) {
+      // (Those chosen on this computer are allowed too, not only imported ones.)
+      const allowed = s.authorizedHostMounts.length;
       const pend = s.pendingHostMounts.length;
-      return `Home: ${backendLabel(s.homeBackend)} · ${String(auth)} mounted · ${String(pend)} awaiting reauthorization`;
+      const folders = `${String(allowed)} allowed ${allowed === 1 ? "folder" : "folders"}`;
+      return pend ? `${folders} · ${String(pend)} to choose again` : folders;
     }
-    const ownerWord = s.owners.length === 1 ? "owner" : "owners";
+    if (!s.canExport) return "Not available on this computer";
+    const ownerWord = s.owners.length === 1 ? "data store" : "data stores";
     const settingWord = s.localSettingCount === 1 ? "setting" : "settings";
-    return `Home: ${backendLabel(s.homeBackend)} · ${String(s.owners.length)} storage ${ownerWord} · ${String(s.localSettingCount)} ${settingWord}`;
+    return `${String(s.owners.length)} ${ownerWord} · ${String(s.localSettingCount)} ${settingWord}`;
   });
 
   const hostMountWarning = computed(() => {
     const grants = status.get()?.browserHostMounts ?? [];
     if (!grants.length) return "";
     const labels = grants.map((grant) => grant.name ?? grant.key).join(", ");
-    return `Browser folder grants (${labels}) cannot be copied directly. Their labels are included in the archive so you can reauthorize them on the native desktop.`;
+    return `Not in the archive: ${labels}. Choose these folders again on the new computer.`;
   });
 
   const unknownOwnerWarning = computed(() => {
     const unknown = status.get()?.unknownOwners ?? [];
     if (!unknown.length) return "";
-    return `Unrecognized storage owner(s) block export so no data is silently dropped: ${unknown.map((o) => o.name).join(", ")}.`;
-  });
-
-  const redownloadableNote = computed(() => {
-    const caches = status.get()?.redownloadableCaches ?? [];
-    if (!caches.length) return "";
-    return `Re-downloadable caches (${caches.map((c) => c.name).join(", ")}) are recorded in the manifest and skipped automatically on import.`;
+    return `Can’t export unknown data: ${unknown.map((o) => o.name).join(", ")}`;
   });
 
   const summaryPanel = flushPanel("Profile Storage")
@@ -296,40 +299,23 @@ export function buildProfileTransferTab(): ProfileTransferTab {
         .foreground(warn(0.95))
         .bindText(hostMountWarning)
         .bindVisible(computed(() => Boolean(hostMountWarning.get()))),
-    )
-    .child(
-      new Text()
-        .size(13)
-        .lineHeight(1.35)
-        .padX(10)
-        .foreground(fg(0.55))
-        .bindText(redownloadableNote)
-        .bindVisible(computed(() => Boolean(redownloadableNote.get()))),
     );
 
   // ── Browser Unified Atomic Export Panel ──
   const receiptHeadline = computed(() => {
     const r = receipt.get();
     if (!r) return "";
-    return `Saved ${r.filename} (${formatBytes(r.totalBytes)}) · ${backendLabel(r.homeBackend)}`;
+    return `Saved ${r.filename} (${formatBytes(r.totalBytes)})`;
   });
 
   const receiptDetail = computed(() => {
     const r = receipt.get();
     if (!r) return "";
-    const deferFlag = r.hostMountGrants.length > 0 ? " --defer-host-mounts" : "";
-    return `SHA-256: ${r.sha256.slice(0, 16)}… · Import on macOS: bun scripts/native/compose-profile-transfer.ts${deferFlag} ${r.filename} <new-profile-dir>`;
+    return `SHA-256: ${r.sha256.slice(0, 16)}…`;
   });
 
   const exportPanel = flushPanel("Export Profile Archive")
     .bindVisible(computed(() => status.get()?.canExport === true))
-    .child(
-      hint(
-        "Creates one verified .yoreprofile archive containing preferences, service databases, " +
-          "Home files and history, encrypted identity keys, Linux disks, local media, and NDK cache. " +
-          "Keep other apps idle while exporting.",
-      ).padX(10),
-    )
     .child(new Box().flexCol().gap(6).padX(10).child(passInput).child(confirmInput))
     .child(
       new Text()
@@ -337,7 +323,8 @@ export function buildProfileTransferTab(): ProfileTransferTab {
         .lineHeight(1.35)
         .padX(10)
         .foreground(fg(0.65))
-        .bindText(computed(() => passphraseValidation.get().note)),
+        .bindText(computed(() => passphraseValidation.get().note))
+        .bindVisible(computed(() => passphraseValidation.get().note !== "")),
     )
     .child(
       new Box()
@@ -412,7 +399,7 @@ export function buildProfileTransferTab(): ProfileTransferTab {
     }),
     (grant) =>
       grant.key === " empty"
-        ? new EmptyState("No imported folder grants need reauthorization.").padY(8)
+        ? new EmptyState("None").padY(8)
         : new Box()
             .flexRow()
             .gap(8)
@@ -428,10 +415,7 @@ export function buildProfileTransferTab(): ProfileTransferTab {
                 .minW(0)
                 .child(new Text().style("inline").foreground(fg(0.95)).ellipsis().text(grant.name))
                 .child(
-                  new Badge()
-                    .text("Needs reauthorization")
-                    .background(warn(0.2))
-                    .foreground(warn(0.95)),
+                  new Badge().text("Not chosen yet").background(warn(0.2)).foreground(warn(0.95)),
                 ),
             )
             .child(
@@ -468,7 +452,7 @@ export function buildProfileTransferTab(): ProfileTransferTab {
     }),
     (mount) =>
       mount.key === " empty"
-        ? new EmptyState("No native host folders are currently mounted.").padY(6)
+        ? new EmptyState("None").padY(6)
         : new Box()
             .flexRow()
             .gap(8)
@@ -497,14 +481,8 @@ export function buildProfileTransferTab(): ProfileTransferTab {
     .maxH(140)
     .scrollY();
 
-  const nativeMountsPanel = flushPanel("Imported Folder Grants")
+  const nativeMountsPanel = flushPanel("Imported Folders")
     .bindVisible(computed(() => status.get()?.canReauthorizeHostMounts === true))
-    .child(
-      hint(
-        "Browser directory handles cannot transfer automatically. Choose each local folder on " +
-          "this computer to reauthorize and mount it, or dismiss it.",
-      ).padX(10),
-    )
     .child(pendingRows)
     .child(
       new Text()
@@ -522,9 +500,7 @@ export function buildProfileTransferTab(): ProfileTransferTab {
         .bindText(computed(() => mountError.get() ?? ""))
         .bindVisible(computed(() => Boolean(mountError.get()))),
     )
-    .child(
-      new Text().style("bold").size(13).padX(10).foreground(fg(0.7)).text("Authorized Folders"),
-    )
+    .child(new Text().style("bold").size(13).padX(10).foreground(fg(0.7)).text("Allowed Folders"))
     .child(authorizedRows);
 
   const widget = new Box()

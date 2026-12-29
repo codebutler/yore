@@ -28,6 +28,7 @@ import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
 import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { peerReadOnlyBanner } from "../../sdk/net/yorelink/collab.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
 import {
@@ -52,6 +53,7 @@ interface CollabStatus {
   memberCount: number;
   hostName: string;
   hostDocName: string;
+  hostProblem: string;
 }
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
@@ -160,7 +162,7 @@ export function create() {
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
         const { pdfFromSheet } = await import("../../sdk/lib/pdf.ts");
-        return pdfFromSheet(entry.state, { background: "#ffffff" });
+        return pdfFromSheet(entry.state);
       },
     },
   };
@@ -240,13 +242,7 @@ export function create() {
     if (hostDocName) entry.win.title(hostDocName);
     const editable = state === "connected";
     entry.driver?.setPeerEditable(editable);
-    entry.view.setBanner(
-      state === "connected"
-        ? null
-        : state === "connecting"
-          ? "Connecting to host…"
-          : "Host disconnected — this session is read only.",
-    );
+    entry.view.setBanner(peerReadOnlyBanner(state, s.hostProblem));
   }
 
   function onShareStopped(entry: SheetEntry): void {
@@ -338,14 +334,14 @@ export function create() {
       if (typeof url === "string") await show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = parseJoinParams(u);
-    if (!params) {
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = await acceptInvite(u, "Sheet");
+    if (invite === "declined") return;
+    if (!invite) {
       await show();
       return;
     }
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    await mountPeerWindow(invite);
   }
 
   let beforeCloseUnsub: (() => void) | null = null;

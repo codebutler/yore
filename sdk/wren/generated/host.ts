@@ -74,6 +74,7 @@ import { bindings as m_system_speech } from "./system/speech/host.ts";
 import { bindings as m_system_sync } from "./system/sync/host.ts";
 import { bindings as m_system_terminal } from "./system/terminal/host.ts";
 import { bindings as m_system_testing } from "./system/testing/host.ts";
+import { bindings as m_system_time_format } from "./system/time-format/host.ts";
 import { bindings as m_system_tray } from "./system/tray/host.ts";
 import { bindings as m_system_wallpaper } from "./system/wallpaper/host.ts";
 import { bindings as m_system_yorenet } from "./system/yorenet/host.ts";
@@ -149,6 +150,7 @@ export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
   ...m_system_sync,
   ...m_system_terminal,
   ...m_system_testing,
+  ...m_system_time_format,
   ...m_system_tray,
   ...m_system_wallpaper,
   ...m_system_yorenet,

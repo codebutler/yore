@@ -107,8 +107,9 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
   /** The Documents folder (`folder("documents")`): saved documents are kept
    *  in its folder named the kind's label. */
   documentsFolder(): string;
-  /** Remove a draft the user closed: an edited one to the Trash. */
-  removeDraft(path: string, edited: boolean): Promise<void>;
+  /** Remove the draft `id` at `path` that the user closed: an edited one to the
+   *  Trash. */
+  removeDraft(path: string, id: string, edited: boolean): Promise<void>;
   /** Give `win` the document chrome for the file `inode`, its history and revert. */
   install(
     win: Window,
@@ -137,6 +138,8 @@ export interface KindDeps extends Omit<DocumentFileDeps, "isDraftPath"> {
     invite: string,
     options: { scheme?: string; signal: AbortSignal; program: Program },
   ): Promise<Session>;
+  /** Ask whether to join the document a link shares (sdk/net/yorelink/accept.ts). */
+  confirmJoin(): Promise<boolean>;
   noteParticipants(win: Window, people: SessionParticipant[]): void;
   /** Invite presentation belongs to the host, as the session's transport does. */
   showInvite(session: Session, win: Window | null): Promise<void>;
@@ -497,8 +500,9 @@ export class DocumentKind {
     claimIntents(this.#program, (intent) => this.#claim(intent), this.#signal);
     this.#launched = null;
     for (const path of launched.paths) await this.#openFile(path);
-    for (const invite of launched.joins) await this.#join(invite);
-    if (launched.paths.length + launched.joins.length > 0 || options.drafts === false) return;
+    let joined = 0;
+    for (const invite of launched.joins) if (await this.#followInvite(invite)) joined++;
+    if (launched.paths.length + joined > 0 || options.drafts === false) return;
     if (this.#views) {
       await this.choose();
       return;
@@ -532,12 +536,19 @@ export class DocumentKind {
     ) {
       if (this.#launched) this.#launched.joins.push(intent.url);
       else {
-        const work = this.#join(intent.url);
+        const work = this.#followInvite(intent.url);
         this.#deps.taskStarted?.(work);
       }
       return true;
     }
     return false;
+  }
+
+  /** An invite a link brought: joined once the user agrees. False when not. */
+  async #followInvite(invite: string): Promise<boolean> {
+    if (!(await this.#deps.confirmJoin())) return false;
+    await this.#join(invite);
+    return true;
   }
 
   /** Whether the file at `path` is one of this kind's: its extension is the
@@ -646,7 +657,7 @@ export class DocumentKind {
             // Only once its window is on the desktop: what a window's Load
             // sets (an empty draft filled in) is the document's first value,
             // not the user's edit. Marked then, an untouched draft asked
-            // "Delete this draft?".
+            // "Save this draft?".
             markEdited: (win) => {
               if (this.#deps.onDesktop(win)) this.#deps.markEdited(win);
             },
@@ -843,7 +854,7 @@ export class DocumentKind {
       const path = await this.#deps.pathFor(key).catch(() => null);
       if (!path || !this.#deps.isDraftPath(this.#cfg, path)) return;
       try {
-        await this.#deps.removeDraft(path, edited);
+        await this.#deps.removeDraft(path, key, edited);
       } catch (error) {
         logFailure(`removing ${path}`, error);
         this.#deps.report(`The draft “${fileName(path)}” could not be removed.`, null);

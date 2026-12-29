@@ -111,6 +111,10 @@ export const registerService: AppRuntime["registerService"] = (...args) => {
 };
 export const serviceUsesPackage: AppRuntime["serviceUsesPackage"] = (...args) =>
   currentRuntime().serviceUsesPackage(...args);
+export const serviceRuns: AppRuntime["serviceRuns"] = (...args) =>
+  currentRuntime().serviceRuns(...args);
+export const stopServiceRuns: AppRuntime["stopServiceRuns"] = (...args) =>
+  currentRuntime().stopServiceRuns(...args);
 export const listActiveServices: AppRuntime["listActiveServices"] = (...args) =>
   currentRuntime().listActiveServices(...args);
 export const notifyServicesChanged: AppRuntime["notifyServicesChanged"] = (...args) => {
@@ -147,6 +151,9 @@ export const toggleAppVisibility: AppRuntime["toggleAppVisibility"] = (...args) 
 export const isAppActive: AppRuntime["isAppActive"] = (...args) =>
   currentRuntime().isAppActive(...args);
 export const startApp: AppRuntime["startApp"] = (...args) => currentRuntime().startApp(...args);
+/** Starts a visual directly. For the screen saver runner alone, which ends it on a key or a click. */
+export const startVisual: AppRuntime["startVisual"] = (...args) =>
+  currentRuntime().startVisual(...args);
 export const stopApp: AppRuntime["stopApp"] = (...args) => {
   currentRuntime().stopApp(...args);
 };

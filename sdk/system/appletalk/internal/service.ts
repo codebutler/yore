@@ -150,7 +150,7 @@ export interface ServiceDeps {
     attach(
       stream: { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> },
       mac: string,
-    ): { detach(): void };
+    ): { detach(): void } | Promise<{ detach(): void }>;
   } | null;
   sharing: {
     state(): SharingState;
@@ -162,8 +162,9 @@ export interface ServiceDeps {
   /** A station worker client; throws when this host binds no workers. */
   spawn(handlers: StationHandlers): StationClient;
   setStatus(status: AppleTalkStatus): void;
-  /** A notice for the user that needs no answer (Macs being disconnected). */
-  notify?(text: string): void;
+  /** A notice for the user that needs no answer: that Macs are being
+   *  disconnected, or, with a title of its own, about one of the files. */
+  notify?(text: string, title?: string): void;
   /** Tests only: a shorter STOP_GRACE_S. */
   stopGraceS?: number;
   /** Tests only: a shorter STATION_LINGER_MS. */
@@ -260,6 +261,9 @@ export class AppleTalkService {
   #failures = 0;
   #retry: unknown = null;
   #linger: unknown = null;
+  /** Active interactive holds (AfterTalk app, aft CLI, mounted AFP shares) that
+   *  keep the station running on the virtual LAN even with no VM guest attached. */
+  #holds = 0;
   /** When the LAN last had no guest while the station ran (null: it has). */
   #noGuestsSince: number | null = null;
   #disposed = false;
@@ -275,6 +279,31 @@ export class AppleTalkService {
   /** Whether the station is running now (the debug dump). */
   get stationRunning(): boolean {
     return !!this.#station && !this.#station.dead;
+  }
+
+  /** Live station request access while the station is running, or null. */
+  stationAccess(): StationAccess | null {
+    const station = this.#station;
+    if (!station || station.dead) return null;
+    return this.#access(station);
+  }
+
+  /**
+   * Acquires an on-demand hold on the AppleTalk station so interactive tools
+   * (the AfterTalk app, `aft` CLI, mounted AFP volumes) can use AppleTalk on
+   * the virtual LAN even when no VM guest is currently attached. Call the
+   * returned function to release the hold.
+   */
+  acquireHold(): () => void {
+    this.#holds++;
+    let released = false;
+    void this.reconcile();
+    return () => {
+      if (released) return;
+      released = true;
+      this.#holds = Math.max(0, this.#holds - 1);
+      void this.reconcile();
+    };
   }
 
   /** Attaches the client role; it hears the station come and go from now. */
@@ -359,7 +388,7 @@ export class AppleTalkService {
   /** Why the station should not run, or null when it should. */
   #stationBlocker(lan: LanState): string | null {
     if (!lan.enabled) return "The virtual network is off.";
-    if (lan.guests > 0) {
+    if (lan.guests > 0 || this.#holds > 0) {
       this.#noGuestsSince = null;
       this.#clearLinger();
       return null;
@@ -388,7 +417,7 @@ export class AppleTalkService {
     if (!sharing.on) return "File Sharing is off.";
     if (!sharing.folders.length) return "No folders are shared.";
     if (!sharing.name.trim()) return "This computer has no name yet.";
-    if (lan.guests === 0) return "No virtual machine is on the Yore LAN.";
+    if (lan.guests === 0 && this.#holds === 0) return "No virtual machine is on the Yore LAN.";
     return null;
   }
 
@@ -550,7 +579,7 @@ export class AppleTalkService {
       await client.open(STATION_MAC_BYTES, engineLogLevel());
       const lan = this.#deps.lan;
       if (!lan) throw new Error("virtual network is not bound");
-      const port = lan.attach(
+      const port = await lan.attach(
         {
           readable,
           writable: new WritableStream<Uint8Array>({
@@ -592,6 +621,9 @@ export class AppleTalkService {
       warn: (line) => {
         console.warn("[appletalk] volume:", line);
       },
+      tell: ({ title, text }) => {
+        this.#deps.notify?.(text, title);
+      },
       // Asked at every call: a folder unshared mid-session stops serving at
       // once, before the restart the change also causes.
       isShared: (path) => {
@@ -614,6 +646,7 @@ export class AppleTalkService {
     try {
       const payload = VolumeHost.encodeServerStart(name, volumes, {
         hostsDesktop: !!this.#deps.desktopDb,
+        canMove: !!this.#deps.vfs.whole,
       });
       dbg(
         "request",
@@ -662,8 +695,13 @@ export class AppleTalkService {
     return station.client.request(op, payload);
   }
 
+  /** Stores what the Macs have written so far; resolves when that is done. */
+  async stored(): Promise<void> {
+    await this.#station?.server?.host.stored();
+  }
+
   /** Files a Mac is writing now (a copy in progress): what a stop would
-   *  leave unfinished, and so remove. */
+   *  leave unfinished. */
   get filesBeingWritten(): number {
     const server = this.#station?.server;
     return server && !server.dead ? server.host.filesBeingWritten : 0;
@@ -698,9 +736,10 @@ export class AppleTalkService {
    * the server message, so each Mac shows the server's shutdown alert
    * before its session closes; and the user is told, in a notice, that
    * those Macs are being disconnected. With the LAN gone (network off, the
-   * last guest shut down) nothing would reach them: it stops at once.
-   * Then the volumes finish every call already handed in, remove the files
-   * a Mac was still writing, and release the rest. The station stays.
+   * last guest shut down) nothing would reach them: it stops at once, and
+   * says nothing when it was the user who switched the last Mac off.
+   * Then the volumes finish every call already handed in and store what the
+   * Macs had written. The station stays.
    */
   async #stopServer(station: Station, why: string | null): Promise<void> {
     const server = station.server;
@@ -712,11 +751,12 @@ export class AppleTalkService {
       const macs = server.sessions.size;
       const graceful = macs > 0 && !!lan?.enabled && lan.guests > 0 && why !== null;
       const grace = this.#deps.stopGraceS ?? STOP_GRACE_S;
-      if (macs > 0 && why !== null) {
-        const who = macs === 1 ? "1 Mac is" : `${String(macs)} Macs are`;
-        this.#deps.notify?.(
-          `${who} connected to “${server.serverName}” and ${graceful ? "being" : "was"} disconnected. ${why}`,
-        );
+      if (macs > 0 && why !== null && (graceful || !lan?.enabled)) {
+        const who =
+          macs === 1
+            ? `1 Mac ${graceful ? "is being" : "was"}`
+            : `${String(macs)} Macs ${graceful ? "are being" : "were"}`;
+        this.#deps.notify?.(`${who} disconnected from “${server.serverName}”. ${why}`);
       }
       const payload = graceful ? new RecordWriter().u32(grace).str(why).done() : new Uint8Array(0);
       dbg(
@@ -738,8 +778,7 @@ export class AppleTalkService {
       // Its CloseSess frames are on their way while the port stays up.
       if (station.port) await this.#flushFrames(station);
     }
-    // A Mac's finished write is stored before the stop completes, a
-    // half-copied file does not stay in the share.
+    // What a Mac has written is stored before the stop completes.
     await server.host.close();
     if (station.server === server) station.server = null;
   }

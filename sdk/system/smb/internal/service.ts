@@ -7,6 +7,7 @@
 // Everything external (LAN sockets, sharing settings, VFS, worker engine, peer
 // gateway) is injected so the state machine is tested headless in service.test.ts.
 
+import type { HeldNotice } from "../../neighbors/internal/held-writes.ts";
 import { toNetBiosName } from "./netbios.ts";
 import { STYPE, type RpcServerInfo, type RpcShareInfo } from "./rpc.ts";
 import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
@@ -14,6 +15,7 @@ import type { SmbServerBackend } from "./smb2.ts";
 import type { BrowserAnnouncementEvent } from "./server-dispatch.ts";
 import type { SmbEngineClient } from "./worker-client.ts";
 import type { SmbPeerGateway } from "./peer-gateway.ts";
+import { OutgoingAnswers } from "./outgoing-answers.ts";
 import { dbg } from "./debug.ts";
 
 export type SmbState = "off" | "starting" | "serving" | "error" | "unavailable";
@@ -63,8 +65,12 @@ export interface SmbSharingState {
 
 export interface SmbTcpConn {
   onData(cb: (bytes: Uint8Array) => void): void;
-  write(bytes: Uint8Array): void;
+  /** `taken` hears when all of it has gone out. */
+  write(bytes: Uint8Array, taken?: () => void): void;
   onClose(cb: () => void): void;
+  /** Reads nothing more, so that the other side has to wait. */
+  pause(): void;
+  resume(): void;
   close(): void;
 }
 
@@ -107,6 +113,8 @@ export interface SmbServiceDeps {
     onCrash: (reason: string) => void,
   ) => Promise<SmbEngineClient>;
   readonly setStatus: (status: SmbStatus) => void;
+  /** Tells the user about a file of a guest's. */
+  readonly tell?: (notice: HeldNotice) => void;
   readonly onBrowserAnnouncement?: (ev: BrowserAnnouncementEvent) => void;
   readonly announceIntervalMs?: number;
 }
@@ -130,7 +138,7 @@ export class SmbService {
   #nextConnNum = 1;
   readonly #activeConns = new Map<
     string,
-    { readonly conn: SmbTcpConn; readonly info: SmbClientInfo }
+    { readonly info: SmbClientInfo; readonly close: () => void }
   >();
   #runningKey: string | null = null;
   #queue: Promise<void> = Promise.resolve();
@@ -148,7 +156,12 @@ export class SmbService {
     return this.#status;
   }
 
-  /** Number of open files currently being written by SMB guests (for confirmGuestWritesStop). */
+  /** Stores what the guests have written so far; resolves when that is done. */
+  async stored(): Promise<void> {
+    await this.#shareHost?.stored();
+  }
+
+  /** Number of files being written by SMB guests now (for confirmSmbWritesStop). */
   get filesBeingWritten(): number {
     return this.#shareHost?.filesBeingWritten ?? 0;
   }
@@ -331,6 +344,7 @@ export class SmbService {
         warn: (m) => {
           console.warn("[smb]", m);
         },
+        tell: this.#deps.tell,
       });
       this.#shareHost = shareHost;
 
@@ -410,13 +424,16 @@ export class SmbService {
   }
 
   async #broadcastAnnouncements(): Promise<void> {
-    if (!this.#engine || !this.#udp138 || !this.#deps.lan) return;
+    const udp = this.#udp138;
+    if (!this.#engine || !udp || !this.#deps.lan) return;
     const lan = this.#deps.lan.state();
     if (!lan.enabled) return;
     const bcast = lan.broadcastIp ?? "10.0.2.255";
     const datagrams = await this.#engine.buildAnnouncements().catch(() => []);
     for (const d of datagrams) {
-      await this.#udp138.send(bcast, 138, d).catch(() => {});
+      // The server may have stopped, or started anew, in the meantime.
+      if (this.#udp138 !== udp) return;
+      await udp.send(bcast, 138, d).catch(() => {});
     }
   }
 
@@ -428,21 +445,36 @@ export class SmbService {
     }
     const connId = `smb-${String(this.#nextConnNum++)}`;
     const info: SmbClientInfo = { id: connId, port, since: Date.now() };
-    this.#activeConns.set(connId, { conn, info });
+    const answers = new OutgoingAnswers({
+      write: (piece, taken) => {
+        conn.write(piece, taken);
+      },
+      onGivenUp: () => {
+        conn.close();
+      },
+    });
+    const close = () => {
+      answers.finish();
+      conn.close();
+    };
+    this.#activeConns.set(connId, { info, close });
     this.#emitClients();
 
     engine.openConn(connId, port === 445, {
-      send: (bytes) => {
-        conn.write(bytes);
+      send: (bytes, taken) => {
+        answers.send(bytes, taken);
       },
-      onFatal: () => {
-        conn.close();
+      onFull: (isFull) => {
+        if (isFull) conn.pause();
+        else conn.resume();
       },
+      onFatal: close,
     });
     conn.onData((bytes) => {
       engine.pushConnData(connId, bytes);
     });
     conn.onClose(() => {
+      answers.end();
       if (!this.#activeConns.delete(connId)) return;
       engine.closeConn(connId, true);
       this.#emitClients();
@@ -521,6 +553,10 @@ export class SmbService {
         });
       },
 
+      flush: async (h) => {
+        if (!peerGw()?.ownsHandle(h)) await shareHost.flush(h);
+      },
+
       closeHandle: (h, abort = false) => {
         const gw = peerGw();
         if (gw?.ownsHandle(h)) return gw.closeHandle(h);
@@ -550,8 +586,8 @@ export class SmbService {
     this.#udp138?.unregister();
     this.#udp138 = null;
 
-    for (const { conn } of this.#activeConns.values()) {
-      conn.close();
+    for (const { close } of this.#activeConns.values()) {
+      close();
     }
     this.#activeConns.clear();
 
@@ -563,10 +599,11 @@ export class SmbService {
       await engine.shutdown().catch(() => {});
     }
 
+    // It is there until it has stored everything: `stored` waits for that.
     const host = this.#shareHost;
-    this.#shareHost = null;
     if (host) {
       await host.close().catch(() => {});
+      this.#shareHost = null;
     }
 
     if (reason !== null) {

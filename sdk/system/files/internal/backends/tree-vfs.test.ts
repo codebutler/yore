@@ -321,3 +321,62 @@ test("a folder copy that meets a new destination or a failure leaves no stage an
     }
   }
 });
+
+test("the Trash takes an item as what it was, or leaves it where it is", async () => {
+  const tree = createMemoryByteTree();
+  const meta = createMemoryMetaStore();
+  const userFs = createTreeUserFs(createTreeUserFsStorage({ tree, meta, name: "tree:trash-test" }));
+  let isFull = false;
+  const patch = userFs.patch.bind(userFs);
+  const vfs = createVfsInstance({
+    userFs: {
+      ...userFs,
+      patch: (...args: Parameters<typeof patch>) =>
+        isFull ? Promise.reject(new Error("no room")) : patch(...args),
+    },
+    mountedVolumes: appVolumes(userFs, catalog),
+    fileContent: createFetchFileContentHost(new URL("../../../../../", import.meta.url)),
+  });
+  try {
+    await vfs.init();
+    await vfs.mkdir("/Home/Trash");
+    await vfs.mkdir("/Home/Documents");
+    await vfs.write("/Home/Documents/tmp-1", { type: "file", blob: new Blob(["letter"]) });
+
+    isFull = true;
+    const refused = await vfs
+      .moveToTrash("/Home/Documents/tmp-1", "/Home/Documents/Letter.txt")
+      .then(
+        () => false,
+        () => true,
+      );
+    expect(refused).toBe(true);
+    expect(await vfs.readText("/Home/Documents/tmp-1")).toBe("letter");
+    expect(await vfs.list("/Home/Trash")).toEqual([]);
+
+    isFull = false;
+    const trashed = await vfs.moveToTrash("/Home/Documents/tmp-1", "/Home/Documents/Letter.txt");
+    expect(trashed).toBe("/Home/Trash/Letter.txt");
+    expect(await vfs.restoreFromTrash(trashed)).toBe("/Home/Documents/Letter.txt");
+
+    // For one item only: another one that has its path stays.
+    const letter = "/Home/Documents/Letter.txt";
+    const id = (await vfs.stat(letter))?.id ?? "";
+    for (const call of [
+      () => vfs.remove(letter, { id: "another" }),
+      () => vfs.moveToTrash(letter, letter, { id: "another" }),
+      () => vfs.copy(letter, "/Home/Documents/Copy.txt", { id: "another" }),
+    ])
+      expect(
+        await call().then(
+          () => null,
+          (error: unknown) => (error as { code?: unknown }).code,
+        ),
+      ).toBe("EBUSY");
+    expect(await vfs.readText(letter)).toBe("letter");
+    await vfs.remove(letter, { id });
+    expect(await vfs.stat(letter)).toBeNull();
+  } finally {
+    await vfs.dispose();
+  }
+});

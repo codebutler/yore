@@ -2,7 +2,11 @@
 export interface BuzzMeeting {
   kind: "buzz-room";
   room: string;
+  /** Empty where this desktop's identity cannot open it (`sealed`). */
   password: string;
+  /** The password as the event's file has it (room-seal.ts), kept here only
+   *  where it could not be opened. */
+  sealed?: string;
 }
 
 export interface MeetingInstance {
@@ -65,7 +69,7 @@ export function nextReminder<T extends MeetingInstance>(
 ): { at: number; key: string; instance: T } | null {
   let next: { at: number; key: string; instance: T } | null = null;
   for (const instance of instances) {
-    if (!instance.meeting || meetingPhase(instance, at) === "over") continue;
+    if (!instance.meeting?.password || meetingPhase(instance, at) === "over") continue;
     const key = `${instance.parentId || instance.id}:${String(instance.originalStart ?? instance.dtStart)}`;
     if (fired.has(key)) continue;
     const reminderAt = Math.max(at, instance.dtStart - 5 * 60_000);

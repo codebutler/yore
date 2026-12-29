@@ -96,7 +96,9 @@ export type EditingInput =
     }
   | {
       readonly type: "pointer";
-      readonly phase: "down" | "move" | "up" | "cancel";
+      /** `context`: a right press, which moves the caret there unless it is
+       *  inside the selection, since what its menu does acts on the caret. */
+      readonly phase: "down" | "move" | "up" | "cancel" | "context";
       readonly bidi?: EditingSelection["bidi"];
       readonly clicks?: number;
       readonly rectangular?: boolean;

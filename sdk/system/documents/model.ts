@@ -5,7 +5,10 @@
 import type { Dispose } from "../../gui/widget-kernel.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
-import { authorizeDocumentClose } from "./internal/document-close-lifecycle.ts";
+import {
+  authorizeDocumentClose,
+  type DocumentClosing,
+} from "./internal/document-close-lifecycle.ts";
 import { documentsWorkerTransport } from "./internal/transport.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
@@ -19,6 +22,7 @@ import {
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
 } from "../windows/internal/window-policy-state.ts";
+import { isSessionEnding } from "../windows/internal/session-end.ts";
 
 export type DocWin = Window;
 
@@ -73,7 +77,7 @@ export interface DocumentCfg {
   sources?: readonly DocumentSource[];
   /** The Open dialog's Help button: it closes the dialog, then this runs. */
   help?: () => void;
-  beforeClose?: (win: DocWin) => void | Promise<void>;
+  beforeClose?: (win: DocWin, closing: DocumentClosing) => void | Promise<void>;
   exporter?: ExporterCfg;
 }
 
@@ -228,10 +232,30 @@ async function mkdirIfMissing(
   }
 }
 
-export async function nextDraftName(
+/** What a draft is written under until it has its name. */
+const UNNAMED = ".draft-";
+
+/** `name` as a file may be called: not hidden, one name and no path, and short
+ *  enough for any disk with a number after it. */
+function draftName(name: string): string {
+  let cut = "";
+  let bytes = 0;
+  // oxlint-disable-next-line no-control-regex
+  for (const char of name.replace(/[/\0]/g, "-").replace(/^[\s.]+/, "")) {
+    bytes += new TextEncoder().encode(char).length;
+    if (bytes > 120) break;
+    cut += char;
+  }
+  return cut.trimEnd() || "Draft";
+}
+
+/** `name`, then `name 2`, `name 3`, …, but for those the folder is seen to
+ *  have. That a name is free is only known once something has it. */
+async function* draftNames(
   documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,
   vfs: AppVfs,
-): Promise<string> {
+  name: string,
+): AsyncGenerator<string, never> {
   let entries: VfsListEntry[] = [];
   try {
     entries = (await vfs.list(draftsDir(documentCfg, vfs))) as VfsListEntry[];
@@ -239,35 +263,65 @@ export async function nextDraftName(
     entries = [];
   }
   const used = new Set(entries.map((entry) => entry.name));
-  if (!used.has("Draft")) return "Draft";
-  for (let number = 2; number < 10_000; number++) {
-    const candidate = `Draft ${String(number)}`;
-    if (!used.has(candidate)) return candidate;
+  for (let number = 1; ; number++) {
+    const candidate = number === 1 ? name : `${name} ${String(number)}`;
+    if (!used.has(candidate)) yield candidate;
   }
-  return `Draft ${String(Date.now())}`;
 }
 
-export async function createDraft(documentCfg: DocumentCfg): Promise<string> {
+export async function nextDraftName(
+  documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,
+  vfs: AppVfs,
+): Promise<string> {
+  return (await draftNames(documentCfg, vfs, "Draft").next()).value;
+}
+
+/** A new draft called `named` ("Draft"), or that with a number. It never
+ *  replaces a file: a write would, so it is written under a name of its own
+ *  and moved, which refuses a name that is taken (as the disk compares them). */
+export async function createDraft(documentCfg: DocumentCfg, named = "Draft"): Promise<string> {
   const vfs = requiredVfs(documentCfg);
   const directory = await ensureDraftsDir(documentCfg);
-  const name = await nextDraftName(documentCfg, vfs);
-  const path = `${directory}/${name}`;
   const body =
     typeof documentCfg.draftBody === "function"
       ? (documentCfg.draftBody as () => unknown)()
       : documentCfg.draftBody;
-  await vfs.write(path, body as object);
-  return path;
+  const unnamed = `${directory}/${UNNAMED}${crypto.randomUUID()}`;
+  await vfs.write(unnamed, body as object);
+  try {
+    for await (const name of draftNames(documentCfg, vfs, draftName(named))) {
+      const path = `${directory}/${name}`;
+      try {
+        await vfs.move(unnamed, path);
+        return path;
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code !== "EEXIST") throw error;
+      }
+    }
+    throw new Error("No name is left for a draft");
+  } catch (error) {
+    await vfs.remove(unnamed).catch(() => {});
+    throw error;
+  }
 }
 
+/** The file a document window shows, by its id. */
+export function documentId(win: {
+  instanceKey(): string | number | null | undefined;
+}): string | null {
+  const id = win.instanceKey();
+  return id ? String(id) : null;
+}
+
+/** Where that file is now. */
 export async function currentPath(
   win: { instanceKey(): string | number | null | undefined },
   vfs: Pick<AppVfs, "pathFor">,
 ): Promise<string | null> {
-  const id = win.instanceKey();
+  const id = documentId(win);
   if (!id) return null;
   try {
-    return await vfs.pathFor(String(id));
+    return await vfs.pathFor(id);
   } catch {
     return null;
   }
@@ -304,7 +358,8 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
   const initialBody = defaultDraftBody(documentCfg);
   let opened = 0;
   for (const entry of entries) {
-    if (entry.type === "folder") continue;
+    // (One without its name yet is being made, or never was.)
+    if (entry.type === "folder" || entry.name.startsWith(UNNAMED)) continue;
     const path = `${directory}/${entry.name}`;
     let restoredId: string | null = null;
     const remote = documentsWorkerTransport();
@@ -380,11 +435,16 @@ export async function removeDocumentDraft(
 ): Promise<boolean> {
   if (!current()) return false;
   const vfs = requiredVfs(documentCfg);
+  const id = documentId(windowSystem(win));
   const path = await currentPath(windowSystem(win), vfs);
   if (!current()) return false;
-  if (!path || !isDraftPath(documentCfg, path)) return false;
-  if (isWindowDocumentEdited(win)) await vfs.moveToTrash(path);
-  else await vfs.remove(path);
+  if (!id || !path || !isDraftPath(documentCfg, path)) return false;
+  // This file, there: neither another one, nor this one where it was saved to.
+  if (isWindowDocumentEdited(win)) {
+    // It opens again with the app (`restoreDrafts`).
+    if (isSessionEnding()) return false;
+    await vfs.moveToTrash(path, path, { id });
+  } else await vfs.remove(path, { id });
   return true;
 }
 
@@ -417,7 +477,8 @@ export function installSemanticDocumentPolicy(
   setWindowDocumentDirtyApplier(win, applyDirty);
   setWindowClosePrompt(win, async () => {
     const path = await currentPath(windowSystem(win), vfs);
-    const draft = isDraftPath(documentCfg, path);
+    // The end of the session throws nothing of the user's away: nothing to ask.
+    const draft = isDraftPath(documentCfg, path) && !isSessionEnding();
     const edited = isWindowDocumentEdited(win);
     return authorizeDocumentClose({
       draft,
@@ -428,7 +489,7 @@ export function installSemanticDocumentPolicy(
         !!path &&
         (await services.confirmDeleteDraft({ appLabel: documentCfg.appLabel, path, edited })) ===
           "confirmed",
-      beforeClose: () => documentCfg.beforeClose?.(win),
+      beforeClose: (closing) => documentCfg.beforeClose?.(win, closing),
       current: () => active,
     });
   });

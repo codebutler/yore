@@ -29,7 +29,7 @@ try {
   });
 
   const win = page.locator('.yore-window[app="settings-security"]');
-  await win.getByText("2 apps under saved script decisions", { exact: true }).waitFor();
+  for (const app of ["Calc", "Tasks"]) await win.getByText(app, { exact: true }).waitFor();
   await page.waitForFunction((selector) => {
     const element = document.querySelector(selector);
     return element && getComputedStyle(element).opacity === "1";
@@ -63,7 +63,7 @@ try {
   await choose(0, "Never", "ask", "Ask");
   await win.getByText("1 app under a saved script decision", { exact: true }).waitFor();
   await choose(0, "Never", "ask", "Ask");
-  await win.getByText("No scripts have asked for permission.", { exact: true }).waitFor();
+  await win.getByText("None yet", { exact: true }).first().waitFor();
 
   await win.locator(".yore-close").click();
   await win.waitFor({ state: "hidden" });

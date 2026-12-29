@@ -1,0 +1,11 @@
+[terminal]
+vt = 1
+
+# Logs straight in once at boot; logging off lands at the greeter.
+[initial_session]
+command = "/usr/local/bin/yore-vm-session"
+user = "yore"
+
+[default_session]
+command = "tuigreet --time --sessions /usr/share/wayland-sessions --cmd yore-session"
+user = "greeter"

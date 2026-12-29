@@ -1,13 +1,16 @@
 import { propertyAt } from "../../../std/record.ts";
 import { itemAt } from "../../../std/array.ts";
 import { applyRichTextColor } from "./rich-text-color.ts";
-import { richTextCapacityDebug } from "./rich-text-debug.ts";
+import { richTextColorAttribute } from "../rich-text-color-value.ts";
+import { richTextCapacityDebug, richTextDebug } from "./rich-text-debug.ts";
 import { BLOCK_TAGS } from "../../text-offsets.ts";
 import {
   RICH_PARAGRAPH_EXCERPT,
   richParagraphCapacityNotice,
   richParagraphOverCapacity,
 } from "../rich-paragraph-capacity.ts";
+import { PAGE_VOCABULARY } from "../rich-page-vocabulary.ts";
+import { admittedArtElement, admittedElement } from "../rich-text-admission.ts";
 import { resolveRichTreePoint } from "../rich-text-selection.ts";
 import type {
   RichTextTreeNode,
@@ -16,6 +19,7 @@ import type {
 } from "../rich-text-contract.ts";
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
+const svgNamespace = "http://www.w3.org/2000/svg";
 
 export interface SelectionEndpoints {
   readonly anchorNode: Node;
@@ -183,6 +187,40 @@ export async function measureRichUnbrokenRun(
   return { run, longRun: false };
 }
 
+/** Whether the page may make this element. The codec has admitted the tree
+ *  already; no parser stands between it and the page, so the list is asked
+ *  once more where the elements are made. */
+function isDocumentElement(node: RichTextTreeNode): boolean {
+  const tag = node.tagName ?? "";
+  return (node.namespace ?? htmlNamespace) === htmlNamespace
+    ? tag !== "" && admittedElement(tag.toUpperCase(), PAGE_VOCABULARY) === "keep"
+    : node.namespace === svgNamespace && admittedArtElement(tag);
+}
+
+/** Give the element the attributes that only say something. One that would
+ *  act, or that the page has no form for, is left out: a document that cannot
+ *  be shown whole is still shown. */
+function setDocumentAttributes(element: Element, node: RichTextTreeNode): void {
+  const unlessRefused = (name: string, set: () => void) => {
+    try {
+      set();
+    } catch (error) {
+      richTextDebug("projection:attribute-left-out", { name, error: String(error) });
+    }
+  };
+  for (const [name, value] of Object.entries(node.attributes)) {
+    if (/^(?:.*:)?on/isu.test(name)) continue;
+    const namespace = node.attributeNamespaces?.[name];
+    unlessRefused(name, () => {
+      if (namespace) element.setAttributeNS(namespace, name, value);
+      else element.setAttribute(name, value);
+    });
+  }
+  unlessRefused(richTextColorAttribute, () => {
+    applyRichTextColor(element);
+  });
+}
+
 /** Prepare the worker's admitted tree without parsing HTML or modifying the
  * mounted host. The caller installs the fragment only if its owner/revision is
  * still current. Cancellation preserves its original reason. Large trees yield
@@ -323,16 +361,11 @@ export async function buildRichTextProjection(
       }
       target = document.createTextNode(shown);
       if (cap) cappedNodes.push({ source, target: target as Text });
-    } else if (source.nodeType === 8) target = document.createComment(source.data ?? "");
-    else if (source.nodeType === 1 && source.tagName) {
+    } else if (source.nodeType === 1 && source.tagName && isDocumentElement(source)) {
       const namespace = source.namespace ?? htmlNamespace;
       const tag = namespace === htmlNamespace ? source.tagName.toLowerCase() : source.tagName;
       const element = document.createElementNS(namespace, tag);
-      for (const [name, value] of Object.entries(source.attributes)) {
-        const attributeNamespace = source.attributeNamespaces?.[name];
-        if (attributeNamespace) element.setAttributeNS(attributeNamespace, name, value);
-        else element.setAttribute(name, value);
-      }
+      setDocumentAttributes(element, source);
       // This projection-only attribute cannot be authored into a notice.
       if (
         propertyAt(source.attributes, "data-yore-rich-capacity") !== undefined ||
@@ -344,18 +377,11 @@ export async function buildRichTextProjection(
         element.setAttribute("data-yore-rich-capacity", richParagraphCapacityNotice());
         cappedParagraphCount++;
       }
-      applyRichTextColor(element);
       target = element;
-      if (namespace === htmlNamespace && tag === "template") {
-        if (source.templateContent) {
-          if (source.templateContent.nodeType !== 11)
-            throw new Error("Invalid rich template content");
-          const content = (element as HTMLTemplateElement).content;
-          nodes.set(source.templateContent, content);
-          stack.push({ source: source.templateContent, target: content, index: 0 });
-        }
-      } else stack.push({ source, target, index: 0 });
-    } else throw new Error("Unsupported rich projection node");
+      stack.push({ source, target, index: 0 });
+      // Anything else is left out. An empty comment holds its place, so the
+      // positions of what stands beside it stay the tree's.
+    } else target = document.createComment(source.nodeType === 8 ? (source.data ?? "") : "");
     nodes.set(source, target);
     sources.set(target, source);
     parents.set(source, { parent: frame.source, index: frame.index - 1 });

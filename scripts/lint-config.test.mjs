@@ -1,9 +1,20 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  copyFileSync,
+  mkdtempSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { lintParts, namesPaths } from "./lint.mjs";
 
 const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
 const config = fileURLToPath(new URL("../.oxlintrc.json", import.meta.url));
@@ -152,4 +163,51 @@ test("lint bans raw indexedDB in production apps/ files while allowing tests and
   const sdkFile = lint('export const has = typeof indexedDB === "object";\n', "sdk/platform/db.ts");
   expect(sdkFile.status).toBe(0);
   expect(sdkFile.codes).toEqual([]);
+});
+
+test("the lint parts hold every file that Oxlint takes from the whole tree, once", () => {
+  // Into a file: through a pipe the list has come cut short in the middle of a
+  // name, from an Oxlint that still exited with 0.
+  const files = (/** @type {string[]} */ paths) => {
+    const directory = mkdtempSync(join(tmpdir(), "pc-lint-files-"));
+    const list = join(directory, "list");
+    const out = openSync(list, "w");
+    try {
+      const result = spawnSync(process.execPath, [oxlint, "--debug=files", ...paths], {
+        cwd: root,
+        stdio: ["ignore", out, "inherit"],
+      });
+      expect(result.status).toBe(0);
+      const listed = readFileSync(list, "utf8");
+      expect(listed.at(-1)).toBe("\n");
+      return listed.split("\n").filter(Boolean);
+    } finally {
+      closeSync(out);
+      rmSync(directory, { recursive: true });
+    }
+  };
+  const parts = lintParts(readdirSync(join(root, "sdk")));
+  const whole = files(["apps", "sdk", "shell", "scripts"]);
+  expect(whole.length).toBeGreaterThan(5_000);
+  expect(parts.flatMap(files).sort()).toEqual(whole.sort());
+  // Oxlint starts eight times, and the runner is shared.
+}, 60_000);
+
+test("a new folder in sdk/ is linted without being named", () => {
+  expect(lintParts(["gui", "platform", "new-folder", "wren"])).toEqual([
+    ["apps"],
+    ["sdk/platform"],
+    ["sdk/wren"],
+    ["sdk/gui", "sdk/new-folder"],
+    ["shell"],
+    ["scripts"],
+  ]);
+});
+
+test("only a path narrows the lint, never an option's value", () => {
+  expect(namesPaths(["--max-warnings", "0"])).toBe(false);
+  expect(namesPaths(["--config", ".oxlintrc.strict.json", "--max-warnings", "0"])).toBe(false);
+  expect(namesPaths(["--fix"])).toBe(false);
+  expect(namesPaths(["--max-warnings", "0", "sdk/gui/menu.ts"])).toBe(true);
+  expect(namesPaths(["--fix", "shell"])).toBe(true);
 });

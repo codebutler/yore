@@ -1,4 +1,5 @@
 /** Attended Remote Desktop discovery and viewing over YoreNet. */
+import { shownName } from "../std/shown-name.ts";
 import type {
   DesktopKeySample,
   DesktopPointerSample,
@@ -16,7 +17,12 @@ import { desktopImageDecoder } from "../platform/desktop-image.ts";
 import type { CanvasPixels } from "../platform/renderer/canvas-values-contract.ts";
 import type { JsonValue } from "../std/json-value.ts";
 import { beginRemoteDesktopClient } from "../system/remote-desktop/internal/client-activity.ts";
-import { acquireRemoteDesktopLobby } from "./remote-desktop/internal/lobby.ts";
+import { UNPROVEN, type PeerProof } from "../system/yorenet/internal/peer-proof.ts";
+import { onlyProven, type SessionRoom } from "./internal/room-proof.ts";
+import {
+  acquireRemoteDesktopLobby,
+  proveRemoteDesktopRoom,
+} from "./remote-desktop/internal/lobby.ts";
 import {
   remoteDesktopFramesDebug,
   remoteDesktopTransportDebug,
@@ -52,6 +58,8 @@ import {
   parseDisplayResizeResult,
   parseHello,
   parseHostCaps,
+  parseHostGone,
+  parseHostWaits,
   parseDecision,
   parseFrameMeta,
   parsePointerLockMessage,
@@ -60,10 +68,16 @@ import {
   type DisplayResizeResult,
   type FrameMeta,
   type HostCaps,
+  type HostGone,
+  type HostWaits,
   type Request,
   type SessionBinding,
 } from "./remote-desktop/internal/protocol.ts";
-export type { DisplayResizeResult, HostCaps } from "./remote-desktop/internal/protocol.ts";
+export type {
+  DisplayResizeResult,
+  HostCaps,
+  HostWaits,
+} from "./remote-desktop/internal/protocol.ts";
 
 export interface RemoteAudioFrame {
   readonly sampleRate: number;
@@ -78,6 +92,8 @@ export interface RemoteDesktopConnectionExtensions {
   readonly onResizeResult?: (result: DisplayResizeResult) => void;
   readonly onPointerLockRequest?: (locked: boolean) => void;
   readonly onAudio?: (frame: RemoteAudioFrame) => void;
+  /** The host asks its user something that is not shown, or no longer does. */
+  readonly onWaits?: (waits: HostWaits) => void;
 }
 
 export interface RemoteHost {
@@ -85,6 +101,9 @@ export interface RemoteHost {
   readonly pubkey: string;
   readonly peerId: string;
   readonly lastSeen: number;
+  /** Set for a computer that has not proven the key it announces: it is only
+   *  listed. */
+  readonly unproven?: "old" | "failed";
 }
 
 export interface RemoteFrame {
@@ -104,7 +123,7 @@ interface Assembly {
 }
 
 export class RemoteDesktopConnection {
-  readonly #room: Room;
+  readonly #room: SessionRoom;
   readonly #peer: string;
   readonly #sid: string;
   readonly #binding: SessionBinding;
@@ -145,7 +164,7 @@ export class RemoteDesktopConnection {
   readonly #endClient: () => void;
 
   constructor(
-    room: Room,
+    room: SessionRoom,
     peer: string,
     sid: string,
     binding: SessionBinding,
@@ -225,6 +244,11 @@ export class RemoteDesktopConnection {
       if (!result) return;
       this.#extensions?.onResizeResult?.(result);
     });
+    room.channel("private").onMessage(({ from, data }) => {
+      if (from !== this.#peer || this.#isClosed()) return;
+      const waits = parseHostWaits(data, this.#sid);
+      if (waits) this.#extensions?.onWaits?.(waits);
+    });
     room.channel("ptrlock").onMessage(({ from, data }) => {
       if (from !== this.#peer || this.#isClosed()) return;
       const msg = parsePointerLockMessage(data, this.#sid);
@@ -268,7 +292,10 @@ export class RemoteDesktopConnection {
       if (peerId === this.#peer) this.close("Host disconnected");
     });
     room.channel("close").onMessage(({ from, data }) => {
-      if (from === this.#peer && data === this.#sid) this.close("Host ended sharing");
+      if (from !== this.#peer) return;
+      const why = parseHostGone(data, this.#sid);
+      if (why) this.close(GONE[why]);
+      else if (data === this.#sid) this.close("Host ended sharing");
     });
     room.channel("pong").onMessage(({ from, data }) => {
       if (from === this.#peer && data === this.#sid && !this.#isClosed()) {
@@ -285,6 +312,7 @@ export class RemoteDesktopConnection {
           "resize",
           "pointer-lock",
           ...(this.#extensions?.onAudio ? ["audio"] : []),
+          ...(this.#extensions?.onWaits ? ["private"] : []),
           ...(codecs.length > 0 ? ["video"] : []),
         ];
         room.channel("caps").send(
@@ -387,6 +415,15 @@ export class RemoteDesktopConnection {
       },
       this.#peer,
     );
+    return true;
+  }
+
+  /** Has the host's question taken away, unanswered (`onWaits`). */
+  dismiss(question: number): boolean {
+    if (this.#isClosed() || !this.#control || !this.#controlLease) return false;
+    this.#room
+      .channel("private")
+      .send({ v: VERSION, sid: this.#sid, lease: this.#controlLease, question }, this.#peer);
     return true;
   }
 
@@ -709,9 +746,16 @@ export class RemoteDesktopConnection {
   }
 }
 
+/** What the visitor reads when a visit ends that nobody ended. */
+const GONE: Readonly<Record<HostGone, string>> = {
+  away: "That desktop cannot be seen now. A visit ends when the screen there locks.",
+  failed: "That desktop couldn’t send its picture.",
+};
+
 /** A discovery room can be leased by a picker or one or more viewer widgets. */
 export class RemoteDesktopDirectory {
   readonly #room: Room;
+  readonly #proof: PeerProof;
   readonly #release: () => void;
   readonly #unsubs: Array<() => void> = [];
   #closed = false;
@@ -733,10 +777,14 @@ export class RemoteDesktopDirectory {
   >();
   readonly #expiry: ReturnType<typeof setInterval>;
 
-  private constructor(room: Room, release: () => void) {
+  private constructor(room: Room, proof: PeerProof, release: () => void) {
     this.#room = room;
+    this.#proof = proof;
     this.#release = release;
     this.#unsubs.push(
+      proof.onChange((peer) => {
+        if (this.#hosts.has(peer)) this.#publish();
+      }),
       room.channel("hello").onMessage(({ from, data }) => {
         void this.#hello(from, data);
       }),
@@ -768,7 +816,7 @@ export class RemoteDesktopDirectory {
   static async open(): Promise<RemoteDesktopDirectory> {
     const lease = await acquireRemoteDesktopLobby();
     try {
-      return new RemoteDesktopDirectory(lease.room, lease.release.bind(lease));
+      return new RemoteDesktopDirectory(lease.room, lease.proof, lease.release.bind(lease));
     } catch (error) {
       lease.release();
       throw error;
@@ -776,7 +824,23 @@ export class RemoteDesktopDirectory {
   }
 
   get hosts(): readonly RemoteHost[] {
-    return [...this.#hosts.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const heard = [...this.#hosts.values()];
+    const proven = heard.filter((host) => this.#isHost(host));
+    const keys = new Set(proven.map((host) => host.pubkey));
+    const unproven = heard.flatMap((host): RemoteHost[] => {
+      const standing = this.#proof.standing(host.peerId);
+      if (keys.has(host.pubkey) || standing === "waiting") return [];
+      return [{ ...host, unproven: standing === "old" ? "old" : "failed" }];
+    });
+    return [...proven, ...unproven].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Whether `host` is still here and proven to be its key's computer. */
+  #isHost(host: RemoteHost): boolean {
+    return (
+      this.#hosts.get(host.peerId)?.pubkey === host.pubkey &&
+      this.#proof.keyOf(host.peerId) === host.pubkey
+    );
   }
 
   onHosts(listener: (hosts: readonly RemoteHost[]) => void): () => void {
@@ -830,11 +894,12 @@ export class RemoteDesktopDirectory {
     )
       return;
     this.#hosts.set(sender, {
-      name: hello.name,
+      name: shownName(hello.name),
       pubkey: hello.pubkey,
       peerId: hello.peerId,
       lastSeen: Date.now(),
     });
+    this.#proof.ask(sender, hello.pubkey);
     this.#publish();
   }
 
@@ -851,11 +916,8 @@ export class RemoteDesktopDirectory {
     if (signal?.aborted) throw aborted();
     if (invite && !/^[0-9a-f]{32}$/.test(invite))
       throw new Error("Remote Desktop invite is invalid");
-    if (
-      this.#isClosed() ||
-      !this.#room.joined ||
-      this.#hosts.get(host.peerId)?.pubkey !== host.pubkey
-    )
+    if (host.unproven) throw new Error(UNPROVEN[host.unproven].reason);
+    if (this.#isClosed() || !this.#room.joined || !this.#isHost(host))
       throw new Error("Remote host is no longer available");
     const identity = await loadOrCreate();
     if (signal?.aborted) throw aborted();
@@ -873,8 +935,7 @@ export class RemoteDesktopDirectory {
     const sig = await signSystem(identity.nostrPubkey, REQUEST_TAG, requestFields(body));
     if (signal?.aborted) throw aborted();
     if (this.#isClosed()) throw new Error("Remote Desktop directory closed");
-    if (this.#hosts.get(host.peerId)?.pubkey !== host.pubkey)
-      throw new Error("Remote host is no longer available");
+    if (!this.#isHost(host)) throw new Error("Remote host is no longer available");
     let requestSent = false;
     const response = new Promise<Decision>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -919,8 +980,7 @@ export class RemoteDesktopDirectory {
         throw new Error("Remote host proof is invalid");
       }
       if (signal?.aborted) throw aborted();
-      if (this.#hosts.get(host.peerId)?.pubkey !== host.pubkey)
-        throw new Error("Remote host is no longer available");
+      if (!this.#isHost(host)) throw new Error("Remote host is no longer available");
       if (!decision.ok)
         throw new Error(
           decision.reason === "busy"
@@ -932,11 +992,7 @@ export class RemoteDesktopDirectory {
                 : "Remote host declined the request",
         );
       const room = await join(decision.sid, { app: APP, password: decision.secret });
-      if (
-        this.#isClosed() ||
-        signal?.aborted ||
-        this.#hosts.get(host.peerId)?.pubkey !== host.pubkey
-      ) {
+      if (this.#isClosed() || signal?.aborted || !this.#isHost(host)) {
         room.leave();
         throw signal?.aborted
           ? aborted()
@@ -969,11 +1025,7 @@ export class RemoteDesktopDirectory {
         room.leave();
         throw error;
       }
-      if (
-        this.#isClosed() ||
-        signal?.aborted ||
-        this.#hosts.get(host.peerId)?.pubkey !== host.pubkey
-      ) {
+      if (this.#isClosed() || signal?.aborted || !this.#isHost(host)) {
         room.leave();
         throw signal?.aborted
           ? aborted()
@@ -983,8 +1035,16 @@ export class RemoteDesktopDirectory {
                 : "Remote host is no longer available",
             );
       }
-      return new RemoteDesktopConnection(
+      let connection: RemoteDesktopConnection | null = null;
+      const session = onlyProven(
         room,
+        proveRemoteDesktopRoom(room, decision.sid),
+        host.peerId,
+        host.pubkey,
+        (why) => connection?.close(UNPROVEN[why].reason),
+      );
+      connection = new RemoteDesktopConnection(
+        session,
         host.peerId,
         decision.sid,
         { ...bindingBody, sig: bindingSig },
@@ -993,6 +1053,7 @@ export class RemoteDesktopDirectory {
         onGrant,
         extensions,
       );
+      return connection;
     } finally {
       signal?.removeEventListener("abort", cancel);
     }

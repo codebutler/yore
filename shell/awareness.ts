@@ -12,7 +12,11 @@ import { desktopWindowSystem } from "../sdk/system/windows/internal/desktop-wind
 import { onAwarenessActivity } from "../sdk/platform/input.ts";
 import { networkState } from "../sdk/system/yorenet.ts";
 import { activityProp } from "../sdk/system/awareness/internal/activity.ts";
-import { awarenessProp, emptySnapshot } from "../sdk/system/awareness/internal/awareness-state.ts";
+import {
+  awarenessProp,
+  emptySnapshot,
+  reportAwareness,
+} from "../sdk/system/awareness/internal/awareness-state.ts";
 import type { AwarenessSnapshot } from "../sdk/system/awareness/internal/awareness-model.ts";
 import { screensaverActive } from "../sdk/system/screensaver/internal/active.ts";
 import { windowSystem } from "../sdk/gui/internal/window-system.ts";
@@ -86,6 +90,7 @@ export function installAwareness(): () => void {
     refreshModal();
     noteActivity();
 
+    unsubs.push(reportAwareness());
     unsubs.push(
       busOn(TOPIC_WINDOWS_CHANGED, () => {
         refreshFocus();

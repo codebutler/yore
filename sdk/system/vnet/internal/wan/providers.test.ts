@@ -63,7 +63,7 @@ test("udpCapability derives a scannable line from the udp flag", () => {
     ),
   );
   expect(anura.ok).toBe(false);
-  expect(anura.text).toMatch(/TCP only/);
+  expect(anura.text).toMatch(/No UDP/);
 });
 
 test("providerIdForUrl migrates known legacy endpoints", () => {
@@ -185,20 +185,20 @@ test("resolvePuter mints a v1 token-in-path URL from the relay-token response", 
 test("resolvePuter surfaces a friendly error on a rejected token", async () => {
   const fakeFetch = (() => fixturePromise(() => fakeResponse(401, {}))) as typeof fetch;
   {
-    expect(resolvePuter("bad", fakeFetch)).rejects.toThrow(/rejected the token/);
+    expect(resolvePuter("bad", fakeFetch)).rejects.toThrow(/did not accept this token/);
     await Promise.resolve();
   }
 });
 
 test("resolvePuter requires a token and validates the response shape", async () => {
   {
-    expect(resolvePuter("")).rejects.toThrow(/API token is required/);
+    expect(resolvePuter("")).rejects.toThrow(/Enter a Puter API token/);
     await Promise.resolve();
   }
   const missingFields = (() =>
     fixturePromise(() => fakeResponse(200, { server: "wss://r/" }))) as typeof fetch;
   {
-    expect(resolvePuter("t", missingFields)).rejects.toThrow(/unexpected relay-token/);
+    expect(resolvePuter("t", missingFields)).rejects.toThrow(/did not answer as expected/);
     await Promise.resolve();
   }
 });

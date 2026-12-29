@@ -147,6 +147,8 @@ describe("the name a computer is shown under", () => {
       expect(names.label(`NAME-${String(i)}`, key(200), { now: 100 })).toBe(
         `NAME-${String(i)}·${key(200).slice(0, 4)}`,
       );
+    // Until those are long gone.
+    expect(names.label("LATER", key(300), { peerId: "p", now: 25 * 60 * 60_000 })).toBe("LATER");
   });
 
   test("a full list keeps who has a name, and shows a newcomer with its key", () => {

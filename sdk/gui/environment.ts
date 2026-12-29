@@ -22,6 +22,15 @@ export function mountedEnvironmentOf(widget: WidgetNode): UiEnvironment | null {
 }
 
 /**
+ * Whether a text editor in `environment` lays out every line whole, however
+ * long. There, a line of millions of characters can use up the memory: a
+ * program that opens files it did not write refuses such a file.
+ */
+export function editorLaysOutWholeLines(environment: UiEnvironment): boolean {
+  return environment.services.longLines !== "in-part";
+}
+
+/**
  * Calls `callback` once at the next display frame of the desktop `widget` is
  * on, with the frame's time; returns a function that cancels it.
  *

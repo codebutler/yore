@@ -56,7 +56,7 @@ import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialo
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { spinTreeMenu } from "./context-menu.ts";
-import { openApp } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { siteRoot } from "../../sdk/system/web/config.ts";
 import { wrapPageDoc, isHtmlPath } from "../../sdk/lib/markdown.ts";
@@ -230,18 +230,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const snap = Object.fromEntries(previewStore);
 
     box.child(
-      new Notice()
-        .mB(6)
-        .padY(4)
-        .padX(8)
-        .foreground(fg(0.75))
-        .size(12)
-        .text(
-          "Preview store — edits stay sandboxed. Inspect the live store in " +
-            "Settings → YoreNet → Web Site → Live KV.",
-        ),
-    );
-    box.child(
       new Box()
         .flexRow()
         .items("stretch") // classic bar had no align-items → equal-height buttons
@@ -255,8 +243,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         .child(
           storeBtn("Clear all", "trash", async () => {
             if (
-              await confirmDialog("Clear the preview store? (The live store is untouched.)", {
+              await confirmDialog("Erase the preview data?", {
                 parent: cx.window,
+                title: "Preview Data",
+                okLabel: "Erase",
               })
             ) {
               if (!isLive()) return;
@@ -277,7 +267,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
     const keys = Object.keys(snap).sort();
     if (keys.length === 0) {
-      box.child(new EmptyState("Store is empty."));
+      box.child(new EmptyState("Empty"));
       return box;
     }
 
@@ -363,29 +353,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       .mB(8)
       .child(new Text().style("inline").flexNone().w(70).foreground(fg(0.7)).text(name))
       .child(control);
-  // padX 3→4: the chip() widget default (logged normalization, #420).
-  const code = (t: string) => new Text(t).style("code").chip();
-  const reqHint = new Text()
-    .foreground(fg(0.6))
-    .size(12)
-    .lineHeight(1.5)
-    .child(new Text().style("inline").text("Read by "))
-    .child(code("Req.method"))
-    .child(new Text().style("inline").text(" / "))
-    .child(code("Req.path"))
-    .child(new Text().style("inline").text(" / "))
-    .child(code('Req.query("…")'))
-    .child(new Text().style("inline").text(" / "))
-    .child(code('Req.post("…")'))
-    .child(new Text().style("inline").text(". The preview runs in a sandbox, so "))
-    .child(code("Store.set"))
-    .child(new Text().style("inline").text(" writes stay in the Store tab."));
   const requestPane = devViewBox()
     .child(reqRow("Method", reqMethod))
     .child(reqRow("Path", reqPath))
     .child(reqRow("Query", reqQuery))
-    .child(reqRow("POST body", reqPost, true))
-    .child(reqHint);
+    .child(reqRow("POST body", reqPost, true));
 
   // ── Console ─────────────────────────────────────────────────────────
   const consolePane = devViewBox().child(
@@ -393,7 +365,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       const entries = consoleEntries.get();
       const box = new Box();
       if (entries.length === 0) {
-        box.child(new EmptyState("No output yet — call Console.log(…) in a script to print here."));
+        box.child(new EmptyState("No output"));
         return box;
       }
       for (const e of entries) {
@@ -524,7 +496,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     // visible text button it was.
     new Command("spin.publish", "Publish")
       .group("Site")
-      .tooltip("Publish to the live site")
       .bindEnabled(computed(() => !publishingSig.get()))
       .onRun(() => (isLive() ? returned(publishSite()) : undefined)),
   );
@@ -612,6 +583,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!isLive()) return;
     await renderPageList();
     if (!isLive()) return;
+    updateStatus();
     if (!currentPath || !pages.some((p) => p.path === currentPath)) {
       const idx = pages.find((p) => /^index(\.\w+)?$/i.test(p.name)) || pages.at(0);
       if (idx) await selectPage(idx.path);
@@ -620,7 +592,6 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         activeTab.set(PREVIEW_TAB);
       }
     }
-    updateStatus();
   }
 
   async function renderPageList(): Promise<void> {
@@ -645,8 +616,12 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!pageEditor) {
       const rec = await loadPageRecord(path);
       if (!rec || !isCurrent()) return;
+      if (typeof rec.body !== "string") {
+        markStatus("Not opened: the file is not UTF-8 text", 8000);
+        return;
+      }
       pageEditor = makeEditor(path);
-      pageEditor.setValue(typeof rec.body === "string" ? rec.body : "");
+      pageEditor.setValue(rec.body);
       editors.set(path, pageEditor);
       openPages.set([...openPages.get(), path]);
     }
@@ -748,7 +723,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
   async function newFolder(dir = siteRoot()): Promise<void> {
     if (!isLive()) return;
-    const name = await promptDialog("Folder name", {
+    const name = await promptDialog("Name:", {
       parent: cx.window,
       title: "New Folder",
       okLabel: "Create",
@@ -771,7 +746,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!isLive() || !path) return;
     const slash = path.lastIndexOf("/");
     const oldName = path.slice(slash + 1);
-    const next = await promptDialog("New name", {
+    const next = await promptDialog("Name:", {
       parent: cx.window,
       title: "Rename",
       defaultValue: oldName,
@@ -812,10 +787,8 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!isLive() || !path) return;
     const name = path.slice(path.lastIndexOf("/") + 1);
     const ok = await confirmDialog(
-      isFolder
-        ? `Move folder "${name}" and everything in it to the Trash?`
-        : `Move "${name}" to the Trash?`,
-      { parent: cx.window },
+      isFolder ? `Move the folder “${name}” to the Trash?` : `Move “${name}” to the Trash?`,
+      { parent: cx.window, title: "Move to Trash", okLabel: "Move to Trash" },
     );
     if (!ok || !isLive()) return;
     if (!(await deletePath(path)) || !isLive()) return;
@@ -880,10 +853,10 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       if (!next) continue;
       const rec = await loadPageRecord(next);
       if (!isLive()) return;
-      if (!rec) continue;
+      if (typeof rec?.body !== "string") continue;
       const pageEditor = makeEditor(next);
       editors.set(next, pageEditor);
-      pageEditor.setValue(typeof rec.body === "string" ? rec.body : "");
+      pageEditor.setValue(rec.body);
     }
     openPages.set(
       before
@@ -1000,7 +973,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       /* no identity → no-op */
     }
     if (!pubkey) return;
-    if (isLive()) await openApp("surf", { url: "yore://" + pubkey + surfPathFor(path) });
+    if (isLive()) await Surf.openWindow({ url: "yore://" + pubkey + surfPathFor(path) });
   }
 
   function updateStatus(): void {
@@ -1009,11 +982,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     statusText.set(`${String(n)} page${n === 1 ? "" : "s"}`);
   }
 
-  function markStatus(text: string): void {
+  function markStatus(text: string, lasting = 1200): void {
     if (!isLive()) return;
     statusText.set(text);
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(updateStatus, 1200);
+    statusTimer = setTimeout(updateStatus, lasting);
   }
 
   function onQuit(): Promise<void> {

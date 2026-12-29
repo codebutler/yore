@@ -6,6 +6,7 @@
 // (route-worker.ts, reached through route-client.ts). Each panel is built by
 // its module under panels/ from one AtlasContext (context.ts).
 
+import { DIRECTIONS_KIND } from "./letter-kind.ts";
 import { must } from "./must.ts";
 import {
   Box,
@@ -42,13 +43,7 @@ import { createStops, loadTrip, type Stop, type StopSource, type TripStore } fro
 import { tripId } from "./trip-file.ts";
 import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
 import { printTrip } from "./print.ts";
-import {
-  calendarDays,
-  DIRECTIONS_KIND,
-  directionsMail,
-  directionsMailBody,
-  stopNames,
-} from "./share-out.ts";
+import { calendarDays, directionsMail, directionsMailBody, stopNames } from "./share-out.ts";
 import { routeLink } from "./links.ts";
 import type { Itinerary } from "./itinerary.ts";
 import { remove as removeDraft, saveDraft } from "../../sdk/system/mail.ts";
@@ -1106,8 +1101,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       const why = e instanceof Error ? e.message : String(e);
       await alertDialog(
         added
-          ? `Added ${String(added)} of ${String(n)} driving days to Calendar; the rest could not be added: ${why}`
-          : `The trip could not be added to Calendar: ${why}`,
+          ? `Only ${String(added)} of ${String(n)} driving days were added to Calendar: ${why}`
+          : `Couldn’t add the trip to Calendar: ${why}`,
         { parent: window },
       );
     }

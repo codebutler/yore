@@ -65,14 +65,18 @@ export function frameControlMark(
 }
 import type { LayoutState, PaintState, ThemeColor, WidgetKind } from "./types.ts";
 import { presenceTarget } from "./window-presence.ts";
-import { windowFramePartPresentation, type WindowFrameOptions } from "./window-frame-contract.ts";
+import {
+  windowFramePartPresentation,
+  type ClientDecoration,
+  type WindowFrameOptions,
+} from "./window-frame-contract.ts";
 
 export interface FrameChromeEnvironment {
   readonly options: Pick<WindowFrameOptions, "paper" | "dialog" | "sheet">;
   /** The accepted active state; undefined before the frame has one. */
   readonly active: boolean | undefined;
   readonly unsaved: boolean;
-  readonly clientDecorated: boolean;
+  readonly clientDecorated: ClientDecoration;
   /** Maximized. The frame keeps its edge and shadow: a maximized frame's
    *  geometry puts them just past the working area (maximizedRect in
    *  sdk/system/windows/internal/index.ts). */
@@ -87,7 +91,8 @@ export interface FrameChromeEnvironment {
 }
 
 /** The frame's own look under its state, the base its authored style
- *  resolves over: no chrome at all for a client-decorated guest, and the
+ *  resolves over: no chrome for a client-decorated
+ *  guest but the shadow it leaves to the desktop, and the
  *  settled inactive opacity (a renderer whose fade owns the frame's opacity
  *  leaves that out). */
 export function frameRootBase(frame: FrameChromeEnvironment): {
@@ -100,7 +105,13 @@ export function frameRootBase(frame: FrameChromeEnvironment): {
     dialog: !!frame.options.dialog,
   });
   const opacity = alpha < 1 ? { opacity: alpha } : {};
-  if (frame.clientDecorated) return { layout: FRAME_DEFAULTS.layout, paint: opacity };
+  if (frame.clientDecorated) {
+    const { shadow } = FRAME_DEFAULTS.paint;
+    return {
+      layout: FRAME_DEFAULTS.layout,
+      paint: { ...(frame.clientDecorated === "no-shadow" ? { shadow } : {}), ...opacity },
+    };
+  }
   if (frame.options.sheet) {
     const { shadow: _shadow, ...paint } = FRAME_DEFAULTS.paint;
     return {

@@ -58,6 +58,10 @@ const save = (value: Record<string, Published>) => {
 };
 const safeName = (name: string) => name.replace(/[/\\:*?"<>|\n\r\t]+/g, " ").trim() || "Calendar";
 
+/** The user's folder for sharing, as neighbors see it ("/Shared", "/Public"
+ *  on Linux). */
+export const publicFolder = () => namedFolder("shared").slice(namedFolder("home").length);
+
 export function publicationIsShared(path: string): boolean {
   return (
     fileSharing.get() &&
@@ -67,26 +71,25 @@ export function publicationIsShared(path: string): boolean {
 
 /**
  * Publishes `folder` to Neighbors and returns "" or why it could not be.
- * Turns on File Sharing and shares /Shared first when nothing is shared;
+ * Turns on File Sharing and shares that folder first when nothing is shared;
  * the caller has asked the user (Calendar's Publish sheet says so).
  */
 export async function publishCalendar(
   folder: CalendarFolder,
   options: { busyOnly: boolean; notes: boolean },
 ): Promise<string> {
-  if (folder.pending || folder.subscription) return "Only a calendar of your own can be published.";
+  if (folder.pending || folder.subscription) return "You can only publish your own calendars.";
   if (!fileSharing.get()) await setFileSharing(true);
   if (!sharedFolders.get().length) {
     await mkdir(namedFolder("shared"));
-    await shareFolder("/Shared");
+    await shareFolder(publicFolder());
   }
   const roots = sharedFolders.get();
-  const root = roots.includes("/Shared") ? "/Shared" : roots[0];
+  const root = roots.includes(publicFolder()) ? publicFolder() : roots[0];
   if (root === undefined) return "No shared folder is available for calendars.";
   const dir = `${namedFolder("home")}${root}/Calendars`;
   const existing = await stat(dir);
-  if (existing && existing.type !== "folder")
-    return `${dir} is a file. Move or rename it before publishing.`;
+  if (existing && existing.type !== "folder") return `${dir} is a file. Move or rename it first.`;
   if (!existing) await mkdir(dir);
   const filename = await uniqueName(dir, `${safeName(folder.name)}-${folder.id}.ics`);
   const path = `${dir}/${filename}`;
@@ -95,8 +98,7 @@ export async function publishCalendar(
     detail: options.busyOnly ? "busy" : "full",
     notes: options.notes,
   };
-  if (!(await writePublication(folder, setting)))
-    return "This calendar is over 900 KiB and cannot be published to Neighbors.";
+  if (!(await writePublication(folder, setting))) return "This calendar is too large to publish.";
   save({ ...published(), [folder.id]: setting });
   traceCalendar("published", { calendar: folder.id, path });
   return "";

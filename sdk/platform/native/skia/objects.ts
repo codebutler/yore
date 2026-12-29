@@ -155,6 +155,9 @@ export interface NativeSkiaStatus {
   dark: boolean;
   reducedMotion: boolean;
   hidden: boolean;
+  /** The last frame has not been shown yet, and the next waits for that: event
+   *  42 says when. */
+  unseen?: boolean;
   focused: boolean;
   /** Commit to GPUEndTime of the last completed present command buffer, ms.
    * Includes Skia's queued work and present pacing: a latency, not a cost. */
@@ -364,9 +367,15 @@ export interface NativeSkiaWindowOptions {
   readonly borderless?: boolean;
   readonly resizable?: boolean;
   readonly kind?: "normal" | "utility" | "menu" | "tooltip";
+  /** False: a menu that takes the pointer and leaves the keyboard where it
+   *  is. */
+  readonly takesKeyboard?: boolean;
   readonly parent?: NativeSkiaWindow;
   readonly offset?: { readonly x: number; readonly y: number };
   readonly hidden?: boolean;
+  /** Its alpha is kept: what is behind it shows where it draws nothing
+   *  (Linux only). */
+  readonly seeThrough?: boolean;
 }
 /** An app event and the window it belongs to (null: app-wide, such as quit
  *  or a gamepad). */
@@ -645,6 +654,9 @@ export interface NativeSkiaWindow {
   /** Publishes the desktop's accessibility tree (accessibility-tree.h), as
    *  the JSON the native bridge validates; "" clears it. */
   accessibilityTree(json: string): void;
+  /** Whether anything reads that tree: 0 while nothing does, else a number
+   *  that is another one each time a reader begins (it has seen none of it). */
+  accessibilityWanted(): number;
   /** Answers the bridge's frame requests: where `widget` of `root` is, in
    *  the window's top-left coordinates, or null; null stops answering. */
   accessibilityTreeFrames(
@@ -663,8 +675,18 @@ export interface NativeSkiaWindow {
   readClipboardHtml(): string | null;
   /** Offer one piece of content as both plain text and HTML. */
   writeClipboardRich(text: string, html: string): boolean;
+  /** Copies a password: nobody is to keep it or to pass it on. */
+  writeClipboardSecret(text: string): boolean;
+  /** Takes that password off the clipboard, unless something else was copied
+   *  since. */
+  forgetClipboardSecret(): void;
+  /** Whether what is on the clipboard, whoever copied it, is a password. */
+  clipboardHoldsSecret(): boolean;
   exportFile(name: string, bytes: Uint8Array): boolean;
   exportFiles(files: readonly FileDragEntry[]): boolean;
+  /** Drags files out of the window as they are, a `text/uri-list`; false
+   *  where the system has no such drag, or no button is held. */
+  dragFiles(list: string): boolean;
   fileExportPending(): boolean;
   /** Hand a finished PDF to the macOS print panel, shown as a sheet on this
    *  window; with `destination`, save the job to that file with no panel.
@@ -836,6 +858,9 @@ class NativePictureRecorder extends NativeResource implements API.SkiaPictureRec
     this.#canvas = this.#makeCanvas(this.#context.symbols.ys_recorder_begin(this.handle, r, r));
     return this.#canvas;
   }
+  keepText() {
+    this.#context.status(this.#context.symbols.ys_recorder_keep_text(this.handle));
+  }
   finishRecordingAsPicture() {
     if (!this.#canvas) throw new Error("Recording not begun");
     const canvas = this.#canvas;
@@ -849,6 +874,48 @@ class NativePictureRecorder extends NativeResource implements API.SkiaPictureRec
   override delete() {
     this.#canvas?.delete();
     this.#canvas = null;
+    super.delete();
+  }
+}
+
+class PdfFile extends NativeResource implements API.SkiaPdfFile {
+  override readonly resourceKind = "PdfFile";
+  #context: NativeResourceOwner;
+  #page: NativeOwnedCanvas | null = null;
+  #makeCanvas: (handle: number) => NativeOwnedCanvas;
+  #takeBytes: (handle: number) => Uint8Array;
+  constructor(
+    owner: NativeResourceOwner,
+    title: string,
+    makeCanvas: (handle: number) => NativeOwnedCanvas,
+    takeBytes: (handle: number) => Uint8Array,
+  ) {
+    super(owner, owner.symbols.ys_pdf_create(title));
+    this.#context = owner;
+    this.#makeCanvas = makeCanvas;
+    this.#takeBytes = takeBytes;
+  }
+  beginPage(width: number, height: number) {
+    return (this.#page = this.#makeCanvas(
+      this.#context.symbols.ys_pdf_page(this.handle, width, height),
+    ));
+  }
+  link(bounds: API.InputRect, url: string) {
+    if (url.includes("\0")) throw new Error("Invalid link address");
+    const r = floats(bounds, 4);
+    this.#context.status(this.#context.symbols.ys_pdf_link(this.handle, r, r, url));
+  }
+  endPage() {
+    this.#page?.delete();
+    this.#page = null;
+    this.#context.status(this.#context.symbols.ys_pdf_end_page(this.handle));
+  }
+  finish() {
+    return this.#takeBytes(this.#context.symbols.ys_pdf_finish(this.handle));
+  }
+  override delete() {
+    this.#page?.delete();
+    this.#page = null;
     super.delete();
   }
 }
@@ -1256,15 +1323,7 @@ export function createNativeSkiaFromBindings(
         format?.value === 3
           ? s.ys_image_jpeg(this.handle, Math.round(quality))
           : s.ys_image_png(this.handle);
-      if (!h) return null;
-      const data = new Resource(h);
-      try {
-        const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
-        status(s.ys_bytes_copy(data.handle, bytes, bytes));
-        return bytes;
-      } finally {
-        data.delete();
-      }
+      return h ? takeBytes(h) : null;
     }
   }
   class Canvas extends Resource implements API.SkiaCanvas {
@@ -1455,6 +1514,17 @@ export function createNativeSkiaFromBindings(
   }
   function makeImage(handle: number): API.SkiaImage {
     return new Image(handle);
+  }
+  /** What a native byte result holds, which is then released. */
+  function takeBytes(handle: number): Uint8Array {
+    const data = new Resource(handle);
+    try {
+      const bytes = new Uint8Array(status(s.ys_bytes_size(data.handle)));
+      status(s.ys_bytes_copy(data.handle, bytes, bytes));
+      return bytes;
+    } finally {
+      data.delete();
+    }
   }
   function makePicture(handle: number): API.SkiaPicture {
     return new Picture(owner, handle);
@@ -1790,6 +1860,10 @@ export function createNativeSkiaFromBindings(
       const h = s.ys_surface_raster(width, height);
       return h ? makeSurface(h) : null;
     },
+    MakePdf(title) {
+      if (title.includes("\0")) throw new Error("Invalid PDF title");
+      return new PdfFile(owner, title, makeCanvas, takeBytes);
+    },
     MakeImage(info, input, stride) {
       imageInfo(info);
       const bytes = byteView(input);
@@ -2061,7 +2135,7 @@ export function createNativeSkiaFromBindings(
     // Acquired frame id -> the profiled frame's start, until its GPU time arrives.
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
-    const pollValues = new Float64Array(27);
+    const pollValues = new Float64Array(29);
     const windowFrameValues = new Float64Array(8);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: NativeSkiaCallback | null = null;
@@ -2156,6 +2230,11 @@ export function createNativeSkiaFromBindings(
         }
         return status(s.ys_host_files_export(h, metadata, metadata, bytes, bytes)) === 1;
       },
+      dragFiles(list) {
+        assertWindow();
+        const bytes = encoder.encode(list);
+        return status(s.ys_host_files_drag(h, bytes, bytes)) === 1;
+      },
       fileExportPending() {
         assertWindow();
         return status(s.ys_host_file_export_pending(h)) === 1;
@@ -2191,23 +2270,22 @@ export function createNativeSkiaFromBindings(
           if (n < 32) break;
         }
         checkGeometryFailure();
+        const [width, height, logicalWidth, logicalHeight, displayScale] = [0, 1, 6, 7, 27].map(
+          (at) => requiredNumberAt(v, at, "Skia native output"),
+        ) as [number, number, number, number, number];
+        // A display names its scale. A window's pixels were rounded on each
+        // side by itself: the smaller ratio is the one that fits both.
         const scale =
-          requiredNumberAt(v, 6, "Skia native output") > 0
-            ? requiredNumberAt(v, 0, "Skia native output") /
-              requiredNumberAt(v, 6, "Skia native output")
-            : 1;
+          displayScale > 0
+            ? displayScale
+            : logicalWidth > 0 && logicalHeight > 0
+              ? Math.min(width / logicalWidth, height / logicalHeight)
+              : 1;
         const previousRevision = latest?.revision;
         latest = {
           geometry: {
-            surfacePixels: {
-              width: requiredNumberAt(v, 0, "Skia native output"),
-              height: requiredNumberAt(v, 1, "Skia native output"),
-            },
-            geometry: {
-              width: requiredNumberAt(v, 6, "Skia native output"),
-              height: requiredNumberAt(v, 7, "Skia native output"),
-              scale,
-            },
+            surfacePixels: { width, height },
+            geometry: { width: logicalWidth, height: logicalHeight, scale },
           },
           revision: requiredNumberAt(v, 2, "Skia native output"),
           submitted: requiredNumberAt(v, 3, "Skia native output"),
@@ -2220,6 +2298,7 @@ export function createNativeSkiaFromBindings(
           reducedMotion: requiredNumberAt(v, 12, "Skia native output") !== 0,
           hidden: requiredNumberAt(v, 13, "Skia native output") !== 0,
           focused: requiredNumberAt(v, 14, "Skia native output") !== 0,
+          unseen: requiredNumberAt(v, 28, "Skia native output") !== 0,
           gpuLatencyMs: requiredNumberAt(v, 15, "Skia native output"),
           gpuFrameMs: requiredNumberAt(v, 16, "Skia native output"),
           gpuBusyMs: requiredNumberAt(v, 17, "Skia native output"),
@@ -2484,6 +2563,10 @@ export function createNativeSkiaFromBindings(
         status(s.ys_host_accessibility_tree(h, bytes, bytes));
         checkGeometryFailure();
       },
+      accessibilityWanted() {
+        assertWindow();
+        return status(s.ys_host_accessibility_wanted(h));
+      },
       accessibilityTreeFrames(frame) {
         assertWindow();
         const next = frame
@@ -2628,6 +2711,20 @@ export function createNativeSkiaFromBindings(
         const plain = encoder.encode(text + "\0"),
           markup = encoder.encode(html + "\0");
         return status(s.ys_host_clipboard_write_rich(h, plain, plain, markup, markup)) === 1;
+      },
+      writeClipboardSecret(text) {
+        assertWindow();
+        if (text.includes("\0")) throw new Error("Clipboard text contains NUL");
+        const bytes = encoder.encode(text + "\0");
+        return status(s.ys_host_clipboard_write_secret(h, bytes, bytes)) === 1;
+      },
+      forgetClipboardSecret() {
+        assertWindow();
+        status(s.ys_host_clipboard_forget_secret(h));
+      },
+      clipboardHoldsSecret() {
+        assertWindow();
+        return status(s.ys_host_clipboard_holds_secret(h)) === 1;
       },
       capture(value) {
         assertWindow();
@@ -2789,7 +2886,9 @@ export function createNativeSkiaFromBindings(
           (options.borderless ? 1 : 0) |
           (options.resizable ? 2 : 0) |
           windowKinds[kind] |
-          (options.hidden ? 32 : 0);
+          (options.hidden ? 32 : 0) |
+          (options.seeThrough ? 64 : 0) |
+          (options.takesKeyboard === false ? 128 : 0);
         const handle = allocated(
           s.ys_window_create(
             a,
@@ -3035,6 +3134,17 @@ export function createNativeSkiaFromBindings(
     windowHandle(window: NativeSkiaWindow): number {
       live();
       return handleOfWindow(window);
+    },
+    /** Takes over an image the native library made for its caller (a Wayland
+     *  client's picture, `ys_wl_image`). */
+    adoptImage(image: number): API.SkiaImage {
+      live();
+      return new Image(allocated(image));
+    },
+    /** A surface on the GPU, in the Skia context `window` is drawn with. */
+    makeGpuSurface(window: NativeSkiaWindow, width: number, height: number): API.SkiaSurface {
+      live();
+      return makeSurface(allocated(s.ys_surface_gpu(handleOfWindow(window), width, height)));
     },
     /** Starts an Open or Save panel for a JSON request (built by
      *  `sdk/platform/native/macos/file-panels.ts`): a sheet on the window

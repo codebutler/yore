@@ -134,7 +134,7 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     onChange: () => {
       syncTree();
     },
-    ...(opts.dialogParent ? { sheetParent: () => opts.dialogParent?.() ?? null } : {}),
+    ...(opts.dialogParent ? { parent: () => opts.dialogParent?.() ?? null } : {}),
   });
   const tree = new Tree()
     .grow()
@@ -274,6 +274,9 @@ export function createPickerBrowseView(opts: PickerBrowseOptions): PickerBrowseV
     root,
     setSelection: (paths) => {
       view.setSelection(paths);
+    },
+    setFileAccept: (accept) => {
+      view.setFileAccept(accept);
     },
     entryType: (path) => view.getEntry(path)?.type,
     browsedFolder: () => view.browsedFolder(),

@@ -7,12 +7,14 @@ import { Style } from "../sdk/gui/internal/style.ts";
 // while it's open (arrow keys move a caller-owned highlight, rows
 // activate on pointerdown so a click can't blur the input first).
 //
-// Triggers: F2 (global, no modifier), and the Start menu's "Run…" entry.
+// Triggers: F2 (global, no modifier) or Alt+F2, and the Start menu's "Run…" entry.
 //
 // The suggestion UI is loaded lazily on first open so arming the global F2
 // handler does not construct or evaluate the popup engine.
 
-import { pushHandler, isTextInput } from "../sdk/system/keyboard.ts";
+import { pushHandler } from "../sdk/system/keyboard.ts";
+import { onRunKey } from "./run-key.ts";
+import { matchPrograms, type FoundProgram } from "./run-match.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { Listbox, Window } from "../sdk/gui/toolkit.ts";
 import type {
@@ -23,11 +25,10 @@ import type {
 import type { FileEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { APPS, openApp } from "../sdk/system/apps.ts";
-import { Surf } from "../sdk/system/scripting/clients.ts";
 import { folder, stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl } from "../sdk/system/urls.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl, openWebUrl } from "../sdk/system/urls.ts";
 import { hasOpenTransientWindow } from "../sdk/system/windows.ts";
 import { workingArea } from "../sdk/system/windows/internal/index.ts";
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
@@ -134,33 +135,21 @@ function closePopup() {
 // static at runtime. kind:'app' matches what launchApp toggles cleanly
 // (excludes wallpapers/savers/games-as-takeovers).
 function appCandidates() {
-  const out: { id: string; label: string; icon: GlyphIcon | null }[] = [];
+  const out: (FoundProgram & { icon: GlyphIcon | null })[] = [];
   for (const [id, entry] of Object.entries(APPS)) {
     if (entry.kind !== "app") continue;
     out.push({
       id,
       label: entry.label || id,
       icon: entry.icon ? glyphFromName(entry.icon) : null,
+      ...(entry.keywords ? { keywords: entry.keywords } : {}),
     });
   }
   return out;
 }
 
 function matchApps(q: string) {
-  const needle = q.toLowerCase();
-  if (!needle) return [];
-  const all = appCandidates();
-  const prefix = [];
-  const substr = [];
-  for (const a of all) {
-    const id = a.id.toLowerCase();
-    const label = a.label.toLowerCase();
-    if (id.startsWith(needle) || label.startsWith(needle)) prefix.push(a);
-    else if (id.includes(needle) || label.includes(needle)) substr.push(a);
-  }
-  prefix.sort((a, b) => a.label.localeCompare(b.label));
-  substr.sort((a, b) => a.label.localeCompare(b.label));
-  return [...prefix, ...substr].slice(0, MAX_SUGGESTIONS);
+  return matchPrograms(q, appCandidates()).slice(0, MAX_SUGGESTIONS);
 }
 
 async function matchPath(q: string) {
@@ -201,11 +190,8 @@ async function dispatch(raw: string) {
   const value = raw.trim();
   if (!value) return false;
 
-  // 1. http(s) URL → Surf app, always navigate (don't toggle).
-  if (/^https?:\/\//i.test(value)) {
-    await Surf.openWindow({ url: value });
-    return true;
-  }
+  // 1. A web address opens as the page it is.
+  if (/^https?:\/\//i.test(value)) return openWebUrl(value);
 
   // 2. Registered custom scheme (e.g. buzz:xyz) → owning app's openUrl.
   const parsed = parseSchemeUrl(value);
@@ -237,8 +223,7 @@ async function dispatch(raw: string) {
   }
 
   // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
-  await Surf.openWindow({ url: "https://" + value });
-  return true;
+  return openWebUrl("https://" + value);
 }
 
 // Selection-aware activation: if there's a highlighted suggestion, use
@@ -261,8 +246,18 @@ async function activate(state: RunState) {
   else state.showError(`Can’t find “${value}”.`);
 }
 
-export async function openRunDialog(initialValue = "") {
+let opening: Promise<void> | null = null;
+
+/** Opens Run, or comes back to it. Asked again while it opens, it is the same one. */
+export function openRunDialog(initialValue = ""): Promise<void> {
+  return (opening ??= openRun(initialValue).finally(() => {
+    opening = null;
+  }));
+}
+
+async function openRun(initialValue: string): Promise<void> {
   if (activeWin) {
+    activeWin.activate();
     activeInput?.focus();
     activeInput?.selectAll();
     return;
@@ -285,10 +280,9 @@ export async function openRunDialog(initialValue = "") {
   // painted — "port what painted").
   const bodyBox = new Box().padT(10).padX(12).padB(12).size(15);
 
-  bodyBox.child(new Box().opacity(0.7).size(13).mB(6).text("Type an app name, VFS path, or URL."));
-
   // Keep the frame steady; the inset ring signals focus.
   const input = new Input({ bare: true })
+    .placeholder("App, file or URL")
     .w("100%")
     .border(accent(0.35))
     .focusStyle(new Style().focusRing());
@@ -609,18 +603,7 @@ export async function openRunDialog(initialValue = "") {
 }
 
 export function initRunDialog() {
-  // The GLOBAL tier: a desktop shortcut yields to the focused widget, so a
-  // control that gives F2 a meaning of its own (PropertyGrid's "edit value")
-  // keeps it; F2 anywhere else still opens Run.
-  return pushHandler(
-    "run-dialog-launcher",
-    (e) => {
-      if (e.key !== "F2") return false;
-      if (e.meta || e.ctrl || e.alt || e.shift) return false;
-      if (isTextInput(e)) return false;
-      ownRunOperation(() => openRunDialog());
-      return true;
-    },
-    { tier: "global" },
-  );
+  return onRunKey(() => {
+    ownRunOperation(() => openRunDialog());
+  });
 }

@@ -42,5 +42,5 @@ test("other text, markup and shift-paste keep the default", () => {
 test("Paste as a command with nothing to read says so and pastes nothing", () => {
   const notes: string[] = [];
   expect(plainPasteVerdict(sample({ command: true }), (m) => notes.push(m), unwrap)).toBe("cancel");
-  expect(notes).toEqual(["Nothing to paste, or the clipboard is not available to Page."]);
+  expect(notes).toEqual(["Nothing to paste"]);
 });

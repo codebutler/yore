@@ -58,7 +58,10 @@ export function create() {
       const toast = bootToast;
       bootToast = null;
       if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
-      if (progress.stage === "error" && progress.fallbackOffered) {
+      if (
+        progress.stage === "stopped" ||
+        (progress.stage === "error" && progress.fallbackOffered)
+      ) {
         toast?.dismiss();
         return;
       }
@@ -91,7 +94,7 @@ export function create() {
           : p;
       const entry = await vfs.stat(path);
       if (entry) await openEntry(entry);
-      else notify(`Can't open "${p}" — not found`, { title: "Linux" });
+      else notify(`Can’t find “${p}”.`, { title: "Linux" });
     },
     isAppId: (s: PropertyKey) => Object.hasOwn(APPS, s),
     getClipboard: () => getClipboardText(),
@@ -102,6 +105,14 @@ export function create() {
     ctl,
     engine: () => selectedMode,
     onBootProgress,
+    onStartTrouble: (message, signal) =>
+      confirmDialog(message, {
+        title: "Linux",
+        okLabel: "Try Again",
+        cancelLabel: "Keep Waiting",
+        defaultButton: "cancel",
+        signal,
+      }),
   });
 
   let unbindPageHide: (() => void) | null = onPageHide(() => {
@@ -113,20 +124,20 @@ export function create() {
   async function selectMode(mode: LinuxEngineChoice) {
     if (mode === selectedMode) return;
     if (kernel.isStarting()) {
-      notify("Linux is still starting. Switch modes after startup completes.", { title: "Linux" });
+      notify("Linux is still starting. Try again when it is ready.", { title: "Linux" });
       return;
     }
     if (kernel.isBooted()) {
       const ok = await confirmDialog(
-        `Switching to ${linuxModeLabel(mode)} will shut down Linux and end all guest processes.`,
-        { title: "Switch Linux Mode", okLabel: "Shut Down & Switch", cancelLabel: "Cancel" },
+        `Switch to ${linuxModeLabel(mode)}? Linux shuts down, and unsaved work in it will be lost.`,
+        { title: "Switch Linux Mode", okLabel: "Switch", defaultButton: "cancel" },
       );
       if (!ok) return;
       await kernel.shutdown();
     }
     selectedMode = mode;
     saveLinuxMode(mode);
-    notify(`Linux will use ${linuxModeLabel(mode)} on the next boot.`, { title: "Linux" });
+    notify(`Linux will start with ${linuxModeLabel(mode)} next time.`, { title: "Linux" });
   }
 
   // Tool-loading indicator (#141): the first exec of a big tool (nix.wasm ~16MB,
@@ -320,8 +331,8 @@ export function create() {
       .children([
         new Text(
           engine === "debian"
-            ? "Reset Debian and erase installed packages and system changes?"
-            : "Reset both nix-wasm installations and erase installed packages, Nix stores, and boot generations?",
+            ? "Reset Debian? Installed packages and system changes will be erased."
+            : "Reset Linux? Installed packages and system changes will be erased.",
         ),
         new Checkbox("Also delete my home folder", false).onChange((value) => {
           deleteHome = value;
@@ -343,30 +354,30 @@ export function create() {
       );
       if (result === "reset") notify("Linux reset.", { title: "Linux" });
       if (result === "switched")
-        notify("Switched to nix-wasm. Debian reset was interrupted.", { title: "Linux" });
+        notify("Debian was not fully reset. Linux now uses nix-wasm.", { title: "Linux" });
     } catch (error) {
       console.error("[linux] reset failed", error);
       const message = error instanceof Error ? error.message : String(error);
-      notify(`Couldn't reset Linux — ${message}`, { title: "Linux" });
+      notify(`Couldn’t reset Linux: ${message}`, { title: "Linux" });
     }
   }
 
   async function rollbackLinux() {
     const ok = await confirmDialog(
-      "Shut down Linux and select the previous installed system generation? Files in your home directory are not changed.",
-      { title: "Roll Back Linux", okLabel: "Shut Down & Roll Back", cancelLabel: "Cancel" },
+      "Go back to the previous Linux system? Linux shuts down, and unsaved work in it will be lost.",
+      { title: "Roll Back Linux", okLabel: "Roll Back", defaultButton: "cancel" },
     );
     if (!ok) return;
     try {
       if (!kernel.rollback) return;
       const selected = await kernel.rollback();
-      notify(`Linux generation ${String(selected.generation)} will start on the next boot.`, {
+      notify(`Linux generation ${String(selected.generation)} starts next time.`, {
         title: "Linux",
       });
     } catch (error) {
       console.error("[linux] rollback failed", error);
       const message = error instanceof Error ? error.message : String(error);
-      notify(`Couldn't roll back Linux — ${message}`, { title: "Linux" });
+      notify(`Couldn’t roll back Linux: ${message}`, { title: "Linux" });
     }
   }
 
@@ -390,7 +401,7 @@ export function create() {
   function openConsole() {
     ensureTray();
     if (kernel.isBooted() && !kernel.hasFreeConsole()) {
-      throw new Error(`all ${String(HVC_CONSOLES)} Linux consoles are in use — close one first`);
+      throw new Error(`${String(HVC_CONSOLES)} consoles are open. Close one first.`);
     }
     return withBootFallback(() => kernel.openConsole());
   }
@@ -410,7 +421,7 @@ export function create() {
         () => kernel.launchGuestApp(cmd),
         async () => {
           await kernel.ensureBooted();
-          notify("Switched to nix-wasm. Choose an application from its Applications menu.", {
+          notify("Linux now uses nix-wasm. Open the program from its Applications menu.", {
             title: "Linux",
           });
         },
@@ -418,7 +429,7 @@ export function create() {
     } catch (e) {
       console.error("[linux] launchGuestApp failed", e);
       const msg = e instanceof Error ? e.message : String(e);
-      notify(`Couldn't launch "${cmd}" — ${msg}`, { title: "Linux" });
+      notify(`Couldn’t open “${cmd}”: ${msg}`, { title: "Linux" });
     }
   }
 

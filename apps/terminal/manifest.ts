@@ -5,7 +5,7 @@ export const manifest = {
   kind: "app",
   category: "system",
   icon: "px-terminal",
-  description: "A real terminal — BusyBox ash running wasm coreutils over the VFS.",
+  description: "A terminal, with tabs and split panes.",
   credits: [
     CREDITS.ghostty,
     CREDITS.xterm,
@@ -25,8 +25,12 @@ export const manifest = {
   scripting: () => import("./scripting.ts"),
   verbs: {
     openWith: {
-      description: "Open a new Terminal window running the given shell provider (e.g. 'linux').",
-      args: { shell: { type: "string", optional: true } },
+      description:
+        "Open a new Terminal window running the given shell provider (e.g. 'linux'), or the shell of the computer on YoreNet whose key is given ('remote').",
+      args: {
+        shell: { type: "string", optional: true },
+        peer: { type: "string", optional: true },
+      },
     },
   },
 };

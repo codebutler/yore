@@ -122,23 +122,26 @@ function cutPoint(
   return n;
 }
 
-/**
- * Split `src` into content-defined chunks; returns the chunk lengths (they
- * sum to src.length). Empty input has no chunks.
- */
-export function fastcdc(src: Uint8Array, opts: CdcOptions = {}): number[] {
+/** The same one chunk at a time, for whoever does other work between. */
+export function* fastcdcCuts(src: Uint8Array, opts: CdcOptions = {}): Generator<number, void> {
   const min = opts.min ?? CDC_MIN;
   const avg = opts.avg ?? CDC_AVG;
   const max = opts.max ?? CDC_MAX;
   const bits = Math.round(Math.log2(avg));
   const maskS = spreadMask(Math.min(16, bits + 2));
   const maskL = spreadMask(bits - 2);
-  const out: number[] = [];
   let pos = 0;
   while (pos < src.length) {
     const len = cutPoint(src, pos, src.length, min, avg, max, maskS, maskL);
-    out.push(len);
+    yield len;
     pos += len;
   }
-  return out;
+}
+
+/**
+ * Split `src` into content-defined chunks; returns the chunk lengths (they
+ * sum to src.length). Empty input has no chunks.
+ */
+export function fastcdc(src: Uint8Array, opts: CdcOptions = {}): number[] {
+  return [...fastcdcCuts(src, opts)];
 }

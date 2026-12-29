@@ -87,7 +87,7 @@ export function sectionSupportsFullText(section: Section): boolean {
 
 // ── List status / hint text ──────────────────────────────────────────────
 
-export const FULL_TEXT_UNAVAILABLE_HINT = "Full-text index isn’t on this disc — searching titles.";
+export const FULL_TEXT_UNAVAILABLE_HINT = "Searching titles only";
 
 export function searchingFullTextStatus(q: string): string {
   return `Searching full text for “${q}”…`;

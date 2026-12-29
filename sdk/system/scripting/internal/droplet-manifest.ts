@@ -231,6 +231,18 @@ function fileActionList(v: unknown): FileActionSpec[] {
 const stringList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : [];
 
+/** What other programs are told of a made app installed as one of the
+ *  computer's, from its stamp: its manifest's `verbs`, `events` and
+ *  `fileActions`. */
+export function madeAppDictionary(app: unknown, appId: string) {
+  const { verbs, events, fileActions } = madeAppRegistryFields(app, appId);
+  return {
+    ...(verbs ? { verbs } : {}),
+    ...(events ? { events } : {}),
+    ...(fileActions ? { fileActions } : {}),
+  };
+}
+
 /** A made app's credits as the registry's: a catalog name is that credit,
  *  and one with no name or license is left out. */
 function creditList(v: unknown): AppCredit[] {
@@ -513,5 +525,5 @@ export function dropletProblem(source: unknown): string | null {
     /class\s+Main\b(\s+is\s+[A-Za-z_][A-Za-z0-9_]*)?/,
     "class Main is Droplet",
   );
-  return `Main is not a Droplet, so the droplet did not run. Change line ${String(line)} to:\n  ${fixed.trim()}\nDroplet declares onRun, onOpen, onIdle and onQuit; no import is needed.`;
+  return `Main is not a Droplet. Change line ${String(line)} to:\n  ${fixed.trim()}`;
 }

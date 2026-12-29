@@ -2364,8 +2364,15 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
         o.appearance(
           ((r) => ({
             ...compact(r),
+            clientDecorated:
+              r.clientDecorated == null
+                ? undefined
+                : typeof r.clientDecorated === "string"
+                  ? literal(r.clientDecorated, ["no-shadow"] as const)
+                  : r.clientDecorated,
             contentSizeLimits:
               r.contentSizeLimits == null ? undefined : compact(r.contentSizeLimits),
+            inputMargins: r.inputMargins == null ? undefined : compact(r.inputMargins),
           }))(a.appearance),
         );
       },
@@ -2653,6 +2660,10 @@ export const membersInput = (o: M.Input): ClassImpl<typeof D.Input> => {
         o.password(opt(a.value));
       },
       isPassword: (_a, _c) => o.isPassword(),
+      secret: (a, _c) => {
+        o.secret(opt(a.value));
+      },
+      isSecret: (_a, _c) => o.isSecret(),
       type: (a, _c) => {
         o.type(nul(a.value));
       },

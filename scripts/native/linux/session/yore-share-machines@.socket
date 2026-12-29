@@ -1,0 +1,21 @@
+# The same folders for the machines the user runs (Machines), on their own
+# network alone: also as old Windows asks for them. It is there while that
+# network is.
+[Unit]
+Description=Shared folders of user %i for its machines
+Documentation=https://yore.computer/
+BindsTo=sys-subsystem-net-devices-yore\x2dmachines.device
+After=sys-subsystem-net-devices-yore\x2dmachines.device
+
+[Socket]
+ListenStream=0.0.0.0:445
+ListenStream=0.0.0.0:139
+ListenDatagram=0.0.0.0:137
+ListenDatagram=0.0.0.0:138
+Broadcast=yes
+BindToDevice=yore-machines
+FileDescriptorName=machines
+ReusePort=yes
+
+[Install]
+WantedBy=sys-subsystem-net-devices-yore\x2dmachines.device

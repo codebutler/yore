@@ -1,5 +1,7 @@
 // Retained VideoPlayer widget (#950).
 
+import { screenAwakeHost } from "../../../platform/screen-awake.ts";
+import { effect } from "../../../std/signal.ts";
 import { MediaPlayer } from "./media-player.ts";
 
 /**
@@ -20,6 +22,19 @@ export class VideoPlayer extends MediaPlayer {
   constructor() {
     super("video");
     this.fill().content({ mediaFit: "contain", mediaPixelated: true });
+    // Whoever watches it does not touch the computer.
+    let release: (() => void) | undefined;
+    const letGo = () => {
+      release?.();
+      release = undefined;
+    };
+    this.own(
+      effect(() => {
+        if (this.isPlaying()) release ??= screenAwakeHost()?.hold("Playing a video");
+        else letGo();
+      }),
+    );
+    this.own(letGo);
   }
 
   /** How the picture fills the box: all of it inside (`contain`), the box covered (`cover`, cropping), or stretched (`fill`). */

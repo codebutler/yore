@@ -11,13 +11,25 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `2256888bbea33bc0d4dead272811dbfd4276cd04` (2026-12-13).
+- **Vendored snapshot:** fork commit `63c12ed2e6281603c6422f09cb5b6d92ceeff522` (2026-12-24).
 - **Also vendored (same pin):** `lib/vendor/webaudio-tinysynth.js`
   (Apache-2.0, from g200kg/webaudio-tinysynth by way of the fork), the
   General MIDI synthesizer the engine plays MIDI output through. Without it
   the engine falls back to plain oscillators. `fetch.sh` copies it with
   `VENDOR_LIB_FILES`.
-- **Since the previous pin (`d4ffea79`, 2026-12-06):**
+- **Since the previous pin (`2256888b`, 2026-12-13):**
+  - `MoveFile` no longer replaces a file that has the new name. It fails with
+    `ERROR_ALREADY_EXISTS` (183), as `MoveFileEx` does without
+    `MOVEFILE_REPLACE_EXISTING`; with the flag a file is replaced and a
+    directory never is. The filesystem's new `moveFileResult(src, dst,
+    replace)` answers the error code. DOS's rename (INT 21h/56h) refuses a
+    taken name too.
+  - `RemoveDirectory` leaves a directory that is not empty
+    (`ERROR_DIR_NOT_EMPTY`, 145). Uninstallers count on that. Program Manager's
+    `DeleteGroup` deletes a group with its items, through the shell's delete.
+  - Still not there: moving a directory with `MoveFile`, and the question
+    `SHFileOperation` asks before it replaces a file.
+- **Before that (`d4ffea79` → `2256888b`, 2026-12-13):**
   - `GetSystemMetrics` now answers the Win98/NT5 virtual screen metrics
     (`SM_CXVIRTUALSCREEN`, `SM_CYVIRTUALSCREEN`, `SM_CMONITORS`,
     `SM_SAMEDISPLAYFORMAT`) for a single display at `(0, 0)` so OpenGL

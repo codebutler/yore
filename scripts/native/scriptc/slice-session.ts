@@ -25,7 +25,10 @@ export interface SliceHostBindings {
     catalog: NativeFileCatalog,
     bundledWaps: readonly BundledWap[],
   ): Promise<
-    Omit<DesktopHosts, "services" | "bundledWaps" | "backgroundServices" | "bootServices">
+    Omit<
+      DesktopHosts,
+      "services" | "bundledWaps" | "bindEngines" | "backgroundServices" | "bootServices"
+    >
   >;
   dispose(): Promise<void>;
 }
@@ -48,6 +51,8 @@ export async function createSliceSession(bindings: SliceHostBindings = SCRIPTC_H
     const session = await createDesktopSession({
       ...hosts,
       bundledWaps: NATIVE_BUNDLED_WAPS,
+      // Calc has none.
+      bindEngines: () => () => {},
       // No background service is offered by the desktop/Calc slice.
       bootServices: [],
       backgroundServices: [],

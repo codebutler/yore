@@ -145,6 +145,7 @@ test("a neighbor cannot answer for an address or a name of Yore's", async () => 
     ["localhost.", "127.0.0.1"],
     ["yore.internal", MY_GATEWAY],
     ["local.yore.internal", MY_GATEWAY],
+    ["site.yore.internal", MY_GATEWAY],
     ["LOCAL.yore.internal.", MY_GATEWAY],
     ["local.mail.internal", MY_GATEWAY],
     ["gateway.internal", "10.0.2.1"],
@@ -160,6 +161,18 @@ test("a neighbor's dotted name is not looked up among the neighbors", async () =
   await called("www.example.com", async () => {
     expect(await vnet.hostResolve("www.example.com")).toBe("93.184.215.14");
   });
+});
+
+test("an address that cannot be read is not looked up as a name", async () => {
+  asked.length = 0;
+  for (const address of ["::ffff:10.0.2.1", "[::ffff:10.0.2.1]", "fe80::1%1", "1:2:3", ":"]) {
+    internet.set(address, "93.184.215.14");
+    expect([address, await vnet.hostResolve(address)]).toEqual([address, null]);
+    expect(await vnet.hostUdpConnect(address, 9, "desktop").catch(String)).toContain(
+      `cannot resolve ${address}`,
+    );
+  }
+  expect(asked).toEqual([]);
 });
 
 test("a neighbor is found by the name it is shown under", async () => {

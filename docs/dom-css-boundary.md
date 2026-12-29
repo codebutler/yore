@@ -113,6 +113,7 @@ The vendor-adapter directory is an explicitly deferred integration area. The oth
 | `apps/omnia/store.ts` | Encyclopedia contents document passed to HtmlView |
 | `apps/omnia/content.ts` | Encyclopedia document styling passed to isolated HtmlView content |
 | `apps/surf/store.ts` | About/error documents inside WebView |
+| `sdk/gui/internal/refused-page.ts` | The document a WebView shows in place of a refused page |
 | `apps/page/export.ts` | Serialized HTML export files |
 | `sdk/lib/markdown.ts` | Standalone rendered Markdown documents, used in isolated reader views |
 | `sdk/platform/native/web-document-host.ts` | Font stylesheet and bytes served inside isolated HTTP web documents on native Bun; no desktop styles or DOM operations |

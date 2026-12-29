@@ -97,7 +97,8 @@ export interface VmViewOpts {
   onInsertCd: () => void | Promise<void>;
   onEjectCd: () => void | Promise<void>;
   /** Fetch a mirrored tools disc (apps/machines/tools-discs.ts) and
-   *  hot-insert it — index.ts runs ensurePackageBlob(pkgId) → insertCd. */
+   *  hot-insert it — index.ts runs ensurePackageFile(pkgId), then
+   *  the backend's insertCd. */
   onInsertToolsDisc: (pkgId: string) => void | Promise<void>;
   onPowerOff: () => void;
   /** A line the user entered in the Debug Console — index.ts writes it to the
@@ -289,11 +290,7 @@ function vmView(window: Window, opts: VmViewOpts): VmViewHandle {
     if (partialLine.lifecycle === "mounted") partialLine.scrollIntoView();
   });
 
-  const monitorInput = new Input()
-    .placeholder("monitor command (e.g. info status) — Enter to run")
-    .codeFont()
-    .size(12)
-    .grow();
+  const monitorInput = new Input().placeholder("info status").codeFont().size(12).grow();
   const runCommand = (): void => {
     const cmd = monitorInput.getValue();
     if (!cmd.trim()) return;

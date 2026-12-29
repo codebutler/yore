@@ -1,7 +1,8 @@
+import { systemPreference } from "../../../platform/system-preferences.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 export type ColorSchemeChoice = "automatic" | "light" | "dark";
-export const COLOR_SCHEME_KEY = "yore.colorScheme";
+export const COLOR_SCHEME_KEY = systemPreference("yore.colorScheme");
 
 export function parseColorSchemeChoice(value: string | null): ColorSchemeChoice {
   return value === "light" || value === "dark" ? value : "automatic";

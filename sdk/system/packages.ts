@@ -43,15 +43,18 @@ import {
   ensureDisc as ensureDiscCore,
   ensurePackage as ensurePackageCore,
 } from "./packages/internal/install.ts";
-import { loadPackageRows, publishedOf } from "./packages/internal/status.ts";
+import { listedHere, loadPackageRows, publishedOf } from "./packages/internal/status.ts";
 import {
   installPackage,
   ownerLabel,
-  performUninstall,
+  removeById,
+  runningElsewhere,
   runningOwner,
-  stopRunningOwner,
 } from "./packages/internal/manage.ts";
+import { removalText, type RemovalTold } from "./packages/internal/removal.ts";
 import { ownerOfPackage } from "./apps.ts";
+import { confirmDialog } from "./dialog.ts";
+import type { Window } from "../gui/toolkit.ts";
 
 /** Who is asking (the caller supplies it). */
 export interface PackageOptions {
@@ -102,7 +105,16 @@ export interface PackageInfo {
 export async function packages(): Promise<PackageInfo[]> {
   const remote = packagesWorkerTransport();
   if (remote) return remote.packages();
-  const rows = await loadPackageRows();
+  const rows = (await loadPackageRows()).filter((row) =>
+    listedHere(row, Boolean(ownerOfPackage(row.pkg.pkgId))),
+  );
+  // Removing one asks again, and does not go on without an answer.
+  const elsewhere = await runningElsewhere(rows.map(({ pkg }) => pkg.pkgId)).catch(
+    (error: unknown) => {
+      console.warn("[packages] which other programs run is not known:", error);
+      return new Set<string>();
+    },
+  );
   return rows.map(({ pkg, state, rec, reason }) => ({
     id: pkg.pkgId,
     title: pkg.title,
@@ -118,7 +130,7 @@ export async function packages(): Promise<PackageInfo[]> {
       state !== "missing" && rec?.pkgVersion != null ? String(rec.pkgVersion) : null,
     owner: ownerOfPackage(pkg.pkgId) ?? null,
     ownerTitle: ownerLabel(pkg.pkgId),
-    running: runningOwner(pkg.pkgId) !== null,
+    running: elsewhere.has(pkg.pkgId) || runningOwner(pkg.pkgId) !== null,
   }));
 }
 
@@ -141,25 +153,39 @@ export async function install(id: string, options: PackageOptions = {}): Promise
   return !(await installPackage(row.pkg)).cancelled;
 }
 
+/** How a package is removed. */
+export interface RemovePackageOptions extends PackageOptions {
+  /** Ask before removing it even when nothing uses it (off by default). */
+  readonly confirm?: boolean;
+  /** The window the question is a sheet on (the caller supplies it). */
+  readonly parent?: Window | null;
+}
+
 /**
- * Removes the package `id` (its disc to the Trash, or its cached files), shutting down the app using it first; false when that app would not stop or nothing was installed.
+ * Removes the package `id` (its disc to the Trash, or its cached files); false when it stays or was not installed.
  *
+ * When an app uses it, the user is asked first, with what would be shut down;
+ * the package stays when they cancel, or cancel what the app itself asks.
  * A program is asked once whether it may install and remove packages.
  */
-export async function remove(id: string, options: PackageOptions = {}): Promise<boolean> {
-  const remote = packagesWorkerTransport();
-  if (remote) {
-    // The program is checked here: it does not cross to the main thread.
-    await checkProgramMay(options.program, "packages");
-    return remote.remove(id, options);
-  }
+export async function remove(id: string, options: RemovePackageOptions = {}): Promise<boolean> {
+  // The program is checked here: it does not cross to the main thread.
   await checkProgramMay(options.program, "packages");
-  const rows = await loadPackageRows();
-  const row = rows.find((r) => r.pkg.pkgId === id);
-  if (!row || row.state === "missing") return false;
-  if (!(await stopRunningOwner(id))) return false;
-  await performUninstall(row.pkg, row.rec);
-  return true;
+  const remote = packagesWorkerTransport();
+  let told: RemovalTold | null = options.confirm ? null : { use: null };
+  for (;;) {
+    const result = await (remote ? remote.remove(id, told) : removeById(id, told));
+    if (typeof result === "boolean") return result;
+    const { message, okLabel } = removalText(result);
+    const ok = await confirmDialog(message, {
+      title: "Remove Package",
+      okLabel,
+      cancelLabel: "Cancel",
+      ...(options.parent ? { parent: options.parent } : {}),
+    });
+    if (!ok) return false;
+    told = { use: result.use };
+  }
 }
 
 /**

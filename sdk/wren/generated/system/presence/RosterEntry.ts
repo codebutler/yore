@@ -26,6 +26,8 @@ export const RosterEntry = defineValue("RosterEntry", {
     card: t.optional(t.value(ContactCard)),
     ts: t.num,
     peerId: t.string,
+    proven: t.bool,
+    unproven: t.string,
   },
   fieldDocs: {
     pubkey: "Their public key: who they are, however they are named.",
@@ -42,5 +44,8 @@ export const RosterEntry = defineValue("RosterEntry", {
     card: "Their My Card, or null when they publish none.",
     ts: "When they last announced themselves, in milliseconds since 1970.",
     peerId: "The peer id their messages come from.",
+    proven: "Whether the computer they are at has proven to be theirs.",
+    unproven:
+      'What to say of one that has not: "Needs a newer Yore", "Unverified", or "" (it has, or still may).',
   },
 });

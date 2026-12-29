@@ -22,10 +22,14 @@ export interface CamCallbacks {
   onFilterLabel: (label: string) => void;
   /** Show/relabel the "NO SIGNAL"-style overlay; `null` hides it. */
   onOverlay: (msg: string | null) => void;
+  /** Show or hide the button that turns the camera on. */
+  onOffer: (on: boolean) => void;
 }
 
 export interface CamDriver {
   start(): Promise<void>;
+  /** Offers to turn the camera on, unless it is on. */
+  offer(): void;
   stop(): void;
   teardown(): void;
   snapshot(): Promise<void>;
@@ -40,6 +44,8 @@ export interface CamDriver {
 export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
   const state = {
     camera: null as Camera | null,
+    /** Between a start and the next stop. */
+    on: false,
     /** Bumped by every start and stop: a camera opened after a stop is closed. */
     generation: 0,
     detail: 96,
@@ -255,10 +261,16 @@ export function createCamDriver(output: Canvas, cb: CamCallbacks): CamDriver {
 
   return {
     async start() {
+      state.on = true;
+      cb.onOffer(false);
       await startStream();
       startLoop();
     },
+    offer() {
+      if (!state.on) cb.onOffer(true);
+    },
     stop() {
+      state.on = false;
       stopLoop();
       stopStream();
     },

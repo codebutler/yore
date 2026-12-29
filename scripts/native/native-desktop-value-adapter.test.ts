@@ -143,9 +143,10 @@ class Roots implements DesktopInputRoots {
     this.cancelPointers.push(pointerId);
   }
 
-  cancelSession(): void {
+  cancelSession(): () => void {
     this.order.push("cancel");
     this.cancelSessions++;
+    return () => {};
   }
 
   onRootRetiring(_callback: (root: DesktopInputRootReceipt) => void): Dispose {

@@ -1,7 +1,9 @@
+import type { DesktopRect } from "../../../platform/desktop-area.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 import type { NormalWindowPresentationRequest } from "./semantic-window-mounts.ts";
 import { planInitialWindowSize } from "./window-size-plan.ts";
 import { CELL } from "./state.ts";
+import { windowAnimationState } from "./window-state.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { debugFlag } from "../../../platform/perf-debug.ts";
 
@@ -149,7 +151,8 @@ export interface WindowPlacementHost {
   size(): { width: number; height: number };
   observeSize(listener: (width: number, height: number) => void): () => void;
   microtask(callback: () => void): void;
-  viewport(): { width: number; height: number };
+  /** The screen a window with no place of its own opens on. */
+  screen(): DesktopRect;
   /** Where windows open: the viewport less the desktop's struts. */
   workArea(): PlacementWorkArea;
   /** Maximizes the window (a window that cannot shrink to the work area). */
@@ -287,10 +290,10 @@ export function placeWindow(
   if (placed.left === null && placed.top === null) {
     const seed = host.nextPosition();
     if (request.defaultRightInset !== undefined && !host.mobile) {
-      const screen = host.viewport();
+      const screen = host.screen();
       const width = host.size().width || request.width || DEFAULT_WIDTH;
       appWindow.setGeometry({
-        left: snap(Math.max(0, screen.width - width - request.defaultRightInset)),
+        left: screen.left + snap(Math.max(0, screen.width - width - request.defaultRightInset)),
         top: seed.top,
       });
     } else appWindow.setGeometry(seed);
@@ -305,9 +308,9 @@ export function placeWindow(
           stop();
           return;
         }
-        const screen = host.viewport();
-        let left = snap(Math.max(0, (screen.width - width) / 2));
-        let top = snap(Math.max(0, (screen.height - height) / 2));
+        const screen = host.screen();
+        let left = screen.left + snap(Math.max(0, (screen.width - width) / 2));
+        let top = screen.top + snap(Math.max(0, (screen.height - height) / 2));
         // Opening exactly where another of its app's windows sits (a second
         // copy of the same window), it steps down and right off it. Not a
         // Dialog service dialog: those stay centred where the user looks.
@@ -338,7 +341,8 @@ interface PlaceChoice {
  * frame, a remembered size, a content size measured after layout, the
  * default fallback — so every size it reports while opening is fitted, after
  * the centring above has placed it. Opening ends when the user first moves
- * or resizes it; after that the window is the user's to size. (Not at a
+ * or resizes it, or once it has a size and is then maximized, snapped or
+ * covers the screen; after that the window is the user's to size. (Not at a
  * settled geometry: a renderer settles every programmatic placement too.)
  */
 function fitOnOpen(
@@ -349,9 +353,22 @@ function fitOnOpen(
 ): void {
   if (host.mobile) return;
   let opening = true;
+  let sized = false;
+  /** Where the last fit left it. */
+  let fittedAt: { left: number; top: number } | null = null;
+  const opened = () => {
+    opening = false;
+    stopSize();
+  };
   const fit = (width: number, height: number) => {
     if (!opening || !width || !height || !host.current()) return;
-    if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) return;
+    if (windowSystem(appWindow).frameState().maximized || host.isSnapped()) {
+      if (sized) opened();
+      return;
+    }
+    // The sizes it passes through on its way are not its own.
+    if (windowAnimationState(appWindow).morphing) return;
+    sized = true;
     const area = host.workArea();
     const place = appWindow.frame();
     const at = chosen.place;
@@ -379,19 +396,24 @@ function fitOnOpen(
           decision,
         }),
       );
-    if (decision.kind === "resize" || decision.kind === "move") {
+    // Its program has put it elsewhere since: too large to fit anywhere, it
+    // stays there.
+    const placedSince =
+      fittedAt !== null &&
+      !systemPlaced &&
+      (Math.abs(fittedAt.left - place.left) >= 0.5 || Math.abs(fittedAt.top - place.top) >= 0.5);
+    if (decision.kind === "resize" || (decision.kind === "move" && !placedSince)) {
       appWindow.setGeometry(decision.geometry);
       if (systemPlaced) {
         const frame = appWindow.frame();
         chosen.place = { left: frame.left, top: frame.top };
       }
     } else if (decision.kind === "maximize") host.maximize();
+    const { left, top } = appWindow.frame();
+    fittedAt = { left, top };
   };
   const stopSize = host.observeSize(fit);
-  const stopGesture = host.onGestureStart(() => {
-    opening = false;
-    stopSize();
-  });
+  const stopGesture = host.onGestureStart(opened);
   appWindow.own(() => {
     stopSize();
     stopGesture();

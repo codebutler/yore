@@ -26,6 +26,7 @@
  * @wren-service YoreNet
  */
 
+import { systemPreference } from "../platform/system-preferences.ts";
 import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 
 export {
@@ -55,7 +56,7 @@ export {
   type NetworkMessage,
 } from "./yorenet/internal/fabric.ts";
 
-const AUTO_CONNECT_KEY = "yore.yorenet.autoConnect";
+const AUTO_CONNECT_KEY = systemPreference("yore.yorenet.autoConnect");
 
 /** Whether desktop boot should connect to YoreNet. Enabled by default. */
 export function getAutoConnect(): boolean {

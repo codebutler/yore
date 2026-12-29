@@ -211,7 +211,7 @@ export function describeRow(
     if (e.id === id && e.kind === "app")
       return {
         title: request.appTitle,
-        text: `${request.appTitle} itself. It is always installed.`,
+        text: "Always installed.",
       };
     const specs = e.kind === "group" ? e.members : e.kind === "package" ? [e.spec] : [];
     if (e.id === id && e.kind === "group") {
@@ -231,5 +231,5 @@ export function describeRow(
       return { title: c.label ?? c.title, text: notes.join(" ") };
     }
   }
-  return { title: "Description", text: "Point at a component to see its description." };
+  return { title: "Description", text: "" };
 }

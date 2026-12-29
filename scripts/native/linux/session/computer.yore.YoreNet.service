@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=computer.yore.YoreNet
+Exec=/usr/bin/yore-netd
+SystemdService=yore-netd.service

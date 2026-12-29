@@ -51,7 +51,7 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
           ),
         ),
       ),
-      "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.",
+      "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.",
       {
         wren: { get: "return this.getColumns()", set: "this.columns(value)" },
         bind: "bindColumns",
@@ -117,7 +117,7 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
         ),
       },
       t.void,
-      "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its rows and scroll; it is filled again only when its items or error change (new icons alone are drawn in place). A new last column scrolls into view.",
+      "Sets the stack of columns, left to right (null: none). A column whose id stays where it was keeps its scroll, and the rows of the entries that did not change. A new last column scrolls into view.",
       { fluent: true, nowait: true },
     ),
     bindColumns: method(
@@ -230,7 +230,7 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
   events: {
     RowNeeded: event(
       { e: t.value(ColumnBrowserRowRequest) },
-      "Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label.",
+      "Fills each row as the program's own: the browser hands it the row (`e.row`) and the entry it shows. The browser draws the chevron, the highlight and the muted dimming; without a handler a row shows its label. An entry that `columns` gives again as the same object keeps its row; another object with its id has the row filled again.",
     ),
     ItemPress: event(
       { e: t.value(ColumnBrowserItemPress) },

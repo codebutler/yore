@@ -14,6 +14,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // persist in the background; only quit() tears them down.
 
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
+import { askUnproven, consent } from "../../sdk/net/peer-keys.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { quitApp, toggleAppVisibility } from "../../sdk/system/apps.ts";
 import { createWireStore } from "./store.ts";
@@ -167,6 +168,19 @@ export function create(context: AppFactoryContext) {
         });
       },
     },
+  );
+
+  peerState.askWith(
+    consent(peerState.linkOf, (peerId, pubkey) =>
+      askUnproven({
+        name: peerState.nameFor(pubkey),
+        unproven: peerState.unproven(peerId, pubkey),
+        risk: "What it shares could come from somebody else.",
+        yes: "Continue Anyway",
+        parent: app.active()?.root ?? null,
+        signal: startupController.signal,
+      }),
+    ),
   );
 
   // Publish the receipt before eager cleanup: a callback may request quit again.

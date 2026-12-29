@@ -420,7 +420,8 @@ export type CanvasSurfaceAction =
       readonly height: number;
     }
   | { readonly type: "write-pixels"; readonly pixels: CanvasPixels }
-  | { readonly type: "encode-png" }
+  /** All of the artwork, or its upper-left `width` by `height` pixels. */
+  | { readonly type: "encode-png"; readonly width?: number; readonly height?: number }
   | { readonly type: "decode-image"; readonly bytes: Uint8Array }
   | { readonly type: "request-pointer-lock" }
   | { readonly type: "exit-pointer-lock" }
@@ -554,6 +555,9 @@ export interface ContentState {
   readonly webDocument?: string;
   /** Give an embedded document the desktop's page chrome in the host web engine. */
   readonly webDesktopChrome?: boolean;
+  /** The program of the page may not use the network: nobody can use the page
+   *  before its renderer hears of the links in it. */
+  readonly webHeld?: boolean;
   /** What the page may do; absent, the page is not sandboxed. */
   readonly webSandbox?: WebViewSandbox;
   readonly richTextProfile?: RichTextProfile;
@@ -650,6 +654,10 @@ export interface ControlState {
    *  gate — `scripts/check-no-native-color-input.mjs` covers the raw-text
    *  routes a type cannot see. */
   readonly inputType?: "text" | "url" | "date" | "time" | "number" | "password";
+  /** The field holds a secret, also while the user has it shown: it was ever a
+   *  password field, or was marked (`Input.secret`). Nothing draws it differently; whoever keeps a
+   *  picture or a description of the screen leaves it out. */
+  readonly secret?: boolean;
   readonly checked?: boolean;
   readonly group?: string;
   readonly selected?: boolean;
@@ -815,12 +823,20 @@ export interface SemanticsState {
   readonly controls?: WidgetId;
   readonly activeDescendant?: WidgetId;
   readonly describedBy?: WidgetId;
+  /** A field that shows a password in its own way: it is told as one, and
+   *  neither what is in it nor how long it is. */
+  readonly protected?: boolean;
 }
 
 export interface InteractionState {
   readonly "window-frame"?: boolean;
   readonly press?: boolean;
   readonly outsidePress?: boolean;
+  /** A floating root driven by the widget that has the focus (a list of
+   *  suggestions under a field, a hint): keys go on there, so nothing in it
+   *  ever has the focus, and where it is a window of its own, that never
+   *  takes the keyboard. */
+  readonly keysWithOpener?: boolean;
   readonly contextPress?: boolean;
   readonly input?: boolean;
   readonly change?: boolean;
@@ -843,6 +859,8 @@ export interface InteractionState {
   readonly drop?: boolean;
   readonly fileDragSource?: boolean;
   readonly fileDropTarget?: boolean;
+  /** What gets the files let go on it (`FileDropTarget.into`). */
+  readonly fileDropInto?: string;
   /** A file drag this drop target accepts is over it (shared policy: the
    *  toolkit decides acceptance; renderers only show it). */
   readonly fileDropActive?: boolean;
@@ -1872,6 +1890,9 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   ): Promise<readonly EditingPointerRun[]>;
   /** Shared keyboard focus ownership, independent of window activation chrome. */
   editingFocused?(id: WidgetId): boolean;
+  /** Whether the widget has the environment's keyboard focus: a plain read,
+   *  which lays nothing out (`editingFocused` may). */
+  holdsFocus?(id: WidgetId): boolean;
   event(event: WidgetEvent): WidgetEventResponse;
   /** The host ended a pointer's stream without reporting a final sample
    *  (focus loss, a cancelled desktop input session). Shared gestures on it,

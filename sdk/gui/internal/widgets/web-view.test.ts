@@ -81,6 +81,31 @@ test("WebView retains sandboxed document state and typed in-document navigation"
   expect(loads).toBe(1);
 });
 
+test("a link nobody listens for opens as one in a text does", () => {
+  const host = recordingEnvironment();
+  const opened: string[] = [];
+  host.environment.services.links.open = (href) => opened.push(href);
+  const view = new WebView().document('<a href="https://example.com/">Out</a>');
+  const mounted = host.environment.mount(view);
+  const press = (href: string) =>
+    host.renderer.emit(
+      { type: "web-view-navigation", id: view.id, navigation: { type: "link", href } },
+      requiredFixtureValue(host.renderer.mounts[0], "the page is not mounted"),
+    );
+  press("https://example.com/");
+  press("beacon:post?k=1&id=2");
+  // Of the page's own, which is no address outside it.
+  press("/about.md");
+  expect(opened).toEqual(["https://example.com/", "beacon:post?k=1&id=2"]);
+  const heard: string[] = [];
+  view.onLink((href) => heard.push(href));
+  press("https://example.com/");
+  expect(heard).toEqual(["https://example.com/"]);
+  expect(opened).toHaveLength(2);
+  mounted.dispose();
+  host.environment.dispose();
+});
+
 test("desktop chrome is a WebView request, not HTML authored by the caller", () => {
   const view = new WebView().document("<h1>Preview</h1>", { desktopChrome: true });
   expect(widgetKernel(view).snapshot().state.content).toMatchObject({

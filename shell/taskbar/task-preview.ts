@@ -19,7 +19,7 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
+import { primaryScreen } from "../../sdk/platform/screens.ts";
 import { taskbarEdge } from "./edge.ts";
 import { previewCaptureEnabled } from "../../sdk/system/windows/internal/window-preview.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
@@ -61,9 +61,9 @@ function place(popover: PreviewSurface, btn: PreviewAnchor) {
       top = r.top - bounds.height - 8;
       break;
   }
-  const vp = viewport();
-  left = Math.max(6, Math.min(left, vp.width - bounds.width - 6));
-  top = Math.max(6, Math.min(top, vp.height - bounds.height - 6));
+  const screen = primaryScreen();
+  left = Math.max(screen.left + 6, Math.min(left, screen.left + screen.width - bounds.width - 6));
+  top = Math.max(screen.top + 6, Math.min(top, screen.top + screen.height - bounds.height - 6));
   popover.left(Math.round(left)).top(Math.round(top));
 }
 

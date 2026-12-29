@@ -307,7 +307,7 @@ function viewerView(window: Window, h: ViewerViewHandlers): ViewerViewHandle {
   outlineTree.onSelect((id) => {
     h.onOutlineSelect(id);
   });
-  const outlineEmpty = new EmptyState("No contents in this document", {
+  const outlineEmpty = new EmptyState("No contents", {
     variant: "padded-overlay",
   });
   outlineEmpty.bindVisible(computed(() => outlineNodes.get().length === 0));

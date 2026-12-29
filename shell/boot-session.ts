@@ -34,7 +34,12 @@ import {
 } from "../sdk/platform/boot-presentation.ts";
 import { readSessionStorage, removeSessionStorage } from "../sdk/platform/storage.ts";
 import { pageSearch } from "../sdk/platform/lifecycle.ts";
-import { endSession } from "../sdk/platform/session.ts";
+import {
+  actOnComputer,
+  canResetSession,
+  computerActions,
+  endSession,
+} from "../sdk/platform/session.ts";
 
 // Boot panels render their body (login form / warning) as sdk/gui toolkit
 // widgets (see loadToolkit() below) — every visual property is a fluent
@@ -232,7 +237,7 @@ export function showLogin({
         const label = new Text().text("User name:").size(16).flexNone().nowrap();
         if (mobile) label.mB(6);
         else label.w(LABEL_W);
-        // The same flat-until-focused input recipe used by prompt dialogs.
+        // The same field as the prompt dialogs'.
         const editable = desktopEnvironment().services.textInput === true;
         const input = new Input({ bare: true })
           .flat()
@@ -294,14 +299,6 @@ export function showLogin({
           form.child(fieldRow);
         }
         bodyBox.child(form);
-        if (!editable)
-          form.child(
-            new Text(
-              "Name editing is not available on this host yet. Use your saved name or choose a random name.",
-            )
-              .size(13)
-              .mT(8),
-          );
 
         // On desktop, OK's left edge lines up with the username field; on
         // mobile, align actions cleanly across the full form width.
@@ -375,39 +372,53 @@ export function showLogin({
 }
 
 // "Log Off pc" dialog — the Win2000-style shut-down panel. A dropdown of
-// system actions (Log Off, Lock, Factory Reset) with a one-line description,
-// plus OK / Cancel. Routed from the Start menu's "Log Off…" item. Lives here
-// as system chrome alongside the login/boot panels it hands off to.
-export function showLogOffDialog() {
+// system actions (Log Off, Lock, Factory Reset; Shut Down, Restart and Sleep
+// where the computer is the desktop's own), plus
+// OK / Cancel. Routed from the Start menu's "Log Off…" and "Shut Down…" items.
+// Lives here as system chrome alongside the login/boot panels it hands off to.
+export function showLogOffDialog(first: "logoff" | "shutdown" = "logoff") {
+  const computer = computerActions();
   const ACTIONS = {
     logoff: {
       label: "Log off",
-      desc: "End this session and return to the Log On screen.",
       run: () => endSession("logoff"),
     },
-    restart: {
-      label: "Restart",
-      desc: "End this session and start the desktop again.",
-      run: () => endSession("restart"),
+    shutdown: {
+      label: "Shut down",
+      run: () => actOnComputer("shutdown"),
     },
+    reboot: {
+      label: "Restart",
+      run: () => actOnComputer("reboot"),
+    },
+    sleep: {
+      label: "Sleep",
+      run: () => actOnComputer("sleep"),
+    },
+    restart: computer.includes("reboot")
+      ? {
+          label: "Restart Yore only",
+          run: () => endSession("restart"),
+        }
+      : {
+          label: "Restart",
+          run: () => endSession("restart"),
+        },
     lock: {
       label: "Lock",
-      desc: "Lock the screen — your session stays open.",
       run: () => {
         lockScreen();
       },
     },
     reset: {
       label: "Factory reset…",
-      desc: "Erase all data and restore this system to first-run defaults.",
       run: async () => {
         // Screen modal by design: this is a system-level question (erase the whole
         // computer) raised from the log-on panel, with no application window it
         // could belong to.
         const ok = await confirmDialog(
-          "This permanently erases your identity and ALL local data — every " +
-            "document, app setting, and saved file. This cannot be undone.\n\n" +
-            "Reset to factory defaults?",
+          "Erase everything? Your account, files and settings will be lost. " +
+            "This cannot be undone.",
           { title: "Factory Reset", okLabel: "Erase Everything" },
         );
         if (ok) await endSession("reset");
@@ -415,35 +426,34 @@ export function showLogOffDialog() {
     },
   };
 
+  const offered = (action: string) =>
+    action === "reset"
+      ? canResetSession()
+      : !["shutdown", "reboot", "sleep"].includes(action) ||
+        (computer as readonly string[]).includes(action);
+
   const c = makeCurtain();
   desktopEnvironment().retirement.own(logoutChime());
 
   return new Promise<void>((resolve, reject) => {
     loadToolkit()
       .then((tk) => {
-        const { Box, Text, Select, Button, foregroundColor: fg, em } = tk;
+        const { Box, Text, Select, Button } = tk;
 
         const bodyBox = dialogBodyBox(Box);
 
         bodyBox.child(new Text("What do you want the computer to do?").m(0).mB(12));
 
         const select = new Select(
-          Object.entries(ACTIONS).map(([value, a]) => ({ value, label: a.label })),
+          Object.entries(ACTIONS)
+            .filter(([value]) => offered(value))
+            .map(([value, a]) => ({ value, label: a.label })),
         )
           .wFull()
           .boxBorder()
           .mB(10);
-        select.value("logoff");
+        select.value(first);
         bodyBox.child(select);
-
-        const desc = new Text().m(0).minH(em(2.4)).size(15).foreground(fg(0.7));
-        bodyBox.child(desc);
-
-        const syncDesc = () => {
-          desc.text(ACTIONS[select.getValue() as keyof typeof ACTIONS].desc);
-        };
-        syncDesc();
-        select.onChange(syncDesc);
 
         const btnsBox = dialogButtonsBox(Box);
         const cancel = new Button("Cancel").cancelButton(true);
@@ -458,7 +468,7 @@ export function showLogOffDialog() {
             noActivate: true,
           },
         })
-          .title("Log Off Yore")
+          .title(first === "shutdown" ? "Shut Down" : "Log Off Yore")
           .children([bodyBox, btnsBox]);
 
         cancel.onClick(() => void win.close(null));

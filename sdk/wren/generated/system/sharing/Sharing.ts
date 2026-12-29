@@ -13,7 +13,7 @@ export const Sharing = defineService("Sharing", {
   wire: "system/sharing.Sharing",
   description:
     "What this desktop shares with its neighbors on YoreNet: its name, its folders, its site and its shell.",
-  docs: 'Neighbors see this desktop under `/Neighbors` by its computer name, with\nthe folders it shares; they may also browse its web site (the site folder)\nand open its shell when those are served. Each of these exposes the\nuser\'s files or machine, so a program is asked once whether it may change\nthem; reading is free.\n\n```wren\nimport "system/sharing" for Sharing\nSystem.print(Sharing.sharedFolders) //> [/Shared]\nSystem.print(Sharing.fileSharing) //> true\n```',
+  docs: 'Neighbors see this desktop under `/Neighbors` by its computer name, with\nthe folders it shares; they may also browse its web site (the site folder)\nand open its shell when those are served. Each of these exposes the\nuser\'s files or machine, so a program is asked once whether it may change\nthem, and one that did not come with Yore cannot turn file sharing, the site\nor the shell on; reading is free.\n\n```wren\nimport "system/sharing" for Sharing\nSystem.print(Sharing.sharedFolders) //> [/Shared]\nSystem.print(Sharing.fileSharing) //> true\n```',
   props: {
     fileSharing: prop(
       t.bool,
@@ -51,12 +51,14 @@ export const Sharing = defineService("Sharing", {
       { on: t.bool },
       t.void,
       "Turns file sharing on or off: whether neighbors see this desktop's shared folders.",
-      { docs: "A program is asked once whether it may change what this desktop shares." },
+      {
+        docs: "A program is asked once whether it may change what this desktop shares. One\nthat did not come with Yore can only turn it off: letting others in is for\nthe user to turn on, in Settings.",
+      },
     ),
     shareFolder: method(
       { path: t.string },
-      t.enum(["added", "reserved", "duplicate"]),
-      'Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared) or "duplicate".',
+      t.enum(["added", "reserved", "duplicate", "unshared"]),
+      'Shares the folder `path` with neighbors: "added", "reserved" (one that may never be shared), "duplicate" or "unshared" (somebody stopped sharing it before its disk had answered).',
       {
         docs: '`path` names a folder in the home folder, from the root (`Files.folder("pictures")`)\nor from the home folder (`/Pictures`, as `sharedFolders` lists it).\nA program is asked once whether it may change what this desktop shares.',
       },
@@ -71,13 +73,17 @@ export const Sharing = defineService("Sharing", {
       { on: t.bool },
       t.void,
       "Serves this desktop's web site to neighbors, or stops.",
-      { docs: "A program is asked once whether it may change what this desktop shares." },
+      {
+        docs: "A program is asked once whether it may change what this desktop shares. One\nthat did not come with Yore can only turn it off: letting others in is for\nthe user to turn on, in Settings.",
+      },
     ),
     setShellServing: method(
       { on: t.bool },
       t.void,
       "Lets neighbors open this desktop's shell, or stops.",
-      { docs: "A program is asked once whether it may change what this desktop shares." },
+      {
+        docs: "A program is asked once whether it may change what this desktop shares. One\nthat did not come with Yore can only turn it off: letting others in is for\nthe user to turn on, in Settings.",
+      },
     ),
     onFileSharingChange: method(
       { fn: t.fn({ e: t.value(FileSharingChangeEvent) }) },

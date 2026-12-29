@@ -7,7 +7,7 @@
 // by the emitted main.ts (scripts/native/scriptc/standalone/service-bindings.ts).
 import type { DesktopHostPlatform } from "../yoreos.ts";
 import { bindSeam } from "../seams.ts";
-import { appWindows } from "../../../sdk/system/apps.ts";
+import { appWindows, getProc } from "../../../sdk/system/apps.ts";
 import type { FileSystemHost } from "../../../sdk/system/files/internal/files-binding.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
@@ -22,11 +22,24 @@ import {
   environmentRootHost,
   type DesktopRootHost,
 } from "../../../sdk/system/windows/internal/semantic-window-mounts.ts";
+import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
+import { bindCanvasImageHost } from "../../../sdk/platform/canvas.ts";
+import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
+import { createNativeCanvasImageHost } from "../../../sdk/platform/native/canvas-image-host.ts";
+import { createNativeImageScaling } from "../../../sdk/platform/native/image-scaling.ts";
+import { createNativePixelEncoding } from "../../../sdk/platform/native/pixel-encoding.ts";
+import type { SkiaApi } from "../../../sdk/platform/renderer/skia-api.ts";
+import type { SkiaText } from "../../../sdk/platform/renderer/skia-text.ts";
 import { unavailable, type StandalonePlatform } from "../unavailable.ts";
 import { createSingleAppRuntime, type SingleAppBinding } from "./runtime.ts";
 
 export interface PackagedSessionOptions {
   readonly environment: UiEnvironment;
+  /** What draws the app's windows, which decodes and encodes its pictures. */
+  readonly kit: SkiaApi;
+  /** The text its windows draw, for an app that exports PDFs (absent: a
+   *  check that draws none). */
+  readonly text?: SkiaText;
   /** Where windows are realized; the environment itself when absent. */
   readonly root?: DesktopRootHost;
   readonly platform: DesktopHostPlatform;
@@ -56,10 +69,19 @@ export interface PackagedSessionOptions {
   readonly input?: (callback: (sample: RawInputSample) => void) => () => void;
 }
 
-/** The seams every packaged native app is given: Copy Link's web address. */
-function packagedBindings(platform: DesktopHostPlatform): SingleAppBinding[] {
+/** The seams every packaged native app is given: Copy Link's web address, and
+ *  its pictures' sizes, scaling and encoding. */
+function packagedBindings(platform: DesktopHostPlatform, kit: SkiaApi): SingleAppBinding[] {
   return [
     () => bindSeam("bindPortableLinkBase", () => bindPortableLinkBase(platform.portableLinkBase)),
+    () =>
+      bindSeam("bindCanvasImageHost", () => bindCanvasImageHost(createNativeCanvasImageHost(kit))),
+    () =>
+      bindSeam("bindImageScalingHost", () => bindImageScalingHost(createNativeImageScaling(kit))),
+    () =>
+      bindSeam("bindPixelEncodingHost", () =>
+        bindPixelEncodingHost(createNativePixelEncoding(kit)),
+      ),
   ];
 }
 
@@ -140,7 +162,8 @@ export async function startPackagedSession(
       platform: options.platform,
       clipboard: options.clipboard ?? null,
       audio: options.audio ?? null,
-      bindings: [...packagedBindings(options.platform), ...options.bindings],
+      drawing: options.text ? { kit: options.kit, text: options.text } : null,
+      bindings: [...packagedBindings(options.platform, options.kit), ...options.bindings],
       platformName,
     });
     cleanup.push(() => runtime.dispose());
@@ -152,6 +175,10 @@ export async function startPackagedSession(
       openApp: () => runtime.open(),
       /** Whether the initial app has a window. */
       hasWindow: () => appWindows(pkg.initialApp).length > 0,
+      /** Whether it does something that needs no window. */
+      isKept: () => getProc(pkg.initialApp).isKept(),
+      /** While it quits or a window of it is closing, the end of that. */
+      ending: () => getProc(pkg.initialApp).ending(),
       requestQuit: () => runtime.requestQuit(),
       dispose,
     };

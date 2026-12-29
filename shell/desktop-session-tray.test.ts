@@ -14,6 +14,7 @@ test("an app's tray producer reaches the shared desktop and its real runtime own
     import { tmpdir } from "node:os";
     import { join } from "node:path";
     import { recordingEnvironment } from "./sdk/gui/test-environment.ts";
+    import { bindTestStorage } from "./sdk/platform/storage-test-fixture.ts";
     import { createNativeVfs } from "./sdk/system/apps/internal/native-app-vfs.ts";
     import { applicationVfs } from "./sdk/system/files/internal/vfs-instance.ts";
     import { DesktopWindowSystem } from "./sdk/system/windows/internal/desktop-window-system.ts";
@@ -39,6 +40,8 @@ test("an app's tray producer reaches the shared desktop and its real runtime own
     import { APP_TABLE } from "./shell/app-table.ts";
     import { desktopSessionFixture } from "./shell/desktop-session-fixture.test.ts";
 
+    // The clock reads its settings, as on every desktop.
+    bindTestStorage(new Map());
     const host = recordingEnvironment(1024, false);
     const directory = await mkdtemp(join(tmpdir(), "yore-tray-desktop-"));
     const vfs = createNativeVfs({ rootDirectory: directory, catalog: APP_TABLE });

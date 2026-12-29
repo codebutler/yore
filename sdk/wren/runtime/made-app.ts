@@ -43,14 +43,14 @@ import { promiseFrom } from "../../std/promise.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { DEFAULT_APP_SPEC, parseProject, type AppSpec, type ProjectDoc } from "./project-model.ts";
-import type { ProgramIntent } from "../../system/program/internal/program.ts";
+import type { ProgramIntent, ProgramSource } from "../../system/program/internal/program.ts";
 import { snapshotLibraries, textRecord } from "./libraries.ts";
 import { resolveLibraryPath } from "../module-names.ts";
 import { isWritablePath, pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { isLaunchCancellation } from "../../system/apps/internal/launch-failure.ts";
 import type { FileProgram } from "../../system/scripting/internal/script-run.ts";
-import { quitApp, maybeQuit } from "../../system/apps.ts";
+import { getProc, maybeQuit, quitApp } from "../../system/apps.ts";
 import { hideWindowGroup } from "../../system/windows.ts";
 import { alertDialog } from "../../system/dialog.ts";
 import { terminalIO } from "./terminal-io.ts";
@@ -73,6 +73,10 @@ export interface MadeAppProgram {
   readonly libraries?: Readonly<Record<string, string>>;
   /** It ships with the desktop (a bundled `.wap`): trusted (RunInfo.shipped). */
   readonly shipped?: boolean;
+  /** The text the question was about, with its libraries (RunInfo.source). */
+  readonly source?: ProgramSource;
+  /** It is an app of its own, with its project in it (RunInfo.packaged). */
+  readonly packaged?: boolean;
 }
 
 /** What the host needs from the system; the droplet registry passes the real
@@ -190,6 +194,8 @@ async function startMadeRun(id: string, deps: MadeAppDeps, hooks: MadeRunHooks):
       mode: "app",
       title: program.title,
       ...(program.shipped ? { shipped: true } : {}),
+      ...(program.source ? { source: program.source } : {}),
+      ...(program.packaged ? { packaged: true } : {}),
       path: program.path,
       placeKey: id,
       ...(program.file ? { file: program.file } : {}),
@@ -385,8 +391,15 @@ function systemDeps(
       hideWindowGroup(win, { skipDirtyCheck: true });
     },
     isShowing: (win) => win.isShowing() && !win.isMinimized() && !win.isClosed(),
+    // The run it speaks for is over, so nothing else keeps the app: without
+    // this a program of its own ends before the message is up.
     alert: async (message, title) => {
-      await alertDialog(message, { title });
+      const release = getProc(id).keepAlive();
+      try {
+        await alertDialog(message, { title });
+      } finally {
+        release();
+      }
     },
   };
 }
@@ -504,6 +517,7 @@ export function madeTerminalFileModule(id: string, inode: string, admit: AdmitPr
               title: program.title,
               path: program.path,
               placeKey: id,
+              ...(program.source ? { source: program.source } : {}),
               terminal: io,
               ...(program.file ? { file: program.file } : {}),
               readLibrary: (path) => promiseFrom(() => program.libraries?.[path] ?? null),
@@ -581,10 +595,18 @@ export function installedAppProgram(
         if (!own) throw new Error(`it has no entry "${String(entry)}".`);
         project = { ...project, project: { ...project.project, startup: own.startup } };
       }
+      // A package never asks; a file that a program of its own runs does.
+      if (admit) {
+        const { libraries } = carried;
+        const name = file.slice(file.lastIndexOf("/") + 1).replace(/\.wap$/i, "");
+        await admit({ kind: "app", name, path: file, text, libraries });
+      }
       return {
         project,
         title,
         path,
+        // What was asked about is asked about for the network too.
+        ...(admit ? { source: { text, libraries: carried.libraries } } : { packaged: true }),
         // The run resolves the program's imports with no file of its own.
         libraries: Object.fromEntries(
           Object.entries(carried.libraries).map(([name, text]) => [
@@ -592,6 +614,8 @@ export function installedAppProgram(
             text,
           ]),
         ),
+        // Nothing it runs is read from a file, its libraries included.
+        ...(shipped ? { shipped: true } : {}),
       };
     }
     const record = await stat(file);
@@ -626,7 +650,7 @@ export function installedAppProgram(
       path,
       ...(sourcePath ? { file: sourcePath } : {}),
       libraries: libraries.texts,
-      ...(trusted ? { shipped: true } : {}),
+      ...(trusted ? { shipped: true } : { source: { text, libraries: libraries.texts } }),
     };
   };
 }
@@ -647,7 +671,7 @@ export function installedAppModule(
 
 /** Reads a made app's project from its file, fresh at each launch, and asks
  *  `admit` before it gives it. */
-function fileProgram(inode: string, admit: AdmitProgram): () => Promise<MadeAppProgram> {
+export function fileProgram(inode: string, admit: AdmitProgram): () => Promise<MadeAppProgram> {
   return async () => {
     const path = (await pathFor(inode)) ?? "";
     const rec = (await readById(inode)) as {
@@ -668,6 +692,7 @@ function fileProgram(inode: string, admit: AdmitProgram): () => Promise<MadeAppP
       path: path.slice(0, path.lastIndexOf("/")) || "/",
       ...(typeof rec.sourcePath === "string" && rec.sourcePath ? { file: rec.sourcePath } : {}),
       libraries,
+      source: { text, libraries },
     };
   };
 }

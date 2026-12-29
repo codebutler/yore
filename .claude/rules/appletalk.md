@@ -19,8 +19,7 @@ AFP in Swift), built to WebAssembly and vendored as `vendor/aftertalk/aftertalk.
 
 ## The engine repo
 
-- **Source of record: `codebutler/ClassicShare`** (private; to be renamed
-  `codebutler/AfterTalk` and made public). `vendor/aftertalk/build.sh` pins
+- **Source of record: `codebutler/AfterTalk`** (public). `vendor/aftertalk/build.sh` pins
   `AFTERTALK_REPO` + `AFTERTALK_REF` and runs the repo's own `Embed/build.sh`
   (build, `wasm-opt -Oz`, its four station proofs). The embedder ABI —
   imports, exports, records, ops — is that repo's `Embed/README.md`.
@@ -59,6 +58,21 @@ AFP in Swift), built to WebAssembly and vendored as `vendor/aftertalk/aftertalk.
 | Neighbors source | `…/internal/neighbors-source.ts` | Discovery, hosts, sessions, volumes, files. Registered by `wiring.ts`. |
 | Peer Chooser gateway | `…/internal/peer-gateway.ts` | Exposes online YoreNet peers with shared folders as read-only AFP servers in Chooser (secondary stations inside the worker; own addresses excluded from Mac discovery). |
 | UI | `apps/settings-yorenet/sharing-view.ts` | One status line; Help in `apps/settings-yorenet/help.md`, `apps/machines/help.md`. |
+
+## In Yore's own Linux desktop
+
+There the same service runs in the Machines app, wired by
+`shell/platforms/linux-share/old-macs.ts`: its port is on the machines' bridge
+(`MachineHost.plug`), it is there only while a small Mac is, and it has the server
+role alone (no client role, no peer gateway, no Desktop database of the host's).
+Its volumes are real folders (`mac-files.ts`), which a VFS that has `whole` gives to
+the Macs as disks of their own where the user lets others change them; without
+`whole` a volume stays the drop box described here. It does not
+write through the files service, which keeps versions: `keepOld` keeps what a fork held in a hidden folder beside the file, and
+`settled` (no Mac has the file open for writing any more) deletes that, or puts it in
+the Trash when the Mac never closed the file or left it empty. `removeById` goes to
+the Trash too. Quitting Machines and its Power Off wait for the writes
+(`MachineHost.stored`).
 
 ## One station, two roles
 
@@ -110,10 +124,25 @@ AFP in Swift), built to WebAssembly and vendored as `vendor/aftertalk/aftertalk.
   fork): the record exists by its VFS id, is inside the shared root, nothing
   on the way is hidden, the share is live. Never authorize from the node
   map, a listing cache, or anything the guest can write.
-- **Only a validated forkClose writes**, and by record id
+- **What a Mac wrote is stored soon, and never thrown away.** The rule is
+  `neighbors/internal/held-writes.ts`, shared with the SMB server; read its
+  top comment. In short: stored 2 s after the last write, every 10 s while
+  writing goes on, at the close, and at the end of the connection. Old
+  contents are kept first (`keepOld`: a version in the history) or, where
+  that can't be done, the new ones go into "Letter (incomplete)" beside the
+  file until the Mac closes it. That one is the server's only while it lies
+  where it was made and as the server last wrote it (`beside-file.ts`): once
+  the user moved, renamed, hid or edited it, it is neither written nor
+  removed, and another is made. A file that was emptied and not written to
+  since is left as it was. A failed store refuses the Mac's next write and
+  its close, and the user is told.
+- **Every store is validated first** (`#mayStore`), and goes by record id
   (`writeById`/`patchById`/`renameById`/`removeById`), never by a path that
-  may now name another record, and it says "commit" only when what the VFS
-  answered has the size written (else the close fails, miscErr).
+  may now name another record. It says "commit" only when what the VFS
+  answered has the size written (else the store fails, miscErr).
+- **FPFlush and FPFlushFork do not reach us.** The engine answers them itself
+  and has no volume call for them, so the 2 s above is what a Mac gets. It
+  has no FPExchangeFiles either: programs save by delete and rename.
 - **A stop is ordered** (`VolumeHost.stopping()` then `close()`, both
   before the station closes): with Macs connected and the LAN up, send
   serverStop with a grace (`STOP_GRACE_S`) and the reason as the server
@@ -122,16 +151,19 @@ AFP in Swift), built to WebAssembly and vendored as `vendor/aftertalk/aftertalk.
   serving; after it, take nothing new but fork calls. serverStop completes
   only once every volume call is answered (the engine closes each
   session's forks once, in order, after any command in progress), so wait
-  while calls run and count the idle window only after the grace. A write
-  the engine closes at a stop is NOT committed, and a file the Mac was
-  still writing (or whose write the use-time check cut off) is removed by
-  id at `close()` — nothing half-copied stays in the share. Keep the port
+  while calls run and count the idle window only after the grace. A fork
+  the engine closes at a stop is stored like any other, and `close()` stores
+  what is still open. The engine's own closes look like the Mac's, so a fork
+  that was still being written counts as cut short: the user hears that the
+  file may be incomplete. One that had been still for 2 s gets no notice.
+  Machines' Power Off waits for `storeMacWrites()`, a few seconds at most.
+  Keep the port
   attached until the station's last frames (CloseSess to each Mac) have
   left: a bounded flush, `FLUSH_QUIET_MS`/`FLUSH_MAX_MS`.
 - **Ask before cutting a copy off, nowhere else.** Settings calls
   `confirmMacWritesStop()` before turning File Sharing or the network off,
-  changing the folders or renaming; it asks only when a Mac has a file open
-  for writing (`VolumeHost.filesBeingWritten`). The notice and the Mac's
+  changing the folders or renaming; it asks only while a Mac is writing a
+  file (`VolumeHost.filesBeingWritten`), not for one it merely has open. The notice and the Mac's
   alert happen in the service's stop, so every trigger gets them.
 - **serverStart says everything**: guests on (deliberately — sharing has no
   users), no users, every volume guest-open, the engine's session timing.
@@ -215,10 +247,11 @@ the volume host; the module's client ops as the Mac) — discover, guest login,
 volumes, enumerate, ranged read, write with a resource fork, rename, delete,
 and a read-only volume. `stop.test.ts` runs the same pair over the REAL VFS
 (native SQLite store), so the VFS's own write path is under test: a copy
-left unfinished at a stop (removed whole), a slow commit running when
+left unfinished at a stop (stored, with a notice), a slow commit running when
 serverStop is sent (kept; no deadlock), a grace-period stop (the Mac gets
 attention 0xA001 and a copy finished in the grace is kept), and sharing
-turned off mid-copy. The in-memory fixture cannot catch a VFS that drops a
+turned off mid-copy, and a document saved and left open (stored, the save
+before it in the history). The in-memory fixture cannot catch a VFS that drops a
 write. `service.test.ts` covers the session events, the notice and the
 stop payloads; `server.test.ts` checks that only "No User Authent" is
 advertised.

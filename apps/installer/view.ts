@@ -239,6 +239,13 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
       .expanded(groupIds(request))
       .onCheck((id, on) => {
         checks.set(toggleRow(request, checks.get(), id, on));
+      })
+      // Rows are ticked with Space; Enter is the wizard's, as everywhere else
+      // on the page. A tree would take it to choose the row again.
+      .onKeys((key) => {
+        if (key.key !== "Enter") return;
+        key.preventDefault();
+        cx.dispatch("next");
       });
     tree.own(effect(() => void tree.nodes(componentTree(request, checks.get()))));
     tree.own(effect(() => void tree.value(highlight.get())));
@@ -280,12 +287,6 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
           .padY(10)
           .padX(14)
           .child(
-            new Text().text(
-              "Check the components you want to install and uncheck the components " +
-                "you don't want to install. Click Install to start the installation.",
-            ),
-          )
-          .child(
             new Box()
               .grow()
               .minH(0)
@@ -298,7 +299,7 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
                   .w(mobile ? 96 : 130)
                   .flexCol()
                   .justify("between")
-                  .child(new Text().text("Select components to install:"))
+                  .child(new Text().text("Components:"))
                   .child(
                     new Box()
                       .flexCol()
@@ -351,7 +352,8 @@ function installerView(cx: ViewCx): { root: Window } & InstallerViewControls {
     // NSIS's branding line, dim at the footer's left.
     .child(new Text().grow().foreground(fg(0.45)).text("Yore Install System"))
     .child(footerBtn("back", "‹ Back"))
-    .child(footerBtn("next", "Next ›"))
+    // Enter presses it (Next, Install, Finish) while it is enabled.
+    .child(footerBtn("next", "Next ›").defaultButton(true))
     .child(footerBtn("cancel", "Cancel"));
 
   // ── Assembly ──────────────────────────────────────────────────────────

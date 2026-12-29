@@ -14,6 +14,7 @@ record PopoverOptions {
   anchor as ScreenBounds
   boundary as ScreenBounds or Null
   dismissOnEscape as Bool or Null
+  keyboard as "popover" or "opener" or Null
   content as Widget
   placement as "bottom-start" or "bottom-end" or "top-start" or "right-start" or "left-start" or "center" or Null
   matchWidth as Bool or Null

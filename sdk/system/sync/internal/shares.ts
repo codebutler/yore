@@ -2,6 +2,7 @@
 // public face, without secrets, is ../../sync.ts.
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { checkMayGive } from "../../files/internal/files-binding.ts";
 import {
   generateKeypair,
   loadOrCreate,
@@ -9,8 +10,10 @@ import {
 } from "../../identity/internal/keys.ts";
 import { ensureOnline } from "../../yorenet.ts";
 import { newShareId, type ShareRole } from "./protocol.ts";
-import { defaultSyncRoot, syncRoot } from "./folders.ts";
-import { mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
+import { syncRoot } from "./folders.ts";
+import { basename } from "./paths.ts";
+import { inTurn, newShareRoot, requireOwnRoot } from "./placing.ts";
+import { DEFAULT_SHARE_NAME, mintInvite, parseSyncJoinParams, roomIdForSecret } from "../invite.ts";
 import {
   listShares,
   loadShare,
@@ -44,6 +47,17 @@ export {
 
 export type { ShareRecord };
 
+/** The folder of a new share, made: `given`, or one of its own for `name`. */
+async function claimRoot(name: string, given: string | undefined): Promise<string> {
+  const shares = await listShares();
+  const localRoot = syncRoot(given || (await newShareRoot(name, shares)));
+  if (given) requireOwnRoot(localRoot, shares);
+  // Whoever asked has said it may: that is not taken on trust.
+  await checkMayGive(localRoot);
+  await ensureLocalRoot(localRoot, name);
+  return localRoot;
+}
+
 export async function createShare(opts: {
   name: string;
   localRoot?: string;
@@ -51,31 +65,32 @@ export async function createShare(opts: {
 }): Promise<ShareRecord> {
   const id = await loadOrCreate();
   const name = (opts.name || "Sync").trim() || "Sync";
-  const localRoot = syncRoot(opts.localRoot || `${defaultSyncRoot()}/${name}`);
-  await ensureLocalRoot(localRoot, name);
   const writePair = generateKeypair();
   const writeKey = bytesToHex(writePair.nostrPrivKey);
   const writePubkey = writePair.nostrPubkey;
   const invite = await mintInvite(id.signingPubkey, { role: "read-write", writeKey });
-  const rec: ShareRecord = {
-    id: newShareId(),
-    name,
-    secret: invite.secret,
-    roomId: invite.roomId,
-    creatorPubkey: id.signingPubkey,
-    localRoot,
-    createdAt: Date.now(),
-    role: "read-write",
-    writeKey,
-    writePubkey,
-    offlineRelay: opts.offlineRelay === true,
-    vectorClock: { [id.signingPubkey]: 0 },
-    localSeq: 0,
-    synced: {},
-    peerClocks: {},
-    lastSyncAt: null,
-  };
-  await saveShare(rec);
+  const rec = await inTurn(async () => {
+    const made: ShareRecord = {
+      id: newShareId(),
+      name,
+      secret: invite.secret,
+      roomId: invite.roomId,
+      creatorPubkey: id.signingPubkey,
+      localRoot: await claimRoot(name, opts.localRoot),
+      createdAt: Date.now(),
+      role: "read-write",
+      writeKey,
+      writePubkey,
+      offlineRelay: opts.offlineRelay === true,
+      vectorClock: { [id.signingPubkey]: 0 },
+      localSeq: 0,
+      synced: {},
+      peerClocks: {},
+      lastSyncAt: null,
+    };
+    await saveShare(made);
+    return made;
+  });
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
   refreshEnabled().catch((error: unknown) => {
@@ -97,10 +112,6 @@ export async function joinShare(opts: {
 }): Promise<ShareRecord> {
   const id = await loadOrCreate();
   const roomId = await roomIdForSecret(opts.secret);
-  // Idempotent: same room → return existing.
-  for (const s of await listShares()) {
-    if (s.roomId === roomId) return s;
-  }
   const role: ShareRole = opts.role === "read-only" ? "read-only" : "read-write";
   const writeKey = role === "read-write" ? opts.writeKey : undefined;
   let writePubkey = opts.writePubkey;
@@ -111,28 +122,36 @@ export async function joinShare(opts: {
       /* ignore invalid writeKey */
     }
   }
-  const name = (opts.name || "Shared Sync").trim() || "Shared Sync";
-  const localRoot = syncRoot(opts.localRoot || `${defaultSyncRoot()}/${name}`);
-  await ensureLocalRoot(localRoot, name);
-  const rec: ShareRecord = {
-    id: newShareId(),
-    name,
-    secret: opts.secret,
-    roomId,
-    creatorPubkey: opts.hostPubkey,
-    localRoot,
-    createdAt: Date.now(),
-    role,
-    ...(writeKey ? { writeKey } : {}),
-    ...(writePubkey ? { writePubkey } : {}),
-    offlineRelay: opts.offlineRelay === true,
-    vectorClock: { [id.signingPubkey]: 0 },
-    localSeq: 0,
-    synced: {},
-    peerClocks: {},
-    lastSyncAt: null,
-  };
-  await saveShare(rec);
+  const name = opts.name?.trim();
+  const { rec, joined } = await inTurn(async () => {
+    // Idempotent: same room → return existing.
+    for (const s of await listShares()) {
+      if (s.roomId === roomId) return { rec: s, joined: false };
+    }
+    const localRoot = await claimRoot(name || DEFAULT_SHARE_NAME, opts.localRoot);
+    const made: ShareRecord = {
+      id: newShareId(),
+      // Two that say no name are told apart by their folders'.
+      name: name || basename(localRoot),
+      secret: opts.secret,
+      roomId,
+      creatorPubkey: opts.hostPubkey,
+      localRoot,
+      createdAt: Date.now(),
+      role,
+      ...(writeKey ? { writeKey } : {}),
+      ...(writePubkey ? { writePubkey } : {}),
+      offlineRelay: opts.offlineRelay === true,
+      vectorClock: { [id.signingPubkey]: 0 },
+      localSeq: 0,
+      synced: {},
+      peerClocks: {},
+      lastSyncAt: null,
+    };
+    await saveShare(made);
+    return { rec: made, joined: true };
+  });
+  if (!joined) return rec;
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
   refreshEnabled().catch((error: unknown) => {
@@ -164,6 +183,25 @@ export async function setSharePaused(shareId: string, paused: boolean): Promise<
   refreshEnabled().catch((error: unknown) => {
     console.error("[sync] status refresh failed", error);
   });
+}
+
+/** Goes on with a share in `localRoot`, where its folder was moved. */
+export async function moveShare(shareId: string, folder: string): Promise<void> {
+  await inTurn(async () => {
+    const localRoot = syncRoot(folder);
+    const all = await listShares();
+    if (!all.some((share) => share.id === shareId)) return;
+    requireOwnRoot(
+      localRoot,
+      all.filter((share) => share.id !== shareId),
+    );
+    await checkMayGive(localRoot);
+    // What it noted last is stored as it ends.
+    await engine.stopSession(shareId);
+    const rec = await loadShare(shareId);
+    if (rec) await saveShare({ ...rec, localRoot });
+  });
+  await engine.reloadShare(shareId);
 }
 
 export async function setShareOfflineRelay(shareId: string, enabled: boolean): Promise<void> {

@@ -42,9 +42,16 @@ test("butler model manifests match their registry rows", async () => {
     expect(m.totalBytes).toBe(p.bytes);
     expect(m.files.length).toBeGreaterThan(0);
     for (const f of m.files) {
-      expect(f.key).toMatch(/^https:\/\//);
       expect(f.url).toMatch(/^https:\/\//);
-      expect(["webllm/model", "webllm/config", "webllm/wasm"]).toContain(f.scope);
+      if (p.keptIn === "folder") {
+        // A file in a folder has a plain name, and comes from a pinned commit.
+        expect(f.key).toMatch(/^[\w.-]+$/);
+        expect(f.scope).toBe("models");
+        expect(f.url).toMatch(/\/resolve\/[0-9a-f]{40}\//);
+      } else {
+        expect(f.key).toMatch(/^https:\/\//);
+        expect(["webllm/model", "webllm/config", "webllm/wasm"]).toContain(f.scope);
+      }
       expect(f.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(f.bytes).toBeGreaterThan(0);
     }

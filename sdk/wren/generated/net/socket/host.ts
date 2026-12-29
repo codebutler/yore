@@ -81,11 +81,11 @@ export const wrapUdpListener = handleClass(D.UdpListener, M.UdpListener, members
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Socket, {
     connect: async (a, c) => {
-      const r = await M.connect(a.host, a.port, { signal: c.signal });
+      const r = await M.connect(a.host, a.port, { signal: c.signal, program: c.program });
       return wrapConnection.wrap(r);
     },
     connectUdp: async (a, c) => {
-      const r = await M.connectUdp(a.host, a.port, { signal: c.signal });
+      const r = await M.connectUdp(a.host, a.port, { signal: c.signal, program: c.program });
       return wrapConnection.wrap(r);
     },
     listen: (a, c) => {

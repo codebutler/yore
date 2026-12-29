@@ -1,16 +1,18 @@
 // System "current date" with the year pinned to 2003 — the site reads as
 // the early-2000s web, so anything that shows a date to the user or builds
 // a date-stamped URL (taskbar clock, Browser → Wayback Machine) goes
-// through here.
+// through here, and a test can replace it in one place.
 //
-// Time-of-day fields are left alone; only the calendar year is rewritten.
+// Time-of-day fields are left alone; only the calendar year is rewritten,
+// and not where Yore is the computer's own desktop (internal/calendar.ts).
 
 /**
  * The desktop's clock: the time now, and a pause.
  *
  * The desktop's calendar reads 2003: every date this clock gives is in that
- * year, with the real month, day and time of day. `Date` reads one moment's
- * parts all at once.
+ * year, with the real month, day and time of day. (Where Yore is a Linux
+ * computer's own desktop, the year is the real one too.) `Date` reads one
+ * moment's parts all at once.
  *
  * @example
  * ```wren
@@ -23,15 +25,7 @@
  * @wren-service
  */
 
-const PINNED_YEAR = 2003;
-
-/** The time now with the calendar year pinned to 2003: every reading of
- *  the clock goes through here, so a test can replace it in one place. */
-function pinnedDate(): Date {
-  const d = new Date();
-  d.setFullYear(PINNED_YEAR);
-  return d;
-}
+import { calendarNow } from "./internal/calendar.ts";
 
 /**
  * The time now, as milliseconds since 1 January 1970 UTC.
@@ -46,7 +40,7 @@ function pinnedDate(): Date {
  * ```
  */
 export function now(): number {
-  return pinnedDate().getTime();
+  return calendarNow().getTime();
 }
 
 /**
@@ -59,7 +53,7 @@ export function now(): number {
  * ```
  */
 export function yyyymmdd(): string {
-  const d = pinnedDate();
+  const d = calendarNow();
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
@@ -148,7 +142,7 @@ export class LocalDate {
    * ```
    */
   static now(): LocalDate {
-    return new LocalDate(pinnedDate());
+    return new LocalDate(calendarNow());
   }
 
   /**

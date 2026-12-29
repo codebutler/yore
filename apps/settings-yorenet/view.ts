@@ -21,6 +21,7 @@ import {
   Badge,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
+import { canOffer } from "../../sdk/system/yorenet-connection.ts";
 import { buildStatusView } from "./status-view.ts";
 import { buildSharingTabs } from "./sharing-view.ts";
 import { buildServerTab } from "./server-view.ts";
@@ -31,8 +32,6 @@ export interface YoreNetSettingsView {
   selectTab(tab: string): void;
   dispose(): void;
 }
-
-const TABS = ["status", "sharing", "web", "shell", "remote"] as const;
 
 interface Hooks {
   /** Escape hides the window — the app instance wires this to its own hide(). */
@@ -106,13 +105,24 @@ function yoreNetSettingsView(
   });
   cx.bindKeys({ escape: "close" });
 
+  // Only what this computer can offer its neighbors has a tab.
+  const services = [
+    ["files", "sharing", "File Sharing", sharingTabs.sharingOn, sharingTabs.fileSharingWidget],
+    ["web", "web", "Web Site", serverTab.webOn, serverTab.widget],
+    ["shell", "shell", "Remote Shell", sharingTabs.shellOn, sharingTabs.remoteShellWidget],
+    [
+      "remote-desktop",
+      "remote",
+      "Remote Desktop",
+      sharingTabs.remoteOn,
+      sharingTabs.remoteDesktopWidget,
+    ],
+  ] as const;
+  const offered = services.filter(([service]) => canOffer(service));
   const tabs = new TabbedPane(
     [
       { value: "status", label: "Status" },
-      { value: "sharing", label: "File Sharing", trailing: tabLed(sharingTabs.sharingOn) },
-      { value: "web", label: "Web Site", trailing: tabLed(serverTab.webOn) },
-      { value: "shell", label: "Remote Shell", trailing: tabLed(sharingTabs.shellOn) },
-      { value: "remote", label: "Remote Desktop", trailing: tabLed(sharingTabs.remoteOn) },
+      ...offered.map(([, value, label, on]) => ({ value, label, trailing: tabLed(on) })),
     ],
     { variant: "connected" },
   )
@@ -120,11 +130,11 @@ function yoreNetSettingsView(
     .onChange((value) => {
       current.set(value);
     })
-    .pane("status", status.widget)
-    .pane("sharing", sharingTabs.fileSharingWidget)
-    .pane("web", serverTab.widget)
-    .pane("shell", sharingTabs.remoteShellWidget)
-    .pane("remote", sharingTabs.remoteDesktopWidget);
+    .pane("status", status.widget);
+  for (const [service, value, , , widget] of services) {
+    if (offered.some(([each]) => each === service)) tabs.pane(value, widget);
+    else widget.dispose();
+  }
 
   const root = cx.window;
   root.fill().clip().size(16).foreground(fg(0.9));
@@ -141,7 +151,7 @@ function yoreNetSettingsView(
     );
 
   function selectTab(tab: string): void {
-    if ((TABS as readonly string[]).includes(tab)) current.set(tab);
+    if (tab === "status" || offered.some(([, value]) => value === tab)) current.set(tab);
   }
 
   return { root, refresh, selectTab };

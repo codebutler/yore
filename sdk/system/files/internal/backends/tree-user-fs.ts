@@ -1262,6 +1262,18 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         check();
         return versionsOf(recordId);
       },
+      async versionSizes() {
+        check();
+        const rows = new Map<number, Pick<LedgerVersion, "vid" | "recordId" | "size" | "label">>();
+        for (const row of await read((t) => t.getAll("versions"))) rows.set(row.vid, row);
+        for (const vid of versionDeletes) rows.delete(vid);
+        for (const [vid, row] of versionPuts) rows.set(vid, row);
+        return [...rows.values()].map(({ vid, recordId, size, label }) => ({
+          recordId,
+          named: !!label,
+          parts: [{ hash: `version ${String(vid)}`, bytes: size }],
+        }));
+      },
       putRecord(record) {
         guardWrite();
         puts.set(record.id, record);
@@ -2418,6 +2430,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
   const storage: TreeUserFsStorage = {
     name: options.name,
+    deletesTrees: true,
     ownerId: options.ownerId,
     aliveOwners: options.aliveOwners,
     get recovery() {
@@ -2702,8 +2715,8 @@ export function createTreeUserFs(
     async patch(subPath, partial, ctx) {
       return strip(await engine.patch(subPath, partial, ctx));
     },
-    async move(from, to) {
-      return strip(await engine.move(from, to));
+    async move(from, to, opts) {
+      return strip(await engine.move(from, to, opts));
     },
     async writeById(id, record, ctx) {
       return strip(await engine.writeById(id, record, ctx));

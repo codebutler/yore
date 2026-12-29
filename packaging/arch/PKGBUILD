@@ -1,0 +1,166 @@
+# Yore as a desktop environment: its Wayland compositor, its apps, each a
+# program of its own, and the session a login manager offers.
+#
+#   cd packaging/arch && makepkg -si
+#
+# It builds the checkout it is in. The native sources (Skia, SDL, Yoga,
+# libdatachannel) are fetched at pinned commits into $YORE_LINUX_CACHE, which
+# is kept, so that only the first build takes long. So is the Bun that compiles
+# Yore ahead of time and runs it (vendor/bun/build-linux.sh); YORE_LINUX_JIT=1
+# packages bundles for the system's Bun instead. YORE_LINUX_STAGE is a tree that
+# is built already, of version YORE_LINUX_VERSION (make-package.sh).
+pkgname=yore-desktop
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Personal computing that turned out another way: a Wayland desktop and its apps"
+# Nothing of it was ever built for x86_64.
+arch=(aarch64)
+url="https://yore.computer/"
+license=(custom)
+# A library is named by its file: makepkg writes down the version of it that Yore
+# was built with, and pacman puts no other in its place under Yore. (Mesa names
+# none for libgbm.)
+depends=(
+  avahi
+  # Its first with overlays (Wine's places); by 0.10 it takes open folders.
+  'bubblewrap>=0.11'
+  cups
+  dbus
+  fakeroot
+  fuse3
+  glibc
+  # WebKit plays through it: without it a page that plays a sound is lost.
+  gst-plugins-good
+  ipp-usb
+  libEGL.so
+  libGLESv2.so
+  libavcodec.so
+  libavformat.so
+  libavutil.so
+  libfontconfig.so
+  libgcc
+  libinput.so
+  libpipewire-0.3.so
+  libpulse
+  libseat.so
+  libstdc++
+  libswresample.so
+  libswscale.so
+  libudev.so
+  libwayland-client.so
+  libxkbcommon.so
+  mesa
+  nss-mdns
+  oo7
+  pacman
+  pam
+  pipewire-pulse
+  polkit
+  shared-mime-info
+  systemd
+  udisks2
+  wireplumber
+  wpewebkit
+  xdg-desktop-portal
+  xdg-user-dirs
+)
+makedepends=(
+  bun
+  clang
+  cmake
+  curl
+  git
+  gn
+  lld
+  llvm
+  ninja
+  nodejs
+  pkgconf
+  python
+  rust
+  unzip
+  wayland-protocols
+)
+# What an app offers to install (sdk/platform/optional-packages.ts) is here too.
+optdepends=(
+  'gst-libav: more kinds of video in web pages'
+  'xwayland-satellite: X11 programs'
+  'xorg-xwayland: X11 programs'
+  'networkmanager: Wi-Fi in the taskbar'
+  'bluez: Bluetooth in the taskbar'
+  'upower: the battery in the taskbar'
+  'fcitx5: input methods'
+  'orca: the screen reader'
+  'espeak-ng: a voice for the screen reader'
+  'openssh: file servers over SSH'
+  'noto-fonts-cjk: Chinese, Japanese and Korean in other programs'
+  'qemu-system-x86: PCs in Machines, with the next six'
+  'qemu-img: the disks of Machines'
+  'qemu-ui-dbus: the picture of Machines'
+  'qemu-ui-opengl: the picture of Machines'
+  'qemu-audio-dbus: the sound of Machines'
+  'dnsmasq: a private network for Machines, with networkmanager'
+  'nftables: keeps Machines out of the rest of the computer'
+  'qemu-system-aarch64: ARM in Machines'
+  'qemu-system-riscv: RISC-V in Machines'
+  'qemu-hw-display-virtio-gpu: the picture of ARM and RISC-V in Machines'
+  'qemu-hw-display-virtio-gpu-pci: the picture of ARM and RISC-V in Machines'
+  'greetd: a login screen'
+  'flatpak: programs from Flathub'
+  'libretro-nestopia: NES games in Retro'
+  'libretro-snes9x: SNES games in Retro'
+  'libretro-gambatte: Game Boy games in Retro'
+  'libretro-mgba: Game Boy Advance games in Retro'
+  'libretro-genesis-plus-gx: Genesis, Master System and Game Gear games in Retro'
+  'dosbox: programs of DOS'
+  'scummvm: adventure games in ScummVM'
+  'yore-executor: programs of the classic Mac OS'
+  'unarchiver: what old Macs packed, in Executor'
+  'yore-pumpkin: programs of Palm OS'
+  'wine: Windows programs, on Intel and AMD'
+  'yore-wine: Windows programs, on ARM'
+  'yore-wine-fex: Windows programs for Intel processors, on ARM'
+  'wine-gecko: web pages in Windows programs'
+  'wine-mono: Windows programs that need .NET'
+  'greetd-tuigreet: the login in text that takes over when the login screen fails'
+  'plymouth: a picture while the computer starts and ends'
+)
+# Bun's own binary breaks when stripped; stage-natives.sh strips the rest.
+options=(!strip !debug)
+backup=(etc/pam.d/yore etc/pam.d/yore-check etc/pam.d/yore-login)
+install=yore-desktop.install
+
+_repository="$(cd "$startdir/../.." && pwd)"
+export YORE_LINUX_CACHE="${YORE_LINUX_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/yore-linux}"
+export YORE_LINUX_BUN="${YORE_LINUX_BUN:-/usr/bin/bun}"
+
+pkgver() {
+  [ -z "${YORE_LINUX_STAGE:-}" ] || { printf %s "$YORE_LINUX_VERSION"; return; }
+  cd "$_repository"
+  printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  [ -z "${YORE_LINUX_STAGE:-}" ] || return 0
+  export JOBS="${JOBS:-$(nproc)}"
+  cd "$_repository"
+  bun install --frozen-lockfile
+  mkdir -p "$YORE_LINUX_CACHE"
+  scripts/native/linux/build-skia.sh
+  scripts/native/linux/build-natives.sh sdl yoga ffi rtc cast media web engines angle llama
+  [ "${YORE_LINUX_JIT:-0}" = 1 ] || vendor/bun/build-linux.sh
+}
+
+package() {
+  if [ -n "${YORE_LINUX_STAGE:-}" ]; then
+    cp -a --no-preserve=ownership "$YORE_LINUX_STAGE/." "$pkgdir/"
+    return
+  fi
+  cd "$_repository"
+  if [ "${YORE_LINUX_JIT:-0}" = 1 ]; then
+    bun scripts/native/package-linux-desktop.mjs --out "$pkgdir" --jit
+  else
+    YORE_LINUX_BUN="$(vendor/bun/build-linux.sh)"
+    "$YORE_LINUX_BUN" scripts/native/package-linux-desktop.mjs --out "$pkgdir"
+  fi
+}

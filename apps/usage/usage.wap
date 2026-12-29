@@ -484,7 +484,7 @@ windows:
 
         chartMouseMove(e as MouseSample(of Canvas)) {
           if (UsageChart.onHub(_chartWidth, _chartHeight, e.x, e.y)) {
-            hover_(null, "Click to focus the parent folder")
+            hover_(null, "Parent folder")
             return
           }
           var arc = UsageChart.hit(arcs.value, _chartWidth, _chartHeight, e.x, e.y)

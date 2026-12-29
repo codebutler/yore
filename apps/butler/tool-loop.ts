@@ -1,15 +1,15 @@
-// The tool-turn loops, extracted from index.js so they can be driven by a
-// SCRIPTED MOCK ENGINE in tests (tool-loop.test.js). Real model inference
-// needs a WebGPU adapter we can't get headless/in CI — but the model was
+// The tool-turn loop, apart from index.ts so it can be driven by a
+// SCRIPTED MOCK MODEL in tests (tool-loop.test.ts). Real model inference
+// needs more than we can get in CI — but the model was
 // never where the bugs were. The LOOP is: parse the decision, dedup/stop,
 // sequence + execute calls, feed results, generate the reply. Every
-// self-inflicted bug this path has had (dropping a legit repeated call,
-// passing the schema as an object, not stripping <think>) lives here, and a
-// mock engine that returns canned tool-call JSON exercises all of it.
+// self-inflicted bug this path has had (dropping a legit repeated call among
+// them) lives here, and a mock model that returns canned tool-call JSON
+// exercises all of it.
 //
-// Dependencies are injected (the engine's create() interface, execToolCall,
-// the derived specs/prompaux) so the loop has no DOM/registry/WebLLM imports
-// of its own — index.js wires the real deps, the test wires fakes.
+// Dependencies are injected (the model's `ask`, execToolCall, the derived
+// specs) so the loop has no DOM/registry/engine imports of its own — index.ts
+// wires the real deps, the test wires fakes.
 
 import {
   buildReplyPrompt,
@@ -18,69 +18,34 @@ import {
   formatToolResults,
   parseToolCalls,
 } from "./tool-protocol.ts";
+import type { LanguageModelMessage, OpenLanguageModel } from "../../sdk/system/language-models.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
 // Multi-step cap. Each step is a full generation; 4 covers the deepest real
 // chain (list_apps → open_app → confirmation) with one to spare.
 export const MAX_TOOL_STEPS = 4;
 
-// The engine dependency is duck-typed against WebLLM's OpenAI-style
-// chat-completions surface, minimal enough that both the real MLCEngine
-// (llm.ts's getRawEngine()) and tool-loop.test.ts's scripted mock satisfy it
-// structurally. `tool_calls`/`tool_call_id` are the native-FC fields
-// (runNativeToolTurn only); the grammar loop (runGrammarToolTurn) never
-// populates them.
-export interface EngineChatMessage {
-  role: string;
-  content: string;
-  tool_calls?: EngineToolCall[];
-  tool_call_id?: string;
-}
-export interface EngineToolCall {
-  id?: string;
-  function?: { name?: string; arguments?: string };
-}
-export interface EngineChatRequest {
-  messages: EngineChatMessage[];
-  response_format?: { type: string; schema?: string };
-  tools?: { type: string; function: { name: string; description: string; parameters: object } }[];
-  tool_choice?: string;
-}
-export interface EngineChatResponse {
-  choices?: { message?: { content?: string | null; tool_calls?: EngineToolCall[] } }[];
-}
+type Role = LanguageModelMessage["role"];
+type Turn = { role: Role; content: string };
 
-// Merge consecutive same-role turns — the engine's conversation builder is
-// strict about ordering (a failed generation can leave two user turns back to
-// back, and the loop appends tool results as a user turn after the question).
-function appendMerged(into: { role: string; content: string }[], role: string, content: string) {
+// Merge consecutive same-role turns — a model's chat template is strict about
+// ordering (a failed generation can leave two user turns back to back, and the
+// loop appends tool results as a user turn after the question).
+function appendMerged(into: Turn[], role: Role, content: string) {
   const prev = itemAt(into, into.length - 1);
   if (prev && prev.role === role) prev.content += `\n\n${content}`;
   else into.push({ role, content });
 }
 
-const stripThink = (s: string | undefined | null) =>
-  (s ?? "").replace(/<think>[\s\S]*?<\/think>\s*/g, "").trim();
+/** What a model is asked to go on from: the system prompt, then the turns. */
+export function conversation(system: string, history: readonly LanguageModelMessage[]): Turn[] {
+  const turns: Turn[] = [{ role: "system", content: system }];
+  for (const m of history) appendMerged(turns, m.role, m.content);
+  return turns;
+}
 
-/**
- * @typedef {object} ToolTurnDeps
- * @property {{ chat: { completions: { create(req: EngineChatRequest): Promise<EngineChatResponse | null | undefined> } }, interruptGenerate?: () => void }} engine
- * @property {(call: { name: string, arguments: object }) => Promise<{ name: string, result: string }>} execToolCall
- * @property {Array<{ name: string, description: string, parameters: object }>} specs
- * @property {string} [appVerbs]
- * @property {string} [runningApps]
- * @property {object} [extra]   extra_body etc. merged into every create()
- * @property {(msg: string, ...a: unknown[]) => void} [log]
- */
 export interface ToolTurnDeps {
-  engine: {
-    chat: {
-      completions: {
-        create(req: EngineChatRequest): Promise<EngineChatResponse | null | undefined>;
-      };
-    };
-    interruptGenerate?: () => void;
-  };
+  model: Pick<OpenLanguageModel, "ask">;
   execToolCall: (call: {
     name: string;
     arguments: object;
@@ -88,51 +53,41 @@ export interface ToolTurnDeps {
   specs: Array<{ name: string; description: string; parameters: object }>;
   appVerbs?: string;
   runningApps?: string;
-  extra?: object;
   log?: (msg: string, ...a: unknown[]) => void;
+  /** Whether the log has what the tools answered, or only how long it was. */
+  logResults?: boolean;
 }
 
+/** A tool's result may be the text of a document: the log has it only on demand. */
+const resultInLog = ({ logResults }: ToolTurnDeps, result: string): string =>
+  logResults ? result : `${String(result.length)} characters`;
+
 /**
- * GRAMMAR strategy — two-phase: (1) a decision loop constrained by an XGrammar
- * JSON schema (output valid by construction; parseToolCalls is JSON.parse),
- * (2) one unconstrained prose reply.
- * @param {string} persona
- * @param {Array<{ role: string, content: string }>} history
- * @param {ToolTurnDeps} deps
- * @param {AbortSignal} signal
+ * One turn with tools, in two phases: (1) a decision loop whose answer follows
+ * a JSON schema (output valid by construction; parseToolCalls is JSON.parse),
+ * (2) one unconstrained prose reply. A stopped turn says nothing.
  */
-export async function runGrammarToolTurn(
+export async function runToolTurn(
   persona: string,
-  history: Array<{ role: string; content: string }>,
+  history: readonly LanguageModelMessage[],
   deps: ToolTurnDeps,
   signal: AbortSignal,
 ) {
-  const { engine, execToolCall, specs, appVerbs = "", runningApps = "", extra = {} } = deps;
+  const { model, execToolCall, specs, appVerbs = "", runningApps = "" } = deps;
   const log = deps.log ?? (() => {});
-  // WebLLM's grammar compiler takes the schema as a JSON *string*, not an
-  // object (passing an object throws "Cannot pass non-string to std::string").
-  const schema = JSON.stringify(buildToolCallSchema(specs));
-  const onAbort = () => engine.interruptGenerate?.();
-  signal.addEventListener("abort", onAbort);
+  const schema = buildToolCallSchema(specs);
+  const decision = conversation(buildToolDecisionPrompt(specs, { appVerbs, runningApps }), history);
+  const allResults: { name: string; result: string }[] = [];
+  let lastToolResult = null as string | null;
+  // Stop only when the model repeats the EXACT SAME whole plan two steps
+  // running (a genuine stuck loop). We do NOT dedup individual calls —
+  // legitimate sequences repeat a call (calc 1+1 presses "1" twice).
+  let lastPlan = "";
+  const isStopped = () => signal.aborted;
   try {
-    const decision = [
-      { role: "system", content: buildToolDecisionPrompt(specs, { appVerbs, runningApps }) },
-    ];
-    for (const m of history) appendMerged(decision, m.role, m.content);
-    const allResults: { name: string; result: string }[] = [];
-    let lastToolResult = null as string | null;
-    // Stop only when the model repeats the EXACT SAME whole plan two steps
-    // running (a genuine stuck loop). We do NOT dedup individual calls —
-    // legitimate sequences repeat a call (calc 1+1 presses "1" twice).
-    let lastPlan = "";
     for (let step = 0; step < MAX_TOOL_STEPS; step++) {
       if (signal.aborted) break;
-      const res = await engine.chat.completions.create({
-        messages: decision,
-        response_format: { type: "json_object", schema },
-        ...extra,
-      });
-      const text = stripThink(itemAt(res?.choices ?? [], 0)?.message?.content);
+      const text = await model.ask({ messages: decision, schema }, signal);
       log(`tool decision ${String(step)}:`, text);
       const calls = parseToolCalls(text);
       if (!calls.length) break;
@@ -142,8 +97,9 @@ export async function runGrammarToolTurn(
       decision.push({ role: "assistant", content: text });
       const results: { name: string; result: string }[] = [];
       for (const call of calls) {
+        if (isStopped()) break;
         const r = await execToolCall(call);
-        log("tool:", call.name, call.arguments, "→", r.result);
+        log("tool:", call.name, call.arguments, "→", resultInLog(deps, r.result));
         results.push(r);
         lastToolResult = r.result;
       }
@@ -154,77 +110,15 @@ export async function runGrammarToolTurn(
 
     // Reply phase — natural language, unconstrained.
     const usedTools = allResults.length > 0;
-    const reply = [{ role: "system", content: buildReplyPrompt(persona, usedTools) }];
-    for (const m of history) appendMerged(reply, m.role, m.content);
-    if (usedTools) {
-      appendMerged(reply, "user", `[Tool results]\n${formatToolResults(allResults)}`);
-    }
-    const res = await engine.chat.completions.create({ messages: reply, ...extra });
-    return { text: stripThink(itemAt(res?.choices ?? [], 0)?.message?.content), lastToolResult };
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
-}
-
-/**
- * NATIVE strategy — pass `tools` to the engine, drive the standard OpenAI
- * function-calling loop off `message.tool_calls`. The drop-in for when models
- * reliably do native FC; unreached until a model sets nativeTools:true.
- * @param {string} persona
- * @param {Array<{ role: string, content: string }>} history
- * @param {ToolTurnDeps} deps
- * @param {AbortSignal} signal
- */
-export async function runNativeToolTurn(
-  persona: string,
-  history: Array<{ role: string; content: string }>,
-  deps: ToolTurnDeps,
-  signal: AbortSignal,
-) {
-  const { engine, execToolCall, specs, extra = {} } = deps;
-  const log = deps.log ?? (() => {});
-  const tools = specs.map((s) => ({
-    type: "function",
-    function: { name: s.name, description: s.description, parameters: s.parameters },
-  }));
-  const messages: EngineChatMessage[] = [{ role: "system", content: persona }];
-  for (const m of history) appendMerged(messages, m.role, m.content);
-  let lastToolResult = null as string | null;
-  const onAbort = () => engine.interruptGenerate?.();
-  signal.addEventListener("abort", onAbort);
-  try {
-    for (let step = 0; step < MAX_TOOL_STEPS; step++) {
-      if (signal.aborted) break;
-      const res = await engine.chat.completions.create({
-        messages,
-        tools,
-        tool_choice: "auto",
-        ...extra,
-      });
-      const msg: { content?: string | null; tool_calls?: EngineToolCall[] } = itemAt(
-        res?.choices ?? [],
-        0,
-      )?.message ?? { content: "" };
-      const toolCalls = msg.tool_calls ?? [];
-      if (!toolCalls.length) return { text: stripThink(msg.content), lastToolResult };
-      messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: toolCalls });
-      for (const tc of toolCalls) {
-        let args: unknown = {};
-        try {
-          args = JSON.parse(tc.function?.arguments ?? "{}");
-        } catch {
-          args = {};
-        }
-        const name = tc.function?.name ?? "";
-        const callArgs = typeof args === "object" && args !== null ? args : {};
-        const r = await execToolCall({ name, arguments: callArgs });
-        log("tool (native):", name, callArgs, "→", r.result);
-        lastToolResult = r.result;
-        messages.push({ role: "tool", tool_call_id: tc.id, content: r.result });
-      }
-    }
-    return { text: "", lastToolResult };
-  } finally {
-    signal.removeEventListener("abort", onAbort);
+    const reply = conversation(buildReplyPrompt(persona, usedTools), [
+      ...history,
+      ...(usedTools
+        ? [{ role: "user" as const, content: `[Tool results]\n${formatToolResults(allResults)}` }]
+        : []),
+    ]);
+    return { text: await model.ask({ messages: reply }, signal), lastToolResult };
+  } catch (error) {
+    if (signal.aborted) return { text: "", lastToolResult };
+    throw error;
   }
 }

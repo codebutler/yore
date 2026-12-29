@@ -11,6 +11,10 @@ site, which other people can read in Surf.
   add a new page or a new folder.
 - Pages are written in Markdown, and `<?wren ?>` script blocks run when the
   page is viewed.
+- The scripts of a page have three seconds. A page that takes longer is not
+  shown; the console of the preview and the log in **Settings ▸ YoreNet** say why.
+- What the pages keep with `Store.set` may be a million characters together. The
+  older values of a key count too, and are let go when there is no more room.
 - Edits save automatically as you type.
 
 ## Preview
@@ -18,7 +22,10 @@ site, which other people can read in Surf.
 - Toggle the preview pane (the eye button in the status bar) to see the page
   rendered exactly as a visitor would see it, scripts and all.
 - The preview tabs let you inspect the page's data store, simulate a request,
-  and read the console output of its scripts.
+  and read the console output of its scripts (`Console.log`). What the preview
+  keeps with `Store.set` stays in its own store; the live one is in **Settings ▸
+  YoreNet ▸ Web Site ▸ Live KV**. Scripts read the request with `Req.method`,
+  `Req.path`, `Req.query("…")` and `Req.post("…")`.
 
 ## Forms and identity
 

@@ -140,6 +140,17 @@ use `timers`.
   queues a second call behind a slow one. Quitting a hung droplet disposes
   its worker, and if it hangs during `Main.onQuit()` the watchdog disposes it
   then.
+- **Slide:** each Play or Present has a VM of its own, and the sheet opens on that
+  stack's window (centered while the stack fills the screen). End stops the script
+  and drops the clicks that waited behind it; the stack's `G` stays. A script that
+  still loops when its stack stops playing is ended without a question.
+- **Buzz:** each script has a VM of its own. There is no sheet: the Console names
+  the script on a bar with End (opening on it the first time), and the others go
+  on. A line being sent does not wait for a script that does not respond. Events
+  do not stop coming, so the host lets a hundred wait (`hosts.waitingBlocks`) and
+  drops the rest, and a repeating timer skips a tick while its last one waits.
+- **Pages of a web site** (`sdk/wren/page-vm.ts`) have the watchdog only so that
+  `dispose()` ends a loop. Nobody is there to ask: a page has three seconds.
 
 ## Gaps
 
@@ -155,5 +166,5 @@ use `timers`.
   Windows defaults to Wait.
 - In Scribe, the line where End stopped the script is marked in the gutter,
   like any runtime error.
-- Slide and net-web still run their VMs on the main thread and have no
-  watchdog.
+- After End, the events that waited for a Buzz script are run. If their handler is
+  what loops, it is asked about again for each; unticking the script stops it.

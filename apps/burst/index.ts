@@ -104,6 +104,7 @@ function newEntry(
     // The driver fills this after its asynchronous file read.
     doc: null,
     panels: null,
+    saves: null,
     tool: "select",
     snap: true,
     selectedId: null,
@@ -357,11 +358,10 @@ export function create() {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
-    const params = parseJoinParams(url);
-    if (!params) return;
-    const roomId = await roomIdForSecret(params.secret);
-    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+    const { acceptInvite } = await import("../../sdk/net/yorelink/accept.ts");
+    const invite = await acceptInvite(url, "Burst");
+    if (!invite || invite === "declined") return;
+    await mountPeerWindow(invite);
   }
 
   // ── Lifecycle ─────────────────────────────────────────────────────────────

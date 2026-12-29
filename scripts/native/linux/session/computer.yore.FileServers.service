@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=computer.yore.FileServers
+Exec=/usr/bin/yore-mounts
+SystemdService=yore-mounts.service

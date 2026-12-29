@@ -6,6 +6,8 @@ import {
   currentBackendKey,
   formatTime,
   isAudioEntry,
+  isListName,
+  isStreamList,
   libraryFromEntries,
   nowPlayingTitle,
   pickAdjacentIndex,
@@ -110,6 +112,23 @@ test("a real file's audio media type puts it in the library (a standalone app's 
   ]);
   expect(isAudioEntry({ mime: "audio/midi", name: "tune.mid" })).toBe(true);
   expect(isAudioEntry({ mime: "text/plain" })).toBe(false);
+});
+
+test("a list of addresses is known by its first bytes, and played only as a list", () => {
+  for (const head of [
+    "#EXTM3U\nhttps://a.example/x",
+    "\uFEFF#EXTINF:1,",
+    "[playlist]\n",
+    "\n<MPD ",
+  ])
+    expect([head, isStreamList(head)]).toEqual([head, true]);
+  for (const head of ["ID3\x04", "RIFF\x00\x00\x00\x00WAVE", "OggS", "fLaC", ""])
+    expect([head, isStreamList(head)]).toEqual([head, false]);
+  expect(["radio.m3u", "radio.M3U8", "radio.pls", "song.mp3", "m3u"].filter(isListName)).toEqual([
+    "radio.m3u",
+    "radio.M3U8",
+    "radio.pls",
+  ]);
 });
 
 test("saved and exported MIDI files use the VFS MIDI player, not the audio element", () => {

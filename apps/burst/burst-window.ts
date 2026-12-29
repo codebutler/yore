@@ -3,6 +3,8 @@
 // SVG scene and returns semantic pointer/text events; native SVG nodes, pointer
 // capture, measurement, and the floating textarea remain renderer-private.
 
+import { documentSaves, type DocumentSaves } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import { mountedEnvironmentOf, nextFrame } from "../../sdk/gui/environment.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
@@ -57,7 +59,7 @@ import {
   objectsStepName,
   reorderStepName,
 } from "./model.ts";
-import { serialize, parse } from "./serialize.ts";
+import { isBurstBody, serialize, parse } from "./serialize.ts";
 import { renderDoc, drawSelection, drawPathEdit, pathGeometry, sceneColor } from "./render.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { createVectorSurface, type VectorSurfaceBuilder } from "./vector-surface.ts";
@@ -175,6 +177,8 @@ export interface BurstEntry {
   driver: BurstDriver | null;
   path: string | null | undefined;
   id: string | null | undefined;
+  /** Its file, once the window has read it. */
+  saves: DocumentSaves | null;
   doc: BurstDoc | null;
   panels: BurstPanelsHandle | null;
   tool: string;
@@ -1430,6 +1434,8 @@ async function imageSize(src: string): Promise<{ w: number; h: number }> {
 // ── Persistence ───────────────────────────────────────────────────────
 async function loadDoc(entry: BurstEntry): Promise<void> {
   let body = "";
+  let file: FileBase | null = null;
+  let failure: unknown;
   try {
     const id = entry.id;
     const reading =
@@ -1438,10 +1444,20 @@ async function loadDoc(entry: BurstEntry): Promise<void> {
         : readById(id);
     const rec = await reading;
     body = rec.body || "";
-  } catch {
+    if (!isBurstBody(body)) throw new TypeError("The file holds no Burst drawing");
+    file = rec;
+  } catch (error) {
+    failure = error;
     body = "";
   }
   entry.doc = (body ? parse(body) : newDoc()) as BurstDoc;
+  entry.saves ??= documentSaves(entry.win, (saved, to) =>
+    entry.id == null
+      ? Promise.reject(new TypeError("Burst document has no file id"))
+      : writeById(entry.id, { type: "burst", creator: "burst", body: saved }, to),
+  );
+  if (file) entry.saves.loaded(file, serialize(entry.doc));
+  else if (entry.id != null) entry.saves.unreadable(serialize(entry.doc), failure);
 }
 
 function flushSave(entry: BurstEntry): Promise<unknown> | undefined {
@@ -1452,13 +1468,7 @@ function flushSave(entry: BurstEntry): Promise<unknown> | undefined {
   if (entry.symbolEdit) return;
   if (!entry.doc || !entry.path) return;
   if (!isWritablePath(entry.path)) return;
-  const body = serialize(entry.doc);
-  const id = entry.id;
-  const saving =
-    id == null
-      ? Promise.reject(new TypeError("Burst document has no file id"))
-      : writeById(id, { type: "burst", creator: "burst", body }, { window: entry.win });
-  return saving.catch((err: unknown) => {
+  return entry.saves?.save(serialize(entry.doc)).catch((err: unknown) => {
     console.error("[burst] save failed:", err);
   });
 }

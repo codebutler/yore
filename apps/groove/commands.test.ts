@@ -129,7 +129,7 @@ test("labels, icons, groups and chords", () => {
       win.command("groove.library"),
       'labels, icons, groups and chords requires win.command("groove.library")',
     ).getTooltip(),
-  ).toBe("Open a MIDI from your music library");
+  ).toBe("Library…");
   expect(
     requiredFixtureValue(
       win.command("groove.delete"),

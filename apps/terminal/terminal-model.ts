@@ -16,7 +16,11 @@ export interface ProviderMeta {
   cwd: boolean;
 }
 
-// Everything a tab's "shell" can be. `ash` (Yore Shell) is the default; `linux`
+// The user's own shell on this computer, where there is one. It is then the
+// only kind: the shells below stand in for it in a browser.
+const SYSTEM_SHELL: ProviderMeta = { id: "system", label: "Shell", menu: true, cwd: true };
+
+// Everything a tab's "shell" can be in a browser. `ash` (Yore Shell) is the default; `linux`
 // boots the Linux kernel console on demand; `remote` opens a peer's ash over P2P
 // (shell-server). Mirrors the classic PROVIDERS table.
 export const PROVIDER_META: ProviderMeta[] = [
@@ -31,8 +35,14 @@ export interface TabDefaults {
   shell: string;
 }
 
+/** The kinds of shell a tab may be, the default first. `system`: this
+ *  computer has a shell of the user's. */
+export function shellProviders(system: boolean): readonly ProviderMeta[] {
+  return system ? [SYSTEM_SHELL] : PROVIDER_META;
+}
+
 export function providerById(id: string): ProviderMeta | undefined {
-  return PROVIDER_META.find((p) => p.id === id);
+  return [SYSTEM_SHELL, ...PROVIDER_META].find((p) => p.id === id);
 }
 
 export function isProvider(id: unknown): id is string {

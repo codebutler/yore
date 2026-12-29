@@ -47,6 +47,13 @@ class Sync {
   // Pauses or resumes syncing the share `id` on this desktop.
   static setSharePaused(id as String, paused as Bool)
 
+  // Says to the share `id` what the user answered to its `question`: the ids
+  // of the two.
+  static answer(id as String, question as String, choice as String)
+
+  // Goes on with the share `id` in `folder`, where its folder was moved to.
+  static moveShare(id as String, folder as String)
+
   // Enables or disables encrypted Blossom offline blob relay for the share
   // `id`.
   static setShareOfflineRelay(id as String, enabled as Bool)
@@ -92,6 +99,12 @@ class SyncShare {
 
   // Whether encrypted Blossom offline blob relay is enabled for this share.
   offlineRelay as Bool
+
+  // What it waits for, or null while it goes on by itself.
+  question as SyncQuestion or Null
+
+  // What is not in step, and why, a sentence each.
+  problems as List(of String)
 }
 
 // Another desktop discovered under the same Yore/Nostr account.
@@ -107,6 +120,25 @@ class SyncDevice {
 
   // Folders synced on that device.
   shares as List(of SyncDeviceShare)
+
+  // Why nothing can be synced from it yet: it needs a newer Yore, or did not
+  // prove that it is yours.
+  unproven as String or Null
+}
+
+// What a share waits for the user to say before it goes on.
+class SyncQuestion {
+  // Which question it is: an answer is one to this and no other.
+  id as String
+
+  // What happened, and what did not happen because of it.
+  text as String
+
+  // What can be said to it, the harmless answer first.
+  answers as List(of SyncAnswer)
+
+  // Whether the folder is not where it was: `moveShare` says where it is.
+  folderMissing as Bool
 }
 
 // A folder offered by another desktop signed into the same Yore/Nostr
@@ -123,4 +155,13 @@ class SyncDeviceShare {
 
   // Whether this desktop is already syncing that folder.
   joined as Bool
+}
+
+// One thing the user can say to a `SyncQuestion`.
+class SyncAnswer {
+  // What `answer` takes.
+  id as String
+
+  // What a button for it says.
+  label as String
 }

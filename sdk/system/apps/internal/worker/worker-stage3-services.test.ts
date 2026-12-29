@@ -4,7 +4,8 @@
 // protocol messages, overlay mounts, keyboard grabs, and RPC proxies all run
 // across a real worker boundary.
 
-import { expect, test } from "bun:test";
+import { YoreError } from "../../../../std/errors.ts";
+import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { UiEnvironment } from "../../../../platform/ui-environment.ts";
@@ -17,6 +18,7 @@ import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
 import { bindPageHost } from "../../../../platform/lifecycle.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
 import { bindStoragePersistence } from "../../../storage.ts";
+import type { SyncShare } from "../../../sync.ts";
 import {
   bindSpeechAudio,
   type SpeechAudio,
@@ -37,6 +39,7 @@ import {
   vfsFolder,
 } from "../../../files/internal/vfs-folders.ts";
 
+const FIXTURE_ENTRY = new URL("./app-worker.fixture.ts", import.meta.url).href;
 const GLYPHS_ENTRY = new URL("../../../../../apps/glyphs/index.ts", import.meta.url).href;
 const SECURITY_ENTRY = new URL("../../../../../apps/settings-security/index.ts", import.meta.url)
   .href;
@@ -84,7 +87,12 @@ interface TestDesktop {
   readonly openedLinks: string[];
   readonly context: AppFactoryContext;
   hasKeyboardGrab(): boolean;
+  /** Whether a worker's open overlay has a claim on keys. */
+  overlayHasKeys(): boolean;
   pressKey(key: string, code?: string): boolean;
+  releaseKey(key: string): void;
+  /** The keys that got past every menu, to the rest of the desktop. */
+  readonly typed: readonly string[];
   pressWidget(node: WidgetNode): void;
   dispose(): void;
 }
@@ -95,16 +103,48 @@ function createTestDesktop(app: string): TestDesktop {
   const overlays: WidgetNode[] = [];
   const openedLinks: string[] = [];
   const keyboard = new UiKeyboard();
+  const typed: string[] = [];
+  keyboard.push(
+    "another-window",
+    (event) => {
+      if (event.kind === "down") typed.push(event.key);
+      return undefined;
+    },
+    { tier: "global" },
+  );
   let activeRegistrations = 0;
+  let overlayGrabs = 0;
+
+  const sendKey = (kind: "down" | "up", key: string, code: string): boolean =>
+    keyboard.dispatch({
+      kind,
+      key,
+      code,
+      keyCode: 0,
+      location: 0,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      shift: false,
+      repeat: false,
+      composing: false,
+      inText: false,
+      inLocalControl: false,
+      inMultilineText: false,
+      consume() {},
+      preventDefault() {},
+    }).propagation === "stop";
 
   // Delegate KeyboardRegistrationPort so tests can wait deterministically for
   // the worker's transient keyboard grab (`keyboard.push`) to arrive on main.
   const wrappedKeyboard: KeyboardRegistrationPort = {
     push(name, handler, options) {
       activeRegistrations++;
+      if (name === "worker-overlay") overlayGrabs++;
       const release = keyboard.push(name, handler, options);
       return () => {
         activeRegistrations--;
+        if (name === "worker-overlay") overlayGrabs--;
         release();
       };
     },
@@ -267,27 +307,12 @@ function createTestDesktop(app: string): TestDesktop {
     overlays,
     openedLinks,
     context,
+    typed,
     hasKeyboardGrab: () => activeRegistrations > 0,
-    pressKey(key: string, code = key): boolean {
-      const result = keyboard.dispatch({
-        kind: "down",
-        key,
-        code,
-        keyCode: 0,
-        location: 0,
-        alt: false,
-        ctrl: false,
-        meta: false,
-        shift: false,
-        repeat: false,
-        composing: false,
-        inText: false,
-        inLocalControl: false,
-        inMultilineText: false,
-        consume() {},
-        preventDefault() {},
-      });
-      return result.propagation === "stop";
+    overlayHasKeys: () => overlayGrabs > 0,
+    pressKey: (key: string, code = key) => sendKey("down", key, code),
+    releaseKey(key: string) {
+      sendKey("up", key, key);
     },
     pressWidget(node: WidgetNode) {
       renderer.emit({
@@ -316,6 +341,22 @@ function defaultApps(): AppWorkerOptions["apps"] {
     isAppWindowVisible: () => false,
   };
 }
+
+/** What the tests that have not ended leave to undo. */
+const ends = new Set<() => Promise<void>>();
+
+/** Undoes what a test set up, once: when it calls this at its end, or after it
+ *  when it ran out of time, so that the next one starts from nothing. */
+function atEnd(undo: () => Promise<void>): () => Promise<void> {
+  const end = async () => {
+    if (ends.delete(end)) await undo();
+  };
+  ends.add(end);
+  return end;
+}
+afterEach(async () => {
+  for (const end of ends) await end();
+});
 
 test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, and parks/unparks", async () => {
   const storage = bindTestStorage();
@@ -348,6 +389,11 @@ test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, 
       }),
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "glyphs create").create(desktop.context);
@@ -386,9 +432,7 @@ test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, 
     await requiredProperty(app, "show", "glyphs reshow").show();
     await until(() => textOf(win).includes("1 of 3 icons"));
   } finally {
-    await handle.terminate();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -408,6 +452,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
 
   const handle = spawnAppWorker({
     app: "settings-security",
+    menuAnswerMs: 15_000,
     entry: SECURITY_ENTRY,
     context: desktop.context,
     current: () => true,
@@ -420,6 +465,12 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releasePerms();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "security create").create(
@@ -428,10 +479,7 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     await requiredProperty(app, "show", "security show").show();
 
     await until(
-      () =>
-        desktop.windows.length === 1 &&
-        textOf(desktop.windows[0]).includes("1 saved script decision") &&
-        textOf(desktop.windows[0]).includes("Glyphs"),
+      () => desktop.windows.length === 1 && textOf(desktop.windows[0]).includes("Glyphs"),
     );
 
     // Click the "Always" Select trigger to open the floating menu overlay.
@@ -457,16 +505,11 @@ test("settings-security mirrors APPS metadata, loads permissions, and edits via 
     // Overlay disposes and permission is forgotten through permissions.set RPC.
     await until(
       () =>
-        desktop.overlays.length === 0 &&
-        !saved.has("glyphs") &&
-        textOf(win).includes("No saved script decisions"),
+        desktop.overlays.length === 0 && !saved.has("glyphs") && !textOf(win).includes("Glyphs"),
     );
     expect(saved.size).toBe(0);
   } finally {
-    await handle.terminate();
-    releasePerms();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -485,7 +528,11 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
   const configCalls: unknown[] = [];
   const previewCalls: unknown[] = [];
   const releaseSaver = setScreensaverWorkerTransport({
-    getConfig: () => ({ timeoutSec: 120, enabled: { "bouncing-logo": true, pipes: true } }),
+    getConfig: () => ({
+      timeoutSec: 120,
+      enabled: { "bouncing-logo": true, pipes: true },
+      locks: true,
+    }),
     setConfig: (patch) => {
       configCalls.push(patch);
     },
@@ -495,10 +542,12 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
     },
     activateSaver: () => {},
     lockScreen: () => {},
+    allowSaver: () => Promise.resolve(true),
   });
 
   const handle = spawnAppWorker({
     app: "settings-screensaver",
+    menuAnswerMs: 15_000,
     entry: SCREENSAVER_ENTRY,
     context: desktop.context,
     current: () => true,
@@ -513,6 +562,13 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releaseSaver();
+    releasePage();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "screensaver create").create(
@@ -555,11 +611,7 @@ test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persist
     expect(configCalls[0]).toEqual({ timeoutSec: 300 });
     expect(previewCalls).toHaveLength(0);
   } finally {
-    await handle.terminate();
-    releaseSaver();
-    releasePage();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -603,10 +655,16 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
           id: "sample-disc",
           title: "Sample Disc",
           icon: "disc",
-          sizeBytes: 60_000,
-          status: installed ? "installed" : "not-installed",
-          available: true,
-          cachedBytes: installed ? 60_000 : 0,
+          kind: "iso",
+          bytes: 60_000,
+          version: "1",
+          state: installed ? "current" : "missing",
+          unavailableReason: null,
+          published: true,
+          installedVersion: installed ? "1" : null,
+          owner: null,
+          ownerTitle: "—",
+          running: false,
         },
       ]),
     "packages.install": () =>
@@ -614,8 +672,10 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
         installed = true;
         return true;
       }),
-    "packages.remove": (id) =>
+    "packages.remove": (id, told) =>
       fixturePromise(() => {
+        // (Main answers with the question; the app asks it on its own window.)
+        if (!told) return { title: "Sample Disc", kind: "disc", bytes: 60_000, use: null };
         removedIds.push(id as string);
         installed = false;
         return true;
@@ -633,6 +693,14 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releaseDesktopServices();
+    releaseDialogs();
+    releasePersist();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "packages create").create(
@@ -648,17 +716,26 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
     );
     const win = desktop.windows[0];
 
-    // Click "Keep my files when storage is low" to invoke storage.persist RPC.
+    // Click "Protect My Files" to invoke storage.persist RPC.
     const keepBtn = required(
       find(
         win,
         (n) =>
-          widgetKernel(n).state.semantics.role === "button" && textOf(n).includes("Keep my files"),
+          widgetKernel(n).state.semantics.role === "button" &&
+          textOf(n).includes("Protect My Files"),
       ),
       "storage protection button",
     );
+    const storageBand = required(
+      find(win, (n) => n.childNodes.includes(keepBtn)),
+      "storage protection lines",
+    );
+    const bandHidden = () => widgetKernel(storageBand).state.layout.hidden === true;
+    await until(() => !bandHidden());
     desktop.pressWidget(keepBtn);
     await until(() => persistRequested === 1);
+    // Protected files, like all files on a real disk, leave nothing to say.
+    await until(bandHidden);
 
     // Click "Remove" to trigger parented confirmDialog + packages.remove RPC.
     const removeBtn = required(
@@ -672,12 +749,7 @@ test("settings-packages proxies packages.list/install/remove, storage persistenc
     await until(() => removedIds.includes("sample-disc") && textOf(win).includes("Install"));
     expect(confirmParents).toEqual([win]);
   } finally {
-    await handle.terminate();
-    releaseDesktopServices();
-    releaseDialogs();
-    releasePersist();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -702,33 +774,39 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
   });
 
   const promptParents: Array<Window | undefined> = [];
+  const alerts: string[] = [];
+  // Each is cancelled the first time.
+  const names = [null, "Project Sync"];
+  const folders = [null, "/Home", "/Home/Documents/Project"];
+  const folderParents: unknown[] = [];
+  const leaveAnswers = [false, true];
   const releaseDialogs = setDialogWorkerTransport({
-    alert: () => fixturePromise(() => undefined),
-    confirm: () => fixturePromise(() => true),
+    alert: (message) =>
+      fixturePromise(() => {
+        alerts.push(message);
+      }),
+    confirm: (message) =>
+      fixturePromise(() => (message.startsWith("Leave ") ? (leaveAnswers.shift() ?? false) : true)),
     message: () => fixturePromise(() => null),
     prompt: (_msg, opts) =>
       fixturePromise(() => {
         promptParents.push(opts.parent);
-        return "Project Sync";
+        return names.shift() ?? null;
       }),
     openFile: () => fixturePromise(() => null),
     openFiles: () => fixturePromise(() => null),
-    openFolder: () => fixturePromise(() => "/Home/Documents/Project"),
+    openFolder: (opts) =>
+      fixturePromise(() => {
+        folderParents.push(opts.parent);
+        return folders.shift() ?? null;
+      }),
     saveFile: () => fixturePromise(() => null),
   });
 
-  const sharesList: Array<{
-    id: string;
-    name: string;
-    localRoot: string;
-    paused: boolean;
-    lastSyncAt: number | null;
-    isOwner: boolean;
-    role: string;
-    offlineRelay: boolean;
-  }> = [];
+  const sharesList: Array<{ -readonly [K in keyof SyncShare]: SyncShare[K] }> = [];
   const created: unknown[] = [];
   const joinedLinks: string[] = [];
+  const left: unknown[] = [];
   const relayToggles: Array<{ id: string; enabled: boolean }> = [];
   const deviceJoins: Array<{ deviceId: string; roomId: string }> = [];
   const releaseDesktopServices = registerDesktopWorkerServiceHandlers({
@@ -737,11 +815,12 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       fixturePromise(() => {
         const input = {
           name: name as string,
-          localRoot: (opts as { localRoot?: string } | undefined)?.localRoot ?? "/Home/Sync",
+          localRoot:
+            (opts as { localRoot?: string } | undefined)?.localRoot ?? `/Home/Sync/${String(name)}`,
         };
         created.push(input);
         const entry = {
-          id: "share-1",
+          id: created.length === 1 ? "share-1" : "share-existing",
           name: input.name,
           localRoot: input.localRoot,
           paused: false,
@@ -749,6 +828,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: true,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;
@@ -761,6 +842,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       ),
     "sync.joinShare": (link) =>
       fixturePromise(() => {
+        if (String(link).includes("s=overlaps"))
+          throw new YoreError("/Home/Sync overlaps /Home, which is synced already", "EEXIST");
         joinedLinks.push(link as string);
         const entry = {
           id: "share-2",
@@ -771,11 +854,20 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: false,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;
       }),
-    "sync.leaveShare": () => fixturePromise(() => undefined),
+    "sync.leaveShare": (id) =>
+      fixturePromise(() => {
+        left.push(id);
+        sharesList.splice(
+          sharesList.findIndex((s) => s.id === id),
+          1,
+        );
+      }),
     "sync.setSharePaused": () => fixturePromise(() => undefined),
     "sync.setShareOfflineRelay": (id, enabled) =>
       fixturePromise(() => {
@@ -811,6 +903,8 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           isOwner: true,
           role: "read-write",
           offlineRelay: false,
+          question: null,
+          problems: [],
         };
         sharesList.push(entry);
         return entry;
@@ -828,6 +922,14 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releaseDesktopServices();
+    releaseDialogs();
+    releaseClipboard();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "sync create").create(desktop.context);
@@ -839,7 +941,7 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     );
     const win = desktop.windows[0];
 
-    // Click "New synced folder…" -> promptDialog (parented) -> openFolderDialog -> sync.createShare.
+    // Click "New synced folder…" -> promptDialog (parented) -> sync.createShare. Cancel makes nothing.
     const newBtn = required(
       find(
         win,
@@ -850,9 +952,13 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
       "New synced folder button",
     );
     desktop.pressWidget(newBtn);
-    await until(() => created.length === 1 && textOf(win).includes("Project Sync"));
-    expect(promptParents).toEqual([win]);
-    expect(created[0]).toEqual({ name: "Project Sync", localRoot: "/Home/Documents/Project" });
+    await until(() => promptParents.length === 1);
+    desktop.pressWidget(newBtn);
+    await until(() => created.length > 0 && textOf(win).includes("Project Sync"));
+    expect(promptParents).toEqual([win, win]);
+    expect(folderParents).toEqual([]);
+    // No folder was chosen, so it gets one of its own.
+    expect(created).toEqual([{ name: "Project Sync", localRoot: "/Home/Sync/Project Sync" }]);
 
     // Click "Copy invite" -> sync.invite -> clipboard.writeText.
     const copyBtn = required(
@@ -907,19 +1013,56 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     await until(() => deviceJoins.length === 1 && textOf(win).includes("Studio Notes"));
     expect(deviceJoins[0]).toEqual({ deviceId: "dev-studio", roomId: "room-studio-notes" });
 
-    // openUrl accepts a plain string across the worker RPC boundary and joins via sync.joinShare.
-    await app.openUrl?.("sync:join?s=abc&k=xyz");
-    await until(
-      () => joinedLinks.includes("sync:join?s=abc&k=xyz") && textOf(win).includes("Joined Share"),
+    // openUrl accepts a plain string across the worker RPC boundary, asks, and joins via
+    // sync.joinShare.
+    const invite = `sync:join?s=abc&k=${"ab".repeat(32)}`;
+    await app.openUrl?.(invite);
+    await until(() => joinedLinks.includes(invite) && textOf(win).includes("Joined Share"));
+    expect(joinedLinks).toEqual([invite]);
+
+    // Click "Leave" -> confirmDialog -> sync.leaveShare. Cancel leaves nothing.
+    const leaveBtn = required(
+      find(
+        win,
+        (n) => widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Leave",
+      ),
+      "Leave button",
     );
-    expect(joinedLinks).toEqual(["sync:join?s=abc&k=xyz"]);
+    desktop.pressWidget(leaveBtn);
+    await until(() => leaveAnswers.length === 1);
+    expect(left).toEqual([]);
+    desktop.pressWidget(leaveBtn);
+    await until(() => left.length > 0 && !textOf(win).includes("Project Sync"));
+    expect(left).toEqual(["share-1"]);
+
+    // Click "Sync existing folder…" -> openFolderDialog (parented) -> sync.createShare, under the
+    // folder's name. Cancel makes nothing, nor does the home folder, and it says why.
+    const existingBtn = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" &&
+          textOf(n).includes("Sync existing folder"),
+      ),
+      "Sync existing folder button",
+    );
+    desktop.pressWidget(existingBtn);
+    await until(() => folderParents.length === 1);
+    desktop.pressWidget(existingBtn);
+    await until(() => textOf(win).includes("It holds the data of your apps."));
+    expect(created).toHaveLength(1);
+    desktop.pressWidget(existingBtn);
+    await until(() => created.length > 1 && textOf(win).includes("Project"));
+    expect(folderParents).toEqual([win, win, win]);
+    expect(created.slice(1)).toEqual([{ name: "Project", localRoot: "/Home/Documents/Project" }]);
+
+    // Why main could not join crosses to the app, which says so.
+    await app.openUrl?.(invite.replace("s=abc", "s=overlaps"));
+    expect(alerts).toEqual([
+      "Couldn’t join the folder. This folder is in another synced folder, or has one in it.",
+    ]);
   } finally {
-    await handle.terminate();
-    releaseDesktopServices();
-    releaseDialogs();
-    releaseClipboard();
-    desktop.dispose();
-    storage();
+    await end();
   }
 }, 60_000);
 
@@ -958,6 +1101,7 @@ test("settings-speech proxies SpeechAudio resume/play/events and switches pages 
 
   const handle = spawnAppWorker({
     app: "settings-speech",
+    menuAnswerMs: 15_000,
     entry: SPEECH_ENTRY,
     context: desktop.context,
     current: () => true,
@@ -967,6 +1111,12 @@ test("settings-speech proxies SpeechAudio resume/play/events and switches pages 
     },
   });
 
+  const end = atEnd(async () => {
+    await handle.terminate();
+    releaseSpeech();
+    desktop.dispose();
+    storage();
+  });
   try {
     await handle.ready;
     const app = requiredProperty(handle.module, "create", "speech create").create(desktop.context);
@@ -1000,9 +1150,169 @@ test("settings-speech proxies SpeechAudio resume/play/events and switches pages 
     desktop.pressKey("Enter");
     await until(() => desktop.overlays.length === 0 && textOf(win).includes("Speak the phrase:"));
   } finally {
+    await end();
+  }
+}, 60_000);
+
+/** The fixture app with a window, its worker and one menu to open. */
+async function menuApp(menuAnswerMs: number) {
+  const storage = bindTestStorage();
+  const desktop = createTestDesktop("fixture");
+  const handle = spawnAppWorker({
+    app: "fixture",
+    entry: FIXTURE_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: defaultApps(),
+    menuAnswerMs,
+    // These tests hang the app on purpose, for as long as the runner takes.
+    onNotResponding: (control) => {
+      control.wait();
+    },
+    onDeath: (err) => {
+      console.error("worker died:", err);
+    },
+  });
+  const end = atEnd(async () => {
     await handle.terminate();
-    releaseSpeech();
     desktop.dispose();
     storage();
+  });
+  await handle.ready;
+  const app = requiredProperty(handle.module, "create", "fixture create").create(
+    desktop.context,
+  ) as unknown as {
+    show(): Promise<unknown>;
+    openMenu(busyMs: number): Promise<unknown>;
+    hang(gate: SharedArrayBuffer, skipMs: number): Promise<unknown>;
+    chosen(): Promise<unknown>;
+  };
+  await app.show();
+  await until(() => desktop.windows.length === 1);
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const win = required(desktop.windows[0], "fixture window");
+  windowSystem(win).applyFrameState({ active: true });
+  return {
+    desktop,
+    win,
+    end,
+    wait,
+    chosen: () => app.chosen(),
+    menuGone: () => desktop.overlays.length === 0,
+    openMenu: async (busyMs = 0) => {
+      await app.openMenu(busyMs);
+      await until(() => desktop.overlays.length === 1 && desktop.overlayHasKeys());
+    },
+    /** Returns once the app has stopped answering, with what wakes it. Its
+     *  clock is then `skipMs` further on: a long limit passes without a wait. */
+    hang: async (skipMs = 0) => {
+      const buffer = new SharedArrayBuffer(8);
+      const gate = new Int32Array(buffer);
+      await app.hang(buffer, skipMs);
+      await until(() => Atomics.load(gate, 0) === 1);
+      return () => {
+        Atomics.store(gate, 1, 1);
+        Atomics.notify(gate, 1);
+      };
+    },
+  };
+}
+
+test("a menu whose app stops answering gives the keyboard back", async () => {
+  const { desktop, win, chosen, end, wait, menuGone, openMenu, hang } = await menuApp(1_000);
+  try {
+    // It stops answering with its menu open. Escape closes the menu all the
+    // same. What is pressed while the menu shows, and in the moment after, is
+    // the menu's; a second later the window's own keys work as ever.
+    await openMenu();
+    let wake = await hang();
+    expect(desktop.pressKey("Escape")).toBe(true);
+    desktop.pressKey("x");
+    await until(menuGone);
+    desktop.pressKey("y");
+    expect(desktop.typed).toEqual([]);
+    await wait(1_000);
+    desktop.pressKey("z");
+    expect(desktop.typed).toEqual(["z"]);
+
+    // The worker is back: its menu stays closed and it can open another.
+    wake();
+    expect(await chosen()).toBe(0);
+    expect(menuGone()).toBe(true);
+    expect(desktop.overlayHasKeys()).toBe(false);
+    desktop.pressKey("w");
+    expect(desktop.typed).toEqual(["z", "w"]);
+    await openMenu();
+
+    // An Enter it hears too late chooses nothing. Another window's keys are
+    // free as soon as it is in front.
+    wake = await hang();
+    desktop.pressKey("ArrowDown");
+    desktop.pressKey("Enter");
+    await until(menuGone);
+    windowSystem(win).applyFrameState({ active: false });
+    desktop.pressKey("a");
+    expect(desktop.typed).toEqual(["z", "w", "a"]);
+    windowSystem(win).applyFrameState({ active: true });
+    wake();
+    expect(await chosen()).toBe(0);
+
+    // Another window becomes the active one: the menu goes at once.
+    await openMenu();
+    wake = await hang();
+    windowSystem(win).applyFrameState({ active: false });
+    expect(menuGone()).toBe(true);
+    desktop.pressKey("b");
+    expect(desktop.typed).toEqual(["z", "w", "a", "b"]);
+    wake();
+    expect(await chosen()).toBe(0);
+    expect(menuGone()).toBe(true);
+    expect(desktop.overlayHasKeys()).toBe(false);
+  } finally {
+    await end();
+  }
+}, 60_000);
+
+test("a key an app reads too late closes its menu, and the keys behind it choose nothing", async () => {
+  const { desktop, chosen, end, wait, menuGone, openMenu, hang } = await menuApp(60_000);
+  try {
+    await openMenu();
+    // The row is highlighted while the app still answers.
+    desktop.pressKey("ArrowDown");
+    expect(await chosen()).toBe(0);
+    // It is back before the desktop closes the menu (60 s), but too late for
+    // Down (45 s); Enter came only just before that.
+    const wake = await hang(44_500);
+    desktop.pressKey("ArrowDown");
+    await wait(1_000);
+    desktop.pressKey("Enter");
+    wake();
+    await until(menuGone);
+    expect(await chosen()).toBe(0);
+    // Meant for the menu that closed: the window gets none of it.
+    desktop.pressKey("c");
+    expect(desktop.typed).toEqual([]);
+  } finally {
+    await end();
+  }
+}, 60_000);
+
+test("what is typed after a menu's slow command is not held back", async () => {
+  const { desktop, chosen, end, menuGone, openMenu } = await menuApp(60_000);
+  try {
+    // The row works past the keys' limit (45 s), but its menu has closed by the
+    // time the app reads the release of Enter and the press after it.
+    await openMenu(50_000);
+    desktop.pressKey("ArrowDown");
+    desktop.releaseKey("ArrowDown");
+    desktop.pressKey("Enter");
+    desktop.releaseKey("Enter");
+    desktop.pressKey("ArrowDown");
+    expect(await chosen()).toBe(1);
+    await until(() => menuGone() && !desktop.overlayHasKeys());
+    desktop.pressKey("h");
+    expect(desktop.typed).toEqual(["h"]);
+  } finally {
+    await end();
   }
 }, 60_000);

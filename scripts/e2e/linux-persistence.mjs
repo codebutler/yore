@@ -530,7 +530,7 @@ async function proveMode(mode) {
   await boot(mode, `${mode}-generation-2`, { expectInstaller: false });
   check((await guestGeneration("2")) === "2", `${upper}: cold boot selected generation 2`);
 
-  await confirmAction("rollbackLinux", "Shut Down & Roll Back");
+  await confirmAction("rollbackLinux", "Roll Back");
   durable = await state(mode);
   check(durable.manifest?.generation === 1, `${upper}: host rollback selected generation 1`);
   await reloadFreshPage();

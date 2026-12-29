@@ -5,6 +5,8 @@ import type { AudioDriver } from "./output.ts";
 import { createAudioOutput } from "./output.ts";
 
 const definitions = {
+  SDL_SetAppMetadataProperty: { args: ["buffer", "buffer"], returns: "bool" },
+  SDL_SetHint: { args: ["buffer", "buffer"], returns: "bool" },
   SDL_InitSubSystem: { args: ["u32"], returns: "bool" },
   SDL_QuitSubSystem: { args: ["u32"], returns: "void" },
   SDL_GetError: { args: [], returns: "cstring" },
@@ -25,6 +27,8 @@ type Pointer = number & { readonly __pointer__: null };
 /** What Bun binds `definitions` to. A "ptr" result is null for NULL and a
  *  bigint past 2^53; a "cstring" result is null for NULL. */
 type Sdl = {
+  SDL_SetAppMetadataProperty(name: Uint8Array, value: Uint8Array): boolean;
+  SDL_SetHint(name: Uint8Array, value: Uint8Array): boolean;
   SDL_InitSubSystem(flags: number): boolean;
   SDL_QuitSubSystem(flags: number): void;
   SDL_GetError(): string | null;
@@ -46,8 +50,16 @@ type Sdl = {
 const open: (path: string, descriptors: typeof definitions) => { symbols: Sdl; close(): void } =
   runtimeDlopen;
 
-/** SDL 3.4.16, little-endian float PCM. Sources/libraries remain in the verified external cache. */
-export function createSdlAudio(path: string) {
+/** Who the system's mixer says is playing: a name for people and an icon's
+ *  name in the system's theme. */
+export interface SoundIdentity {
+  readonly name: string;
+  readonly icon: string;
+}
+
+/** SDL 3.4.16, little-endian float PCM. Sources/libraries remain in the verified external cache.
+ *  Without `as`, the mixer shows the executable's name. */
+export function createSdlAudio(path: string, as?: SoundIdentity) {
   const library = open(path, definitions);
   const s = library.symbols;
   let initialized = false;
@@ -57,6 +69,7 @@ export function createSdlAudio(path: string) {
   const spec = (rate: number, channels: number) => new Int32Array([0x8120, channels, rate]);
   /** SDL's last error; it answers null when it has none to give. */
   const lastError = (): string => s.SDL_GetError() ?? "no SDL error";
+  const text = (value: string) => new TextEncoder().encode(`${value}\0`);
   function check(ok: boolean, operation: string) {
     if (!ok) throw new Error(`${operation}: ${lastError()}`);
   }
@@ -69,13 +82,21 @@ export function createSdlAudio(path: string) {
     ensure() {
       if (disposed) throw new Error("SDL audio disposed");
       if (initialized) return;
+      if (as) {
+        // Its id, `SDL_APP_ID`, is the windows' too and is left as it is.
+        check(
+          s.SDL_SetAppMetadataProperty(text("SDL.app.metadata.name"), text(as.name)),
+          "Name the app",
+        );
+        s.SDL_SetHint(text("SDL_AUDIO_DEVICE_APP_ICON_NAME"), text(as.icon));
+      }
       check(s.SDL_InitSubSystem(0x10), "Initialize SDL audio");
       initialized = true;
     },
     open(rate, channels) {
       driver.ensure();
       const opened = s.SDL_OpenAudioDeviceStream(0xffffffff, spec(rate, channels), null, null);
-      if (!opened) throw new Error(`Open SDL audio output: ${lastError()}`);
+      if (!opened) throw new Error("This computer has no sound output", { cause: lastError() });
       if (typeof opened === "bigint") throw new Error("Open SDL audio output: pointer past 2^53");
       // Set initial silence before resuming; the owner installs its effective gain before queueing.
       try {

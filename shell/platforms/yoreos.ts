@@ -53,9 +53,11 @@ import {
   type DesktopRootHost,
 } from "../../sdk/system/windows/internal/semantic-window-mounts.ts";
 import type { AppUrlIntentResult } from "../../sdk/system/apps/internal/app-registry-types.ts";
+import { activateSaver } from "../../sdk/system/screensaver.ts";
 import { setShortcutPlatform } from "../../sdk/gui/shortcuts.ts";
 import { installLinkOpener } from "../link-opener.ts";
 import { installCrashScreen, type FaultHost } from "../bsod.ts";
+import { bindShareKeeping } from "../../sdk/system/sync/internal/keeping.ts";
 import { setMainTellHandler } from "../../sdk/system/scripting/internal/tell-transport.ts";
 
 /** What only the host knows. The desktop's boot policy is the same on every
@@ -85,6 +87,10 @@ export interface DesktopRuntimeOptions {
   readonly backgroundServices: DesktopBackgroundServices;
   readonly services: UiHostServices;
   readonly bundledWaps: readonly BundledWap[];
+  /** Binds the engines of the apps this desktop runs itself (`bindWebEngines`,
+   *  engines/all.ts); the returned function lets them go. A desktop that runs
+   *  none of those apps binds none, and carries none. */
+  readonly bindEngines: () => () => void;
   /** Registers where the apps come from; the returned function removes them.
    *  The desktop's providers (installed files, droplets) when none is given. */
   readonly appProviders?: () => () => void;
@@ -156,7 +162,10 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
     cleanup.unshift(
       bindSeam("bindFilePanelHost", () => bindFilePanelHost(options.platform.filePanels)),
     );
+    // Shared folders are followed in the background, whichever app joined them.
+    cleanup.unshift(bindSeam("bindShareKeeping", () => bindShareKeeping({ keeps: true })));
     cleanup.unshift(installLinkOpener());
+    cleanup.unshift(options.bindEngines());
     const releaseViewport = shellViewport.install({
       read: () => options.environment.services.geometry.read(),
       subscribe: (listener) => options.environment.services.geometry.subscribe(listener),
@@ -203,6 +212,7 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
           }),
         // A launch that fails says so, whichever launcher dropped it.
         launchFailed: reportLaunchFailure,
+        playSaver: activateSaver,
       },
       scheduling: {
         setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),

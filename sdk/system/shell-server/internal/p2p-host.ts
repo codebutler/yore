@@ -4,12 +4,13 @@ import { promiseFrom } from "../../../std/promise.ts";
 import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 import { signSystem, verifySystem } from "../../identity/internal/system-signature.ts";
-import { askPeer } from "../../yorenet/internal/peer-request.ts";
+import type { PeerAnswer, PeerRequest } from "../../yorenet/internal/peer-request.ts";
+import { UNPROVEN } from "../../yorenet/internal/peer-proof.ts";
 import { access } from "./access.ts";
-import { getActions } from "./lobby.ts";
+import { getActions, isProven, provenKey } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
-import { hostLive, onOffer } from "./p2p-wire.ts";
+import { hostAsking, hostLive, onOffer } from "./p2p-wire.ts";
 import {
   PROTOCOL_VERSION,
   OFFER_TAG,
@@ -17,6 +18,7 @@ import {
   offerFields,
   decideFields,
   newSessionId,
+  terminalSize,
   validRequestId,
   type OfferPayload,
   type DecidePayload,
@@ -25,10 +27,14 @@ import { dbg } from "./debug.ts";
 import type { ByteSurface } from "./types.ts";
 
 let started = false;
+let ask: (request: PeerRequest) => Promise<PeerAnswer>;
 let unsub: (() => void) | null = null;
 /** Offers already answered (by caller peer and request id), so a resent
  *  offer is not asked about twice. */
 const seenOffers = new Map<string, number>();
+/** How many are asked about at a time. The others are told to come back, so
+ *  that a crowd cannot keep the user in questions. */
+const QUESTIONS = 3;
 const PUBKEY = /^[0-9a-f]{64}$/;
 const SIG = /^[0-9a-f]{128}$/;
 
@@ -55,9 +61,12 @@ function isOfferPayload(value: unknown): value is OfferPayload {
   );
 }
 
-export function start() {
+/** `asks` asks the person at this computer about a caller whose key is proven,
+ *  until the request's signal aborts: the caller has gone, or this is off. */
+export function start(asks: typeof ask) {
   if (started) return;
   if (!getActions()) return;
+  ask = asks;
   unsub = onOffer((payload, peerId) => {
     void handleOffer(payload, peerId).catch((error: unknown) => {
       console.warn("[shell-server] offer handler failed:", error);
@@ -70,7 +79,8 @@ export function stop() {
   started = false;
   unsub?.();
   unsub = null;
-  for (const row of hostLive.values()) row.hangup();
+  for (const row of hostAsking) row.withdraw();
+  for (const row of hostLive.values()) row.end();
   hostLive.clear();
 }
 
@@ -133,6 +143,15 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
     await reject("EBADOFFER");
     return;
   }
+  // Signed by the key's owner is not sent by it: that is what the proof says.
+  if (peerId !== SELF) {
+    const proven = await provenKey(peerId);
+    if (!("key" in proven) || proven.key !== payload.pubkey) {
+      dbg("offer reject", peerId, "not proven");
+      await reject(UNPROVEN["why" in proven ? proven.why : "failed"].toCaller);
+      return;
+    }
+  }
   const now = Date.now();
   for (const [key, expires] of seenOffers) if (expires < now) seenOffers.delete(key);
   const seen = `${from}:${payload.reqId}`;
@@ -141,21 +160,50 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
     return;
   }
   seenOffers.set(seen, now + 120_000);
+  // Trusted and blocked callers are answered without a question, so no crowd
+  // of others keeps them waiting.
+  if (
+    access.decide(payload.pubkey, "shell") === "ask" &&
+    (hostAsking.size >= QUESTIONS ||
+      [...hostAsking].some((each) => each.peerId === from || each.pubkey === payload.pubkey))
+  ) {
+    dbg("offer reject", peerId, "asked already");
+    await reject("EBUSY");
+    return;
+  }
+  const withdrawn = new AbortController();
+  const asking = {
+    peerId: from,
+    pubkey: payload.pubkey,
+    withdraw() {
+      withdrawn.abort();
+    },
+  };
+  hostAsking.add(asking);
 
-  let answer: Awaited<ReturnType<typeof askPeer>> = "deny";
+  let answer: PeerAnswer = "deny";
   try {
     // A floating dialog, not a screen modal: the person keeps working while
     // they decide. It comes up centered and on top, so it is seen; trusted
     // and blocked requesters are answered without one.
-    answer = await askPeer(access, {
+    answer = await ask({
       pubkey: payload.pubkey,
       name: screenName,
       grant: "shell",
       title: "Remote Shell",
-      wants: "open a remote shell on this Yore computer",
+      wants: "open a shell on this computer",
+      signal: withdrawn.signal,
     });
   } catch {
     answer = "deny";
+  } finally {
+    hostAsking.delete(asking);
+  }
+  // The person may have thought about it for long.
+  if (peerId !== SELF && !isProven(peerId, payload.pubkey)) return;
+  if (withdrawn.signal.aborted || !getServingEnabledSync()) {
+    await reject("EDISABLED");
+    return;
   }
   if (answer !== "allow") {
     await reject("EDENIED");
@@ -169,8 +217,7 @@ async function handleOffer(payload: unknown, peerId: string | typeof SELF) {
       peerId: from,
       pubkey: typeof payload.pubkey === "string" ? payload.pubkey : String(peerId),
       name: screenName,
-      cols: payload.cols || 80,
-      rows: payload.rows || 24,
+      ...(terminalSize(payload.cols, payload.rows) ?? { cols: 80, rows: 24 }),
     });
   } catch (err) {
     console.warn("[shell-server] p2p accept failed:", err);
@@ -209,12 +256,24 @@ async function acceptP2pSession(opts: {
     onClose?.();
   };
 
+  const end = () => {
+    if (closed) return;
+    try {
+      actions.sendHangup({ v: PROTOCOL_VERSION, sid: opts.sid }, opts.peerId);
+    } catch {
+      /* */
+    }
+    finish();
+  };
+
   hostLive.set(opts.sid, {
     peerId: opts.peerId,
+    pubkey: opts.pubkey,
     push(b) {
       if (!closed) onData?.(b);
     },
     hangup: finish,
+    end,
     resize(cols, rows) {
       sessionResize?.(cols, rows);
     },
@@ -226,20 +285,14 @@ async function acceptP2pSession(opts: {
     },
     onClose(cb) {
       onClose = cb;
+      // The caller went while its shell was being opened.
+      if (closed) cb();
     },
     write(bytes) {
-      if (closed) return;
-      actions.sendData(bytes, opts.peerId, { v: PROTOCOL_VERSION, sid: opts.sid });
+      if (closed || !isProven(opts.peerId, opts.pubkey)) return undefined;
+      return actions.sendData(bytes, opts.peerId, { v: PROTOCOL_VERSION, sid: opts.sid });
     },
-    close() {
-      if (closed) return;
-      try {
-        actions.sendHangup({ v: PROTOCOL_VERSION, sid: opts.sid }, opts.peerId);
-      } catch {
-        /* */
-      }
-      finish();
-    },
+    close: end,
   };
 
   await acceptConnection({
@@ -258,4 +311,5 @@ async function acceptP2pSession(opts: {
       });
     },
   });
+  if (!hostLive.has(opts.sid)) throw new Error("the shell ended while it was opened");
 }

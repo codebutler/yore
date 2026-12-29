@@ -412,7 +412,11 @@ export class IconGrid extends Widget {
     makeContent: (id: string, opts: T) => Widget,
   ): this {
     const started = performance.now();
+    // Until the new tiles are measured, the old ones' height keeps the place in a
+    // long list.
+    const { rowHeight } = this.#window;
     this.clear();
+    this.#window.rowHeight = rowHeight;
     this.#itemNeeded = makeContent as (id: string, opts: IconGridTileOptions) => Widget;
     for (const opts of items) {
       if (this.#records.has(opts.id)) throw new Error(`duplicate icon grid id: ${opts.id}`);
@@ -761,7 +765,8 @@ export class IconGrid extends Widget {
     const plain = !alt && !ctrl && !meta && !shift;
     const [id] = this.selectedIds();
     if (key === "Enter" && plain && id !== undefined && this.#openCallbacks.size) {
-      for (const callback of this.#openCallbacks.values()) callback(id);
+      // A key held down opens it once.
+      if (!sample.repeat) for (const callback of this.#openCallbacks.values()) callback(id);
       return { type: "consume" };
     }
     const used = this.handleKey({

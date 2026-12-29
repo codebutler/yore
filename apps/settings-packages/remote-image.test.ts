@@ -3,7 +3,7 @@ import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import * as apps from "../../sdk/system/apps.ts";
 import * as registry from "../../sdk/system/packages/internal/registry.ts";
 import { ensurePackage, install, packages, remove } from "../../sdk/system/packages.ts";
-import { packageRowStatus, removalMessage } from "./status.ts";
+import { packageRowStatus } from "./status.ts";
 
 test("a second remote image drives the package service and Settings from its own row", async () => {
   let cached = false;
@@ -11,6 +11,7 @@ test("a second remote image drives the package service and Settings from its own
     pkgId: "test-image",
     kind: "remote-image",
     title: "Test image",
+    alone: true,
     bytes: 0,
     version: "seed",
     resolve: () =>
@@ -49,7 +50,6 @@ test("a second remote image drives the package service and Settings from its own
     const current = await info();
     expect(current.installedVersion).toBe("v2");
     expect(packageRowStatus(current).actions).toEqual(["Remove"]);
-    expect(removalMessage(current)).toBe("Remove Test image? This deletes the test image.");
     expect(await remove(row.pkgId)).toBe(true);
     expect((await info()).state).toBe("missing");
     expect(await ensurePackage(row.pkgId)).toBeNull();

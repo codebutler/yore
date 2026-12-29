@@ -4,6 +4,7 @@ import {
   addressSuggestions,
   canonicalUrl,
   displayUrl,
+  fileAddress,
   normalizeInput,
   sameAddress,
   sourceLanguage,
@@ -12,6 +13,11 @@ import {
 import { fromEngineUrl, yoreToEngineUrl } from "../../sdk/lib/gecko/url.ts";
 
 const key = "0123456789abcdef".repeat(4);
+
+test("a file's address is of the whole name", () => {
+  expect(fileAddress("/Home/My Page.html")).toBe("file:///Home/My Page.html");
+  expect(fileAddress("/Home/a#b/50%?.html")).toBe("file:///Home/a%23b/50%25%3F.html");
+});
 
 describe("Surf addresses", () => {
   test.each([

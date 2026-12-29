@@ -1,27 +1,37 @@
-//! Native WebGL drawing buffers over ANGLE's Metal backend.
-//!
-//! Replaces `sdk/platform/native/webgl/angle.mm` with the exact same `yw_*`
-//! C ABI (`sdk/platform/native/webgl/drawing-buffer.ts` and
-//! `worker-surfaces.ts`) plus `yw_surface_take_frame` / `yw_frame_release` for
-//! `skia::webgl_image` (`ys_worker_surface_import`).
+//! Native WebGL drawing buffers over ANGLE (the `yw_*` C ABI of
+//! `sdk/platform/native/webgl/drawing-buffer.ts` and `worker-surfaces.ts`).
 //!
 //! A *surface* is opened by the desktop thread for one worker-owned Canvas; a
 //! worker binds one *context* to it and draws into a private drawing buffer
-//! (the WebGL default framebuffer). `yw_commit` resolves that buffer into a
-//! fresh Metal texture, signals a shared event on ANGLE's queue and publishes
-//! the frame as the surface's latest; the desktop's Skia context waits on the
-//! event on the GPU before sampling. Nothing here blocks either thread on GPU
-//! completion, and nothing reads pixels back to the CPU.
+//! (the WebGL default framebuffer). `yw_commit` publishes what is in it as the
+//! surface's latest frame, which the desktop's thread takes when it draws next.
+//!
+//! How a frame gets there is the platform's (`backend`):
+//! - macOS (`webgl/metal.rs`): ANGLE on Metal; a fresh texture and a shared
+//!   event, which Skia waits for on the GPU.
+//! - Linux (`webgl/card.rs`): ANGLE on the system's OpenGL ES; a buffer of the
+//!   card's memory both open, and a fence; or the pixels, copied.
 
 use std::cell::{RefCell, UnsafeCell};
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
-use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::{AnyObject, Bool};
-use objc2::{class, msg_send};
+macro_rules! trace_log {
+    ($($arg:tt)*) => {
+        if tracing() {
+            eprintln!("[native-webgl] {}", format_args!($($arg)*));
+        }
+    };
+}
+
+#[cfg(target_os = "linux")]
+#[path = "webgl/card.rs"]
+pub mod backend;
+#[cfg(target_os = "macos")]
+#[path = "webgl/metal.rs"]
+pub mod backend;
 
 // Context creation flags (sdk/platform/native/webgl/drawing-buffer.ts).
 const FLAG_ALPHA: u32 = 1;
@@ -37,20 +47,15 @@ type EglConfig = *mut c_void;
 type EglContext = *mut c_void;
 type EglSurface = *mut c_void;
 type EglImageKhr = *mut c_void;
-type EglSync = *mut c_void;
-type EglDeviceExt = *mut c_void;
 type EglInt = i32;
 type EglEnum = u32;
 type EglBoolean = u32;
-type EglAttrib = isize;
 
 const EGL_NO_DISPLAY: EglDisplay = std::ptr::null_mut();
 const EGL_NO_CONTEXT: EglContext = std::ptr::null_mut();
 const EGL_NO_SURFACE: EglSurface = std::ptr::null_mut();
 const EGL_NO_IMAGE_KHR: EglImageKhr = std::ptr::null_mut();
-const EGL_NO_SYNC: EglSync = std::ptr::null_mut();
 const EGL_NONE: EglInt = 0x3038;
-const EGL_NONE_ATTRIB: EglAttrib = 0x3038;
 const EGL_TRUE: EglInt = 1;
 const EGL_EXTENSIONS: EglInt = 0x3055;
 const EGL_ALPHA_SIZE: EglInt = 0x3021;
@@ -58,24 +63,17 @@ const EGL_BLUE_SIZE: EglInt = 0x3022;
 const EGL_GREEN_SIZE: EglInt = 0x3023;
 const EGL_RED_SIZE: EglInt = 0x3024;
 const EGL_RENDERABLE_TYPE: EglInt = 0x3040;
+const EGL_SURFACE_TYPE: EglInt = 0x3033;
 const EGL_CONTEXT_CLIENT_VERSION: EglInt = 0x3098;
 const EGL_OPENGL_ES2_BIT: EglInt = 0x0004;
 const EGL_OPENGL_ES3_BIT_KHR: EglInt = 0x0040;
 const EGL_PLATFORM_ANGLE_ANGLE: EglEnum = 0x3202;
 const EGL_PLATFORM_ANGLE_TYPE_ANGLE: EglInt = 0x3203;
-const EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE: EglInt = 0x3489;
-const EGL_DEVICE_EXT: EglInt = 0x322C;
-const EGL_METAL_DEVICE_ANGLE: EglInt = 0x34A6;
 const EGL_CONTEXT_WEBGL_COMPATIBILITY_ANGLE: EglInt = 0x33AC;
 const EGL_ROBUST_RESOURCE_INITIALIZATION_ANGLE: EglInt = 0x3453;
 const EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT: EglInt = 0x30BF;
 const EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT: EglInt = 0x3138;
 const EGL_LOSE_CONTEXT_ON_RESET_EXT: EglInt = 0x31BF;
-const EGL_METAL_TEXTURE_ANGLE: EglEnum = 0x34A7;
-const EGL_SYNC_METAL_SHARED_EVENT_ANGLE: EglEnum = 0x34D8;
-const EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE: EglAttrib = 0x34D9;
-const EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_LO_ANGLE: EglAttrib = 0x34DA;
-const EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_HI_ANGLE: EglAttrib = 0x34DB;
 
 // GLES2 types and constants (pinned ANGLE headers: GLES2/gl2.h, gl2ext.h, gl2ext_angle.h).
 type GlEnum = u32;
@@ -126,20 +124,6 @@ const GL_READ_FRAMEBUFFER_BINDING_ANGLE: GlEnum = 0x8CAA;
 const GL_GUILTY_CONTEXT_RESET_EXT: GlEnum = 0x8253;
 const GL_INNOCENT_CONTEXT_RESET_EXT: GlEnum = 0x8254;
 
-// Metal constants (Metal.framework headers).
-const MTL_PIXEL_FORMAT_RGBA8_UNORM: usize = 70;
-const MTL_TEXTURE_USAGE_SHADER_READ: usize = 0x0001;
-const MTL_TEXTURE_USAGE_RENDER_TARGET: usize = 0x0004;
-const MTL_STORAGE_MODE_PRIVATE: usize = 2;
-
-#[link(name = "Metal", kind = "framework")]
-unsafe extern "C" {}
-
-#[link(name = "Foundation", kind = "framework")]
-unsafe extern "C" {
-    fn pthread_main_np() -> c_int;
-}
-
 thread_local! {
     static FAILURE: UnsafeCell<[u8; 1024]> = const { UnsafeCell::new([0u8; 1024]) };
 }
@@ -167,17 +151,9 @@ fn tracing() -> bool {
     *ON.get_or_init(|| std::env::var_os("YORE_NATIVE_WEBGL_TRACE").is_some())
 }
 
-macro_rules! trace_log {
-    ($($arg:tt)*) => {
-        if tracing() {
-            eprintln!("[native-webgl] {}", format_args!($($arg)*));
-        }
-    };
-}
-
 fn boundary<T: Copy>(failed: T, f: impl FnOnce() -> Result<T, String>) -> T {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        autoreleasepool(|_| {
+        backend::pooled(|| {
             clear_failure();
             match f() {
                 Ok(val) => val,
@@ -251,10 +227,6 @@ type FnEglQueryString = unsafe extern "C" fn(EglDisplay, EglInt) -> *const c_cha
 type FnEglReleaseThread = unsafe extern "C" fn() -> EglBoolean;
 type FnEglGetPlatformDisplayExt =
     unsafe extern "C" fn(EglEnum, *mut c_void, *const EglInt) -> EglDisplay;
-type FnEglQueryDisplayAttribExt =
-    unsafe extern "C" fn(EglDisplay, EglInt, *mut EglAttrib) -> EglBoolean;
-type FnEglQueryDeviceAttribExt =
-    unsafe extern "C" fn(EglDeviceExt, EglInt, *mut EglAttrib) -> EglBoolean;
 type FnEglCreateImageKhr = unsafe extern "C" fn(
     EglDisplay,
     EglContext,
@@ -263,8 +235,6 @@ type FnEglCreateImageKhr = unsafe extern "C" fn(
     *const EglInt,
 ) -> EglImageKhr;
 type FnEglDestroyImageKhr = unsafe extern "C" fn(EglDisplay, EglImageKhr) -> EglBoolean;
-type FnEglCreateSync = unsafe extern "C" fn(EglDisplay, EglEnum, *const EglAttrib) -> EglSync;
-type FnEglDestroySync = unsafe extern "C" fn(EglDisplay, EglSync) -> EglBoolean;
 
 type FnGlGen = unsafe extern "C" fn(GlSizei, *mut GlUint);
 type FnGlDelete = unsafe extern "C" fn(GlSizei, *const GlUint);
@@ -307,11 +277,23 @@ type FnGlRenderbufferStorageMultisampleAngle =
 type FnGlGetGraphicsResetStatusExt = unsafe extern "C" fn() -> GlEnum;
 type FnGlLoseContextChromium = unsafe extern "C" fn(GlEnum, GlEnum);
 
+/// What a backend opens the device ANGLE draws with by.
+struct Entries {
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    egl: *mut c_void,
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    linked: bool,
+    proc: FnEglGetProcAddress,
+    display: EglDisplay,
+}
+
 struct Library {
     egl: *mut c_void,
     gles: *mut c_void,
     display: EglDisplay,
-    device: Retained<AnyObject>,
+    device: backend::Device,
+    /// The driver tells of a reset.
+    robust: bool,
     directory: String,
 
     egl_terminate: FnEglTerminate,
@@ -320,8 +302,6 @@ struct Library {
     egl_destroy_context: FnEglDestroyContext,
     egl_make_current: FnEglMakeCurrent,
     egl_release_thread: FnEglReleaseThread,
-    egl_create_sync: Option<FnEglCreateSync>,
-    egl_destroy_sync: Option<FnEglDestroySync>,
 
     gl_gen_textures: FnGlGen,
     gl_delete_textures: FnGlDelete,
@@ -364,7 +344,7 @@ struct Library {
     lose_context: FnGlLoseContextChromium,
 }
 
-// ANGLE's EGLDisplay, dlopen handles, and MTLDevice are thread-safe to share.
+// ANGLE's EGLDisplay, dlopen handles, and the device are thread-safe to share.
 unsafe impl Send for Library {}
 unsafe impl Sync for Library {}
 
@@ -434,9 +414,9 @@ impl Library {
             }
         } else {
             let flags = libc::RTLD_NOW | libc::RTLD_LOCAL | libc::RTLD_NODELETE;
-            let egl_path = CString::new(format!("{directory}/libEGL.dylib"))
+            let egl_path = CString::new(format!("{directory}/{}", backend::LIBRARIES[0]))
                 .map_err(|_| "Invalid ANGLE path")?;
-            let gles_path = CString::new(format!("{directory}/libGLESv2.dylib"))
+            let gles_path = CString::new(format!("{directory}/{}", backend::LIBRARIES[1]))
                 .map_err(|_| "Invalid ANGLE path")?;
 
             // RTLD_NODELETE: ANGLE registers per-thread state with destructors that
@@ -474,10 +454,6 @@ impl Library {
             unsafe { load_sym(egl, &egl_entry(linked, c"eglQueryString"))? };
         let egl_release_thread: FnEglReleaseThread =
             unsafe { load_sym(egl, &egl_entry(linked, c"eglReleaseThread"))? };
-        let egl_create_sync: Option<FnEglCreateSync> =
-            unsafe { load_sym(egl, &egl_entry(linked, c"eglCreateSync")).ok() };
-        let egl_destroy_sync: Option<FnEglDestroySync> =
-            unsafe { load_sym(egl, &egl_entry(linked, c"eglDestroySync")).ok() };
 
         let gl_gen_textures: FnGlGen = unsafe { load_sym(gles, c"glGenTextures")? };
         let gl_delete_textures: FnGlDelete = unsafe { load_sym(gles, c"glDeleteTextures")? };
@@ -531,16 +507,11 @@ impl Library {
         let platform: FnEglGetPlatformDisplayExt =
             unsafe { std::mem::transmute_copy(&platform_ptr) };
 
-        let attrs = [
-            EGL_PLATFORM_ANGLE_TYPE_ANGLE,
-            EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
-            EGL_NONE,
-        ];
         let display = unsafe {
             platform(
                 EGL_PLATFORM_ANGLE_ANGLE,
                 std::ptr::null_mut(),
-                attrs.as_ptr(),
+                backend::DISPLAY.as_ptr(),
             )
         };
         partial.display = display;
@@ -548,48 +519,26 @@ impl Library {
             !display.is_null()
                 && unsafe { egl_initialize(display, std::ptr::null_mut(), std::ptr::null_mut()) }
                     != 0,
-            "ANGLE Metal initialization failed",
+            backend::NO_DISPLAY,
         )?;
 
         let ext_ptr = unsafe { egl_query_string(display, EGL_EXTENSIONS) };
         require(!ext_ptr.is_null(), "ANGLE lacks EGL extensions")?;
         let extensions = unsafe { CStr::from_ptr(ext_ptr) }.to_string_lossy();
-        for needed in [
-            "EGL_ANGLE_metal_texture_client_buffer",
-            "EGL_ANGLE_metal_shared_event_sync",
-            "EGL_EXT_create_context_robustness",
-            "EGL_ANGLE_create_context_webgl_compatibility",
-        ] {
+        for needed in backend::NEEDED {
             require(extensions.contains(needed), format!("ANGLE lacks {needed}"))?;
         }
+        let robust = extensions.contains("EGL_EXT_create_context_robustness");
 
-        let query_display_ptr =
-            unsafe { egl_get_proc_address(c"eglQueryDisplayAttribEXT".as_ptr()) };
-        let query_device_ptr = unsafe { egl_get_proc_address(c"eglQueryDeviceAttribEXT".as_ptr()) };
-        require(
-            !query_display_ptr.is_null() && !query_device_ptr.is_null(),
-            "ANGLE lacks device queries",
+        let device = backend::Device::open(
+            &Entries {
+                egl,
+                linked,
+                proc: egl_get_proc_address,
+                display,
+            },
+            &extensions,
         )?;
-        let query_display: FnEglQueryDisplayAttribExt =
-            unsafe { std::mem::transmute_copy(&query_display_ptr) };
-        let query_device: FnEglQueryDeviceAttribExt =
-            unsafe { std::mem::transmute_copy(&query_device_ptr) };
-
-        let mut egl_device: EglAttrib = 0;
-        let mut metal_device: EglAttrib = 0;
-        require(
-            unsafe { query_display(display, EGL_DEVICE_EXT, &mut egl_device) } != 0
-                && unsafe {
-                    query_device(
-                        egl_device as EglDeviceExt,
-                        EGL_METAL_DEVICE_ANGLE,
-                        &mut metal_device,
-                    )
-                } != 0,
-            "Cannot query ANGLE Metal device",
-        )?;
-        let device = unsafe { Retained::retain(metal_device as *mut AnyObject) }
-            .ok_or_else(|| "Cannot query ANGLE Metal device".to_string())?;
 
         let create_image: FnEglCreateImageKhr =
             unsafe { std::mem::transmute_copy(&proc_fn(c"eglCreateImageKHR")?) };
@@ -619,6 +568,7 @@ impl Library {
             gles,
             display,
             device,
+            robust,
             directory: directory.to_string(),
             egl_terminate,
             egl_choose_config,
@@ -626,8 +576,6 @@ impl Library {
             egl_destroy_context,
             egl_make_current,
             egl_release_thread,
-            egl_create_sync,
-            egl_destroy_sync,
             gl_gen_textures,
             gl_delete_textures,
             gl_bind_texture,
@@ -668,32 +616,27 @@ impl Library {
             lose_context,
         })
     }
+
+    /// Whether the context that is current was lost to a reset of the GPU.
+    fn was_reset(&self) -> bool {
+        self.robust && unsafe { (self.reset_status)() } != GL_NO_ERROR
+    }
 }
 
 static LIVE_FRAMES: AtomicU32 = AtomicU32::new(0);
 
-struct Frame {
-    texture: Retained<AnyObject>,
-    event: Retained<AnyObject>,
+/// What was in a drawing buffer when it was committed.
+pub struct Frame {
+    pub picture: backend::Picture,
     value: u64,
-    opaque: bool,
+    pub opaque: bool,
 }
 
-// Metal textures and shared events are thread-safe to pass between ANGLE and Skia.
-unsafe impl Send for Frame {}
-unsafe impl Sync for Frame {}
-
 impl Frame {
-    fn new(
-        texture: Retained<AnyObject>,
-        event: Retained<AnyObject>,
-        value: u64,
-        opaque: bool,
-    ) -> Self {
+    fn new(picture: backend::Picture, value: u64, opaque: bool) -> Self {
         LIVE_FRAMES.fetch_add(1, Ordering::Relaxed);
         Self {
-            texture,
-            event,
+            picture,
             value,
             opaque,
         }
@@ -706,21 +649,12 @@ impl Drop for Frame {
     }
 }
 
-#[repr(C)]
-pub struct YoreWebGLFrame {
-    pub handle: *mut c_void,
-    pub texture: *mut c_void,
-    pub event: *mut c_void,
-    pub value: u64,
-    pub opaque: u8,
-}
-
 struct Surface {
     width: i32,
     height: i32,
     closed: bool,
     bound: bool,
-    latest: Option<Arc<Frame>>,
+    latest: Option<Frame>,
 }
 
 #[derive(Default)]
@@ -737,7 +671,6 @@ struct Context {
     surface: u32,
     flags: u32,
     thread: libc::pthread_t,
-    event: Retained<AnyObject>,
     inner: Mutex<ContextInner>,
 }
 
@@ -747,7 +680,9 @@ unsafe impl Sync for Context {}
 
 struct ContextInner {
     context: EglContext,
-    event_value: u64,
+    /// Frames committed.
+    count: u64,
+    presenter: backend::Presenter,
     draw: GlUint,
     color: GlUint,
     depth_stencil: GlUint,
@@ -774,18 +709,16 @@ impl Context {
         width: i32,
         height: i32,
     ) -> Result<Self, String> {
-        let raw_event: *mut AnyObject = unsafe { msg_send![&*api.device, newSharedEvent] };
-        let event = unsafe { Retained::from_raw(raw_event) }
-            .ok_or_else(|| "Metal shared event allocation failed".to_string())?;
+        let presenter = backend::Presenter::new(&api)?;
         let ctx = Self {
             api,
             surface,
             flags,
             thread: unsafe { libc::pthread_self() },
-            event,
             inner: Mutex::new(ContextInner {
                 context: EGL_NO_CONTEXT,
-                event_value: 0,
+                count: 0,
+                presenter,
                 draw: 0,
                 color: 0,
                 depth_stencil: 0,
@@ -809,6 +742,9 @@ impl Context {
         let mut count: EglInt = 0;
         let es3 = (self.flags & FLAG_ES3) != 0;
         let config_attrs = [
+            // It draws in no window; unsaid, one for windows is meant.
+            EGL_SURFACE_TYPE,
+            0,
             EGL_RENDERABLE_TYPE,
             if es3 {
                 EGL_OPENGL_ES3_BIT_KHR
@@ -839,19 +775,24 @@ impl Context {
             "No ANGLE configuration",
         )?;
 
-        let attrs = [
+        let mut attrs = vec![
             EGL_CONTEXT_CLIENT_VERSION,
             if es3 { 3 } else { 2 },
             EGL_CONTEXT_WEBGL_COMPATIBILITY_ANGLE,
             EGL_TRUE,
             EGL_ROBUST_RESOURCE_INITIALIZATION_ANGLE,
             EGL_TRUE,
-            EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT,
-            EGL_TRUE,
-            EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT,
-            EGL_LOSE_CONTEXT_ON_RESET_EXT,
-            EGL_NONE,
         ];
+        if self.api.robust {
+            attrs.extend([
+                EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT,
+                EGL_TRUE,
+                EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT,
+                EGL_LOSE_CONTEXT_ON_RESET_EXT,
+            ]);
+        }
+        attrs.extend(backend::context_attributes());
+        attrs.push(EGL_NONE);
         inner.context = unsafe {
             (self.api.egl_create_context)(self.api.display, config, EGL_NO_CONTEXT, attrs.as_ptr())
         };
@@ -953,6 +894,7 @@ impl Context {
     }
 
     fn free_buffers(api: &Library, inner: &mut ContextInner) {
+        inner.presenter.forget(api);
         unsafe {
             (api.gl_delete_framebuffers)(1, &inner.draw);
             (api.gl_delete_framebuffers)(1, &inner.read);
@@ -1133,143 +1075,42 @@ impl Context {
         self.restore(&saved);
     }
 
-    fn signal(&self, value: u64) -> Result<(), String> {
-        let (Some(create_sync), Some(destroy_sync)) =
-            (self.api.egl_create_sync, self.api.egl_destroy_sync)
-        else {
-            return Err("ANGLE lacks EGL 1.5 sync".to_string());
-        };
-        let event_ptr = Retained::as_ptr(&self.event) as EglAttrib;
-        let sync_attrs = [
-            EGL_SYNC_METAL_SHARED_EVENT_OBJECT_ANGLE,
-            event_ptr,
-            EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_LO_ANGLE,
-            (value & 0xffff_ffff) as EglAttrib,
-            EGL_SYNC_METAL_SHARED_EVENT_SIGNAL_VALUE_HI_ANGLE,
-            (value >> 32) as EglAttrib,
-            EGL_NONE_ATTRIB,
-        ];
-        let sync = unsafe {
-            create_sync(
-                self.api.display,
-                EGL_SYNC_METAL_SHARED_EVENT_ANGLE,
-                sync_attrs.as_ptr(),
-            )
-        };
-        require(sync != EGL_NO_SYNC, "ANGLE shared-event sync failed")?;
+    /// Copies the drawing buffer into `target`, which has its size, and leaves
+    /// that bound to be read.
+    fn resolve_into(&self, inner: &ContextInner, target: GlUint) {
         unsafe {
-            (self.api.gl_flush)();
-            destroy_sync(self.api.display, sync);
+            (self.api.gl_bind_framebuffer)(GL_READ_FRAMEBUFFER_ANGLE, inner.draw);
+            (self.api.gl_bind_framebuffer)(GL_DRAW_FRAMEBUFFER_ANGLE, target);
+            (self.api.gl_disable)(GL_SCISSOR_TEST);
+            (self.api.blit)(
+                0,
+                0,
+                inner.width,
+                inner.height,
+                0,
+                0,
+                inner.width,
+                inner.height,
+                GL_COLOR_BUFFER_BIT,
+                GL_NEAREST,
+            );
         }
-        Ok(())
     }
 
-    fn commit_inner(&self, inner: &mut ContextInner) -> Result<Arc<Frame>, String> {
-        let desc: *mut AnyObject = unsafe {
-            msg_send![
-                class!(MTLTextureDescriptor),
-                texture2DDescriptorWithPixelFormat: MTL_PIXEL_FORMAT_RGBA8_UNORM,
-                width: inner.width as usize,
-                height: inner.height as usize,
-                mipmapped: Bool::NO
-            ]
-        };
-        require(
-            !desc.is_null(),
-            "Metal texture descriptor allocation failed",
-        )?;
-        unsafe {
-            let _: () = msg_send![
-                desc,
-                setUsage: MTL_TEXTURE_USAGE_RENDER_TARGET | MTL_TEXTURE_USAGE_SHADER_READ
-            ];
-            let _: () = msg_send![desc, setStorageMode: MTL_STORAGE_MODE_PRIVATE];
-        }
-        let raw_tex: *mut AnyObject =
-            unsafe { msg_send![&*self.api.device, newTextureWithDescriptor: desc] };
-        let texture = unsafe { Retained::from_raw(raw_tex) }
-            .ok_or_else(|| "Metal texture allocation failed".to_string())?;
-
-        let image_attrs = [EGL_NONE];
-        let image = unsafe {
-            (self.api.create_image)(
-                self.api.display,
-                EGL_NO_CONTEXT,
-                EGL_METAL_TEXTURE_ANGLE,
-                (Retained::as_ptr(&texture) as *mut AnyObject).cast::<c_void>(),
-                image_attrs.as_ptr(),
-            )
-        };
-        require(
-            image != EGL_NO_IMAGE_KHR,
-            "ANGLE Metal texture import failed",
-        )?;
-
+    fn commit_inner(&self, inner: &mut ContextInner) -> Result<Frame, String> {
         let saved = self.save();
-        let mut target: GlUint = 0;
-        let mut resolve: GlUint = 0;
-
-        let commit_result = (|| -> Result<u64, String> {
-            unsafe {
-                (self.api.gl_gen_textures)(1, &mut target);
-                (self.api.gl_bind_texture)(GL_TEXTURE_2D, target);
-                (self.api.image_target)(GL_TEXTURE_2D, image);
-                (self.api.gl_gen_framebuffers)(1, &mut resolve);
-                (self.api.gl_bind_framebuffer)(GL_FRAMEBUFFER, resolve);
-                (self.api.gl_framebuffer_texture_2d)(
-                    GL_FRAMEBUFFER,
-                    GL_COLOR_ATTACHMENT0,
-                    GL_TEXTURE_2D,
-                    target,
-                    0,
-                );
-            }
-            require(
-                unsafe { (self.api.gl_check_framebuffer_status)(GL_FRAMEBUFFER) }
-                    == GL_FRAMEBUFFER_COMPLETE,
-                "Incomplete presentation framebuffer",
-            )?;
-            unsafe {
-                (self.api.gl_bind_framebuffer)(GL_READ_FRAMEBUFFER_ANGLE, inner.draw);
-                (self.api.gl_bind_framebuffer)(GL_DRAW_FRAMEBUFFER_ANGLE, resolve);
-                (self.api.gl_disable)(GL_SCISSOR_TEST);
-                (self.api.blit)(
-                    0,
-                    0,
-                    inner.width,
-                    inner.height,
-                    0,
-                    0,
-                    inner.width,
-                    inner.height,
-                    GL_COLOR_BUFFER_BIT,
-                    GL_NEAREST,
-                );
-            }
-            inner.event_value += 1;
-            let value = inner.event_value;
-            self.signal(value)?;
-            Ok(value)
-        })();
-
-        // Always restore GL state and release temporary presentation objects.
+        let picture = self.present(inner);
         self.restore(&saved);
-        unsafe {
-            (self.api.gl_delete_framebuffers)(1, &resolve);
-            (self.api.gl_delete_textures)(1, &target);
-            (self.api.destroy_image)(self.api.display, image);
-        }
-
-        let value = commit_result?;
+        let picture = picture?;
+        inner.count += 1;
         if (self.flags & FLAG_PRESERVE) == 0 {
             self.clear_drawing_buffer(inner);
         }
-        Ok(Arc::new(Frame::new(
-            texture,
-            self.event.clone(),
-            value,
+        Ok(Frame::new(
+            picture,
+            inner.count,
             (self.flags & FLAG_ALPHA) == 0,
-        )))
+        ))
     }
 
     fn bind_read_buffer(&self, inner: &ContextInner) {
@@ -1460,6 +1301,7 @@ pub extern "C" fn yw_surface_close(token: u32) -> c_int {
             }
             dropped
         };
+        backend::closed(token);
         drop(dropped);
         Ok(1)
     })
@@ -1472,7 +1314,7 @@ pub extern "C" fn yw_surface_close(token: u32) -> c_int {
 pub unsafe extern "C" fn yw_create(directory: *const c_char, surface: u32, flags: u32) -> u32 {
     boundary(0, || {
         require(
-            unsafe { pthread_main_np() } == 0,
+            !backend::on_main_thread(),
             "WebGL context must be created in a worker",
         )?;
         require(!directory.is_null(), "Missing ANGLE directory")?;
@@ -1588,7 +1430,7 @@ pub extern "C" fn yw_commit(token: u32) -> c_int {
             return Ok(2);
         }
         c.make_current_inner(&inner)?;
-        if unsafe { (c.api.reset_status)() } != GL_NO_ERROR {
+        if c.api.was_reset() {
             inner.lost = true;
             trace_log!("context {token} lost (GPU reset)");
             return Ok(2);
@@ -1660,7 +1502,7 @@ pub extern "C" fn yw_status(token: u32) -> c_int {
             return Ok(1);
         }
         c.make_current_inner(&inner)?;
-        if unsafe { (c.api.reset_status)() } != GL_NO_ERROR {
+        if c.api.was_reset() {
             inner.lost = true;
         }
         Ok(if inner.lost { 1 } else { 0 })
@@ -1740,65 +1582,16 @@ pub extern "C" fn yw_live() -> u32 {
     .unwrap_or(0)
 }
 
-/// Take a surface's newest published frame for `skia::webgl_image`.
-/// Returns 1 when a frame is written into `out`, 0 when nothing new arrived,
-/// or -1 on error (see `yw_error()`). Caller must release `out->handle` via
-/// `yw_frame_release` whenever this returns 1.
-///
-/// # Safety
-/// If non-null, `out` must be valid for writes of `YoreWebGLFrame`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yw_surface_take_frame(surface: u32, out: *mut YoreWebGLFrame) -> i32 {
-    boundary(-1, || {
-        require(!out.is_null(), "Missing frame output buffer")?;
-        let frame = {
-            let mut reg = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
-            let entry = reg
-                .surfaces
-                .get_mut(&surface)
-                .ok_or_else(|| "Stale WebGL surface".to_string())?;
-            require(!entry.closed, "WebGL surface is closed")?;
-            entry.latest.take()
-        };
-        let Some(frame) = frame else {
-            return Ok(0);
-        };
-        let texture = (Retained::as_ptr(&frame.texture) as *mut AnyObject).cast::<c_void>();
-        let event = (Retained::as_ptr(&frame.event) as *mut AnyObject).cast::<c_void>();
-        let value = frame.value;
-        let opaque = u8::from(frame.opaque);
-        let handle = Box::into_raw(Box::new(frame)).cast::<c_void>();
-        unsafe {
-            *out = YoreWebGLFrame {
-                handle,
-                texture,
-                event,
-                value,
-                opaque,
-            };
-        }
-        Ok(1)
-    })
+/// The surface's newest frame, once; None when nothing new was committed.
+pub fn take_frame(surface: u32) -> Result<Option<Frame>, String> {
+    let mut reg = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = reg
+        .surfaces
+        .get_mut(&surface)
+        .ok_or_else(|| "Stale WebGL surface".to_string())?;
+    require(!entry.closed, "WebGL surface is closed")?;
+    Ok(entry.latest.take())
 }
-
-/// Release a frame handle returned by `yw_surface_take_frame`.
-///
-/// # Safety
-/// `handle` must be null or a pointer previously returned in `YoreWebGLFrame::handle`
-/// and not yet released.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yw_frame_release(handle: *mut c_void) {
-    let _ = std::panic::catch_unwind(|| {
-        if !handle.is_null() {
-            autoreleasepool(|_| unsafe {
-                drop(Box::from_raw(handle.cast::<Arc<Frame>>()));
-            });
-        }
-    });
-}
-
-// Keep unused-type silence clean for libc::c_uint alias if needed.
-const _: c_uint = 0;
 
 #[cfg(test)]
 mod tests {
@@ -1820,14 +1613,7 @@ mod tests {
         assert_ne!(s, 0);
         assert_eq!(yw_live(), 1);
 
-        let mut frame = YoreWebGLFrame {
-            handle: std::ptr::null_mut(),
-            texture: std::ptr::null_mut(),
-            event: std::ptr::null_mut(),
-            value: 0,
-            opaque: 0,
-        };
-        assert_eq!(unsafe { yw_surface_take_frame(s, &mut frame) }, 0);
+        assert!(take_frame(s).unwrap().is_none());
         assert_eq!(yw_surface_close(s), 1);
         assert_eq!(yw_surface_close(s), 0);
         assert!(last_error().contains("Stale WebGL surface"));
@@ -1843,63 +1629,5 @@ mod tests {
             Err(e) => e,
         };
         assert_eq!(err, "EGL_GetProcAddress");
-    }
-
-    #[test]
-    fn angle_worker_context_commit_lose_restore_and_take_frame() {
-        let Some(home) = std::env::var_os("HOME") else {
-            return;
-        };
-        let angle_dir = std::path::PathBuf::from(home)
-            .join("Library/Caches/Yore Native/angle/angle/out/YoreMetal");
-        if !angle_dir.join("libEGL.dylib").exists() || !angle_dir.join("libGLESv2.dylib").exists() {
-            return;
-        }
-        let dir_c = CString::new(angle_dir.to_str().unwrap()).unwrap();
-        let surface = yw_surface_open(32, 32);
-        assert_ne!(surface, 0);
-
-        let handle = std::thread::spawn(move || {
-            let ctx = unsafe { yw_create(dir_c.as_ptr(), surface, FLAG_ALPHA | FLAG_DEPTH) };
-            assert_ne!(ctx, 0, "yw_create failed: {}", last_error());
-            assert_ne!(yw_default_framebuffer(ctx), 0);
-            assert_eq!(yw_make_current(ctx), 1);
-            assert_eq!(yw_status(ctx), 0);
-            assert_eq!(yw_commit(ctx), 1, "yw_commit failed: {}", last_error());
-            assert_eq!(
-                yw_resize(ctx, 64, 48),
-                1,
-                "yw_resize failed: {}",
-                last_error()
-            );
-            assert_eq!(yw_commit(ctx), 1);
-            assert_eq!(yw_lose(ctx), 1);
-            assert_eq!(yw_status(ctx), 1);
-            assert_eq!(yw_commit(ctx), 2);
-            assert_eq!(yw_restore(ctx), 1, "yw_restore failed: {}", last_error());
-            assert_eq!(yw_status(ctx), 0);
-            assert_eq!(yw_commit(ctx), 1);
-            assert_eq!(yw_close(ctx), 1);
-        });
-        handle.join().unwrap();
-
-        let mut frame = YoreWebGLFrame {
-            handle: std::ptr::null_mut(),
-            texture: std::ptr::null_mut(),
-            event: std::ptr::null_mut(),
-            value: 0,
-            opaque: 0,
-        };
-        assert_eq!(unsafe { yw_surface_take_frame(surface, &mut frame) }, 1);
-        assert!(!frame.handle.is_null());
-        assert!(!frame.texture.is_null());
-        assert!(!frame.event.is_null());
-        assert!(frame.value >= 1);
-        assert_eq!(frame.opaque, 0);
-        assert_eq!(yw_live(), 2); // 1 surface + 1 frame
-        unsafe { yw_frame_release(frame.handle) };
-        assert_eq!(yw_live(), 1); // 1 surface
-        assert_eq!(yw_surface_close(surface), 1);
-        assert_eq!(yw_live(), 0);
     }
 }

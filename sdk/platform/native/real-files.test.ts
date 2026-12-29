@@ -1,3 +1,4 @@
+import { rejection } from "../../std/testing/promise.ts";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -6,19 +7,25 @@ import {
   chmod,
   link,
   lstat,
+  mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   realpath,
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
+  type FileHandle,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bunRealFileOperations, openHeld } from "./real-files.ts";
+import { brokenLinks } from "./broken-links.fixture.ts";
+import { brokenBy, bunRealFileOperations, openHeld } from "./real-files.ts";
 import { bunOpenHeld } from "./real-file-holds.ts";
+import { bunExchange } from "./real-file-rename.ts";
 import { macInodePath } from "./macos/inode-path.ts";
 import { bindRealFileOperations, realFileOperations } from "../real-files.ts";
 
@@ -39,6 +46,16 @@ test("bytes written are the bytes read", async () => {
   const data = new Uint8Array([0, 1, 2, 250, 255]);
   await ops().write(path, data);
   expect(await ops().read(path)).toEqual(data);
+});
+
+test("part of a file is that part, and ends where the file does", async () => {
+  const path = join(root, "a.txt");
+  await ops().write(path, bytes("0123456789"));
+  const part = async (offset: number, length: number) =>
+    new TextDecoder().decode(await ops().readAt(path, offset, length));
+  expect(await part(2, 3)).toBe("234");
+  expect(await part(8, 100)).toBe("89");
+  expect(await part(10, 5)).toBe("");
 });
 
 test("writing over a file leaves no temporary file beside it", async () => {
@@ -72,6 +89,41 @@ test("a save through a symlink writes its target and keeps the link", async () =
   expect((await readdir(root)).sort()).toEqual(["link.txt", "target.txt"]);
 });
 
+test("the real path follows links and says when nothing is there", async () => {
+  const real = (path: string) => ops().realPath?.(join(root, path));
+  await writeFile(join(root, "real.txt"), "one");
+  await symlink(join(root, "real.txt"), join(root, "link.txt"));
+  await symlink(join(root, "gone"), join(root, "nowhere"));
+  expect(await real("link.txt")).toBe(join(root, "real.txt"));
+  expect(await real("nothing")).toBeNull();
+  expect((await Promise.allSettled([real("nowhere")]))[0].status).toBe("rejected");
+});
+
+test("the place of a path is where it really leads", async () => {
+  const at = ops();
+  const placeOf = (path: string, itself?: boolean) => at.placeOf(path, itself);
+  const file = join(root, "folder", "file.txt");
+  await mkdir(join(root, "folder"));
+  await writeFile(file, "one");
+  await symlink(join(root, "folder"), join(root, "to folder"));
+  await symlink("folder/file.txt", join(root, "to file"));
+  await symlink(join(root, "to file"), join(root, "to link"));
+  expect(await placeOf(file)).toBe(file);
+  expect(await placeOf(join(root, "to folder", "file.txt"))).toBe(file);
+  expect(await placeOf(join(root, "to link"))).toBe(file);
+  // The link itself, wherever the folder it is in really is.
+  expect(await placeOf(join(root, "to link"), true)).toBe(join(root, "to link"));
+  // What is not there yet is where it would be made, through a link as well.
+  expect(await placeOf(join(root, "to folder", "new", "a.txt"))).toBe(
+    join(root, "folder", "new", "a.txt"),
+  );
+  await symlink("to folder/made", join(root, "to nothing"));
+  expect(await placeOf(join(root, "to nothing"))).toBe(join(root, "folder", "made"));
+  await symlink("ring b", join(root, "ring a"));
+  await symlink("ring a", join(root, "ring b"));
+  expect(await rejection(placeOf(join(root, "ring a")))).toMatchObject({ code: "ELOOP" });
+});
+
 test("a save of a hard-linked file writes in place: every name sees it", async () => {
   const a = join(root, "a.txt");
   const b = join(root, "b.txt");
@@ -82,6 +134,118 @@ test("a save of a hard-linked file writes in place: every name sees it", async (
   expect(await readFile(b, "utf8")).toBe("two");
   expect((await stat(a)).ino).toBe(before.ino);
   expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt"]);
+});
+
+test("a guarded save goes over the file that is meant, and over no other", async () => {
+  const path = join(root, "letter.txt");
+  await writeFile(path, "one");
+  const guarded = bunRealFileOperations(macInodePath, { exchange: bunExchange() });
+  const refused = () => rejection(guarded.write(path, bytes("two"), undefined, () => false));
+  expect(await refused()).toMatchObject({ code: "EBUSY" });
+  await link(path, join(root, "same.txt"));
+  expect(await refused()).toMatchObject({ code: "EBUSY" });
+  expect(await readFile(path, "utf8")).toBe("one");
+  expect((await readdir(root)).sort()).toEqual(["letter.txt", "same.txt"]);
+  await guarded.write(path, bytes("two"), undefined, (item) => item?.size === 3);
+  expect(await readFile(join(root, "same.txt"), "utf8")).toBe("two");
+  await rm(path);
+  await symlink(join(root, "same.txt"), path);
+  expect(await rejection(guarded.write(path, bytes("three"), undefined, () => true))).toMatchObject(
+    { code: "EBUSY" },
+  );
+  expect(await readFile(join(root, "same.txt"), "utf8")).toBe("two");
+});
+
+/** The class of open files, whose methods a test watches or makes fail. */
+async function fileHandles(): Promise<FileHandle> {
+  const file = await open(join(root, "any"), "w");
+  await file.close();
+  await rm(join(root, "any"));
+  return Object.getPrototypeOf(file) as FileHandle;
+}
+
+test("a save is on the disk before it replaces the document, and private until then", async () => {
+  const path = join(root, "private.txt");
+  await writeFile(path, "old");
+  await chmod(path, 0o600);
+  const handles = await fileHandles();
+  const temporary = async () => (await readdir(root)).find((name) => name !== "private.txt") ?? "";
+  const seen: string[] = [];
+  const before = process.umask(0);
+  // oxlint-disable-next-line typescript/unbound-method -- called with each handle as `this`
+  const { writeFile: writeHandle, sync } = handles;
+  const spies = [
+    spyOn(handles, "writeFile").mockImplementation(async function (this: FileHandle, data) {
+      const { mode } = await stat(join(root, await temporary()));
+      seen.push(`write ${(mode & 0o777).toString(8)}`);
+      await writeHandle.call(this, data);
+    }),
+    spyOn(handles, "sync").mockImplementation(async function (this: FileHandle) {
+      seen.push(`sync ${await readFile(path, "utf8")}`);
+      await sync.call(this);
+    }),
+  ];
+  try {
+    await ops().write(path, bytes("new"));
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+    process.umask(before);
+  }
+  // The file, and then the folder that has its name.
+  expect(seen).toEqual(["write 600", "sync old", "sync new"]);
+  expect(await readdir(root)).toEqual(["private.txt"]);
+});
+
+test("a document with as long a name as there can be is saved", async () => {
+  const path = join(root, `${"n".repeat(251)}.txt`);
+  await ops().write(path, bytes("one"));
+  await ops().write(path, bytes("two"));
+  expect(await readFile(path, "utf8")).toBe("two");
+  expect(await readdir(root)).toHaveLength(1);
+});
+
+test("a hard-linked file that cannot be written whole keeps what it held", async () => {
+  const [a, b] = [join(root, "a.txt"), join(root, "b.txt")];
+  await writeFile(a, "what it held");
+  await link(a, b);
+  const handles = await fileHandles();
+  const kept: number[] = [];
+  const full = spyOn(handles, "truncate").mockImplementationOnce(async () => {
+    kept.push((await readdir(root)).length);
+    throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+  });
+  try {
+    expect(
+      await ops()
+        .write(a, bytes("new"))
+        .catch((error: unknown) => (error as { code?: unknown }).code),
+    ).toBe("ENOSPC");
+  } finally {
+    full.mockRestore();
+  }
+  // Meanwhile it was beside them, had the computer stopped.
+  expect(kept).toEqual([3]);
+  expect(await readFile(b, "utf8")).toBe("what it held");
+  expect((await readdir(root)).sort()).toEqual(["a.txt", "b.txt"]);
+});
+
+test("an item that cannot be looked at does not take the folder with it", async () => {
+  const closed = join(root, "closed");
+  await mkdir(closed);
+  await writeFile(join(closed, "in"), "x");
+  await writeFile(join(root, "a.txt"), "a");
+  await symlink(join(closed, "in"), join(root, "link"));
+  await chmod(closed, 0o000);
+  try {
+    const items = await ops().list(root);
+    expect(items.map((item) => item.name).sort()).toEqual(["a.txt", "closed", "link"]);
+    // The link is there, whatever it leads to, and can be removed.
+    expect(items.find((item) => item.name === "link")?.stat.link?.target).toBe(join(closed, "in"));
+    await ops().remove(join(root, "link"));
+  } finally {
+    await chmod(closed, 0o700);
+  }
+  expect(await readFile(join(closed, "in"), "utf8")).toBe("x");
 });
 
 test("stat reports kind, size and inode; a missing path is null", async () => {
@@ -196,6 +360,54 @@ test("a watch that fails after it starts warns, closes and does not crash", () =
   }
 });
 
+/** Watches `folder`, and says what a host would. */
+function watchSaid(folder: string) {
+  let say: (event: string, name: string | null) => void = () => {};
+  const heard: string[] = [];
+  const ops = bunRealFileOperations(macInodePath, {
+    watchPath: (_path, _options, listener) => {
+      say = listener;
+      return Object.assign(new EventEmitter(), { close: () => {} });
+    },
+  });
+  stopWatch = ops.watch(folder, (path) => heard.push(path.slice(root.length)), {
+    recursive: false,
+    onLost: () => heard.push("lost"),
+    onGone: () => heard.push("gone"),
+  });
+  return async (event: string, name: string | null) => {
+    heard.length = 0;
+    say(event, name);
+    await Bun.sleep(120);
+    return [...heard];
+  };
+}
+
+test("a watched folder that is removed, or made again, is told of as gone", async () => {
+  const folder = join(root, "inbox");
+  await mkdir(folder);
+  let say = watchSaid(folder);
+  // A host may name the folder itself while it is still there.
+  expect(await say("rename", "inbox")).toEqual(["/inbox/inbox"]);
+  expect(await say("rename", null)).toEqual(["/inbox"]);
+  await rm(folder, { recursive: true });
+  expect(await say("rename", "inbox")).toEqual(["/inbox/inbox", "gone"]);
+
+  await mkdir(folder);
+  say = watchSaid(folder);
+  await rm(folder, { recursive: true });
+  // (Another in between: a number that is free is given again.)
+  await mkdir(join(root, "between"));
+  await mkdir(folder);
+  expect(await say("rename", null)).toEqual(["/inbox", "gone"]);
+});
+
+test("a host that says it did not tell everything is heard", async () => {
+  const say = watchSaid(root);
+  expect(await say("lost", null)).toEqual(["lost"]);
+  expect(await say("change", null)).toEqual([process.platform === "linux" ? "lost" : ""]);
+});
+
 // Holding a file: both openers are non-blocking and keep only a descriptor
 // that is a regular file, so a FIFO at the path (even one swapped in after
 // the path was checked) is never a hang and never held.
@@ -240,4 +452,88 @@ test("a hold is the opener's descriptor, and a FIFO is never held", async () => 
   // check) leaves nothing held.
   const refusing = bunRealFileOperations(macInodePath, { openHeld: () => Promise.resolve(null) });
   expect(await refusing.hold?.(join(root, "b.txt"))).toBeNull();
+});
+
+test("a save tells the time the file has once it is closed, and never that of other bytes", async () => {
+  const path = join(root, "c.txt");
+  const time = new Date(1_700_000_000_000);
+  /** Saves "mine" while `run` has the file, between its last look and its close. */
+  const saving = async (run: (at: string) => Promise<void>) => {
+    const files = bunRealFileOperations(macInodePath, {
+      async openHeld(at) {
+        await run(at);
+        return null;
+      },
+    });
+    const { stat: told } = await files.write(path, bytes("mine"), () => true);
+    return { told, now: await files.stat(path) };
+  };
+  // (As a server does it. Over nothing first, then over the file.)
+  for (let saves = 0; saves < 2; saves++) {
+    const { told, now } = await saving((at) => utimes(at, time, time));
+    expect(told.modifiedAt).toBe(time.getTime());
+    expect(told).toEqual(now ?? told);
+  }
+  const { told, now } = await saving(async (at) => {
+    await writeFile(at, "THEY");
+    await utimes(at, time, time);
+  });
+  expect([told.inode, now?.modifiedAt]).toEqual([now?.inode ?? 0, time.getTime()]);
+  expect(told.modifiedAt).not.toBe(time.getTime());
+});
+
+test("a device or a pipe is there, and is never read", async () => {
+  const zero = "/dev/zero";
+  expect((await ops().stat(zero))?.kind).toBe("file");
+  const said = (error: unknown) => String(error);
+  expect(await ops().read(zero).catch(said)).toContain("not a file");
+  expect(await ops().readAt(zero, 0, 16).catch(said)).toContain("not a file");
+});
+
+test("a file is cut to a length in place, and a volume says what is free", async () => {
+  const path = join(root, "disk.img");
+  await ops().write(path, bytes("0123456789"));
+  const before = await stat(path);
+  await ops().truncate?.(path, 4);
+  expect(await readFile(path, "utf8")).toBe("0123");
+  expect((await stat(path)).ino).toBe(before.ino);
+  // A folder that is not made yet is on its parent's volume.
+  const space = await ops().space?.(join(root, "not", "yet"));
+  expect(space?.free).toBeGreaterThan(0);
+  expect(space?.total).toBeGreaterThanOrEqual(space?.free ?? Infinity);
+});
+
+test("a link that cannot be followed is there, and says why", async () => {
+  const folder = join(root, "links");
+  await mkdir(folder);
+  const links = await brokenLinks(folder, root);
+  try {
+    const items = await ops().list(folder);
+    expect(items.map(({ name }) => name).sort()).toEqual(links.names);
+    const whys = items.map(({ name, stat }) => [name, stat.link?.broken]);
+    expect(Object.fromEntries(whys)).toMatchObject({ nowhere: "gone", round: "gone" });
+    // (Root may look into any folder, and finds nothing in this one.)
+    const shut = process.getuid?.() === 0 ? "gone" : "closed";
+    expect((await ops().stat(join(folder, "shut.txt")))?.link?.broken).toBe(shut);
+    expect(await ops().stat(join(folder, "never"))).toBeNull();
+    for (const name of links.names) await ops().remove(join(folder, name));
+    await ops().remove(folder);
+  } finally {
+    await links.open();
+  }
+  const by = (code: string) => brokenBy(Object.assign(new Error(code), { code }));
+  expect(["ENOENT", "ENOTDIR", "ELOOP"].map(by)).toEqual(["gone", "gone", "gone"]);
+  expect(["EACCES", "ENOTCONN", "EIO"].map(by)).toEqual(["closed", "closed", "closed"]);
+});
+
+test("the names in a folder come without asking what they lead to", async () => {
+  await mkdir(join(root, "names/folder"), { recursive: true });
+  await writeFile(join(root, "names/file"), "");
+  await symlink("nowhere", join(root, "names/link"));
+  const names = await ops().names(join(root, "names"));
+  expect(names.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+    { name: "file", kind: "file" },
+    { name: "folder", kind: "directory" },
+    { name: "link", kind: "link", target: join(root, "names/nowhere") },
+  ]);
 });

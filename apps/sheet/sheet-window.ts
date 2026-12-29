@@ -2,6 +2,8 @@
 // widget; this module owns formulas, persistence, history, collaboration, and
 // application-shaped image records. No app DOM or renderer internals leak here.
 
+import { documentSaves, holdsDocument } from "../../sdk/system/documents/saves.ts";
+import type { FileBase } from "../../sdk/system/files.ts";
 import {
   Menu,
   Sheet,
@@ -368,7 +370,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     const result = applyStructureEdit(entry.state, edit);
     if (!result.ok) {
       notify(
-        `There is no room to insert ${axis === "row" ? "rows" : "columns"}: it would push data off the sheet.`,
+        `Not enough room for new ${axis === "row" ? "rows" : "columns"}. Clear the last ones first.`,
         { title: "Sheet", timeout: 5000 },
       );
       return;
@@ -457,15 +459,24 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     scheduleSave();
   }
 
+  const saves = documentSaves(entry.win, (body, to) => {
+    if (!entry.id) throw new TypeError("Sheet document has no file id");
+    return writeById(entry.id, { type: "sheet", creator: "sheet", body }, to);
+  });
+
   async function loadInto(): Promise<void> {
+    let file: FileBase | null = null;
+    let failure: unknown;
     try {
       const id = entry.id;
       const reading =
         id == null ? Promise.reject(new TypeError("Sheet document has no file id")) : readById(id);
       const rec = await reading;
+      if (!holdsDocument(rec)) throw new TypeError("The file holds no spreadsheet");
+      file = rec;
       entry.state = normalizeState(JSON.parse(rec.body || emptyBodyJson()));
     } catch (err) {
-      console.error("[sheet] body parse failed:", err);
+      failure = err;
       entry.state = emptyBody();
     }
     try {
@@ -473,6 +484,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     } catch (err) {
       console.error("[sheet] recalc on load failed:", err);
     }
+    if (file) saves.loaded(file, serializeBody());
+    else if (entry.id != null) saves.unreadable(serializeBody(), failure);
   }
 
   function flushSave(): Promise<unknown> | undefined {
@@ -481,21 +494,8 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       entry.saveTimer = null;
     }
     if (!entry.id || !entry.writable) return;
-    return writeById(
-      entry.id,
-      { type: "sheet", creator: "sheet", body: serializeBody() },
-      { window: entry.win },
-    ).catch((err: unknown) => {
-      const label = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "Sheet";
-      notify(
-        err !== null &&
-          (typeof err === "object" || typeof err === "function") &&
-          "code" in err &&
-          err.code === "EROFS"
-          ? `"${label}" is read-only — changes not saved.`
-          : `Could not save "${label}".`,
-        { title: "Sheet", timeout: 5000 },
-      );
+    return saves.save(serializeBody()).catch((err: unknown) => {
+      console.error("[sheet] save failed:", err);
     });
   }
 
@@ -520,7 +520,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
 
   function applyWritability(): void {
     entry.writable = entry.path ? isWritablePath(entry.path) : false;
-    entry.view.setBanner(entry.writable ? null : "Read only — this file lives on another machine.");
+    entry.view.setBanner(entry.writable ? null : "Read only");
     entry.view.setEditable(entry.writable);
     formula.readOnly(!entry.writable);
     sheet.editable(entry.writable);

@@ -208,7 +208,6 @@ export async function editDataTable(
             // A designed cell: its controls are placed in the column's first
             // cell on the form (Items only: the cells are built per item).
             new Checkbox("Designed cell", column.template)
-              .tooltip("Place controls in this column's cell on the form; each item gets a copy")
               .bindVisible(computed(() => source.get() === "items"))
               .onChange((value) => {
                 column.template = value;
@@ -282,13 +281,7 @@ export async function editDataTable(
           .flexRow()
           .items("center")
           .gap(8)
-          .children([
-            new Text("Source"),
-            sourceSelect,
-            new Text(
-              "Items uses the binding in Properties; each column reads item and index.",
-            ).size(12),
-          ]),
+          .children([new Text("Source"), sourceSelect]),
         field("Remember layout as (optional)", persistKey, 240, (value) => (persistKey = value)),
         new Text("Columns").weight("bold"),
         columnRows,

@@ -5,7 +5,566 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-23T17:05:00Z</updated>
+  <updated>2026-12-24T11:50:00Z</updated>
+  <entry>
+    <title>Saved means saved</title>
+    <id>2026-12-24-saved-means-saved</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-saved-means-saved.md"/>
+    <published>2026-12-24T11:50:00Z</published>
+    <updated>2026-12-24T11:50:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="appletalk"/>
+    <category term="smb"/>
+    <category term="machines"/>
+    <category term="files"/>
+    <category term="reliability"/>
+    <summary>An old Mac could save a letter to the shared folder, be switched off, and the letter was gone. The file server waited for a close that never came, and then tidied the letter away as half a copy.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-saved-means-saved.md"/>
+  </entry>
+  <entry>
+    <title>A rename took the program</title>
+    <id>2026-12-24-a-rename-took-the-program</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-a-rename-took-the-program.md"/>
+    <published>2026-12-24T09:49:25Z</published>
+    <updated>2026-12-24T09:49:25Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="executor"/>
+    <category term="files"/>
+    <category term="storage"/>
+    <category term="reliability"/>
+    <summary>A Mac program that renamed a file could empty its resource fork, and with a full disk the emulator deleted an original whose copy had failed. Both could be mended in the page, without a new engine.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3088" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-a-rename-took-the-program.md"/>
+  </entry>
+  <entry>
+    <title>A network with sixteen places</title>
+    <id>2026-12-24-a-network-with-sixteen-places</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-a-network-with-sixteen-places.md"/>
+    <published>2026-12-24T09:00:34Z</published>
+    <updated>2026-12-24T09:00:34Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="networking"/>
+    <category term="tcp"/>
+    <category term="lwip"/>
+    <category term="wasm"/>
+    <category term="testing"/>
+    <summary>Sixteen connections that nobody answered were enough for Yore&#39;s network to tell every program &quot;no route&quot;. The number had been right for the size the network once had, and it was not the only thing we took for granted.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3083" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-a-network-with-sixteen-places.md"/>
+  </entry>
+  <entry>
+    <title>Two rings and no window</title>
+    <id>2026-12-24-two-rings-and-no-window</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-two-rings-and-no-window.md"/>
+    <published>2026-12-24T07:28:26Z</published>
+    <updated>2026-12-24T07:28:26Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="webgl"/>
+    <category term="angle"/>
+    <category term="mesa"/>
+    <category term="bun"/>
+    <summary>Yore&#39;s Linux apps can draw with WebGL now, through ANGLE on the system&#39;s own graphics driver. Four things stood in the way, and three of them were a default nobody had written down.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-two-rings-and-no-window.md"/>
+  </entry>
+  <entry>
+    <title>A teapot without a card</title>
+    <id>2026-12-24-a-teapot-without-a-card</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-a-teapot-without-a-card.md"/>
+    <published>2026-12-24T06:43:30Z</published>
+    <updated>2026-12-24T06:43:30Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="meshview"/>
+    <category term="wrench"/>
+    <category term="webgl"/>
+    <category term="measurement"/>
+    <summary>Yore&#39;s 3D view had never run in its Linux apps. The code to draw it was already there, and fifteen lines connected it. Whether it also needs a graphics card was a question for a stopwatch.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-a-teapot-without-a-card.md"/>
+  </entry>
+  <entry>
+    <title>Point at it</title>
+    <id>2026-12-24-point-at-it</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-point-at-it.md"/>
+    <published>2026-12-24T06:40:12Z</published>
+    <updated>2026-12-24T06:40:12Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="renderer"/>
+    <category term="input"/>
+    <category term="workers"/>
+    <category term="privacy"/>
+    <category term="design"/>
+    <summary>A mode for design feedback: press a key, click anything on the desktop, type a few words. The hard parts were keeping an open menu open, naming a control that lives in another thread, and not photographing a password.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-point-at-it.md"/>
+  </entry>
+  <entry>
+    <title>A move is a copy and a promise</title>
+    <id>2026-12-24-a-move-is-a-copy-and-a-promise</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-a-move-is-a-copy-and-a-promise.md"/>
+    <published>2026-12-24T05:30:00Z</published>
+    <updated>2026-12-24T05:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wine"/>
+    <category term="files"/>
+    <category term="data-loss"/>
+    <category term="win32"/>
+    <summary>A Windows program that moved a file off drive Z: could leave an empty file behind and delete the original, and the shell&#39;s own folder move lost whole folders. Every case came from one confusion: &quot;I do not know&quot; was read as &quot;there is none&quot;.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-a-move-is-a-copy-and-a-promise.md"/>
+  </entry>
+  <entry>
+    <title>The computer runs the game</title>
+    <id>2026-12-24-the-computer-runs-the-game</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-24-the-computer-runs-the-game.md"/>
+    <published>2026-12-24T00:20:00Z</published>
+    <updated>2026-12-24T00:20:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="emulators"/>
+    <category term="dosbox"/>
+    <category term="scummvm"/>
+    <category term="executor"/>
+    <category term="pumpkin"/>
+    <category term="sandbox"/>
+    <summary>On Linux, Yore&#39;s DOS, ScummVM, Mac and Palm apps give up their WebAssembly engines and start programs of the computer&#39;s own. The apps keep the library, the settings and the icons. Most of the work was in one question: what can still go wrong through a folder that a stranger may write to?</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-24-the-computer-runs-the-game.md"/>
+  </entry>
+  <entry>
+    <title>What the lock screen lets you hear</title>
+    <id>2026-12-23-what-the-lock-screen-lets-you-hear</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-what-the-lock-screen-lets-you-hear.md"/>
+    <published>2026-12-24T00:10:58Z</published>
+    <updated>2026-12-24T00:10:58Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="accessibility"/>
+    <category term="wayland"/>
+    <category term="security"/>
+    <summary>Giving Yore&#39;s Linux desktop a screen reader was a matter of handing on a tree it already had. The work was at the lock screen, where a picture covers everything and a reader does not look at the picture.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-what-the-lock-screen-lets-you-hear.md"/>
+  </entry>
+  <entry>
+    <title>Twenty-seven ok&#39;s on an empty folder</title>
+    <id>2026-12-23-twenty-seven-oks-on-an-empty-folder</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-twenty-seven-oks-on-an-empty-folder.md"/>
+    <published>2026-12-23T23:55:00Z</published>
+    <updated>2026-12-23T23:55:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="fuse"/>
+    <category term="smb"/>
+    <category term="sftp"/>
+    <category term="webdav"/>
+    <category term="mtp"/>
+    <category term="filer"/>
+    <summary>Folders of file servers, and of phones, became folders of a Yore computer that every program can use. A test round that was mostly green had tested nothing, and the worst faults were in code that believed what a server said.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-twenty-seven-oks-on-an-empty-folder.md"/>
+  </entry>
+  <entry>
+    <title>A drive C: of its own</title>
+    <id>2026-12-23-a-drive-c-of-its-own</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-a-drive-c-of-its-own.md"/>
+    <published>2026-12-23T23:55:00Z</published>
+    <updated>2026-12-23T23:55:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="wine"/>
+    <category term="sandbox"/>
+    <category term="arm"/>
+    <category term="emulation"/>
+    <summary>On Linux, Yore&#39;s Wine app now runs Windows programs in the system&#39;s real Wine. Each gets a drive C: that no other program sees. Wine does not hold a program back, so most of the work was what to put around it, and links turned out to be the hard part.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-a-drive-c-of-its-own.md"/>
+  </entry>
+  <entry>
+    <title>Only a locked box can tell</title>
+    <id>2026-12-23-only-a-locked-box-can-tell</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-only-a-locked-box-can-tell.md"/>
+    <published>2026-12-23T23:50:00Z</published>
+    <updated>2026-12-23T23:50:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="security"/>
+    <category term="keyring"/>
+    <category term="pam"/>
+    <category term="settings"/>
+    <category term="wayland"/>
+    <summary>Programs on a Linux desktop expect somebody to keep their passwords. Yore now does, with a keyring that opens at login and a panel to look inside. Most of what went wrong came from asking &quot;is this the right password?&quot; in the wrong place.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-only-a-locked-box-can-tell.md"/>
+  </entry>
+  <entry>
+    <title>An address says it only nearly</title>
+    <id>2026-12-23-an-address-says-it-only-nearly</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-an-address-says-it-only-nearly.md"/>
+    <published>2026-12-23T23:41:00Z</published>
+    <updated>2026-12-23T23:41:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="surf"/>
+    <category term="webkit"/>
+    <category term="security"/>
+    <category term="yorenet"/>
+    <summary>On Linux, Surf and every app that shows a web page now have a real engine, WebKit, inside the app&#39;s own window. Getting pages on the screen was the short part. The long part was one question, asked again and again: whose page is this?</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-an-address-says-it-only-nearly.md"/>
+  </entry>
+  <entry>
+    <title>Three seconds of nothing</title>
+    <id>2026-12-23-three-seconds-of-nothing</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-three-seconds-of-nothing.md"/>
+    <published>2026-12-23T23:40:00Z</published>
+    <updated>2026-12-23T23:40:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="remote-desktop"/>
+    <category term="yorenet"/>
+    <category term="wayland"/>
+    <category term="security"/>
+    <category term="porthole"/>
+    <summary>A Linux computer running Yore can now be seen and used from another Yore. Most of the work was in who may agree to that, and the first real visit showed that a rule made to protect the user had been eating the visitor&#39;s first clicks.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-three-seconds-of-nothing.md"/>
+  </entry>
+  <entry>
+    <title>A game is somebody else&#39;s program</title>
+    <id>2026-12-23-a-game-is-somebody-elses-program</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-a-game-is-somebody-elses-program.md"/>
+    <published>2026-12-23T23:40:00Z</published>
+    <updated>2026-12-23T23:40:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="emulators"/>
+    <category term="sandbox"/>
+    <category term="landlock"/>
+    <category term="desktop"/>
+    <summary>On Linux, Retro, Doom, WASM-4, Flash and MilkDrop stop being WebAssembly and become programs of the computer&#39;s own. The browser had been keeping strangers&#39; code in a box all along, for free. Now the box had to be built.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-a-game-is-somebody-elses-program.md"/>
+  </entry>
+  <entry>
+    <title>A machine is a stranger</title>
+    <id>2026-12-23-a-machine-is-a-stranger</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-a-machine-is-a-stranger.md"/>
+    <published>2026-12-23T23:32:52Z</published>
+    <updated>2026-12-23T23:32:52Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="machines"/>
+    <category term="qemu"/>
+    <category term="networking"/>
+    <category term="smb"/>
+    <category term="appleshare"/>
+    <category term="security"/>
+    <summary>Machines on Linux now hands its PCs to the computer&#39;s own QEMU, and Yore gives its folders to Windows and to old Macs without Samba. Most of the work was not in making them meet, but in deciding what each may reach. It is written and read, and not yet proven; the last part of this post is still open.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-a-machine-is-a-stranger.md"/>
+  </entry>
+  <entry>
+    <title>An engine under the assistant</title>
+    <id>2026-12-23-an-engine-under-the-assistant</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-an-engine-under-the-assistant.md"/>
+    <published>2026-12-23T23:30:00Z</published>
+    <updated>2026-12-23T23:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="butler"/>
+    <category term="llm"/>
+    <category term="native"/>
+    <category term="seams"/>
+    <summary>Butler runs small language models in the browser on WebGPU. Yore on Linux has no WebGPU, so Butler was the app that stayed behind. Now it asks an engine it knows nothing about, which on Linux is a server that dies when it should.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-an-engine-under-the-assistant.md"/>
+  </entry>
+  <entry>
+    <title>The computer has guests</title>
+    <id>2026-12-23-the-computer-has-guests</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-computer-has-guests.md"/>
+    <published>2026-12-23T23:24:14Z</published>
+    <updated>2026-12-23T23:24:14Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="yorenet"/>
+    <category term="security"/>
+    <category term="systemd"/>
+    <category term="sharing"/>
+    <summary>In the browser, a Yore desktop shares files, a web site and a shell with its neighbors for as long as its tab is open. On Linux those had to belong to the computer. Letting a guest in was the short part. The long part was finding out what a guest leaves behind.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-computer-has-guests.md"/>
+  </entry>
+  <entry>
+    <title>Three scripts that could stop the desktop</title>
+    <id>2026-12-23-three-scripts-that-could-stop-the-desktop</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-three-scripts-that-could-stop-the-desktop.md"/>
+    <published>2026-12-23T23:12:25Z</published>
+    <updated>2026-12-23T23:12:25Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wren"/>
+    <category term="workers"/>
+    <category term="web"/>
+    <category term="slide"/>
+    <category term="buzz"/>
+    <category term="security"/>
+    <summary>Web pages, Slide buttons and chat scripts still ran on the desktop&#39;s main thread, where one endless loop stops everything. Moving them to workers was the easy half. Each needed a different answer to who decides that a script is done.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2994" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-three-scripts-that-could-stop-the-desktop.md"/>
+  </entry>
+  <entry>
+    <title>A box from somebody</title>
+    <id>2026-12-23-a-box-from-somebody</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-a-box-from-somebody.md"/>
+    <published>2026-12-23T23:10:00Z</published>
+    <updated>2026-12-23T23:10:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="migration"/>
+    <category term="files"/>
+    <category term="identity"/>
+    <category term="security"/>
+    <summary>Yore in a browser can pack itself into one file. Unpacking that file onto a real Linux home folder looked like copying. It was mostly deciding what must not be copied, and to where.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-a-box-from-somebody.md"/>
+  </entry>
+  <entry>
+    <title>The film is not the desktop&#39;s to open</title>
+    <id>2026-12-23-the-film-is-not-the-desktops-to-open</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-film-is-not-the-desktops-to-open.md"/>
+    <published>2026-12-23T22:55:00Z</published>
+    <updated>2026-12-23T22:55:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="video"/>
+    <category term="ffmpeg"/>
+    <category term="security"/>
+    <category term="skia"/>
+    <summary>Yore&#39;s own player shows pictures on Linux, in time with the sound, and Quick Look and the icons of films do too. Then the question of who decodes them: not the process that draws the screen.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-film-is-not-the-desktops-to-open.md"/>
+  </entry>
+  <entry>
+    <title>A camera that is in use for nobody</title>
+    <id>2026-12-23-a-camera-that-is-in-use-for-nobody</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-a-camera-that-is-in-use-for-nobody.md"/>
+    <published>2026-12-23T22:40:00Z</published>
+    <updated>2026-12-23T22:40:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="camera"/>
+    <category term="pipewire"/>
+    <category term="privacy"/>
+    <summary>Cam can ask for a camera and read it on Linux. The harder half was the small icon that says who is watching: PipeWire opens the camera for everybody, and the first way of asking it who that is said too little in three cases.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-a-camera-that-is-in-use-for-nobody.md"/>
+  </entry>
+  <entry>
+    <title>The error has to come at the write</title>
+    <id>2026-12-23-the-error-has-to-come-at-the-write</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-error-has-to-come-at-the-write.md"/>
+    <published>2026-12-23T22:30:00Z</published>
+    <updated>2026-12-23T22:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="files"/>
+    <category term="neighbors"/>
+    <category term="smb"/>
+    <category term="appletalk"/>
+    <category term="linux"/>
+    <summary>A PDF could not be sent to a neighbor, a full share could empty the file it was asked to replace, and `mv` could not hear that a copy was lost. Sending files in pieces, and swapping whole ones in, mends all three.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2994" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-error-has-to-come-at-the-write.md"/>
+  </entry>
+  <entry>
+    <title>The drive that was not a deletion</title>
+    <id>2026-12-23-the-drive-that-was-not-a-deletion</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-drive-that-was-not-a-deletion.md"/>
+    <published>2026-12-23T21:20:00Z</published>
+    <updated>2026-12-23T21:20:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="sync"/>
+    <category term="yorenet"/>
+    <category term="files"/>
+    <category term="data-loss"/>
+    <category term="testing"/>
+    <summary>Folder sync took an unplugged drive for a wish to delete everything, on every computer. Looking for that one fault turned up a quieter one: a computer that had been away for a day brought back yesterday&#39;s files.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-drive-that-was-not-a-deletion.md"/>
+  </entry>
+  <entry>
+    <title>A window before the computer</title>
+    <id>2026-12-23-a-window-before-the-computer</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-a-window-before-the-computer.md"/>
+    <published>2026-12-23T21:00:00Z</published>
+    <updated>2026-12-23T21:00:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="plymouth"/>
+    <category term="boot"/>
+    <category term="desktop"/>
+    <summary>Yore on Linux gets a start-up picture that is already the login screen, rolled up. Drawing it was quick. The rest was making sure that a picture can never keep anybody out of a computer.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-a-window-before-the-computer.md"/>
+  </entry>
+  <entry>
+    <title>The script that says no again</title>
+    <id>2026-12-23-the-script-that-says-no-again</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-script-that-says-no-again.md"/>
+    <published>2026-12-23T18:55:00Z</published>
+    <updated>2026-12-23T18:55:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="settings"/>
+    <category term="polkit"/>
+    <category term="locale"/>
+    <category term="time"/>
+    <category term="flatpak"/>
+    <category term="users"/>
+    <summary>A desktop is not one until it can tell the time, speak the user&#39;s language and make room for a second person. Three settings panels and one row in a menu, and most of the work was in who is allowed to ask, and in what a running program does not notice.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-script-that-says-no-again.md"/>
+  </entry>
+  <entry>
+    <title>Whose versions are these?</title>
+    <id>2026-12-23-whose-versions-are-these</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-whose-versions-are-these.md"/>
+    <published>2026-12-23T18:48:11Z</published>
+    <updated>2026-12-23T18:48:11Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="files"/>
+    <category term="history"/>
+    <category term="pdf"/>
+    <category term="skia"/>
+    <category term="privacy"/>
+    <summary>Yore&#39;s apps on Linux were missing what the browser had quietly given them: sound, PDFs, older versions of a file. The versions passed every test and still handed one file&#39;s past to another, because a path is not a file.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-whose-versions-are-these.md"/>
+  </entry>
+  <entry>
+    <title>Letters between the pixels</title>
+    <id>2026-12-23-letters-between-the-pixels</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-letters-between-the-pixels.md"/>
+    <published>2026-12-23T18:30:00Z</published>
+    <updated>2026-12-23T18:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="skia"/>
+    <category term="fonts"/>
+    <category term="notifications"/>
+    <category term="wayland"/>
+    <category term="desktop"/>
+    <summary>A pixel font on a screen scaled to 125 % has no whole pixels left, and three comparisons gave the wrong answer before one gave the right one. Also: a screen saver that kept two processors busy behind a dark screen, because no app ever asked whether its last frame had been seen.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-letters-between-the-pixels.md"/>
+  </entry>
+  <entry>
+    <title>The dull half of a desktop</title>
+    <id>2026-12-23-the-dull-half-of-a-desktop</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-dull-half-of-a-desktop.md"/>
+    <published>2026-12-23T18:20:00Z</published>
+    <updated>2026-12-23T18:20:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="wayland"/>
+    <category term="settings"/>
+    <category term="keyboard"/>
+    <category term="skia"/>
+    <summary>Yore on Linux got what every desktop is assumed to have: Shut Down, a screen that goes dark, and panels for displays, sound, keys and mice. Almost every hard part was about a person who can no longer do the one thing that helps.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-dull-half-of-a-desktop.md"/>
+  </entry>
+  <entry>
+    <title>Nothing was saved, and nobody said so</title>
+    <id>2026-12-23-nothing-was-saved-and-nobody-said-so</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-nothing-was-saved-and-nobody-said-so.md"/>
+    <published>2026-12-23T18:00:00Z</published>
+    <updated>2026-12-23T18:00:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="files"/>
+    <category term="neighbors"/>
+    <category term="smb"/>
+    <category term="linux"/>
+    <category term="data-loss"/>
+    <summary>Adding a line to a file on a Windows share emptied it. Copying a picture to a neighbor made an empty picture. Moving a file to a share from the Linux app removed the original too. Three faults with one cause: a record of a form the receiver did not know was taken for a record of nothing.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2982" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-nothing-was-saved-and-nobody-said-so.md"/>
+  </entry>
+  <entry>
+    <title>A name is not a proof</title>
+    <id>2026-12-23-a-name-is-not-a-proof</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-a-name-is-not-a-proof.md"/>
+    <published>2026-12-23T17:53:54Z</published>
+    <updated>2026-12-23T17:53:54Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="webrtc"/>
+    <category term="identity"/>
+    <category term="security"/>
+    <category term="neighbors"/>
+    <category term="remote-desktop"/>
+    <summary>Computers on YoreNet now prove whose they are on the connection itself, by signing over both ends&#39; certificates. The signature is the short part. The rest is what to believe, for how long, and what to say about a computer that cannot do it yet.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-a-name-is-not-a-proof.md"/>
+  </entry>
+  <entry>
+    <title>The key that was already up</title>
+    <id>2026-12-23-the-key-that-was-already-up</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-key-that-was-already-up.md"/>
+    <published>2026-12-23T17:30:00Z</published>
+    <updated>2026-12-23T17:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="wayland"/>
+    <category term="input"/>
+    <category term="rust"/>
+    <category term="debugging"/>
+    <summary>On a busy computer Yore&#39;s Linux desktop typed &quot;jummmps&quot; for &quot;jumps&quot;, in every program, GTK&#39;s too. Nobody held the key down. The desktop was late in saying that it was up, and a program that hears nothing repeats.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-key-that-was-already-up.md"/>
+  </entry>
+  <entry>
+    <title>The door, and who may knock</title>
+    <id>2026-12-23-the-door-and-who-may-knock</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-door-and-who-may-knock.md"/>
+    <published>2026-12-23T17:30:00Z</published>
+    <updated>2026-12-23T17:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="bluetooth"/>
+    <category term="greetd"/>
+    <category term="security"/>
+    <category term="desktop"/>
+    <summary>Yore on Linux got a login screen and a Chooser for networks, headphones and keyboards. Drawing them was the short part. The long part was a login that must never fail shut, and headphones that must never type.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-door-and-who-may-knock.md"/>
+  </entry>
   <entry>
     <title>The question that waits</title>
     <id>2026-12-23-the-question-that-waits</id>
@@ -23,6 +582,24 @@
     <content type="text/markdown" src="2026-12-23-the-question-that-waits.md"/>
   </entry>
   <entry>
+    <title>The Stop button that installed everything</title>
+    <id>2026-12-23-the-stop-button-that-installed-everything</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-the-stop-button-that-installed-everything.md"/>
+    <published>2026-12-23T16:30:00Z</published>
+    <updated>2026-12-23T16:30:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="pacman"/>
+    <category term="security"/>
+    <category term="polkit"/>
+    <category term="gnupg"/>
+    <category term="packaging"/>
+    <summary>Software Update for Yore on Arch Linux: a window over pacman, a small service that runs as root, and a signed package repository. The window was the easy part. What took the time was Stop, who may answer, a desktop that does not start, and where a package is built and signed.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/3042" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-the-stop-button-that-installed-everything.md"/>
+  </entry>
+  <entry>
     <title>The editor that kept putting back the past</title>
     <id>2026-12-23-the-editor-that-kept-putting-back-the-past</id>
     <link rel="alternate" type="text/markdown" href="2026-12-23-the-editor-that-kept-putting-back-the-past.md"/>
@@ -38,6 +615,23 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/2974" title="Pull request"/>
     <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
     <content type="text/markdown" src="2026-12-23-the-editor-that-kept-putting-back-the-past.md"/>
+  </entry>
+  <entry>
+    <title>Ask the neighbor to draw it</title>
+    <id>2026-12-23-ask-the-neighbor-to-draw-it</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-23-ask-the-neighbor-to-draw-it.md"/>
+    <published>2026-12-23T15:28:33Z</published>
+    <updated>2026-12-23T15:28:33Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="yorenet"/>
+    <category term="filer"/>
+    <category term="thumbnails"/>
+    <category term="pdfium"/>
+    <category term="workers"/>
+    <category term="e2e"/>
+    <summary>A neighbor&#39;s shared folder showed only glyphs, because an icon is no reason to fetch a file from another computer. Now the computer that has the file draws it. That was the easy half: making sure nothing else read the file whole turned up a picture that had never opened at all.</summary>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-23-ask-the-neighbor-to-draw-it.md"/>
   </entry>
   <entry>
     <title>The archiver that asked the library</title>
@@ -106,6 +700,23 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/2950" title="Pull request"/>
     <link rel="related" href="Paseo workspace 25nhaapq" title="Session"/>
     <content type="text/markdown" src="2026-12-22-calendar-becomes-a-wap.md"/>
+  </entry>
+  <entry>
+    <title>Every window a stranger</title>
+    <id>2026-12-22-every-window-a-stranger</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-22-every-window-a-stranger.md"/>
+    <published>2026-12-22T09:24:49Z</published>
+    <updated>2026-12-22T09:24:49Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="wayland"/>
+    <category term="skia"/>
+    <category term="smithay"/>
+    <category term="desktop"/>
+    <summary>Yore became a real Linux desktop: a Wayland compositor whose own apps are separate programs. Almost every bug came from something that had been true only because everything used to live in one process.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2949" title="Pull request"/>
+    <link rel="related" href="https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna" title="Session"/>
+    <content type="text/markdown" src="2026-12-22-every-window-a-stranger.md"/>
   </entry>
   <entry>
     <title>Thirteen million Phis</title>

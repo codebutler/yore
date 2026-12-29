@@ -5,6 +5,7 @@
 // answers on every renderer — no selector, no element id, no recipe match.
 import {
   DEFAULT_DESKTOP_OBSTACLES,
+  desktopObstacleHost,
   type DesktopObstacleKind,
   type DesktopObstacleRect,
 } from "../../../platform/desktop-obstacles.ts";
@@ -42,6 +43,8 @@ function obstacleWindows(): Window[] {
 
 /** The visible windows, taskbar and desktop icons a visual can avoid, in desktop pixels. */
 export function getObstacleRects(kinds = DEFAULT_DESKTOP_OBSTACLES): DesktopObstacleRect[] {
+  const host = desktopObstacleHost();
+  if (host) return host.read().filter((each) => kinds.includes(each.kind));
   const result: DesktopObstacleRect[] = [];
   if (kinds.includes("window"))
     for (const win of obstacleWindows()) {

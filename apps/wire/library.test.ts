@@ -136,6 +136,24 @@ test("Wire keeps unchanged catalog metadata identity and admits only actual list
   }
 });
 
+test("Wire neither lists nor indexes what a symbolic link leads to", async () => {
+  const link = { ...entry("key"), linkTarget: "/elsewhere" };
+  const f = await fixture([link, { ...link, ...entry("up"), type: "folder" }, entry("own.txt")]);
+  const stat = spyOn(files, "stat").mockImplementation((path) =>
+    Promise.resolve(path.startsWith(`${root}/key`) ? link : entry("own.txt")),
+  );
+  try {
+    await library.scan();
+    expect(library.getCatalog().map((row) => row.name)).toEqual(["own.txt"]);
+    expect((await library.listTree(root)).map((each) => each.name)).toEqual(["own.txt"]);
+    expect(library.listTree(`${root}/key/inner`)).rejects.toThrow("not shared");
+    expect(await library.isThroughLink(`${root}/own.txt`)).toBe(false);
+  } finally {
+    stat.mockRestore();
+    await f.dispose();
+  }
+});
+
 test("Wire retains handled indexing failure policy while reset observes its completion", async () => {
   const f = await fixture([entry("unreadable.txt")]);
   const failure = new Error("read refused");
@@ -157,6 +175,35 @@ test("Wire retains handled indexing failure policy while reset observes its comp
     );
   } finally {
     unsubscribe();
+    warning.mockRestore();
+    await f.dispose();
+  }
+});
+
+test("Wire offers the files of a folder that cannot be read, and none of one that is gone", async () => {
+  const folder = { ...entry("Music"), type: "folder" };
+  const song = { ...entry("song.txt"), path: `${root}/Music/song.txt` };
+  const f = await fixture([]);
+  const warning = spyOn(console, "warn").mockImplementation(() => {});
+  let failure: Error | null = null;
+  f.list.mockImplementation((path) => {
+    if (path === root) return Promise.resolve([folder, entry("own.txt")]);
+    return failure ? Promise.reject(failure) : Promise.resolve([song]);
+  });
+  const offered = async () => {
+    await library.scan();
+    return library.getCatalog().map((row) => row.name);
+  };
+  try {
+    expect(await offered()).toEqual(["song.txt", "own.txt"]);
+    failure = Object.assign(new Error("EIO"), { code: "EIO" });
+    expect(await offered()).toEqual(["song.txt", "own.txt"]);
+    failure = Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    expect(await offered()).toEqual(["own.txt"]);
+    // The shared folder itself.
+    f.list.mockRejectedValue(failure);
+    expect(await offered()).toEqual([]);
+  } finally {
     warning.mockRestore();
     await f.dispose();
   }

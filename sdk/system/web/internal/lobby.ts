@@ -103,6 +103,7 @@ function samePorts(a: readonly AdvertisedPort[], b: readonly AdvertisedPort[]): 
 
 let room: NetWebRoom | null = null;
 let actions: NetWebActions | null = null;
+let hosting = false;
 let staleSweepTimer: ReturnType<typeof setInterval> | null = null;
 let presence: ReturnType<typeof installPresenceProtocol> | null = null;
 
@@ -129,6 +130,13 @@ export function getActions(): NetWebActions | null {
   return actions;
 }
 
+/** Whether this process serves the user's site; peers are told. */
+export function setHosting(on: boolean) {
+  hosting = on;
+}
+export function isHosting() {
+  return hosting;
+}
 export function isStarted() {
   return room !== null;
 }
@@ -160,7 +168,7 @@ export function start() {
           v: PROTOCOL_VERSION,
           hostname: id.hostname,
           pubkey: id.pubkey,
-          serving: getServingEnabledSync(),
+          serving: hosting && getServingEnabledSync(),
           ts: Date.now(),
           ...(ports.length > 0 ? { ports } : {}),
         };

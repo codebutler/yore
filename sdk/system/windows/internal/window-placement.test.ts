@@ -18,6 +18,7 @@ import {
   placeWindow,
   type WindowPlacementHost,
 } from "./window-placement.ts";
+import { windowAnimationState } from "./window-state.ts";
 
 type Geometry = { left: number; top: number; width: number; height: number };
 
@@ -105,7 +106,7 @@ test("a centred window that would open exactly on another of its app's steps off
           return () => {};
         },
         microtask: () => {},
-        viewport: () => ({ width: 1024, height: 720 }),
+        screen: () => ({ left: 0, top: 0, width: 1024, height: 720 }),
         nextPosition: () => ({ left: 120, top: 80 }),
         geometryKey: () => null,
         appWindowPlaces: () => taken,
@@ -152,7 +153,7 @@ test("a centred window maximized before its size arrives stays where maximizing 
         return () => {};
       },
       microtask: () => {},
-      viewport: () => ({ width: 402, height: 874 }),
+      screen: () => ({ left: 0, top: 0, width: 402, height: 874 }),
       nextPosition: () => ({ left: 0, top: 0 }),
       geometryKey: () => null,
       appWindowPlaces: () => [],
@@ -257,32 +258,41 @@ test("a window whose minimum does not fit maximizes, or moves when it cannot", (
   ).toEqual({ kind: "move", geometry: { left: 0 } });
 });
 
-test("an opening window too wide for the work area is fitted once its size arrives", () => {
+/** Runs `body` with a window opened at 860 x 500 on an iPad. */
+function withWideWindow(
+  body: (rig: {
+    win: Window;
+    resize: (width: number, height: number) => void;
+    gesture: () => void;
+    covers: (on: boolean) => void;
+  }) => void,
+  { oneSize = false } = {},
+) {
   const host = recordingWindowEnvironment(834, 1210);
   try {
-    const win = new Window({ frame: { name: "Filer" } }).child(new Box());
+    const win = new Window({
+      frame: { name: "Filer", noResize: oneSize, noMaximize: oneSize },
+    }).child(new Box());
     host.environment.mount(win);
-    let size = { width: 860, height: 500 };
-    let resize = () => {};
+    let resize = (_width: number, _height: number) => {};
     let gesture = () => {};
+    let covering = false;
     const placement: WindowPlacementHost = {
       mobile: false,
       current: () => true,
       size: () => ({ width: 0, height: 0 }),
       observeSize: (listener) => {
-        resize = () => {
-          listener(size.width, size.height);
-        };
+        resize = listener;
         return () => {
           resize = () => {};
         };
       },
       microtask: () => {},
-      viewport: () => ({ width: 834, height: 1210 }),
+      screen: () => ({ left: 0, top: 0, width: 834, height: 1210 }),
       nextPosition: () => ({ left: 120, top: 80 }),
       geometryKey: () => null,
       appWindowPlaces: () => [],
-      isSnapped: () => false,
+      isSnapped: () => covering,
       onGeometrySettled: () => () => {},
       geometry: { load: () => null, save() {} },
       workArea: () => IPAD,
@@ -292,19 +302,73 @@ test("an opening window too wide for the work area is fitted once its size arriv
         return () => {};
       },
     };
-    placeWindow(win, { ...REQUEST, width: 860, height: 500 }, placement);
-    resize();
-    expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 0, top: 80, width: 834 });
-    // Once the user moves or resizes it, it is theirs: nothing refits it.
-    gesture();
-    win.setGeometry({ left: 40, width: 900 });
-    size = { width: 900, height: 500 };
-    resize();
-    expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 40, width: 900 });
+    placeWindow(win, { ...REQUEST, width: 860, height: 500, noResize: oneSize }, placement);
+    body({
+      win,
+      resize: (width, height) => {
+        resize(width, height);
+      },
+      gesture: () => {
+        gesture();
+      },
+      covers: (on) => {
+        covering = on;
+      },
+    });
     win.dispose();
   } finally {
     host.environment.dispose();
   }
+}
+
+test("an opening window too wide for the work area is fitted once its size arrives", () => {
+  withWideWindow(({ win, resize, gesture }) => {
+    resize(860, 500);
+    expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 0, top: 80, width: 834 });
+    // Once the user moves or resizes it, it is theirs: nothing refits it.
+    gesture();
+    win.setGeometry({ left: 40, width: 900 });
+    resize(900, 500);
+    expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 40, width: 900 });
+  });
+});
+
+test("a window too large to fit stays where its program puts it after it opened", () => {
+  withWideWindow(
+    ({ win, resize }) => {
+      resize(860, 1300);
+      expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: 0, top: 0 });
+      win.setGeometry({ left: -20, top: 20 });
+      resize(870, 1300);
+      expect(frameSystem(win).authoredGeometry()).toMatchObject({ left: -20, top: 20 });
+    },
+    { oneSize: true },
+  );
+});
+
+const RESTORED = { left: 120, top: 80, width: 600, height: 400 };
+
+test("a window back from the whole screen is not fitted to it", () => {
+  withWideWindow(({ win, resize, covers }) => {
+    resize(860, 500);
+    covers(true);
+    resize(834, 1210);
+    // Its last size there is reported once more, with nothing to say so.
+    covers(false);
+    win.setGeometry(RESTORED);
+    resize(834, 1210);
+    expect(frameSystem(win).authoredGeometry()).toMatchObject(RESTORED);
+  });
+});
+
+test("the sizes a window passes through on its way are not its opening size", () => {
+  withWideWindow(({ win, resize }) => {
+    windowAnimationState(win).morphing = true;
+    win.setGeometry(RESTORED);
+    resize(836, 1172);
+    expect(frameSystem(win).authoredGeometry()).toMatchObject(RESTORED);
+    windowAnimationState(win).morphing = false;
+  });
 });
 
 const REQUEST: NormalWindowPresentationRequest = {
@@ -353,7 +417,7 @@ function openOnDesktop(
       };
     },
     microtask: () => {},
-    viewport: () => ({ width: 1440, height: 900 }),
+    screen: () => ({ left: 0, top: 0, width: 1440, height: 900 }),
     nextPosition: () => options.seed ?? { left: 120, top: 80 },
     geometryKey: () => (options.saved ? "probe" : null),
     appWindowPlaces: () => [],

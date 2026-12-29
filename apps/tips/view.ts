@@ -25,7 +25,7 @@ import {
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { now } from "../../sdk/std/time.ts";
-import { TIPS, tipIndexForDate } from "./tips.ts";
+import { tipIndexForDate } from "./tips.ts";
 import { isStartupEnabled, setStartupEnabled } from "./store.ts";
 
 export interface TipsView {
@@ -40,12 +40,15 @@ export interface TipsView {
 interface Hooks {
   // The Close button quits the app; the instance wires this to quitApp.
   requestClose(): unknown;
+  /** What it tells, in order. */
+  readonly tips: readonly string[];
 }
 
 function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "dispose"> {
   // Open on today's tip — deterministic per calendar day, identical for
   // everyone. Next Tip advances from there.
-  const tipIndex = signal(tipIndexForDate(new Date(now()), TIPS.length));
+  const { tips } = hooks;
+  const tipIndex = signal(tipIndexForDate(new Date(now()), tips.length));
   const startup = signal(false);
   let disposed = false;
   onCleanup(() => {
@@ -53,7 +56,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
   });
 
   function nextTip(): void {
-    tipIndex.set((tipIndex.get() + 1) % TIPS.length);
+    tipIndex.set((tipIndex.get() + 1) % tips.length);
   }
 
   // User verbs are ACTIONS — one name that the buttons, the keymap, and
@@ -121,7 +124,7 @@ function tipsView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<TipsView, "
         .foreground(fg(0.8))
         .bindText(
           computed(() => {
-            const tip = TIPS[tipIndex.get() % TIPS.length];
+            const tip = tips[tipIndex.get() % tips.length];
             if (!tip) throw new Error("Tips catalog is empty");
             return tip;
           }),

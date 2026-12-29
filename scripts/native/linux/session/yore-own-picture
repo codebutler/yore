@@ -1,0 +1,4 @@
+#!/bin/sh
+# One's own picture is one's own to choose, so polkit asks nobody for it: a file
+# of its own, since its rules go by the file (computer.yore.users.policy).
+exec "${0%/*}/yore-users" own-picture

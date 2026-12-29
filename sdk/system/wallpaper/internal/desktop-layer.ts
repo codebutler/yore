@@ -31,10 +31,12 @@ import { windowLifetime } from "../../../gui/internal/window-lifetime.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { onAwarenessActivity } from "../../../platform/input.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
+import { screensaverActive } from "../../screensaver/internal/active.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { activeSemanticWindow } from "../../windows/internal/index.ts";
 
@@ -173,7 +175,15 @@ export class DesktopLayer {
       this.#cleanups.push(() => {
         mount.dispose();
       });
-      if (kind === "wallpaper")
+      // A saver no runner plays (a program put it up) has nothing else to end
+      // it, and lies over everything: a press or a key does.
+      if (kind === "saver")
+        this.#cleanups.push(
+          onAwarenessActivity(() => {
+            if (!screensaverActive.get()) this.dispose();
+          }),
+        );
+      else
         this.#cleanups.push(
           environment.services.keyboard.push("desktop-layer", (key) => {
             if (!this.isVisible() || key.inText) return false;

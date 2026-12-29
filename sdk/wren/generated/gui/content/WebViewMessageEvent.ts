@@ -13,7 +13,7 @@ export const WebViewMessageEvent = defineValue("WebViewMessageEvent", {
   fields: { message: t.any, source: t.typeParam("T", t.optional(t.handle(classRef("WebView")))) },
   fieldDocs: {
     message:
-      "A message from the page's own document (same origin only): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.",
+      'A message from the page (`parent.postMessage(value, "*")`): a String, Num, Bool, null, List or Map. A message carrying binary data is not reported here.',
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

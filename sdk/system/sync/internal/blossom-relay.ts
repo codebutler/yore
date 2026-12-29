@@ -6,6 +6,7 @@
 // Pure crypto helpers and the in-memory mock relay load cleanly headless under
 // `bun test`; the live Blossom/Nostr adapter imports `sdk/system/nostr` lazily.
 
+import { webFetch } from "../../../platform/web-fetch.ts";
 import { sha256Hex } from "./hash.ts";
 import { MAX_FILE_BYTES, type BlobRef, type SyncEntry, type VectorClock } from "./protocol.ts";
 
@@ -261,7 +262,7 @@ export function createBlossomRelayAdapter(): BlobRelayAdapter {
       };
     },
     async downloadBlob(ref) {
-      const res = await fetch(ref.url);
+      const res = await webFetch(ref.url);
       if (!res.ok) throw new Error(`Blossom download ${String(res.status)}`);
       const buf = await res.arrayBuffer();
       const bytes = new Uint8Array(buf);

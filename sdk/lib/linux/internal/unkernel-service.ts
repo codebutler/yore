@@ -15,6 +15,7 @@ import { pageVsockDevice } from "../../../platform/vendors/unkernel/vsock-bridge
 import { serveCtlVsock } from "../../emulator/internal/guest-ctl/vsock.ts";
 import { serveGuestFs } from "./guest-fs.ts";
 import { serveGuestTray } from "./guest-tray.ts";
+import { openReadSource } from "../../../system/files/internal/open-read-source.ts";
 import { mount } from "../../../system/files/internal/mount-table.ts";
 import { unmount } from "../../../system/files.ts";
 import { pageNetStreams, guestMac } from "../../../platform/vendors/unkernel/net-bridge.ts";
@@ -61,6 +62,7 @@ import {
 } from "./ninep-boot-plan.ts";
 import { purgeNinePRootSubtree } from "./ninep-root-profile.ts";
 import { startNinePRootSession, type NinePRootSession } from "./ninep-root-session.ts";
+import { LinuxStoppedError, unlessStopped } from "./stopped.ts";
 
 export interface UnkernelNinePRootOptions {
   readonly enabled: boolean;
@@ -99,7 +101,14 @@ const defaultAttaches: DebianAttaches = {
     return attachUnkernelWayland(port);
   },
   files: (port) =>
-    serveFsOverPort(ninePVfs(files), port, ["/Linux", linuxBootDir()], files.isWritablePath),
+    serveFsOverPort(
+      ninePVfs({ ...files, openReadSource }, (text) => {
+        notify(text, { title: "Linux", timeout: 8000 });
+      }),
+      port,
+      ["/Linux", linuxBootDir()],
+      files.isWritablePath,
+    ),
 };
 const defaults = {
   identity: async () => ({
@@ -208,6 +217,8 @@ export function createUnkernelService(
     nextId = 0;
   let starting = false;
   let bootPromise: Promise<void> | undefined;
+  /** Ended by a shutdown, for every start asked for before it. */
+  let life = new AbortController();
   let queue = Promise.resolve();
   let notifiedVersionChange: string | null = null;
   interface SessionState {
@@ -266,7 +277,7 @@ export function createUnkernelService(
     if (m.t === "exec-exit") {
       const detail = m.stderrTail.trim();
       (opts.ctl?.notify ?? deps.notify)(
-        `Couldn't launch "${m.cmd}" — exit status ${String(m.code)}${detail ? ": " + detail : ""}`,
+        `Couldn’t open “${m.cmd}” (exit status ${String(m.code)})${detail ? ": " + detail : ""}`,
       );
     }
     if (m.t === "image-fetch-error") {
@@ -321,14 +332,15 @@ export function createUnkernelService(
       send();
     });
   }
-  async function boot() {
+  async function boot(stopped: AbortSignal) {
     if (ready) return;
+    stopped.throwIfAborted();
     starting = true;
     try {
       opts.onBootProgress?.({ stage: "preparing", mode: "debian" });
       await acquire();
-      await deps.persist();
-      const image = await (opts.resolveImage ?? resolveDebianImage)();
+      await unlessStopped(stopped, () => deps.persist());
+      const image = await unlessStopped(stopped, () => (opts.resolveImage ?? resolveDebianImage)());
       const identity = await deps.identity();
       user = unixUserName(identity.screenName ?? "");
       const version = deps.version();
@@ -338,16 +350,18 @@ export function createUnkernelService(
         if (notifiedVersionChange !== image.version) {
           notifiedVersionChange = image.version;
           (opts.ctl?.notify ?? deps.notify)(
-            "The Debian image changed. Linux will reset the system and keep your home folder.",
+            "Debian was updated. Installed packages are reset; your home folder stays.",
           );
         }
       }
       try {
         if (!network.isEnabled() && network.loadEnabledPref())
-          await network.enable({ persist: false });
+          await unlessStopped(stopped, () => network.enable({ persist: false }));
       } catch (error) {
+        stopped.throwIfAborted();
         console.warn("[linux] Could not enable vnet for Debian", error);
       }
+      stopped.throwIfAborted();
       const engine = (opts.startEngine ?? startEngine)();
       client = engine;
       engine.on(receive);
@@ -392,13 +406,25 @@ export function createUnkernelService(
       if (glScanout) startService("GPU", () => attach.gpu(engine.ports.gpu));
       startService("sound", () => attach.sound(engine.ports.sound));
       let wayland: UnkernelWayland | undefined;
+      let attaching: Promise<UnkernelWayland> | undefined;
       try {
-        wayland = await attach.wayland(engine.ports.wayland);
+        const attached = attach.wayland(engine.ports.wayland);
+        attaching = attached;
+        wayland = await unlessStopped(stopped, () => attached);
         const stopWayland = wayland;
         stopServices.push(() => {
           stopWayland();
         });
       } catch (error) {
+        if (stopped.aborted) {
+          attaching?.then(
+            (late) => {
+              late();
+            },
+            () => {},
+          );
+          throw error;
+        }
         console.warn("[linux] Debian Wayland service failed", error);
       }
       startService("/mnt/yore", () => attach.files(engine.ports.files));
@@ -451,6 +477,7 @@ export function createUnkernelService(
         const activeSession = ninepRootSession;
         stopServices.push(() => activeSession.dispose());
       }
+      stopped.throwIfAborted();
       const bootCmdline = ninepRootSession
         ? ninepRootSession.buildCmdline({
             user,
@@ -462,40 +489,43 @@ export function createUnkernelService(
             host: unixHostName(identity.host),
             reset: resetSystem ? "system" : undefined,
           });
-      await exchange(
-        () => {
-          engine.post({
-            t: "boot",
-            glScanout,
-            imageUrl: image.url,
-            imageBytes: image.bytes,
-            imageSha256: image.sha256,
-            imageCache: "linux-debian-" + image.version,
-            dataDisk: { name: DEBIAN_DATA_DISK_NAME, backend: "opfs" },
-            cmdline: bootCmdline,
-            memoryMiB: memoryMiB(),
-            cpus: cpus(),
-            networkEnabled: !!detachNetwork,
-            ...(ninepRootSession
-              ? {
-                  ninepRoot: {
-                    enabled: true,
-                    arch: ninepRootSession.plan.arch,
-                    nixStoreAname: ninepRootSession.plan.nixStore.aname,
-                    rootTag: ninepRootSession.plan.root.tag,
-                    nixStoreTag: ninepRootSession.plan.nixStore.tag,
-                    rootMountPoint: ninepRootCfg.rootMountPoint,
-                    nixStoreMountPoint: ninepRootCfg.nixStoreMountPoint,
-                    rootPort: ninepRootSession.rootChannel.port,
-                    nixStorePort: ninepRootSession.nixStoreChannel.port,
-                  },
-                }
-              : {}),
-          });
-        },
-        "booted",
-        "boot",
+      await unlessStopped(stopped, () =>
+        exchange(
+          () => {
+            engine.post({
+              t: "boot",
+              glScanout,
+              imageUrl: image.url,
+              imageBytes: image.bytes,
+              imageSha256: image.sha256,
+              imageCache: "linux-debian-" + image.version,
+              dataDisk: { name: DEBIAN_DATA_DISK_NAME, backend: "opfs" },
+              cmdline: bootCmdline,
+              memoryMiB: memoryMiB(),
+              cpus: cpus(),
+              networkEnabled: !!detachNetwork,
+              ...(ninepRootSession
+                ? {
+                    ninepRoot: {
+                      enabled: true,
+                      arch: ninepRootSession.plan.arch,
+                      nixStoreAname: ninepRootSession.plan.nixStore.aname,
+                      rootTag: ninepRootSession.plan.root.tag,
+                      nixStoreTag: ninepRootSession.plan.nixStore.tag,
+                      rootMountPoint: ninepRootCfg.rootMountPoint,
+                      nixStoreMountPoint: ninepRootCfg.nixStoreMountPoint,
+                      rootPort: ninepRootSession.rootChannel.port,
+                      nixStorePort: ninepRootSession.nixStoreChannel.port,
+                    },
+                  }
+                : {}),
+            });
+          },
+          "booted",
+          "boot",
+        ),
       );
+      stopped.throwIfAborted();
       const device = pageVsockDevice(engine.ports.vsock);
       stopServices.push(() => {
         device.dispose();
@@ -534,6 +564,8 @@ export function createUnkernelService(
     } catch (err) {
       await dispose();
       for (const cb of activity) cb(null);
+      // The shutdown that ended it comes next: it gives up the lock and says so.
+      if (stopped.aborted) throw new LinuxStoppedError();
       await release();
       const fallbackOffered =
         err instanceof UnsupportedJspiError || err instanceof DebianImageUnavailableError;
@@ -550,7 +582,8 @@ export function createUnkernelService(
   }
   function ensureBooted() {
     if (bootPromise) return bootPromise;
-    const pending = queued(boot).finally(() => {
+    const { signal: stopped } = life;
+    const pending = queued(() => boot(stopped)).finally(() => {
       if (bootPromise === pending) bootPromise = undefined;
     });
     bootPromise = pending;
@@ -634,8 +667,9 @@ export function createUnkernelService(
     },
     applicationsDir: () => "/Linux/usr/share/applications",
     launchGuestApp(cmd) {
+      const { signal: stopped } = life;
       return queued(async () => {
-        await boot();
+        await boot(stopped);
         const engine = client;
         if (!engine) throw new Error("Linux stopped");
         await exchange(
@@ -648,16 +682,21 @@ export function createUnkernelService(
       });
     },
     shutdown({ releaseLock = true } = {}) {
+      const wasUp = ready || starting || !!bootPromise;
+      life.abort(new LinuxStoppedError());
+      life = new AbortController();
       bootPromise = undefined;
       return queued(async () => {
         try {
           await stop();
         } finally {
+          if (wasUp) opts.onBootProgress?.({ stage: "stopped", mode: "debian" });
           if (releaseLock) await release();
         }
       });
     },
     reset({ deleteHome }) {
+      const { signal: stopped } = life;
       bootPromise = undefined;
       return queued(async () => {
         await acquire();
@@ -686,7 +725,7 @@ export function createUnkernelService(
             await deps.erase();
             deps.setPendingReset(false);
           }
-          await boot();
+          await boot(stopped);
         } catch (error) {
           await release();
           throw error;

@@ -24,6 +24,7 @@ beforeEach(async () => {
   fs = createRealFileSystem({
     ops: { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home },
     appDataRoot: join(root, "support"),
+    closed: { yore: [] },
   });
   release = bindFileSystem(fs);
   iso = join(root, "support/packages/Discs/sample.iso");

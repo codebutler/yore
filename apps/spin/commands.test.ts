@@ -25,7 +25,7 @@ test("Spin declares its commands, an empty title list and the old toolbar as def
     ["spin.new-page", "New Page", "plus", "New page"],
     ["spin.new-folder", "New Folder", "folder", "New folder"],
     // No icon: Publish renders as a text button.
-    ["spin.publish", "Publish", null, "Publish to the live site"],
+    ["spin.publish", "Publish", null, "Publish"],
     ["spin.open-in-surf", "Open in Surf", "external-link", "Open in Surf"],
   ];
   for (const [id, label, icon, tooltip] of spec) {

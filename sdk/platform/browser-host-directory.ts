@@ -91,7 +91,7 @@ async function ensurePermission(grant: HostDirectoryGrant, mode: PermissionMode)
   }
   if (state !== "granted") {
     throw new HostDirectoryError(
-      "Permission to access the host folder was not granted — double-click the volume to re-authorize",
+      "Yore may not open this folder. Double-click it to allow it",
       "EACCES",
     );
   }
@@ -267,7 +267,7 @@ export function canPickHostDirectory(): boolean {
 /** Pick a directory during a user gesture, returning null when cancelled. */
 export async function pickHostDirectory(): Promise<HostDirectoryGrant | null> {
   if (!canPickHostDirectory()) {
-    throw new Error("This browser can't mount host folders (File System Access API missing)");
+    throw new Error("This browser can’t open folders of your computer. Try Chrome or Edge");
   }
   try {
     const picker = (globalThis as PickerGlobal).showDirectoryPicker;

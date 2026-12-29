@@ -9,6 +9,8 @@ export interface DesktopPresentation {
   shellMounted(): void;
   /** The desktop icons are placed. */
   desktopLaidOut(): void;
+  /** No system under this desktop takes Alt+Tab: it switches windows here. */
+  readonly ownsAltTab?: boolean;
 }
 
 /** A renderer that draws the desktop with nothing extra to set up. */

@@ -118,7 +118,8 @@ class Nostr {
   // The Blossom servers media is uploaded to, in the order tried.
   static blossomServers() as List(of String)
 
-  // Build the SW media-proxy URL for an https remote. Relative to page base.
+  // Build the SW media-proxy URL for an https remote: the one path beside
+  // sw.js.
   static mediaProxyUrl(remoteUrl as String) as String
 
   // Resolve a displayable same-origin URL for remote media. Tries CORS fetch

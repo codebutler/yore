@@ -42,6 +42,8 @@ import {
 import {
   ensureAllFolders,
   listFolder,
+  deleteMessage,
+  letterPath,
   markRead as storeMarkRead,
   moveMessage,
   readEnvelope,
@@ -81,7 +83,7 @@ import {
   type KindSources,
   vouchedKind,
 } from "./mail/internal/kinds.ts";
-import { moveToTrash as vfsMoveToTrash, pathFor, removeById } from "./files.ts";
+import { moveToTrash as vfsMoveToTrash } from "./files.ts";
 
 export {
   forwardBody,
@@ -240,7 +242,7 @@ export async function markRead(id: string): Promise<void> {
 export async function moveToTrash(id: string): Promise<void> {
   const remote = mailWorkerTransport();
   if (remote) return remote.moveToTrash(id);
-  const path = await pathFor(id);
+  const path = await letterPath(id);
   if (path) await vfsMoveToTrash(path);
   forgetDraftKind(id);
 }
@@ -253,7 +255,7 @@ export async function moveToTrash(id: string): Promise<void> {
 export async function remove(id: string): Promise<void> {
   const remote = mailWorkerTransport();
   if (remote) return remote.remove(id);
-  if (await pathFor(id)) await removeById(id);
+  await deleteMessage(id);
   forgetLetter(id);
   forgetDraftKind(id);
 }

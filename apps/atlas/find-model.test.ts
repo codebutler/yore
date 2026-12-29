@@ -99,7 +99,7 @@ test("address rows", () => {
   expect(firstHit(missing)).toBe("a");
   expect(moveSelection(missing, "a", -1)).toBe("a");
   expect(findRows({ total: 0, groups: [] }, { kind: "needLocality" }).map((r) => r.label)).toEqual([
-    "Add a town or ZIP code to find a street address.",
+    "Add a town or ZIP code.",
   ]);
   expect(findTotal(result, { kind: "needLocality" })).toBe(3);
 });
@@ -109,7 +109,7 @@ test("needTiger row on base", () => {
   expect(rows).toEqual([
     {
       id: ADDRESS_NOTE_ID,
-      label: "Street addresses need a TIGER edition — choose one in Layers.",
+      label: "This map has no addresses. Choose a TIGER map in Layers.",
       detail: "",
       marks: [],
       header: true,

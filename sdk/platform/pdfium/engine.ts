@@ -20,6 +20,7 @@ import type {
   PdfDocument,
   PdfDocumentId,
   PdfEngine,
+  PdfEngineApart,
   PdfOpenOptions,
   PdfOutlineEntry,
   PdfPageSize,
@@ -45,10 +46,7 @@ interface Running {
 /** A PDFium engine whose parsing and drawing run in a worker. `debug`
  *  (default: the `yore.pdfium.debug` flag) logs the worker's start, each
  *  open and each page drawn as `[pdfium]`. */
-export function createPdfiumEngine(options: { readonly debug?: boolean } = {}): {
-  readonly engine: PdfEngine;
-  dispose(): Promise<void>;
-} {
+export function createPdfiumEngine(options: { readonly debug?: boolean } = {}): PdfEngineApart {
   const debug = (...values: unknown[]) => {
     if (options.debug ?? debugFlag("yore.pdfium.debug")) console.log("[pdfium]", ...values);
   };
@@ -144,6 +142,7 @@ export function createPdfiumEngine(options: { readonly debug?: boolean } = {}): 
   };
 
   const engine: PdfEngine = {
+    apart: () => createPdfiumEngine(options),
     async open(bytes: Uint8Array, options: PdfOpenOptions): Promise<PdfDocument> {
       const run = current();
       let password: string | null = null;
@@ -214,6 +213,9 @@ export function createPdfiumEngine(options: { readonly debug?: boolean } = {}): 
   };
   return {
     engine,
+    async ready() {
+      await current().ready;
+    },
     dispose() {
       if (!disposing) {
         disposed = true;

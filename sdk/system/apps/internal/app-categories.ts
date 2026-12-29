@@ -45,6 +45,11 @@ export function appFolder(category: string): string {
   return CATEGORY_FOLDERS[category] ?? "/Apps";
 }
 
+/** The category whose home is `folder` (null: none lives there). */
+export function folderCategory(folder: string): string | null {
+  return Object.entries(CATEGORY_FOLDERS).find(([, home]) => home === folder)?.[0] ?? null;
+}
+
 export function appsInCategory(
   catalog: Readonly<Record<string, CategorizedEntry>>,
   category: string,

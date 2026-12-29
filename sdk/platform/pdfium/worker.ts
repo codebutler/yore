@@ -11,6 +11,7 @@
 import { engineWasmHost } from "../engine-wasm.ts";
 import { bindWasmHost, hasWasmHost, wasmHost } from "../wasm.ts";
 import type { PdfOutlineEntry, PdfPageSize, PdfTextRun } from "../pdf.ts";
+import { rasterPage } from "./page-raster.ts";
 import { loadPdfium, type Pdfium } from "./wasm.ts";
 import { textRunsOf, type PdfChar } from "./text-runs.ts";
 
@@ -48,14 +49,7 @@ class Refused extends Error {}
 
 // FPDF_GetLastError's password error.
 const FPDF_ERR_PASSWORD = 4;
-const FPDFBitmap_BGRA = 4;
-const FPDF_ANNOT = 0x01;
-// Writes RGBA, not BGRA.
-const FPDF_REVERSE_BYTE_ORDER = 0x10;
 const PDFACTION_GOTO = 1;
-/** The most pixels one page is drawn with (64 MB of RGBA); past it the page
- *  is drawn coarser rather than not at all. */
-const MAX_RASTER_PIXELS = 16_000_000;
 /** How deep, and how many entries, an outline is read (a malformed one can
  *  loop or be huge). */
 const MAX_OUTLINE_DEPTH = 32;
@@ -237,42 +231,14 @@ function outline(doc: OpenDocument): PdfOutlineEntry[] {
   return walk(0, 0);
 }
 
-function rasterize(doc: OpenDocument, index: number, requested: number): PdfiumRaster {
-  if (!Number.isFinite(requested) || requested <= 0) throw new Refused("Invalid PDF raster scale");
-  const p = engine();
-  const { fn } = p;
+function rasterize(doc: OpenDocument, index: number, scale: number): PdfiumRaster {
+  if (!Number.isFinite(scale) || scale <= 0) throw new Refused("Invalid PDF raster scale");
   return withPage(doc, index, (page) => {
-    const size = pageSize(page);
-    const pixels = size.width * size.height * requested * requested;
-    const scale =
-      pixels > MAX_RASTER_PIXELS ? requested * Math.sqrt(MAX_RASTER_PIXELS / pixels) : requested;
-    const width = Math.max(1, Math.round(size.width * scale));
-    const height = Math.max(1, Math.round(size.height * scale));
     const began = performance.now();
-    const bitmap = fn.FPDFBitmap_CreateEx(width, height, FPDFBitmap_BGRA, 0, 0);
-    if (!bitmap) throw new Refused("PDFium cannot make a bitmap that large");
-    try {
-      fn.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
-      fn.FPDF_RenderPageBitmap(
-        bitmap,
-        page,
-        0,
-        0,
-        width,
-        height,
-        0,
-        FPDF_ANNOT | FPDF_REVERSE_BYTE_ORDER,
-      );
-      const buffer = fn.FPDFBitmap_GetBuffer(bitmap);
-      const stride = fn.FPDFBitmap_GetStride(bitmap);
-      const out = new Uint8Array(width * height * 4);
-      const heap = p.bytes();
-      for (let y = 0; y < height; y++)
-        out.set(heap.subarray(buffer + y * stride, buffer + y * stride + width * 4), y * width * 4);
-      return { width, height, data: out.buffer, ms: performance.now() - began };
-    } finally {
-      fn.FPDFBitmap_Destroy(bitmap);
-    }
+    const drawn = rasterPage(engine(), page, scale);
+    if (!drawn) throw new Refused("PDFium cannot make a bitmap that large");
+    const { width, height, data } = drawn;
+    return { width, height, data: data.buffer, ms: performance.now() - began };
   });
 }
 

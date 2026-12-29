@@ -122,7 +122,7 @@ async function rewriteLinks(html: string): Promise<string> {
   return /^\s*<!doctype\b/i.test(output) ? output : `<!doctype html>\n${output}`;
 }
 
-async function prepare(html: string): Promise<string> {
+async function decorated(html: string): Promise<string> {
   const shape = await documentShape(html);
   const source = documentSource(html, shape.hasHtml);
   const fallbackTitle = shape.heading.trim() || "YoreNet";
@@ -149,13 +149,18 @@ async function prepare(html: string): Promise<string> {
         element.setAttribute("href", `${WEB_ASSET_ROOT}fonts.css`);
       },
     });
-  return rewriteLinks(await decorate.transform(new Response(source)).text());
+  const output = await decorate.transform(new Response(source)).text();
+  return /^\s*<!doctype\b/i.test(output) ? output : `<!doctype html>\n${output}`;
 }
 
-export function createNativeWebDocumentHost(read: AssetReader): WebDocumentHost {
+export function createNativeWebDocumentHost(
+  read: AssetReader,
+  /** The engine follows yore:// links itself: they stay as the page has them. */
+  { ownLinks = false }: { readonly ownLinks?: boolean } = {},
+): WebDocumentHost {
   return {
-    prepare,
-    rewriteLinks,
+    prepare: ownLinks ? decorated : async (html) => rewriteLinks(await decorated(html)),
+    rewriteLinks: ownLinks ? (html) => html : rewriteLinks,
     async serveAsset(path, method) {
       if (method !== "GET" && method !== "HEAD") return { status: 405, body: "Method Not Allowed" };
       const font = /^\/\.yore\/fonts\/([a-zA-Z0-9_-]+\.(woff2|ttf))$/.exec(path);

@@ -1,0 +1,293 @@
+// When what another computer writes to a shared folder goes into the user's
+// file: the rule of the AppleShare and the SMB server for machines.
+//
+// Both keep the bytes of a file that is open for writing in memory and store
+// the file as a whole. A program may save a document and keep it open for
+// hours, and the machine may be switched off meanwhile, so this does not wait
+// for the close:
+//
+// - A file is stored once nothing more was written for `quietMs`, and every
+//   `latestMs` at the latest while writing goes on. Until the first of these,
+//   it is "being written": it may be half of what the program means to write.
+// - When the connection ends, what was not stored is stored first, and the
+//   user hears of the files that were still being written, and of those whose
+//   new contents are in a file beside them (below).
+// - What the file held before is kept where the user can get it back
+//   (`keepOld`) before something takes its place that the other computer did
+//   not finish. Where it can't be kept, the new contents go into a file beside
+//   it whose name says so, until the other computer closes the file
+//   (beside-file.ts: only while it is as the server left it).
+// - A file that was emptied and not written to since is not stored until it is
+//   closed: programs empty a file just before they write it anew.
+// - What could not be stored stays in memory and is tried again every
+//   `retryMs`; the next write is refused with the reason, and the user is told.
+
+export interface StoreTimes {
+  readonly quietMs: number;
+  readonly latestMs: number;
+  readonly retryMs: number;
+}
+export const STORE_TIMES: StoreTimes = { quietMs: 2000, latestMs: 10_000, retryMs: 5000 };
+
+/** One open file's bytes, as far as this rule is concerned. */
+export class HeldFile {
+  /** Written to since it was last stored. */
+  dirty = false;
+  /** Still being written, for all one can tell. */
+  writing = false;
+  /** Emptied and not written to since. */
+  emptied = false;
+  /** Its newest contents are in the file beside it. */
+  isBeside = false;
+  /** Why it could not be stored. */
+  refused: Error | null = null;
+
+  /** `hasOld`: the stored file has contents that are not this writing's. */
+  constructor(public hasOld: boolean) {}
+}
+
+/** What the user is told. */
+export interface HeldNotice {
+  readonly title: string;
+  readonly text: string;
+}
+
+/** The server's part. Everything here is called in turn with the server's own
+ *  calls (`later`), and finds and checks the user's file anew each time. */
+export interface HeldServer<Open> {
+  /** Runs `work` after the calls that came before it. */
+  later(work: () => Promise<void>): Promise<void>;
+  /** Puts what is held into the user's file, whole. */
+  store(open: Open): Promise<void>;
+  /** Puts it into the file beside that one, which it makes if need be. */
+  storeBeside(open: Open): Promise<void>;
+  /** Removes that file, unless the user has moved or changed it. */
+  removeBeside(open: Open): Promise<void>;
+  /** Keeps what the user's file has now where the user can get it back; false
+   *  where that can't be done. */
+  keepOld(open: Open): Promise<boolean>;
+  /** The bytes held. */
+  size(open: Open): number;
+  /** Which file it is, and what the user calls it. */
+  about(open: Open): { readonly id: unknown; readonly name: string };
+  isFull(error: unknown): boolean;
+  warn(line: string): void;
+  tell(notice: HeldNotice): void;
+}
+
+export class HeldWrites<Open extends { readonly held: HeldFile }> {
+  readonly #server: HeldServer<Open>;
+  readonly #times: StoreTimes;
+  /** Files being written: since when, and when they are due. */
+  readonly #due = new Map<
+    Open,
+    { readonly since: number; readonly timer: ReturnType<typeof setTimeout> }
+  >();
+  /** Files whose connection ended while they were being written, by id. */
+  readonly #cutShort = new Map<unknown, string>();
+
+  constructor(server: HeldServer<Open>, times: Partial<StoreTimes> = {}) {
+    this.#server = server;
+    this.#times = { ...STORE_TIMES, ...times };
+  }
+
+  /** Bytes were written. */
+  wrote(open: Open): void {
+    open.held.emptied = false;
+    this.#changed(open);
+  }
+
+  /** The file was made longer or shorter. */
+  resized(open: Open, from: number, to: number): void {
+    if (to === 0 && from > 0) open.held.emptied = true;
+    this.#changed(open);
+  }
+
+  #changed(open: Open): void {
+    const { held } = open;
+    held.dirty = held.writing = true;
+    const now = Date.now();
+    const since = this.#due.get(open)?.since ?? now;
+    const left = since + this.#times.latestMs - now;
+    if (this.#times.quietMs <= left) this.#wait(open, since, this.#times.quietMs, true);
+    else this.#wait(open, since, left, false);
+  }
+
+  #wait(open: Open, since: number, wait: number, isQuiet: boolean): void {
+    clearTimeout(this.#due.get(open)?.timer);
+    const timer = setTimeout(
+      () => {
+        void this.#server.later(async () => {
+          // A write that waited in front of this one has set another clock: the
+          // writing goes on.
+          await this.storeOpen(open, isQuiet && this.#due.get(open)?.timer === timer);
+        });
+      },
+      Math.max(0, wait),
+    );
+    this.#due.set(open, { since, timer });
+  }
+
+  #forget(open: Open): void {
+    clearTimeout(this.#due.get(open)?.timer);
+    this.#due.delete(open);
+  }
+
+  /** Nothing is stored by the clock any more. */
+  stop(): void {
+    for (const open of this.#due.keys()) this.#forget(open);
+  }
+
+  /** Stores an open file's bytes; `isQuiet` says that its writing seems to be
+   *  over. What can't be stored stays held; the answer says why it can't. */
+  async storeOpen(open: Open, isQuiet = false): Promise<Error | null> {
+    const { held } = open;
+    if (held.emptied) {
+      this.#forget(open);
+      return null;
+    }
+    if (held.dirty) {
+      try {
+        await this.#storeUnfinished(open);
+      } catch (error) {
+        const isNews = held.refused === null;
+        const refused = error instanceof Error ? error : new Error(String(error));
+        held.refused = refused;
+        if (isNews) this.notStored(open, error);
+        this.#wait(open, Date.now(), this.#times.retryMs, true);
+        return refused;
+      }
+    }
+    this.#forget(open);
+    if (isQuiet) {
+      held.writing = false;
+      if (!held.isBeside) held.hasOld = this.#server.size(open) > 0;
+    } else if (held.writing) this.#wait(open, Date.now(), this.#times.quietMs, true);
+    return null;
+  }
+
+  /** Refuses more for a file whose last bytes could not be stored, unless they
+   *  can be now: the program on the other computer has to hear of it. */
+  async mustBeStored(open: Open): Promise<void> {
+    if (open.held.refused === null) return;
+    const refused = await this.storeOpen(open);
+    if (refused) throw refused;
+  }
+
+  /** The end of an open file; `isFinished` when the other computer closed it.
+   *  Fails when its bytes could not be stored. They are not held after. */
+  async end(open: Open, isFinished: boolean): Promise<void> {
+    this.#forget(open);
+    const { held } = open;
+    const { id, name } = this.#server.about(open);
+    try {
+      if (isFinished) {
+        if (held.dirty || held.isBeside) {
+          if (held.emptied && held.hasOld) await this.#keepOld(open);
+          await this.#storeInPlace(open);
+          this.#cutShort.delete(id);
+        }
+      } else if (held.emptied) {
+        this.#server.warn(`${name} was emptied but not written again: it stays as it was`);
+      } else {
+        if (held.dirty) await this.#storeUnfinished(open);
+        // One left beside the file has to be spoken of as well: the file itself
+        // still has the old contents.
+        if (held.writing || held.isBeside) this.#cutShort.set(id, name);
+      }
+    } catch (error) {
+      if (held.refused === null) this.notStored(open, error);
+      throw error;
+    } finally {
+      held.dirty = held.writing = held.isBeside = false;
+    }
+  }
+
+  async #storeUnfinished(open: Open): Promise<void> {
+    const { held } = open;
+    if (held.hasOld && !(await this.#keepOld(open))) {
+      // (Also when that fails half way: the close clears it away.)
+      held.isBeside = true;
+      await this.#server.storeBeside(open);
+    } else {
+      await this.#storeInPlace(open);
+      held.hasOld = false;
+    }
+    held.dirty = false;
+    held.refused = null;
+  }
+
+  async #storeInPlace(open: Open): Promise<void> {
+    await this.#server.store(open);
+    if (!open.held.isBeside) return;
+    open.held.isBeside = false;
+    // The file itself is stored: that is what counts.
+    try {
+      await this.#server.removeBeside(open);
+    } catch (error) {
+      this.#server.warn(
+        `the unfinished copy of ${this.#server.about(open).name} could not be removed: ${reason(error)}`,
+      );
+    }
+  }
+
+  async #keepOld(open: Open): Promise<boolean> {
+    try {
+      return await this.#server.keepOld(open);
+    } catch (error) {
+      this.#server.warn(
+        `the old contents of ${this.#server.about(open).name} could not be kept: ${reason(error)}`,
+      );
+      return false;
+    }
+  }
+
+  notStored(open: Open, error: unknown): void {
+    const { name } = this.#server.about(open);
+    this.#server.warn(`could not store ${name}: ${reason(error)}`);
+    this.#server.tell(
+      this.#server.isFull(error)
+        ? {
+            title: "Storage Full",
+            text: `${quoted(name)} was not saved. Delete files to make room.`,
+          }
+        : {
+            title: "Not Saved",
+            text: `${quoted(name)} was not saved. Save it again on the machine.`,
+          },
+    );
+  }
+
+  /** Tells the user, once, of the files whose writing was cut short. */
+  tellCutShort(): void {
+    const [first, ...others] = this.#cutShort.values();
+    this.#cutShort.clear();
+    if (first === undefined) return;
+    this.#server.warn(
+      `the connection ended while these were being written: ${[first, ...others].join(", ")}`,
+    );
+    const files = others.length
+      ? `${quoted(first)} and ${String(others.length)} more`
+      : quoted(first);
+    this.#server.tell({ title: "Unfinished File", text: `${files} may be incomplete.` });
+  }
+}
+
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const MOST_LETTERS = 40;
+const quoted = (name: string) =>
+  `“${name.length > MOST_LETTERS ? `${name.slice(0, MOST_LETTERS)}…` : name}”`;
+
+/** The free name for the file beside `name`: "Letter (incomplete).txt". */
+export async function besideName(
+  name: string,
+  isTaken: (name: string) => Promise<boolean>,
+): Promise<string> {
+  const dot = name.lastIndexOf(".");
+  const [stem, ending] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 1; ; n++) {
+    const free = `${stem} (incomplete${n > 1 ? ` ${String(n)}` : ""})${ending}`;
+    if (!(await isTaken(free))) return free;
+  }
+}

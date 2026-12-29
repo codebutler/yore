@@ -7,7 +7,7 @@
 
 import { type PackageKind, listPackages } from "./registry.ts";
 import { resolvePackageEntry, type ResolvedPackageEntry } from "./channel.ts";
-import { filesStatus, readReceipt, removeFiles } from "./files-install.ts";
+import { filesStatus, readReceipt, removeFiles, type FilesStoreKind } from "./files-install.ts";
 import { NO_FILE_STORE, packageFileStore } from "./file-store.ts";
 import { stat } from "../../files.ts";
 import { discPath } from "./discs.ts";
@@ -21,8 +21,10 @@ export type Pkg = PackageKind & {
   bytes?: number;
   version?: number | string;
   channel?: boolean;
+  alone?: boolean;
   icon?: string;
   manifest?: () => Promise<{ default: Parameters<typeof removeFiles>[1] }>;
+  keptIn?: FilesStoreKind;
   minEngine?: number;
   /** A channel package with nothing published yet (channel.ts). */
   unpublished?: boolean;
@@ -54,6 +56,24 @@ export function publishedOf(state: PkgState, pkg: Pick<Pkg, "unpublished" | "unr
   return pkg.unreachable ? null : true;
 }
 
+/** Whether the catalog lists a package here: one that no installed app uses is
+ *  left out, unless it is here itself (and so can be removed). */
+export function listedHere(row: Pick<Row, "state"> & { pkg: Pick<Pkg, "alone"> }, owned: boolean) {
+  return (
+    owned || row.pkg.alone === true || (row.state !== "missing" && row.state !== "unavailable")
+  );
+}
+
+/** Whether a package is one for this computer: a "files" package is made for
+ *  one kind of store. Where there is none, the browser's are listed, as not
+ *  available. */
+export function isForStore(
+  pkg: { readonly kind?: string; readonly keptIn?: FilesStoreKind },
+  store: { readonly keeps?: FilesStoreKind } | null,
+): boolean {
+  return pkg.kind !== "files" || (pkg.keptIn ?? "cache") === (store?.keeps ?? "cache");
+}
+
 export type PackageStatus = Omit<Row, "pkg">;
 
 export async function pkgStatus(pkg: Pkg): Promise<PackageStatus> {
@@ -77,10 +97,13 @@ export async function pkgStatus(pkg: Pkg): Promise<PackageStatus> {
  * "Update available" + size are accurate (#297); offline falls back to the
  * installed/seed row. Then each row's install state is resolved. */
 export async function loadPackageRows(): Promise<Row[]> {
+  const store = packageFileStore();
   const pkgs = await Promise.all(
-    listPackages().map(async (p) =>
-      p.channel || p.kind === "remote-image" ? resolvePackageEntry(p.pkgId, { stat }) : p,
-    ),
+    listPackages()
+      .filter((p) => isForStore(p, store))
+      .map(async (p) =>
+        p.channel || p.kind === "remote-image" ? resolvePackageEntry(p.pkgId, { stat }) : p,
+      ),
   );
   const statuses = await Promise.all(pkgs.map(pkgStatus));
   return pkgs.map((pkg, i) => {

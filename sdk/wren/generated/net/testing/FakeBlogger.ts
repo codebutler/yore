@@ -44,7 +44,7 @@ export const FakeBlogger = defineClass("FakeBlogger", {
       },
     ),
     deleteNote: method({ id: t.string }, t.void, "Deletes a note of theirs.", {
-      docs: '```wren\nimport "net/testing" for FakeNet\nimport "net/microblog" for Microblog\nvar blog = Microblog.open()\nvar grace = FakeNet.microblog.person("Grace")\nvar id = grace.post("Oops")\ngrace.deleteNote(id)\nSystem.print(blog.note(id)) //> null\n```',
+      docs: '```wren\nimport "net/testing" for FakeNet\nimport "net/microblog" for Microblog\nvar blog = Microblog.open()\nvar grace = FakeNet.microblog.person("Grace")\nblog.setFollowing(grace.pubkey, true)\nvar id = grace.post("Oops")\ngrace.deleteNote(id)\nSystem.print(blog.note(id)) //> null\n```',
     }),
     message: method({ text: t.string }, t.void, "Sends the program's user a private message.", {
       docs: '```wren\nimport "net/testing" for FakeNet\nimport "net/microblog" for Microblog\nvar blog = Microblog.open()\nFakeNet.microblog.person("Grace").message("Psst")\nSystem.print(blog.messages()[0].text) //> Psst\n```',

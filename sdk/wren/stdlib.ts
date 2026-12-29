@@ -497,6 +497,7 @@ export async function stdlibBindings(
     ...(opts.hosts?.blockCaller ? { blockCaller: opts.hosts.blockCaller } : {}),
     ...(opts.hosts?.onEventError ? { onEventError: opts.hosts.onEventError } : {}),
     ...(opts.hosts?.onBlockSettled ? { onBlockSettled: opts.hosts.onBlockSettled } : {}),
+    ...(opts.hosts?.waitingBlocks ? { waitingBlocks: opts.hosts.waitingBlocks } : {}),
     ...(opts.hosts?.onWait ? { onWait: opts.hosts.onWait } : {}),
     ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
     ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
@@ -514,6 +515,7 @@ export async function stdlibBindings(
       get path() {
         return opts.program?.path?.() ?? "";
       },
+      ...(opts.program?.source ? { source: opts.program.source } : {}),
       // After the host call that asked returns: ending disposes its VM.
       end: () => void setTimeout(() => vmRef?.end?.(), 0),
     }),

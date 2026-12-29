@@ -345,7 +345,8 @@ reads and writes.
   and Max at the top, like a volume fader, and the Up and Right arrow keys
   raise the value either way.
 - **Image** — a picture from a file (`image1`, …); **Fit** says how it fills
-  the control.
+  the control. The designer loads nothing from the web: a picture, film, sound
+  or page at a web address stays empty there until the program runs.
 - **Progress** — a bar from Min to Max (`progress1`, …).
 - **FolderList** — the folders from `/` down to **Folder**, and the folders
   inside it (VB's DirListBox; `folderList1`, …). Double-click a folder to
@@ -1413,7 +1414,16 @@ right-click.
   its parameters, changing what the form inherits from, changing code
   outside the form's class, or changing a module. Typing
   notes that once in Output; Apply Code Changes asks **Restart** or **Keep
-  Editing**.
+  Editing**. What a script or a partner changed is applied only by Apply Code
+  Changes.
+- Start asks first about a project that was not written on this computer, or
+  that a script or a partner changed, and about each library it imports from
+  somebody else. **Always** keeps the answer for that text, and what you write
+  from there on is yours. **Save** takes over what a script put in. Run
+  Tests asks the same question, and one yes is enough for both, and for the
+  designer's previews, until somebody else changes the project. What starts by
+  itself never asks: tests on save and previews stay off until you say yes, and
+  Output says so.
 - Closing a form's window runs its Unload handler; **End** closes every
   window at once; closing the designer ends its run.
 
@@ -2017,7 +2027,8 @@ A snapshot test compares a picture with one the project keeps:
 - **The panel's ⋯ menu** has **Run tests on save**: then every Save Now
   (`Ctrl/⌘-S`) runs the tests quietly — the panels stay where they are, and
   Output gets the results after a separator line. Wrench remembers the
-  choice for each project. **Show Details** hides or shows the detail pane.
+  choice for each project; tests that may not start yet are left out, and
+  Output says so. **Show Details** hides or shows the detail pane.
 - **Output** logs each run: a line per result and a summary. A run clears
   Output first, unless a program is running, when a separator marks where
   the tests begin.
@@ -2547,6 +2558,8 @@ last form closes.
   project stays in Home. Later edits to that project reach the app when you
   choose **Update**. **Uninstall** removes the installed copy and keeps the
   project.
+- On Yore for Linux the app is a program of its own in your Start menu, and in
+  any other desktop's. Wallpapers and screen savers cannot be made there.
 - In Filer, double-click the `.wap` to launch it. Right-click for **Launch
   App**, **Open With ▸ Wrench**, or **Open With ▸ Text** for its raw YAML.
 - Shared libraries are read from their Wrench files when the app starts
@@ -2696,7 +2709,7 @@ class Verbs {
 **Document form** is one file's window. The app opens a copy of that form
 for each file, and the desktop does the rest, as it does for Text or Page:
 drafts, **Save…** and rename from the title palette, recent files, the edited
-mark and the "Delete this draft?" prompt.
+mark and the "Save this draft?" prompt.
 
 - The form reads its file as `this.document`. `document.value` is the
   file's content: its text, or a Map or List when **Content** is "A Map or
@@ -2736,8 +2749,9 @@ mark and the "Delete this draft?" prompt.
   document live: **YoreLink…** in its title palette (or `document.share()`)
   hosts a session and shows the invite, a `<scheme>:join?…` link in the
   app's own **URL scheme** (Manifest, which sharing needs). Whoever opens
-  it in the made app gets a window of the document form showing the same
-  document, read only until your copy is connected; every `document.set`
+  it in the made app is asked whether to join, and then gets a window of
+  the document form showing the same
+  document, read-only until your copy is connected; every `document.set`
   reaches everyone, and the form hears the others' changes through
   `onChange` (local false). The host keeps the file and saves what anyone
   types. Undo and Revert are off while it is shared. **Stop YoreLink** (or
@@ -2891,7 +2905,7 @@ again (it lists who is here). **Stop YoreLink** in the title palette, **Stop
 collab** in the sheet, or closing the window ends the session.
 
 Opening an invite gives the other person a Wrench window of their own with
-the whole project in it. It is read only until your copy of Wrench is
+the whole project in it. It is read-only until your copy of Wrench is
 found and checked (the line above the designer says so); if you go away it
 turns read only again. Their window has no file: your copy is the one that
 is saved.

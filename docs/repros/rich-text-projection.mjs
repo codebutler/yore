@@ -47,8 +47,7 @@ export async function probeRichProjection() {
     checks.singleInstall = !!duplicate && host.innerHTML === snapshot.presentation.html;
     const fixtures = [
       "<p>A &amp; B<!--comment--><b>👩🏽‍💻 אבג</b></p>",
-      '<svg class="fancytext" viewBox="0 0 10 10"><text x="1">Art</text><use xlink:href="#art" xmlns:xlink="http://www.w3.org/1999/xlink"></use></svg>',
-      "<template><p>inert</p><template>nested</template></template><p>visible</p>",
+      '<svg class="fancytext" viewBox="0 0 10 10"><path id="art" d="M0 0"></path><text xmlns:xlink="http://www.w3.org/1999/xlink"><textPath xlink:href="#art">Art</textPath></text></svg>',
       '<p><b>bold</b><span style="font-weight:normal;color:red">reset</span></p>',
     ];
     checks.fixtures = true;
@@ -69,7 +68,7 @@ export async function probeRichProjection() {
     projectedSvg.install(host);
     checks.svgNamespace =
       host.firstElementChild.namespaceURI === "http://www.w3.org/2000/svg" &&
-      host.querySelector("use").getAttributeNS("http://www.w3.org/1999/xlink", "href") === "#art";
+      host.querySelector("textPath").getAttributeNS("http://www.w3.org/1999/xlink", "href") === "#art";
     const many = parseRichHtml(
       "<p>x</p>".repeat(600),
       wordProcessorPolicy(() => false),

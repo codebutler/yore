@@ -17,7 +17,7 @@ test("font choices format selected leaves while retaining links and directional 
   select(owner, 3, 1);
   const result = owner.input({ type: "font-choice", choice: { family: "Times New Roman" } });
   expect(result.document.current.html).toBe(
-    '<p id="p"><a href="https://example.test"><b>a<span style="font-family: &quot;Times New Roman&quot;">bc</span>d</b></a></p>',
+    '<p id="p"><a href="https://example.test"><b>a<span style="font-family:&quot;Times New Roman&quot;">bc</span>d</b></a></p>',
   );
   expect(result.state.selection).toEqual({ anchor: 3, focus: 1 });
   expect(owner.input({ type: "font-choice", choice: { family: "Times New Roman" } }).document).toBe(
@@ -28,7 +28,7 @@ test("font choices format selected leaves while retaining links and directional 
 
 test("font command no-ops recognize authored CSS, font shorthand and legacy FONT", () => {
   for (const source of [
-    '<p style="font-family: Times New Roman">abc</p>',
+    '<p style="font-family:Times New Roman">abc</p>',
     "<p style=\"font: italic 18px 'Times New Roman'\">abc</p>",
     '<font face="Times New Roman">abc</font>',
   ]) {
@@ -46,7 +46,7 @@ test("font size uses the existing seven-level contract and overrides inherited i
   select(owner, 0, 3);
   const result = owner.input({ type: "font-choice", choice: { size: 5 } });
   expect(result.document.current.html).toBe(
-    '<p style="font-size:small!important"><span style="font-size: x-large">abc</span></p>',
+    '<p style="font-size:small!important"><span style="font-size:x-large">abc</span></p>',
   );
   expect(owner.input({ type: "font-choice", choice: { size: 5 } }).document).toBe(result.document);
 });
@@ -58,7 +58,7 @@ test("caret family and size apply to typing and composition without formatting h
   expect(owner.snapshot().document.undo).toHaveLength(0);
   const typed = owner.input({ type: "insert-text", text: "A" });
   expect(typed.document.current.html).toBe(
-    '<span style="font-family: &quot;Arial&quot;; font-size: large">A</span>',
+    '<span style="font-family:&quot;Arial&quot;;font-size:large">A</span>',
   );
   owner.input({ type: "preedit", text: "日", start: 1, length: 0 });
   owner.input({ type: "cancel-composition" });
@@ -66,7 +66,7 @@ test("caret family and size apply to typing and composition without formatting h
   owner.input({ type: "preedit", text: "日本", start: 2, length: 0 });
   const committed = owner.input({ type: "commit-composition" });
   expect(committed.state.text).toBe("A日本");
-  expect(committed.document.current.html).toContain("font-size: large");
+  expect(committed.document.current.html).toContain("font-size:large");
   expect(committed.document.undo).toHaveLength(2);
   expect(owner.input({ type: "undo" }).document.current.html).toBe(typed.document.current.html);
 });
@@ -103,7 +103,7 @@ test("font comparisons respect code defaults and quoted generic family names", (
   select(code, 0, 3);
   expect(
     code.input({ type: "font-choice", choice: { family: "serif" } }).document.current.html,
-  ).toContain('<span style="font-family: serif">abc</span>');
+  ).toContain('<span style="font-family:serif">abc</span>');
   const literal = new RichEditingSession(
     '<p style="font-family:&quot;serif&quot;">abc</p>',
     options,
@@ -111,5 +111,5 @@ test("font comparisons respect code defaults and quoted generic family names", (
   select(literal, 0, 3);
   expect(
     literal.input({ type: "font-choice", choice: { family: "serif" } }).document.current.html,
-  ).toContain('<span style="font-family: serif">abc</span>');
+  ).toContain('<span style="font-family:serif">abc</span>');
 });

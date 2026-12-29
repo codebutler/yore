@@ -2,6 +2,8 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
+import { bindScreenAwakeHost } from "../../../platform/screen-awake.ts";
+import { AudioPlayer } from "./audio-player.ts";
 import { VideoPlayer } from "./video-player.ts";
 
 test("media player exposes playback as value commands and events", async () => {
@@ -79,4 +81,32 @@ test("a film that fills may be smaller than it is", () => {
   new Box().flexCol().child(player);
   expect(widgetKernel(player).state.layout.minWidth).toEqual({ unit: "px", value: 0 });
   expect(widgetKernel(player).state.layout.minHeight).toEqual({ unit: "px", value: 0 });
+});
+
+test("a film keeps the screen on while it plays, and music does not", () => {
+  let held = 0;
+  const unbind = bindScreenAwakeHost({
+    hold() {
+      held++;
+      return () => void held--;
+    },
+  });
+  try {
+    const renderer = new RecordingRenderer();
+    const film = new VideoPlayer();
+    const music = new AudioPlayer();
+    const box = new Box().child(film).child(music);
+    widgetKernel(box).mount(renderer, "media-test");
+    const playing = (id: typeof film.id, on: boolean) => {
+      renderer.emit({ type: "media-playing", id, playing: on });
+      return held;
+    };
+    expect(playing(music.id, true)).toBe(0);
+    expect([playing(film.id, true), playing(film.id, false)]).toEqual([1, 0]);
+    expect(playing(film.id, true)).toBe(1);
+    box.dispose();
+    expect(held).toBe(0);
+  } finally {
+    unbind();
+  }
 });

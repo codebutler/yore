@@ -23,11 +23,12 @@ import {
   appFolderIcon,
   appDataFolder,
   folder,
+  listMounts,
 } from "../sdk/system/files.ts";
-import { getIdentity, getSharedPaths, setSharedPaths } from "../sdk/system/neighbors/identity.ts";
+import { addSharedPath, getIdentity, getSharedPaths } from "../sdk/system/neighbors/identity.ts";
 import { DEFAULT_SHARED } from "../sdk/system/neighbors/internal/protocol.ts";
 import { siteRoot, publicRoot } from "../sdk/system/web/config.ts";
-import { APPS } from "../sdk/system/apps.ts";
+import { APPS, appPath } from "../sdk/system/apps.ts";
 import { ensurePublicIndex } from "../sdk/system/web/internal/ensure-public.ts";
 import { WELCOME_TO_YORENET_PATH } from "../sdk/system/web/internal/system-pages.ts";
 import { formerAppPathRewrites } from "../sdk/system/apps/internal/native-file-entries.ts";
@@ -126,6 +127,7 @@ const desktopItems = () => [
     kind: "alias",
     name: "Amp",
     target: "/Apps/Media/Amp.app",
+    app: "amp",
     icon: "px-audio-waveform",
     ordinal: 3,
   },
@@ -133,6 +135,7 @@ const desktopItems = () => [
     kind: "alias",
     name: "Wrench",
     target: "/Apps/Studio/Wrench.app",
+    app: "wrench",
     icon: "px-wrench",
     ordinal: 4,
   },
@@ -140,6 +143,7 @@ const desktopItems = () => [
     kind: "alias",
     name: "Butler",
     target: "/Apps/Personal/Butler.app",
+    app: "butler",
     icon: "px-robot",
     ordinal: 5,
   },
@@ -162,10 +166,28 @@ const desktopItems = () => [
 // Win98-style strip at the taskbar's bottom-left. Pins are regular
 // aliases; shell/taskbar/quick-launch.js sorts by `ordinal`.
 const QUICKLAUNCH_PINS = [
-  { name: "Surf", target: "/Apps/Internet/Surf.app", icon: "px-globe", ordinal: 100 },
-  { name: "Text", target: "/Apps/Accessories/Text.app", icon: "px-file-text", ordinal: 200 },
-  { name: "Calc", target: "/Apps/Accessories/Calc.wap", icon: "px-calculator", ordinal: 300 },
-  { name: "Terminal", target: "/Apps/System/Terminal.app", icon: "px-terminal", ordinal: 400 },
+  { name: "Surf", app: "surf", target: "/Apps/Internet/Surf.app", icon: "px-globe", ordinal: 100 },
+  {
+    name: "Text",
+    app: "text",
+    target: "/Apps/Accessories/Text.app",
+    icon: "px-file-text",
+    ordinal: 200,
+  },
+  {
+    name: "Calc",
+    app: "calc",
+    target: "/Apps/Accessories/Calc.wap",
+    icon: "px-calculator",
+    ordinal: 300,
+  },
+  {
+    name: "Terminal",
+    app: "terminal",
+    target: "/Apps/System/Terminal.app",
+    icon: "px-terminal",
+    ordinal: 400,
+  },
 ];
 
 // Shortcuts dropped into appDataFolder("startup") — opened on every boot
@@ -288,7 +310,7 @@ async function migrateBuzzStartup(versions: SeedVersions) {
 // at boot — seedSystemDefaults orders it accordingly. Empty bodies get
 // hard-deleted via the × button, so the seed survives until the user
 // either types into it or clicks ×.
-async function seedStickies(versions: SeedVersions) {
+async function seedStickies(versions: SeedVersions, keep = false) {
   const stored = parseInt(versions.get(STICKIES_SEED_VERSION_KEY) || "0", 10);
   if (stored === STICKIES_SEED_VERSION) return;
   try {
@@ -298,19 +320,20 @@ async function seedStickies(versions: SeedVersions) {
     // icon the app uses) or the write below ENOENTs on its parent.
     const stickies = appDataFolder("stickies");
     await mkdir(stickies, { icon: appFolderIcon("px-sticker") });
-    await write(stickies + "/Welcome", {
-      type: "note",
-      creator: "stickies",
-      body: `welcome to yore computer.
+    if (!keep || !(await stat(stickies + "/Welcome")))
+      await write(stickies + "/Welcome", {
+        type: "note",
+        creator: "stickies",
+        body: `welcome to yore computer.
 
 make yourself at home.
 
 - @codebutler`,
-      x: 80,
-      y: 80,
-      w: 260,
-      h: 180,
-    });
+        x: 80,
+        y: 80,
+        w: 260,
+        h: 180,
+      });
   } catch (err) {
     console.warn("[system-defaults] stickies seed failed:", err);
     return;
@@ -426,7 +449,7 @@ async function reconcileDesktop() {
 // passes the body through on read. Frozen at seed time; if the user
 // later renames their host the file keeps the original hostname (it's
 // a snapshot, not a live identity card).
-async function seedShared(versions: SeedVersions, repairLegacySharing: boolean) {
+async function seedShared(versions: SeedVersions, repairLegacySharing: boolean, keep = false) {
   const stored = parseInt(versions.get(SHARED_SEED_VERSION_KEY) || "0", 10);
   if (stored === SHARED_SEED_VERSION) return;
   let identity;
@@ -438,11 +461,12 @@ async function seedShared(versions: SeedVersions, repairLegacySharing: boolean) 
   }
   // Browser identities are shared by both Homes. getIdentity() initializes
   // new identities and repairs missing share lists; a saved empty list is
-  // an explicit choice, even on the first boot of the fallback Home.
-  if (repairLegacySharing) {
+  // an explicit choice, even on the first boot of the fallback Home. (With an
+  // earlier seed it has been on the list: whoever took it off meant it.)
+  if (repairLegacySharing && !stored) {
     try {
       const current = await getSharedPaths();
-      if (!current.includes(DEFAULT_SHARED)) await setSharedPaths([...current, DEFAULT_SHARED]);
+      if (!current.includes(DEFAULT_SHARED)) await addSharedPath(DEFAULT_SHARED);
     } catch (err) {
       console.warn("[system-defaults] sharedPaths ensure failed:", err);
     }
@@ -467,12 +491,13 @@ under \`/Neighbors/<your hostname>/Shared\`.
 - **Created:** ${createdIso}
 `;
   try {
-    await write(path, {
-      type: "webpage",
-      icon: { base: "px-file-text" },
-      title,
-      body,
-    });
+    if (!keep || !(await stat(path)))
+      await write(path, {
+        type: "webpage",
+        icon: { base: "px-file-text" },
+        title,
+        body,
+      });
   } catch (err) {
     console.warn("[system-defaults] shared seed write failed:", err);
     return;
@@ -680,6 +705,7 @@ async function seedFromManifest(
     versionKey,
     version,
     makeRecord,
+    copies = false,
   }: {
     assets: SeedAssets;
     url: string;
@@ -691,6 +717,9 @@ async function seedFromManifest(
       this: void,
       row: Record<string, unknown>,
     ): { path: string; record: Record<string, unknown> };
+    /** Each file holds its own bytes, for a home other programs read too; a
+     *  record that names an asset (`file:`) is only Yore's. */
+    copies?: boolean;
   },
 ) {
   const stored = parseInt(versions.get(versionKey) || "0", 10);
@@ -704,6 +733,7 @@ async function seedFromManifest(
     return;
   }
   if (!isUnknownArray(manifest)) return;
+  let whole = true;
   for (const row of manifest) {
     if (!isManifestRow(row)) {
       throw new TypeError("System default manifest requires object rows");
@@ -711,15 +741,24 @@ async function seedFromManifest(
     const { path, record } = makeRecord(row);
     if (await stat(path).catch(() => null)) continue;
     try {
-      await write(path, record);
+      if (!copies) await write(path, record);
+      else {
+        const { file, ...rest } = record;
+        if (typeof file !== "string") throw new TypeError("A seeded file requires its asset");
+        const bytes = await assets.read(file);
+        const copied: Record<string, unknown> = { ...rest, blob: new Blob([bytes.slice()]) };
+        await write(path, copied);
+      }
     } catch (err) {
+      whole = false;
       console.warn("[system-defaults] seed write failed:", path, err);
     }
   }
-  await versions.set(versionKey, String(version));
+  // Copying can fail for want of room: what is missing is tried again.
+  if (whole || !copies) await versions.set(versionKey, String(version));
 }
 
-async function seedMusic(assets: SeedAssets, versions: SeedVersions) {
+async function seedMusic(assets: SeedAssets, versions: SeedVersions, copies = false) {
   // v1 seed records stored `file: 'foo.mid'` (no folder prefix), which
   // broke vfs.readBlob — `fetch('foo.mid')` resolves to the page root,
   // not music/. v2 records carry the full `music/foo.mid` path. Patch
@@ -741,6 +780,7 @@ async function seedMusic(assets: SeedAssets, versions: SeedVersions) {
     folder: folder("music"),
     versionKey: MUSIC_SEED_VERSION_KEY,
     version: MUSIC_SEED_VERSION,
+    copies,
     makeRecord: (row) => {
       if (typeof row.title !== "string") throw new TypeError("Music manifest requires a title");
       const name = row.title + ".mid";
@@ -761,13 +801,14 @@ async function seedMusic(assets: SeedAssets, versions: SeedVersions) {
 // Seed starter documents into the Documents folder from documents/manifest.json
 // — same data-driven path as the Music library. File-backed:
 // the bytes ship as static assets and are fetched on open via vfs.readBlob.
-async function seedDocuments(assets: SeedAssets, versions: SeedVersions) {
+async function seedDocuments(assets: SeedAssets, versions: SeedVersions, copies = false) {
   await seedFromManifest(versions, {
     assets,
     url: "documents/manifest.json",
     folder: folder("documents"),
     versionKey: DOCUMENTS_SEED_VERSION_KEY,
     version: DOCUMENTS_SEED_VERSION,
+    copies,
     makeRecord: (row) => {
       if (typeof row.name !== "string") throw new TypeError("Document manifest requires a name");
       return {
@@ -797,7 +838,7 @@ async function seedDocuments(assets: SeedAssets, versions: SeedVersions) {
 // "Bottled.md" opened as a 3 MB Markdown document and froze the desktop.
 // The seed knows each row is a ROM, so it says so with a creator, which
 // the file opener honours before any extension.
-async function seedGames(assets: SeedAssets, versions: SeedVersions) {
+async function seedGames(assets: SeedAssets, versions: SeedVersions, copies = false) {
   // Records seeded before the creator existed: patch them in place
   // (seedFromManifest never rewrites a record that already exists).
   try {
@@ -815,10 +856,13 @@ async function seedGames(assets: SeedAssets, versions: SeedVersions) {
     folder: folder("games"),
     versionKey: GAMES_SEED_VERSION_KEY,
     version: GAMES_SEED_VERSION,
+    copies,
     makeRecord: (row) => {
       if (typeof row.name !== "string") throw new TypeError("Game manifest requires a name");
+      // Only Yore's own records say that a `.md` is a Mega Drive game.
+      const name = copies && row.kind === "rom" ? row.name.replace(/\.md$/, ".gen") : row.name;
       return {
-        path: folder("games") + "/" + row.name,
+        path: folder("games") + "/" + name,
         record:
           row.kind === "text"
             ? {
@@ -966,7 +1010,10 @@ async function migrateRenamedAppAliases(versions: SeedVersions) {
   await versions.set(APP_LABEL_ALIAS_MIGRATION_KEY, fingerprint);
 }
 
-export type HomeSeedScope = "legacy" | "existing-tree" | "new-tree";
+/** Whose the home folder's contents are. `kept`: the user's own (a Linux home):
+ *  what a new home has is added to it once, as files any program can open, and
+ *  nothing in it is replaced or removed. */
+export type HomeSeedScope = "legacy" | "existing-tree" | "new-tree" | "kept";
 interface SeedVersions {
   get(key: string): string | null;
   set(key: string, version: string): void | Promise<void>;
@@ -979,7 +1026,7 @@ const localSeedVersions: SeedVersions = {
   },
 };
 
-async function homeSeedVersions(scope: HomeSeedScope): Promise<SeedVersions> {
+async function homeSeedVersions(scope: Exclude<HomeSeedScope, "kept">): Promise<SeedVersions> {
   if (scope === "legacy") return localSeedVersions;
   const home = folder("home");
   const record = await stat(home);
@@ -1029,9 +1076,88 @@ async function homeSeedVersions(scope: HomeSeedScope): Promise<SeedVersions> {
   };
 }
 
+const KEPT_SHORTCUTS_KEY = "yore.kept-shortcuts";
+
+/** Adds the shortcuts a new desktop has to one that is the user's: links to its
+ *  own programs and folders, and files of web addresses. Each is given once, so
+ *  one that was deleted stays so, and one whose program or folder is not there
+ *  yet comes when it is. */
+async function addShortcuts(versions: SeedVersions, appFile: AppFile) {
+  const given = new Set((versions.get(KEPT_SHORTCUTS_KEY) ?? "").split("\n").filter(Boolean));
+  const neighbors = listMounts().find((mount) => mount.backend === "neighbors")?.path;
+  const add = async (
+    into: string,
+    item: { name: string; target: string; icon: string; app?: string; ordinal?: number },
+  ) => {
+    const path = `${into}/${item.name}`;
+    if (given.has(path)) return;
+    const web = !item.app && !item.target.startsWith("/");
+    const target = item.app
+      ? appFile(item.app)
+      : item.target === "/Neighbors"
+        ? neighbors
+        : item.target;
+    if (!target || (!web && !(await stat(target)))) return;
+    await mkdir(into);
+    const taken = (await list(into)).some((each) => (each.label ?? each.name) === item.name);
+    const meta = { icon: { base: item.icon }, ordinal: item.ordinal };
+    if (!taken && web) {
+      const made = await write(path, { type: "shortcut", target, ...meta });
+      if (made.path) await patch(made.path, meta);
+    } else if (!taken) await mkAlias(path, target, meta);
+    given.add(path);
+    await versions.set(KEPT_SHORTCUTS_KEY, [...given].join("\n"));
+  };
+  const desktop = folder("desktop");
+  if (desktop !== folder("home")) for (const item of desktopItems()) await add(desktop, item);
+  for (const pin of QUICKLAUNCH_PINS) await add(appDataFolder("launcher"), pin);
+  for (const item of STARTUP_ITEMS) await add(appDataFolder("startup"), item);
+}
+
+/** The file of an installed app, or null. */
+type AppFile = (id: string) => string | null;
+
+/** Adds what a new home has to one that is the user's. */
+async function addToKeptHome(assets: SeedAssets, appFile: AppFile) {
+  const versions = localSeedVersions;
+  const step = async (name: string, add: () => Promise<void>) => {
+    try {
+      await add();
+    } catch (err) {
+      console.warn(`[system-defaults] ${name} were not added:`, err);
+    }
+  };
+  // One the user turned off is the home folder itself (user-dirs.dirs).
+  const into = async (path: string, add: () => Promise<void>) => {
+    if (path === folder("home")) return;
+    await mkdir(path);
+    await add();
+  };
+  await step("Wrench's libraries", () => seedWrenchLibraries(assets));
+  await step("the music", () => into(folder("music"), () => seedMusic(assets, versions, true)));
+  await step("the documents", () =>
+    into(folder("documents"), () => seedDocuments(assets, versions, true)),
+  );
+  await step("the games", () => into(folder("games"), () => seedGames(assets, versions, true)));
+  await step("the sticky notes", () => seedStickies(versions, true));
+  await step("the shared files", () =>
+    into(folder("shared"), () => seedShared(versions, false, true)),
+  );
+  await step("the site's pages", () => seedSite(versions));
+  await step("the shortcuts", () => addShortcuts(versions, appFile));
+}
+
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
-export async function seedSystemDefaults(assets: SeedAssets, scope?: HomeSeedScope) {
+export async function seedSystemDefaults(
+  assets: SeedAssets,
+  scope?: HomeSeedScope,
+  appFile: AppFile = appPath,
+) {
+  if (scope === "kept") {
+    await addToKeptHome(assets, appFile);
+    return;
+  }
   const versions = await homeSeedVersions(scope ?? "legacy");
   await migrateTypes(versions);
   await migrateRenamedAppAliases(versions);

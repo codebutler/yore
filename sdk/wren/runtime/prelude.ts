@@ -92,7 +92,7 @@ import {
   rowBuilderName,
 } from "./control-source.ts";
 import { CONTAINER_DESIGN, containerNames } from "./controls/catalog.ts";
-import { codeProperties } from "./controls/code-properties.ts";
+import { codeProperties, partTakesFormula } from "./controls/code-properties.ts";
 import type { ControlRegistry } from "./controls/registry.ts";
 import { builtinControlType } from "./controls/registry.ts";
 import type { EventSpec, PropValue } from "./controls/types.ts";
@@ -335,11 +335,13 @@ export interface BootBinding {
   /** The row's default: what the property shows while the formula's chain
    *  passes through null (F16 § 5.3), or a two-way row has no cell. */
   readonly default: PropValue;
+  /** The control is a UserControl: the setter is its class's own, which
+   *  takes each value rather than a signal. */
+  readonly part?: true;
 }
 
 /** A form's bindings, from its controls' `binds`: a row whose widget has a
- *  setter of that name (a UserControl's rows, which have none here, are
- *  left out — the designer reports them). */
+ *  setter of that name, or a UserControl's own property. */
 export function formBindings(controls: readonly PreludeControl[]): BootBinding[] {
   // A Repeater's template controls bind per row (formRepeaters), not here.
   const under = templateMap(controls);
@@ -404,9 +406,8 @@ function rowFallback(row: DesignRow): PropValue {
 }
 
 /** The bound rows of `controls`, labelled by `name(c)`: a row whose widget
- *  has a setter of that name (a UserControl's rows, which have none here,
- *  are left out — the designer reports them; a Repeater's own Items and
- *  Selected are not widget rows either: formRepeaters carries them). */
+ *  has a setter of that name, or a UserControl's own property (a Repeater's
+ *  Items and Selected are not widget rows: formRepeaters carries them). */
 function bindingsOf(
   controls: readonly PreludeControl[],
   name: (c: PreludeControl) => string,
@@ -415,7 +416,25 @@ function bindingsOf(
   for (const c of controls) {
     const design = DESIGNER_CONTROLS.find((d) => d.widget === c.type);
     for (const [key, bind] of Object.entries(c.binds ?? {})) {
-      const row = design?.rows.find((r) => r.key === key);
+      if (!design) {
+        // A UserControl's own property: its class's setter, called with
+        // each value.
+        if (!bind.twoWay && partTakesFormula(key))
+          out.push({
+            id: c.id,
+            key,
+            control: name(c),
+            setter: key,
+            label: `${name(c)}.${key}`,
+            formula: bind.formula,
+            twoWay: false,
+            // What it had before (WrenchBind_.part_).
+            default: null,
+            part: true,
+          });
+        continue;
+      }
+      const row = design.rows.find((r) => r.key === key);
       if (!row?.setter) continue;
       out.push({
         id: c.id,
@@ -619,6 +638,9 @@ export interface PreludeForm {
     readonly flags: WindowFrameFlags;
     readonly allowDrop: boolean;
     readonly remember: boolean;
+    /** The smallest client area, px (0: no limit of the window's own). */
+    readonly minWidth?: number;
+    readonly minHeight?: number;
   };
 }
 
@@ -670,6 +692,8 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
               flags: formFrameFlags(f.doc.form),
               allowDrop: f.doc.form.allowDrop,
               remember: f.doc.form.startPosition === "remember",
+              minWidth: f.doc.form.minWidth,
+              minHeight: f.doc.form.minHeight,
             },
           }),
       ...(f.doc.tray?.length ? { tray: f.doc.tray } : {}),
@@ -854,6 +878,14 @@ class WrenchWindows_ {
     var chrome = WrenchChrome_.of_(docId)
     form.startPosition("center")
     form.setBodySize(chrome["width"], chrome["height"])
+    if (chrome["minWidth"] > 0 || chrome["minHeight"] > 0) {
+      form.appearance({"contentSizeLimits": {
+        "minWidth": chrome["minWidth"],
+        "minHeight": chrome["minHeight"],
+        "maxWidth": 0,
+        "maxHeight": 0
+      }})
+    }
     if (chrome["allowDrop"]) form.allowDrop(true)
     // A key held when another window is clicked, or the page loses the
     // keyboard, is released there: the window hears its KeyUp now, not never.
@@ -1329,6 +1361,17 @@ class WrenchBind_ {
     pulse_(fid, pulse)
     return v == null ? default : v
   }
+  // A UserControl's bound property: its class's setter runs with each
+  // value, and with what the property held before while the formula gives
+  // null. What the getter and setter read is their own business, so only
+  // the formula is followed.
+  static part_(part, get, formula, label, fid, pulse, set) {
+    var was = Signal.untrack { get.call(part) }
+    Signal.effect {
+      var value = read_(formula, was, label, fid, pulse)
+      Signal.untrack { set.call(part, value) }
+    }
+  }
   // A formula's result in a row value (a spec's @wren-formula with a
   // target): text, numbers and widgets (a table cell may hold one) as they
   // are, null as "", anything else as its text.
@@ -1384,19 +1427,23 @@ class WrenchParts_ {
   // A design-time preview builds parts but runs no wiring and no Load.
   static preview_=(on) { __preview = on }
   // Parts made on form fid start (a form's load, a Repeater row's build):
-  // the form's stored values for their code properties (F15.3), then each
-  // one's components, wiring and bound rows (F16 § 4, § 5) before its Load,
-  // as a form's are. Nested ones come first (all_).
+  // their components (F16 § 4), the form's stored values for their code
+  // properties (F15.3), then each one's wiring and bound rows (§ 5) before
+  // its Load, as a form's are. Nested ones come first (all_).
   static start_(fid, parts) {
     if (__ran == null) __ran = {}
     for (part in parts) part.commands_()
-    for (part in parts) apply_(part, part.props_)
+    // Every part's components first: a stored value's setter may keep it in
+    // one, and may pass it on to a part inside.
     for (part in parts) {
       if (__scopes == null) __scopes = {}
       var scope = Callbacks_.own_(part.callbackOwner_, Fn.new {|work| work.call() })
       __scopes[part.fid_] = scope
-      scope[1].call([Fn.new {
-      part.tray_()
+      scope[1].call([Fn.new { part.tray_() }])
+    }
+    for (part in parts) apply_(part, part.props_)
+    for (part in parts) {
+      __scopes[part.fid_][1].call([Fn.new {
       if (__preview != true) part.wire_()
       part.bindings_()
       // Whether its Load ran (not in a design preview): its Unload runs
@@ -1556,6 +1603,8 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
       flags: {},
       allowDrop: false,
       remember: false,
+      minWidth: 0,
+      minHeight: 0,
     };
     return wrenLiteral({
       frame: { label: chrome.label, ...chrome.flags },
@@ -1563,6 +1612,8 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
       height: f.frame?.height ?? 300,
       allowDrop: chrome.allowDrop,
       remember: chrome.remember,
+      minWidth: chrome.minWidth ?? 0,
+      minHeight: chrome.minHeight ?? 0,
       layerKeys: !!f.formWires?.KeyDown || !!f.formWires?.KeyUp,
       layerBackground: f.frame?.backColor ?? null,
     });
@@ -1675,8 +1726,8 @@ export function preludeSource(
     containerSlotsSource(),
     ...forms.map((f) => buildSourceOf(f, "form")),
     ...userControls.map((u) => buildSourceOf(u, "part")),
-    // The forms' base classes compile with the project's text
-    // (formBasesSource, projectSource): a formula may name a class a
+    // The forms' and UserControls' base classes compile with the project's
+    // text (basesSource, projectSource): a formula may name a class a
     // module declares, which the prelude — compiled before the text —
     // cannot. `Form` is imported here so they find it.
     ...(forms.length ? ['import "gui/toolkit" for Window'] : []),
@@ -1685,6 +1736,21 @@ export function preludeSource(
     // What a UserControl's class says it is: the live check compiles it as
     // written; a run reads it as its base class (runnableUserControlCode).
     ...(userControls.length ? ["class UserControl {}"] : []),
+  ];
+  return parts.join("\n") + "\n";
+}
+
+/** Each UserControl's and each form's base class, compiled as the first part
+ *  of the project's text (projectSource): before the code that declares the
+ *  UserControl or the form on it (runnableUserControlCode, runnableFormCode),
+ *  and in the same compile as the modules, so a tray item's value or a bound
+ *  row's formula may name a class a module declares (Habits' streak). Empty
+ *  without either. */
+export function basesSource(
+  forms: readonly PreludeForm[],
+  userControls: readonly PreludeForm[] = [],
+): string {
+  return [
     ...userControls.map((u) =>
       userControlBaseSource({
         id: u.id,
@@ -1695,26 +1761,15 @@ export function preludeSource(
         surface: u.surface ?? { forwarded: [], codeProps: [], raises: [] },
       }),
     ),
-  ];
-  return parts.join("\n") + "\n";
-}
-
-/** Each form's base class (formBaseSource), compiled as the first part of
- *  the project's text (projectSource): before the form's own code, which
- *  declares the form on it (runnableFormCode), and in the same compile as
- *  the modules, so a tray item's value or a bound row's formula may name a
- *  class a module declares (Habits' streak). Empty without forms. */
-export function formBasesSource(forms: readonly PreludeForm[]): string {
-  return forms
-    .map((f) =>
+    ...forms.map((f) =>
       formBaseSource({
         id: f.id,
         name: f.name,
         handlers: f.handlers ?? [],
         ...bootFormParts(f),
       }),
-    )
-    .join("\n");
+    ),
+  ].join("\n");
 }
 
 /** A handler the boot subclass can raise: its method name and arity. */
@@ -1851,6 +1906,8 @@ function bindingLine(target: string, b: BootBinding): string {
   const label = wrenString(b.label);
   const fallback = wrenLiteral(b.default);
   const pulse = `[${wrenString(b.id)}, ${wrenString(b.key)}]`;
+  if (b.part)
+    return `WrenchBind_.part_(${target}, Fn.new {|part| part.${b.setter} }, Fn.new { ${b.formula} }, ${label}, fid_, ${pulse}, Fn.new {|part, value| part.${b.setter} = value })`;
   if (!b.twoWay)
     return `${target}.${b.setter} = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { ${b.formula} }, ${fallback}, ${label}, fid_, ${pulse}) }, ${label})`;
   const stem = `${defined(b.setter[0], "required b.setter[0]").toUpperCase()}${b.setter.slice(1)}`;

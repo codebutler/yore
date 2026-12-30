@@ -70,7 +70,7 @@ import {
 } from "./controls/registry.ts";
 import { CONTAINER_DESIGN, CONTROL_METADATA } from "./controls/catalog.ts";
 import { defaultSpecs, type ControlSpecs } from "./spec-model.ts";
-import { cellTemplatesOf, templateColumns } from "./repeater-model.ts";
+import { cellTemplatesOf, templateColumns, templateOf } from "./repeater-model.ts";
 import { PRELUDE_CLASS_NAMES } from "./form-members.ts";
 import { anchoredRect, axisMode, effectiveAnchors } from "./layout.ts";
 import { CLASS_NAME_RE, CONTROL_NAME_RE, FormParseError } from "./names.ts";
@@ -118,6 +118,10 @@ export interface WindowSpec {
   /** Client area, px. */
   readonly width: number;
   readonly height: number;
+  /** The smallest client area the user can make the window, px; 0 = no limit
+   *  of its own (the window system's). */
+  readonly minWidth: number;
+  readonly minHeight: number;
   /** The run window's frame switches (form-chrome.ts maps them; the designer
    *  draws the same frame around the window). Without a titlebar the others do
    *  nothing, and only a resizable window can be maximized. */
@@ -741,17 +745,18 @@ function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now
   });
 }
 
-/** A Frame or Box that Hugs an axis is as big as the controls
+/** A Frame or placed Box that Hugs an axis is as big as the controls
  *  placed in it, plus the margin its first control keeps from its left edge
  *  (at least 8) — its children sit at Left/Top, so the box is sized from
  *  their rectangles, innermost boxes first. (A Row or Box hugs in the
- *  layout instead: its controls flow.) Returns `doc` when nothing changes. */
+ *  layout instead: its controls flow; so does a list, whose rows do.) Returns `doc` when nothing changes. */
 export function fitHuggingBoxes(doc: WindowDoc): WindowDoc {
   const parents = parentMap(doc.controls);
   const hugging = doc.controls.filter(
     (c) =>
       isContainerType(c.type) &&
       !flowOfControl(c) &&
+      templateOf(c.type) === null &&
       (axisMode(c.props, "width") === "hug" || axisMode(c.props, "height") === "hug"),
   );
   if (!hugging.length) return doc;
@@ -1281,6 +1286,10 @@ export function setFormProp<K extends FormPropKey>(
     const n = Math.round(Number(value));
     next = Math.max(floor, Number.isFinite(n) ? n : floor) as WindowSpec[K];
   }
+  if (key === "minWidth" || key === "minHeight") {
+    const n = Math.round(Number(value));
+    next = (n > 0 ? n : 0) as WindowSpec[K];
+  }
   if (doc.form[key] === next) return doc;
   const form = { ...doc.form, [key]: next };
   if (key !== "width" && key !== "height") return { ...doc, form };
@@ -1539,6 +1548,8 @@ function colorYaml(value: PropValue): YamlValue {
 
 /** The form's properties that have a blank-form default, in file order. */
 const FORM_SWITCHES = [
+  "minWidth",
+  "minHeight",
   "resizable",
   "titlebar",
   "closable",

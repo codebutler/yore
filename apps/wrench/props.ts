@@ -183,6 +183,22 @@ export const FORM_PROPS: readonly PropSpec[] = [
     description: "Height of the window's client area, in pixels (`this.height`).",
   },
   {
+    key: "minWidth",
+    label: "Minimum Width",
+    kind: "number",
+    min: 0,
+    description:
+      "The narrowest the user can make the window's client area, in pixels. 0 leaves it to the desktop.",
+  },
+  {
+    key: "minHeight",
+    label: "Minimum Height",
+    kind: "number",
+    min: 0,
+    description:
+      "The shortest the user can make the window's client area, in pixels. 0 leaves it to the desktop.",
+  },
+  {
     key: "resizable",
     label: "Resizable",
     kind: "boolean",

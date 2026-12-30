@@ -3449,7 +3449,7 @@ class TextControl is Widget {
   placeholder as String
 
   // Sets the grey text shown while the field is empty.
-  placeholder=(value as String)
+  placeholder=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
   // Sets the most characters the field takes (0: no limit).
   maxLen as Num
@@ -3513,6 +3513,9 @@ class TextControl is Widget {
 
   // The hint shown while the field is empty.
   getPlaceholder() as String
+
+  // Follows a signal with the grey text shown while the field is empty.
+  bindPlaceholder(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as TextControl
 
   // Sets the most characters the field takes (0: no limit).
   maxLen(value as Num) as TextControl
@@ -3869,6 +3872,22 @@ class TextArea is TextControl {
   // Grows the area with its text, up to maxRows lines.
   autoGrow=(value as Num)
 
+  // The words offered while the user types a name after the Completion
+  // Trigger: those that start with what is typed so far. Up, Down and Enter
+  // (or a click) put one in.
+  completions as List(of String)
+
+  // The words offered while the user types a name after the Completion
+  // Trigger: those that start with what is typed so far. Up, Down and Enter
+  // (or a click) put one in.
+  completions=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))
+
+  // What starts a completion ("@" for people, "#" for tags).
+  completionTrigger as String
+
+  // What starts a completion ("@" for people, "#" for tags).
+  completionTrigger=(value as String)
+
   // Sets which way the user can resize the area: "both", "horizontal",
   // "vertical" or "none".
   resizable as "both" or "horizontal" or "vertical" or "none" or Null
@@ -3899,6 +3918,23 @@ class TextArea is TextControl {
   // How many lines the area grows to with its text, or null where it does not
   // grow.
   getAutoGrow() as Num or Null
+
+  // The words offered while the user types a name after the Completion
+  // Trigger: those that start with what is typed so far. Up, Down and Enter
+  // (or a click) put one in.
+  completions(words as List(of String)) as TextArea
+
+  // The words offered as completions.
+  getCompletions() as List(of String)
+
+  // `completions()` that follows a signal.
+  bindCompletions(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String))) as TextArea
+
+  // What starts a completion ("@" for people, "#" for tags).
+  completionTrigger(text as String) as TextArea
+
+  // What starts a completion.
+  getCompletionTrigger() as String
 
   // Sets which way the user can resize the area: "both", "horizontal",
   // "vertical" or "none".

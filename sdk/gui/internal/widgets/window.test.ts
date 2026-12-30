@@ -1386,3 +1386,30 @@ test("a window that hears keys while not shown releases them when the page loses
     unbind();
   }
 });
+
+test("a look set before the window is shown reaches its frame once it is", async () => {
+  const looks = (renderer: RecordingRenderer) =>
+    renderer.commands.flatMap((command) =>
+      command.type === "window-frame" && command.command.type === "set-appearance"
+        ? [command.command.appearance]
+        : [],
+    );
+  const shown = (after: (win: Window) => void) => {
+    const renderer = new RecordingRenderer();
+    const win = new Window({ frame: { name: "early-look" } });
+    win.appearance({ clientDecorated: true });
+    win.appearance({ detached: true });
+    expect(renderer.commands).toEqual([]);
+    const mounted = widgetKernel(win).mount(renderer, "desktop");
+    after(win);
+    return { renderer, mounted };
+  };
+  const early = shown(() => {});
+  // Another as it opens takes the waiting one along, and is not undone by it.
+  const both = shown((win) => win.appearance({ detached: false }));
+  await Promise.resolve();
+  expect(looks(early.renderer)).toEqual([{ clientDecorated: true, detached: true }]);
+  expect(looks(both.renderer)).toEqual([{ clientDecorated: true, detached: false }]);
+  early.mounted.dispose();
+  both.mounted.dispose();
+});

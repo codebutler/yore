@@ -949,6 +949,8 @@ function fakeDesktop() {
         // YoreNews over a room of its own: the fakes' own, so FakeNet.news
         // brings desktops into the room the examples' reader is in.
         exampleContext.fakes.hubs.news.binding,
+        // The microblog, on the fakes' Nostr, where FakeNet.microblog plays people.
+        exampleContext.fakes.hubs.microblog.binding,
         mailbox.binding,
         createTestNostr(card.pubkey),
         createTestChatHub().user({ pubkey: card.pubkey, screenName: card.screenName }),

@@ -14,9 +14,10 @@ import {
   serializeForm,
   setBind,
   setCode,
+  setFormProp,
   type WindowDoc,
 } from "./form-model.ts";
-import { blankProject, replaceForm } from "./project-model.ts";
+import { addUserControl, blankProject, replaceForm } from "./project-model.ts";
 import { addCommand } from "./command-model.ts";
 import { parseFormRecord as reread } from "./form-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
@@ -239,5 +240,135 @@ describe("a command's rows", () => {
     expect(() =>
       reread(withCommand({ checked: { formula: "done", twoWay: true } }) as never),
     ).toThrow("binds one way only");
+  });
+});
+
+describe("a UserControl's rows", () => {
+  /** A Tally: `caption` forwarded to its label, `scores` a list its code takes. */
+  const withTally = (binds: Record<string, string>) => {
+    const { project, id } = addUserControl(blankProject());
+    let unit = setFormProp(project.userControls[0].doc, "name", "Tally");
+    unit = addControl(unit, "Text", { rect: { x: 0, y: 0 }, id: "c_text", name: "words" }).doc;
+    unit = setFormProp(unit, "exposed", [{ name: "caption", control: "c_text", prop: "text" }]);
+    unit = setCode(
+      unit,
+      `class Tally is UserControl {
+  scores { _scores }
+  scores=(list as List(of Num) or Null) {
+    _scores = list
+    System.print("scores %(list)")
+  }
+}
+`,
+    );
+    let doc = fixture();
+    const placed = { ...project, userControls: [{ id, doc: unit }] };
+    doc = {
+      ...doc,
+      controls: [
+        ...doc.controls,
+        {
+          id: "c_tally",
+          type: "Tally",
+          name: "tally",
+          x: 10,
+          y: 80,
+          width: 100,
+          height: 30,
+          tabIndex: 2,
+          props: { caption: "none" },
+          binds: Object.fromEntries(Object.entries(binds).map(([k, formula]) => [k, { formula }])),
+        },
+      ],
+    };
+    return replaceForm(
+      placed,
+      "f_1",
+      setCode(doc, 'import "gui/toolkit" for Window\nclass Window1 is Window {}\n'),
+    );
+  };
+
+  test("a forwarded and a code property each follow a formula; null gives back what it was", async () => {
+    const run = await startRun(
+      wireByName(
+        withTally({
+          caption: 'count.value > 9 ? null : "%(count.value) left"',
+          scores: "[count.value]",
+        }),
+      ),
+    );
+    const caption = async () => {
+      run.vm.reset();
+      await run.vm.interpret("System.print(Windows.Window1.tally.caption)");
+      return run.vm.output().trim();
+    };
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      expect(run.vm.output().trim()).toBe("scores [2]");
+      expect(await caption()).toBe("2 left");
+      await run.vm.interpret("Windows.Window1.count.set(3)");
+      expect(run.vm.output()).toContain("scores [3]");
+      expect(await caption()).toBe("3 left");
+      await run.vm.interpret("Windows.Window1.count.set(10)");
+      expect(await caption()).toBe("none");
+      expect(run.vm.errors()).toEqual([]);
+    } finally {
+      await run.vm.dispose();
+    }
+  });
+
+  test("its tray may hold a class of the project, which a stored property's setter writes", async () => {
+    const { project, id } = addUserControl(blankProject());
+    let unit = setFormProp(project.userControls[0].doc, "name", "Card");
+    unit = setCode(
+      unit,
+      `class Card is UserControl {
+  title as String { shown.value.title }
+  title=(value as String) { shown.set(Note.new(value)) }
+}
+`,
+    );
+    const shown = { ...count, id: "t_shown", name: "shown", type: "Note", value: 'Note.new("")' };
+    unit = { ...unit, tray: [shown] };
+    const doc = addControl(blankForm(), "Card", {
+      rect: { x: 0, y: 0, width: 100, height: 30 },
+      id: "c_card",
+      name: "card",
+    }).doc;
+    const note = `class Note {
+  construct new(title as String) { _title = title }
+  title as String { _title }
+}
+`;
+    const placed = replaceForm(
+      {
+        ...project,
+        userControls: [{ id, doc: unit }],
+        modules: [{ id: "m_note", name: "Notes", code: note }],
+      },
+      "f_1",
+      setCode(
+        {
+          ...doc,
+          controls: doc.controls.map((c) => ({ ...c, props: { ...c.props, title: "Kept" } })),
+        },
+        'import "gui/toolkit" for Window\nclass Window1 is Window {}\n',
+      ),
+    );
+    const run = await startRun(wireByName(placed));
+    try {
+      expect(run.vm.errors()).toEqual([]);
+      await run.vm.interpret("System.print(Windows.Window1.card.title)");
+      expect(run.vm.output().trim()).toBe("Kept");
+    } finally {
+      await run.vm.dispose();
+    }
+  });
+
+  test("where it is stays the form's: a bound Left is left out", async () => {
+    const { formBindings } = await import("./prelude.ts");
+    const controls = withTally({ left: "count.value", visible: "done.value" }).forms[0].doc
+      .controls;
+    expect(formBindings(controls).map((b) => b.key)).toEqual(["visible"]);
   });
 });

@@ -38,6 +38,7 @@ import {
   currentNetTest,
   type NetChatMember,
   type NetFakeSet,
+  type NetBlogger,
   type NetNewsPeer,
   type NetRoomPeer,
   type NetSocketServer,
@@ -88,12 +89,15 @@ let makeFakeSockets: (sockets: NetFakeSet["sockets"]) => FakeSockets;
 let makeFakeSocketServer: (server: NetSocketServer) => FakeSocketServer;
 let makeFakeNews: (news: NetFakeSet["news"]) => FakeNews;
 let makeFakeNewsPeer: (peer: NetNewsPeer) => FakeNewsPeer;
+let makeFakeMicroblog: (microblog: NetFakeSet["microblog"]) => FakeMicroblog;
+let makeFakeBlogger: (person: NetBlogger) => FakeBlogger;
 
 const roomsOf = new WeakMap<TestingContext, FakeRooms>();
 const chatOf = new WeakMap<TestingContext, FakeChat>();
 const sessionsOf = new WeakMap<TestingContext, FakeSessions>();
 const socketsOf = new WeakMap<TestingContext, FakeSockets>();
 const newsOf = new WeakMap<TestingContext, FakeNews>();
+const microblogOf = new WeakMap<TestingContext, FakeMicroblog>();
 
 /**
  * The fake YoreNet the program under test is on: arrange who else is there, and act as them.
@@ -176,6 +180,20 @@ export class FakeNet {
    */
   static get news(): FakeNews {
     return oneEach(newsOf, (net) => makeFakeNews(net.news));
+  }
+
+  /**
+   * The test's microblog: other people posting, replying and liking, for the program's `Microblog` reader.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * var grace = FakeNet.microblog.person("Grace")
+   * System.print(grace.name) //> Grace
+   * ```
+   */
+  static get microblog(): FakeMicroblog {
+    return oneEach(microblogOf, (net) => makeFakeMicroblog(net.microblog));
   }
 }
 
@@ -973,5 +991,230 @@ export class FakeNewsPeer {
    */
   leave(): Promise<void> {
     return this.peer.leave();
+  }
+}
+
+/** A note the program posted in a test (`FakeNet.microblog.posted`). */
+export interface FakePostedNote {
+  /** The note's id: what a FakeBlogger likes, reposts or answers. */
+  readonly id: string;
+  /** What it says. */
+  readonly text: string;
+}
+
+/**
+ * The microblog of a test: play the people the program's user reads.
+ *
+ * The program's `Microblog.open()` is a reader of its own on the test's
+ * Nostr, where its `Nostr` calls go too. Each test starts with nobody
+ * followed and nothing written.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * import "net/microblog" for Microblog
+ * var blog = Microblog.open()
+ * FakeNet.microblog.person("Grace").post("Hello")
+ * System.print(blog.feed("network")[0].note.text) //> Hello
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeMicroblog {
+  static {
+    makeFakeMicroblog = (microblog) => new FakeMicroblog(microblog);
+  }
+
+  private readonly microblog: NetFakeSet["microblog"];
+
+  private constructor(microblog: NetFakeSet["microblog"]) {
+    this.microblog = microblog;
+  }
+
+  /**
+   * Somebody called `name`, who has a card with that name: the same person each time.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.microblog.person("Grace").pubkey.count) //> 64
+   * ```
+   */
+  async person(name: string): Promise<FakeBlogger> {
+    return makeFakeBlogger(await this.microblog.person(name));
+  }
+
+  /**
+   * The notes the program's user has posted, replies included, oldest first.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * Microblog.open().post("Notice me")
+   * var note = FakeNet.microblog.posted[0]
+   * FakeNet.microblog.person("Grace").like(note.id)
+   * System.print(note.text) //> Notice me
+   * ```
+   */
+  get posted(): FakePostedNote[] {
+    return this.microblog.posted();
+  }
+}
+
+/**
+ * Somebody a test plays on the microblog. Everything they do waits until the program has handled it.
+ *
+ * @example
+ * ```wren
+ * import "net/testing" for FakeNet
+ * var grace = FakeNet.microblog.person("Grace")
+ * var id = grace.post("Hello")
+ * System.print(id.count) //> 64
+ * ```
+ *
+ * @wren-handle
+ */
+export class FakeBlogger {
+  static {
+    makeFakeBlogger = (person) => new FakeBlogger(person);
+  }
+
+  private readonly person: NetBlogger;
+
+  private constructor(person: NetBlogger) {
+    this.person = person;
+  }
+
+  /**
+   * Their name.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * System.print(FakeNet.microblog.person("Grace").name) //> Grace
+   * ```
+   */
+  get name(): string {
+    return this.person.name;
+  }
+
+  /**
+   * Their public key: what the program follows, mutes and blocks.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * var blog = Microblog.open()
+   * var grace = FakeNet.microblog.person("Grace")
+   * blog.setFollowing(grace.pubkey, true)
+   * System.print(blog.profile(grace.pubkey).following) //> true
+   * ```
+   */
+  get pubkey(): string {
+    return this.person.pubkey;
+  }
+
+  /**
+   * Posts a note and returns its id.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * var blog = Microblog.open()
+   * var id = FakeNet.microblog.person("Grace").post("Hello")
+   * System.print(blog.note(id).author.name) //> Grace
+   * ```
+   */
+  post(text: string): Promise<string> {
+    return this.person.post(text);
+  }
+
+  /**
+   * Answers the note `id` and returns the reply's id.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * var blog = Microblog.open()
+   * var id = blog.post("Anyone here?")
+   * FakeNet.microblog.person("Grace").reply(id, "Me!")
+   * System.print(blog.mentions()[0].text) //> Me!
+   * ```
+   */
+  reply(id: string, text: string): Promise<string> {
+    return this.person.reply(id, text);
+  }
+
+  /**
+   * Likes the note `id`.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * var blog = Microblog.open()
+   * var id = blog.post("Hello")
+   * FakeNet.microblog.person("Grace").like(id)
+   * System.print(blog.counts([id])[0].likes) //> 1
+   * ```
+   */
+  like(id: string): Promise<void> {
+    return this.person.like(id);
+  }
+
+  /**
+   * Reposts the note `id`, quoting it when there is a `comment`, and returns the repost's id.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * var blog = Microblog.open()
+   * var id = blog.post("Hello")
+   * FakeNet.microblog.person("Grace").repost(id, "This!")
+   * System.print(blog.mentions()[0].kind) //> repost
+   * ```
+   */
+  repost(id: string, comment = ""): Promise<string> {
+    return this.person.repost(id, comment);
+  }
+
+  /**
+   * Deletes a note of theirs.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * var blog = Microblog.open()
+   * var grace = FakeNet.microblog.person("Grace")
+   * blog.setFollowing(grace.pubkey, true)
+   * var id = grace.post("Oops")
+   * grace.deleteNote(id)
+   * System.print(blog.note(id)) //> null
+   * ```
+   */
+  deleteNote(id: string): Promise<void> {
+    return this.person.remove(id);
+  }
+
+  /**
+   * Sends the program's user a private message.
+   *
+   * @example
+   * ```wren
+   * import "net/testing" for FakeNet
+   * import "net/microblog" for Microblog
+   * var blog = Microblog.open()
+   * FakeNet.microblog.person("Grace").message("Psst")
+   * System.print(blog.messages()[0].text) //> Psst
+   * ```
+   */
+  message(text: string): Promise<void> {
+    return this.person.message(text);
   }
 }

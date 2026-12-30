@@ -39,6 +39,7 @@ import { MODULE as m_lib_markdown } from "./lib/markdown/index.ts";
 import { MODULE as m_net_chat } from "./net/chat/index.ts";
 import { MODULE as m_net_chat_message } from "./net/chat/message/index.ts";
 import { MODULE as m_net_http } from "./net/http/index.ts";
+import { MODULE as m_net_microblog } from "./net/microblog/index.ts";
 import { MODULE as m_net_remote_desktop_address } from "./net/remote-desktop-address/index.ts";
 import { MODULE as m_net_remote_desktop_client } from "./net/remote-desktop-client/index.ts";
 import { MODULE as m_net_rooms } from "./net/rooms/index.ts";
@@ -127,6 +128,7 @@ export const GENERATED_MODULES = [
   m_net_chat,
   m_net_chat_message,
   m_net_http,
+  m_net_microblog,
   m_net_remote_desktop_address,
   m_net_remote_desktop_client,
   m_net_rooms,

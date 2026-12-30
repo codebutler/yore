@@ -20,6 +20,19 @@ export const TextArea = defineClass("TextArea", {
       wren: { get: "return this.getAutoGrow()", set: "this.autoGrow(value)" },
       reads: t.optional(t.num),
     }),
+    completions: prop(
+      t.list(t.string),
+      "The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.",
+      {
+        wren: { get: "return this.getCompletions()", set: "this.completions(value)" },
+        bind: "bindCompletions",
+        reads: t.list(t.string),
+      },
+    ),
+    completionTrigger: prop(t.string, 'What starts a completion ("@" for people, "#" for tags).', {
+      wren: { get: "return this.getCompletionTrigger()", set: "this.completionTrigger(value)" },
+      reads: t.string,
+    }),
     resizable: prop(
       t.optional(t.enum(["both", "horizontal", "vertical", "none"])),
       'Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".',
@@ -51,6 +64,29 @@ export const TextArea = defineClass("TextArea", {
       t.optional(t.num),
       "How many lines the area grows to with its text, or null where it does not grow.",
     ),
+    completions: method(
+      { words: t.list(t.string) },
+      t.void,
+      "The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.",
+      { fluent: true, nowait: true },
+    ),
+    getCompletions: method({}, t.list(t.string), "The words offered as completions."),
+    bindCompletions: method(
+      { signal: t.follows(t.list(t.string)) },
+      t.void,
+      "`completions()` that follows a signal.",
+      {
+        wren: 'Signal.bind_(this, "completions", signal) {|v| this.completions(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    completionTrigger: method(
+      { text: t.string },
+      t.void,
+      'What starts a completion ("@" for people, "#" for tags).',
+      { fluent: true, nowait: true },
+    ),
+    getCompletionTrigger: method({}, t.string, "What starts a completion."),
     resizable: method(
       { mode: t.optional(t.enum(["both", "horizontal", "vertical", "none"])) },
       t.void,
@@ -63,4 +99,5 @@ export const TextArea = defineClass("TextArea", {
       "Which way the user can resize the area, or null where it never said.",
     ),
   },
+  wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

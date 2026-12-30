@@ -8,6 +8,7 @@ import { required as requireFixture } from "../../std/testing/required.ts";
 // only the layout knows. The printed form image (print-view.ts) builds its
 // own widgets; its slot rule is checked here too.
 
+import { leadControl, modesOf } from "./layout.ts";
 import { describe, expect, onTestFinished, spyOn, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import {
@@ -35,6 +36,7 @@ import {
 } from "./control-source.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import type { Widget } from "../../gui/toolkit.ts";
+import type { WidgetNode } from "../../gui/widget-kernel.ts";
 import { RetainedScene } from "../../platform/renderer/retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "../../platform/renderer/scene-layout.ts";
 
@@ -181,6 +183,26 @@ describe("the emitted source", () => {
     expect(rowSource("ListView")).toContain(wash);
     expect(rowSource("Repeater")).not.toContain(wash);
     expect(rowSource("Repeater", true)).toContain(wash);
+  });
+
+  test("a Repeater that Hugs is as long as its rows; a placed Box that Hugs keeps its fitted size", () => {
+    const sized = (type: string): string => {
+      let doc = addControl(blankForm(), type, {
+        rect: { x: 0, y: 0, width: 200, height: 300 },
+        id: "c_list",
+      }).doc;
+      doc = setProp(doc, "c_list", "heightSizing", "hug");
+      const source = buildClassSource({
+        name: "Window1",
+        kind: "form",
+        controls: doc.controls,
+        frame: { width: 400, height: 300 },
+        backColor: null,
+      });
+      return source.split("\n").find((l) => l.includes("var w0 = ")) ?? "";
+    };
+    expect(sized("Repeater")).toContain('.heightSizing({"mode": "hug"})');
+    expect(sized("Box")).toContain('.heightSizing({"mode": "fixed", "size": 300})');
   });
 
   test("a Repeater whose rows fill shares its length: its row box is Fill, not the template's size", () => {
@@ -457,6 +479,28 @@ describe("a file's values are values, never source", () => {
 });
 
 describe("the printed form image", () => {
+  test("draws a list's template as one row of the list", () => {
+    let doc = addControl(blankForm(), "ListView", {
+      rect: { x: 0, y: 0, width: 200, height: 100 },
+      id: "c_list",
+    }).doc;
+    doc = addControl(doc, "Text", {
+      rect: { x: 4, y: 4, width: 100, height: 20 },
+      id: "c_row",
+      parent: "c_list",
+    }).doc;
+    const { box, instances } = surfaceImageParts(BUILTIN_CONTROLS, doc);
+    try {
+      const list = requireFixture(instances.get("c_list"), "the list's instance").widget;
+      const text = requireFixture(instances.get("c_row"), "the template's instance").widget;
+      const above = new Set<unknown>();
+      for (let up: WidgetNode | null = text.parent; up; up = up.parent) above.add(up);
+      expect(above.has(list)).toBe(true);
+    } finally {
+      box.dispose();
+    }
+  });
+
   test("keeps a Fill control in a slot at its designed width", () => {
     const { box, instances } = surfaceImageParts(BUILTIN_CONTROLS, slotFillForm());
     const input = requireFixture(
@@ -476,5 +520,56 @@ describe("the printed form image", () => {
     );
     expect(laidOut(box, input, pane).at).toEqual({ x: 8, y: 8, w: 60, h: 24 });
     box.dispose();
+  });
+});
+
+describe("a surface with one control that hugs", () => {
+  const at = { x: 0, y: 0, width: 200, height: 40 };
+  const top = (props: Record<string, string>, where: Partial<typeof at> = {}) => ({
+    ...at,
+    ...where,
+    props,
+  });
+  const lead = (...controls: ReturnType<typeof top>[]) =>
+    leadControl(controls, { width: 200, height: 40 }, (c) => modesOf(c.props));
+
+  test("takes its size from it, when it sits in the corner and is as wide as the surface", () => {
+    const card = top({ widthSizing: "fill", heightSizing: "hug" });
+    expect(lead(card)).toBe(card);
+    // Fixed both ways, off the corner, held to another edge, or narrower
+    // than the surface it fills: placed, as any other control.
+    expect(lead(top({}))).toBeNull();
+    expect(lead(top({ heightSizing: "hug" }, { y: 4 }))).toBeNull();
+    expect(lead(top({ heightSizing: "hug", anchor: "bottom left" }))).toBeNull();
+    expect(lead(top({ widthSizing: "fill", heightSizing: "hug" }, { width: 100 }))).toBeNull();
+    // Two controls: neither.
+    expect(lead(card, top({ heightSizing: "hug" }))).toBeNull();
+  });
+
+  test("a list's row whose one control hugs is as tall as it, not as the template", () => {
+    const rowRoot = (hug: boolean): string => {
+      let doc = addControl(blankForm(), "ListView", {
+        rect: { x: 0, y: 0, width: 200, height: 120 },
+        id: "c_list",
+      }).doc;
+      doc = addControl(doc, "Text", {
+        rect: { x: 0, y: 0, width: 200, height: 22 },
+        id: "c_name",
+        parent: "c_list",
+      }).doc;
+      if (hug) doc = setProp(doc, "c_name", "heightSizing", "hug");
+      const source = buildClassSource({
+        name: "Window1",
+        kind: "form",
+        controls: doc.controls,
+        frame: { width: 400, height: 300 },
+        backColor: null,
+      });
+      const row = source.slice(source.indexOf("(form, item, index) {"));
+      return row.split("\n").find((l) => l.includes("var root = ")) ?? "";
+    };
+    expect(rowRoot(false)).toContain(".height(22)");
+    expect(rowRoot(true)).toContain('.heightSizing("hug")');
+    expect(rowRoot(true)).not.toContain(".height(22)");
   });
 });

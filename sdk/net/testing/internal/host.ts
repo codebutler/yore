@@ -57,6 +57,19 @@ export interface NetNewsPeer {
   leave(): Promise<void>;
 }
 
+/** Somebody else on the test's microblog (`FakeNet.microblog.person`). Each
+ *  act settles once the program has handled it. */
+export interface NetBlogger {
+  readonly name: string;
+  readonly pubkey: string;
+  post(text: string): Promise<string>;
+  reply(id: string, text: string): Promise<string>;
+  like(id: string): Promise<void>;
+  repost(id: string, comment: string): Promise<string>;
+  remove(id: string): Promise<void>;
+  message(text: string): Promise<void>;
+}
+
 /** A server the test plays on the fake network (`FakeNet.sockets.listen`). */
 export interface NetSocketServer {
   readonly port: number;
@@ -70,6 +83,10 @@ export interface NetSocketServer {
 export interface NetFakeSet {
   readonly news: {
     peer(name: string): Promise<NetNewsPeer>;
+  };
+  readonly microblog: {
+    person(name: string): Promise<NetBlogger>;
+    posted(): { readonly id: string; readonly text: string }[];
   };
   readonly rooms: {
     join(name: string, peer: string, app: string | null): Promise<NetRoomPeer>;

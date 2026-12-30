@@ -78,7 +78,9 @@ export interface SizingContext {
    *  must not be stretched by `stretch`, the flex default. */
   readonly align?: "start" | "center" | "end" | "stretch" | "baseline";
   /** The container's own sizing: a Fill child of a container that Hugs the
-   *  same axis has no space to fill, so it Hugs too (Figma's rule). */
+   *  same axis has no space to fill, so it Hugs too (Figma's rule). Across a
+   *  flow it still Fills: the container is as wide as its widest child, and
+   *  the Fill child is as wide as the container. */
   readonly containerSizing?: WidgetSizing;
   /** The axes on which the widget may be smaller than its content: it
    *  scrolls them (a list, a tree, a `scrollY()` box), or its text ends in
@@ -102,13 +104,18 @@ const CONTENT: Length = { unit: "content" };
 const MIN_CONTENT: Length = { unit: "min-content" };
 const NONE: Length = { unit: "none" };
 
-/** The effective mode on one axis: Fill inside a Hug container Hugs. */
+/** The effective mode on one axis: Fill inside a Hug container Hugs, but not
+ *  across its flow, where the other children give it a size to fill. */
 export function effectiveMode(
   sizing: AxisSizing,
   axis: "width" | "height",
   context: SizingContext,
 ): SizingMode {
-  if (sizing.mode === "fill" && context.containerSizing?.[axis]?.mode === "hug") return "hug";
+  const cross =
+    (context.container === "row" && axis === "height") ||
+    (context.container === "column" && axis === "width");
+  if (sizing.mode === "fill" && !cross && context.containerSizing?.[axis]?.mode === "hug")
+    return "hug";
   return sizing.mode;
 }
 

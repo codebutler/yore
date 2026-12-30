@@ -30,8 +30,10 @@ import {
   flowDirection,
   flowOf,
   hostSizing,
+  leadControl,
   modesOf,
   realizedModes,
+  type ControlModes,
   type FlowProps,
 } from "./layout.ts";
 import {
@@ -262,6 +264,28 @@ function ownFlowOf(spec: ControlSpec): FlowProps | null {
   return direction ? flowOf(direction, spec.props, shape.flowBy) : null;
 }
 
+/** A control's axes as it lays them out: a container that places its
+ *  children has no content to hug, while a list lays its rows out itself and
+ *  hugs them. */
+function layoutModes(spec: ControlSpec): ControlModes {
+  const places =
+    controlShape(spec.type).container && !ownFlowOf(spec) && templateOf(spec.type) === null;
+  return realizedModes(modesOf(spec.props), places);
+}
+
+/** The control a scope's surface takes its size from, or null. */
+function scopeLead(
+  controls: readonly ControlSpec[],
+  frame: { readonly width: number; readonly height: number },
+): ControlSpec | null {
+  const parents = parentMap([...controls]);
+  return leadControl(
+    controls.filter((c) => (parents.get(c.id) ?? null) === null),
+    frame,
+    layoutModes,
+  );
+}
+
 /** The source of one scope: `lines` makes and places every control, and
  *  leaves each in `<made>.c[id]`; `slotChildren` says which containers
  *  hold controls in a slot not laid out yet (their first size anchors
@@ -315,6 +339,10 @@ export function scopeSource(scope: ControlScope): string[] {
     return name;
   };
 
+  // A surface with one control that hugs takes its size from it (layout.ts).
+  const lead = scopeLead(controls, scope.frame);
+  if (lead) lines.push(`    ${scope.root}.flexCol().items("start")`);
+
   // 1. Every control, in document order (its z-order).
   controls.forEach((spec, z) => {
     const w = sourceEntry(v, spec.id);
@@ -322,13 +350,13 @@ export function scopeSource(scope: ControlScope): string[] {
     const shape = controlShape(spec.type);
     const placement: string[] = [];
     const flow = parentFlow(spec);
-    const modes = realizedModes(modesOf(spec.props), shape.container && !ownFlowOf(spec));
-    if (flow) {
-      const sizing = hostSizing(modes, spec);
+    const modes = layoutModes(spec);
+    if (flow || spec === lead) {
+      const sizing = hostSizing(modes, spec, spec === lead ? shape.minSize : undefined);
       placement.push(
         `.relative().widthSizing(${sizingLiteral(sizing.width)}).heightSizing(${sizingLiteral(sizing.height)})`,
       );
-      if (flow.direction === "grid") {
+      if (flow?.direction === "grid") {
         const span = spec.props.colSpan;
         const n = typeof span === "number" && Number.isInteger(span) && span > 1 ? span : 1;
         placement.push(`.colSpan(${String(n)})`);
@@ -472,10 +500,7 @@ export function scopeSource(scope: ControlScope): string[] {
     // A control in a slot sits at its rectangle from the top-left until the
     // slot is first laid out; that size is the frame it is anchored to.
     if (parentFlow(spec) === null && slotIn(spec) !== null) {
-      const modes = realizedModes(
-        modesOf(spec.props),
-        controlShape(spec.type).container && !ownFlowOf(spec),
-      );
+      const modes = layoutModes(spec);
       const anchors = axisAnchors(spec.props);
       const min = controlShape(spec.type).minSize;
       const entry = wrenLiteral([
@@ -684,12 +709,16 @@ export function buildClassSource(unit: BuildUnit): string {
     // way every list does (ListViewRow's washes): the Repeater marks the
     // picked row selected, and this row box draws it.
     // Rows that share the list's length fill the part their list gives
-    // them along it; any other row is the template's size.
+    // them along it. A row whose one control hugs along the list is as long
+    // as that control's content (a post as tall as its text), and the list
+    // measures it; any other row is the template's size.
+    const lead = scopeLead(row.controls, row.size);
+    const hugs = lead !== null && layoutModes(lead)[across ? "width" : "height"] === "hug";
     const along = rowsFilled(repeater)
       ? across
         ? `.widthSizing("fill").height(${String(height)})`
         : `.widthSizing("fill").heightSizing("fill")`
-      : `.flexNone()${across ? `.width(${String(width)})` : `.widthSizing("fill")`}.height(${String(height)})`;
+      : `.flexNone()${across ? (hugs ? `.widthSizing("hug")` : `.width(${String(width)})`) : `.widthSizing("fill")`}${hugs && !across ? `.heightSizing("hug")` : `.height(${String(height)})`}`;
     const picking = rowsPicked(repeater)
       ? `.hover(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.1"))).selectedStyle(${STYLE_CLASS}.new().background(${COLOR_CLASS}.parse("accent@0.2")))`
       : "";

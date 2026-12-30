@@ -916,7 +916,9 @@ export function formulaProblems(
     );
   if (control && type) {
     const row = rowType(types, control, ref.key);
-    if (row && !fitsRow(type, row))
+    const takes = () =>
+      service?.setterTakes(control.type, ref.key, heldType(type) ?? type) === true;
+    if (row && !fitsRow(type, row) && !takes())
       out.push(
         whole(
           "formula-type",
@@ -1081,7 +1083,7 @@ export function userControlProblems(
       mark(
         "unannotated-property",
         "info",
-        `${name} has a getter and a setter, but its setter's parameter has no type a form can set: write ${name}=(value as String) (or Num, Bool, Color, Font, "a" or "b") to give it a Properties row.`,
+        `${name} has a getter and a setter, but its setter's parameter has no type: write ${name}=(value as String) to give it a Properties row (a String, Num, Bool, Color, Font or "a" or "b" is edited there; any other type takes a formula).`,
       ),
     ),
     ...(doc.form.exposed ?? [])

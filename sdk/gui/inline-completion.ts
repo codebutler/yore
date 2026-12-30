@@ -7,14 +7,8 @@
 // caller-owned-highlight primitive run-dialog's suggestion popup and Buzz's
 // `@mention` autocomplete use. The renderer owns its document-level portal.
 //
-// First consumer: Chirp's composer/reply fields
-// (apps/chirp/chirp-window.ts), replacing an earlier
-// sdk/platform/text-autocomplete.ts (landed during #627/#807) that hard-coded
-// Chirp's `.chirp-mention-pop*` class names and the `@`-grammar directly into
-// the platform layer — a shared/generic layer must never know about a
-// specific app (CLAUDE.md). This module is the generalized replacement: it
-// lives in sdk/gui (an app-neutral widget layer, same posture as
-// `openListbox`/`openMenu`), not sdk/platform (the DOM-capability boundary).
+// TextArea's completions (`completionTrigger`, `completions`) are its caller:
+// Chirp's compose window completes names after an `@` with them.
 //
 // Text-control mechanics stay behind Input/TextArea's typed value, selection,
 // key, focus, and geometry APIs; callers never hold a DOM value.
@@ -28,7 +22,7 @@ import type { Dispose } from "../std/signal.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 
 export interface InlineCompletionOpts<T> {
-  /** The single character that starts a completion fragment (e.g. "@"). */
+  /** What starts a completion fragment (e.g. "@"). */
   trigger: string;
   /** Resolve candidates for the current fragment (already filtered/sorted).
    *  Called on every keystroke inside a fragment. */

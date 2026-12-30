@@ -44,7 +44,7 @@ command Text/Icon/Checked).
 | A collection kept in a file, with undo | a tray **Store** (`of:` a Record, `persist:` a path, `initial:` default data); `selection`, `where`, `sortBy` are live | hand-written JSON load/save/watch |
 | Something on a schedule | a tray **Timer** (`interval`, `enabled`, a `Tick` handler); bind `enabled` to pause it | `Timers.every` plus pause/resume plumbing |
 | Shared editing | a tray **Share**, and a Store's `share:` row | anything hand-rolled over YoreLink |
-| A reusable piece of form | a **UserControl** (`userControls:`), exposing properties and raising events | a helper class that builds widgets |
+| A reusable piece of form | a **UserControl** (`userControls:`), exposing properties and raising events. Its properties (forwarded, or a getter/setter pair whose setter's parameter is typed) take `binds:` like any control's, so one card is the row template of every list (`binds: { post: item }`). One root control at 0,0 with Height Sizing Hug makes it, and a list row holding it, as tall as its content | a helper class that builds widgets |
 | How a control looks (size, colour, font, padding, mobile sizes) | designer **rows**: `props:`, `states:` (hover/selected looks), `mobile:` overrides | styling calls in the Load handler, `if (Screen.mobile())` branches |
 | A user action | a **command** (`commands:`, a `handler`, `toolbar:`, `titleCommands:`) whose Enabled/Visible/Checked/Text/Icon are `binds:` | buttons with click handlers for toolbar actions; setting `cmd.enabled` after each change |
 | An object with changing state (a session, a connection) | a module class whose state is cells (`status as Signal(of String)`), held in a tray Signal (`active`); formulas read `active.value.status.value` | a callback that calls the form's `refresh_()` |
@@ -92,13 +92,16 @@ the goal; Load mostly wires what rows cannot say.
   Telnet's session makes its TerminalSurface in a module class. The gate
   in `apps/wap-apps.test.ts` forbids constructing a control in form and
   UserControl code; module code is not covered while this gap stands.
-- **A very large form fails to start with only "bootstrap failed".**
-  Observed once: Calendar's first month, six static weeks of 252 controls
+- **A very large form fails to start** ("bootstrap failed", which now
+  adds the first compile error). Observed once: Calendar's first month, six static weeks of 252 controls
   added to a form of about a hundred, failed to boot and Wrench went Not
   Responding on Start. Suspected cause, unmeasured: the form's build
   method declares one Wren local per control, and a Wren function allows
   256 locals. Use a Repeater for repeated rows; the fix is a build split
-  into smaller methods, and an error that names the limit.
+  into smaller methods.
+- **A library's UserControl cannot name its library's module classes** in a
+  tray item's type or value: a program's own UserControls can (their base
+  classes compile with the project's text), a library's compile before it.
 - **Repeater can only stack** (a column or a row): a grid of bound cells
   (Clock's month) binds each cell to a Computed list (`days.value[i]`).
   Rows that should share the list's height (Calendar's six weeks) set the
@@ -124,8 +127,7 @@ the goal; Load mostly wires what rows cannot say.
   stand-in Box, then moved there from Load with `ToolbarItem.new(id,
   label).content(control)` and `addToolbarItem`, and the stand-in hidden.
 - **A designed SplitView has only its Position row**: no persist key, so
-  the divider is not remembered, and no pane minimums. A designed window
-  has no minimum size either (Disk Usage's native 560×340 is gone).
+  the divider is not remembered, and no pane minimums.
 - **An Input's kind has no designer row**: Wren's `type` is every
   object's class, so `Input.type` cannot be a row, and a row cannot take
   another Wren name (`@wren-name`): the designer calls the setter and reader
@@ -185,6 +187,8 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
   nothing listens on refuses, as the real network does.
 - A control in a list's row template is named by the list and the row,
   from 0: `form["taskList[1].doneBox"]`, `form.click("favoriteList[0].star")`.
+  One inside a UserControl is named after it: `form["card.title"]`, and
+  `form["feed.posts[0].card.title"]` for a card in a list in another.
 - A dialog window the program shows (`Windows.X.showDialog()`) is answered
   with `form.nextDialog("X").type("titleInput", "Milk").click("okButton")`
   given before the action that opens it: the steps run while it waits.

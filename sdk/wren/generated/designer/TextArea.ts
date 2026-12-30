@@ -81,6 +81,25 @@ export const TextAreaDesign: DesignerControl = {
       default: null,
     },
     {
+      key: "completionTrigger",
+      label: "Completion Trigger",
+      description: 'What starts a completion ("@" for people, "#" for tags).',
+      kind: "text",
+      setter: "completionTrigger",
+      reader: "getCompletionTrigger",
+      default: "@",
+    },
+    {
+      key: "completions",
+      label: "Completions",
+      description:
+        "The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.",
+      kind: "list",
+      setter: "completions",
+      reader: "getCompletions",
+      default: "",
+    },
+    {
       key: "cursor",
       label: "Cursor",
       description: "The pointer's look over the widget (null: its parent's).",

@@ -501,6 +501,8 @@ const NO_ROUND_TRIP: Record<
     "turning dragging on wires the pointer handler once; turning it off leaves the (inert) handler",
   "IconGrid.arrowKeys":
     "turning the keys on wires the key handler once; turning them off leaves the (inert) handler, which claims no key",
+  "TextArea.completions":
+    "the first words offered wire the key and focus handlers once; an empty list leaves the (inert) handlers, which offer nothing and claim no key",
   "ColumnBrowser.arrowKeys":
     "turning the keys on wires the key handler and makes a Tab stop once; turning them off leaves the (inert) handler, which claims no key",
   "IconGrid.fileTiles":
@@ -1046,6 +1048,8 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "Segmented.variant": { value: "pill" },
   "Segmented.segmentLabels": { value: ["X", "Y"] },
   "Segmented.segmentIcons": { value: ["file", "folder"] },
+  "Segmented.segmentBadges": { value: ["3", ""] },
+  "TextArea.completions": { value: ["ada", "grace"] },
   "Segmented.value": { value: "b" },
   "TileGrid.keys": { value: ["a", "b"] },
   "ToolPalette.groups": { value: [{ items: [{ id: "pencil", icon: "edit", label: "Pencil" }] }] },

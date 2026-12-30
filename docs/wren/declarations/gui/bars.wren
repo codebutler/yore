@@ -74,6 +74,14 @@ class Segmented is Widget {
   // value stay; an "icons" control with no segments gets List and Icons.
   variant=(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")
 
+  // Draws a tab strip's tabs narrower, for a strip in a small window ("strip"
+  // or "subtle").
+  compact as Bool
+
+  // Draws a tab strip's tabs narrower, for a strip in a small window ("strip"
+  // or "subtle").
+  compact=(value as Bool)
+
   // Replaces the segments with one per label (its value is the label). The
   // selected segment stays when a label still carries its value, else the
   // first is selected.
@@ -96,6 +104,26 @@ class Segmented is Widget {
   // keeps it.
   segmentIcons=(value as List(of String))
 
+  // What the badge after each segment's label says, in their order ("" shows
+  // none): how many things are new behind a tab. For a tab strip ("strip" or
+  // "subtle").
+  segmentBadges as List(of String)
+
+  // What the badge after each segment's label says, in their order ("" shows
+  // none): how many things are new behind a tab. For a tab strip ("strip" or
+  // "subtle").
+  segmentBadges=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))
+
+  // How many segments, counted from the last, sit at a tab strip's far end as
+  // their glyphs alone (each one's label is its tooltip), such as Find. For a
+  // tab strip ("strip" or "subtle").
+  endIcons as Num
+
+  // How many segments, counted from the last, sit at a tab strip's far end as
+  // their glyphs alone (each one's label is its tooltip), such as Find. For a
+  // tab strip ("strip" or "subtle").
+  endIcons=(value as Num)
+
   // The note shown while it has no segments ("" shows none).
   empty as String
 
@@ -111,6 +139,17 @@ class Segmented is Widget {
   // Sets how the control is drawn (see `SegmentedVariant`). Its segments and
   // value stay; an "icons" control with no segments gets List and Icons.
   variant(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons") as Segmented
+
+  // Draws a tab strip's tabs narrower, for a strip in a small window ("strip"
+  // or "subtle").
+  compact() as Segmented
+
+  // Draws a tab strip's tabs narrower, for a strip in a small window ("strip"
+  // or "subtle").
+  compact(on as Bool) as Segmented
+
+  // Whether a tab strip's tabs are drawn narrower.
+  isCompact() as Bool
 
   // The look (`variant`).
   getVariant() as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"
@@ -131,6 +170,25 @@ class Segmented is Widget {
 
   // The glyphs given with `segmentIcons`.
   getSegmentIcons() as List(of String)
+
+  // What the badge after each segment's label says, in their order ("" shows
+  // none): how many things are new behind a tab. For a tab strip ("strip" or
+  // "subtle").
+  segmentBadges(texts as List(of String)) as Segmented
+
+  // What the segments' badges say.
+  getSegmentBadges() as List(of String)
+
+  // `segmentBadges()` that follows a signal.
+  bindSegmentBadges(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String))) as Segmented
+
+  // How many segments, counted from the last, sit at a tab strip's far end as
+  // their glyphs alone (each one's label is its tooltip), such as Find. For a
+  // tab strip ("strip" or "subtle").
+  endIcons(count as Num) as Segmented
+
+  // How many segments sit at the strip's far end as glyphs.
+  getEndIcons() as Num
 
   // The note shown while it has no segments ("" shows none).
   empty(text as String) as Segmented

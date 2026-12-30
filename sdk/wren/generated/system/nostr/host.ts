@@ -45,7 +45,10 @@ export const bindings: readonly ServiceBinding[] = [
     publish: async (a, c) =>
       await M.publish(((r) => ({ ...compact(r) }))(a.event), { program: c.program }),
     query: async (a, _c) => {
-      const r = await M.query(a.filters.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      const r = await M.query(
+        a.filters.map((x) => ((r) => ({ ...compact(r) }))(x)),
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+      );
       return [...r];
     },
     subscribe: async (a, c) => {

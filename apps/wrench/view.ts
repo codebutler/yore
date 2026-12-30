@@ -108,6 +108,7 @@ import { standardChord } from "../../sdk/gui/shortcuts.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { colorOf } from "../../sdk/wren/runtime/controls/appearance.ts";
+import { partTakesFormula } from "../../sdk/wren/runtime/controls/code-properties.ts";
 import { projectPropertiesBody } from "./project-properties-view.ts";
 import {
   builtinControlType,
@@ -3284,9 +3285,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // The rows a formula can drive: the widget's own, with a setter (the
       // prelude binds those; Wrench's rows — the name, geometry, Tab order,
       // Default/Cancel, drag and drop — stay out, as in F16.4).
-      const design = types.get().has(control.type) ? types.get().type(control.type).design : null;
+      // A UserControl's are its own properties.
+      const design = builtinControlType(control.type)?.design;
       const bindable = (key: string) =>
-        design?.rows.some((r) => r.key === key && r.setter) === true;
+        design ? design.rows.some((r) => r.key === key && r.setter) : partTakesFormula(key);
       const rows = specsFor(types.get(), form.doc.get(), [control.id])
         .filter(
           (spec) =>

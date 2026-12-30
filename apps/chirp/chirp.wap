@@ -1,0 +1,5480 @@
+version: 14
+project:
+  name: Chirp
+  description: "Nostr microblog — notes, follows, DMs, media via relays."
+  keywords:
+    - twitter
+    - microblog
+    - feed
+    - social
+    - posts
+    - follow
+    - tweet
+    - chirp
+    - nostr
+    - npub
+  defaultTarget: chirp
+  icon: twitter
+  app:
+    scheme: nostr
+    closeToTray: true
+    verbs:
+      - name: openDm
+        description: Open direct messages with the given Nostr pubkey.
+        args:
+          - name: pubkey
+            type: string
+        returns: void
+    credits:
+      - ndk
+      - nostrTools
+      - nobleSecp
+    entries:
+      - id: chirp
+        label: Chirp
+        kind: app
+        category: internet
+        startup: f_chirp
+windows:
+  - id: f_chirp
+    window:
+      name: ChirpWindow
+      text: Chirp
+      width: 410
+      height: 576
+      minWidth: 400
+      minHeight: 396
+      handlers:
+        Load: formLoad
+        Unload: formUnload
+    controls:
+      - id: c_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 410
+        height: 576
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_composeRow
+        type: Box
+        name: composeRow
+        width: 410
+        height: 42
+        tabIndex: 1
+        parent: c_root
+        props:
+          borderColor: accent@0.25
+          bordered: true
+          borderEdges: bottom
+          flow: row
+          heightSizing: hug
+          items: center
+          padding: "6 8"
+          widthSizing: fill
+      - id: c_composeButton
+        type: Button
+        name: composeButton
+        width: 394
+        height: 28
+        tabIndex: 2
+        parent: c_composeRow
+        handlers:
+          Click: composeClick
+        props:
+          text: What's happening?
+          background: input
+          foreground: foreground@0.6
+          iconName: pen-square
+          tooltip: New Chirp
+          widthSizing: fill
+      - id: c_tabs
+        type: Segmented
+        name: tabs
+        width: 410
+        height: 30
+        tabIndex: 3
+        parent: c_root
+        handlers:
+          Change: tabPicked
+          Click: tabPressed
+        binds:
+          segmentBadges: desk.value.badges
+          value: desk.value.tab.value
+        props:
+          ariaLabel: Views
+          compact: true
+          endIcons: 2
+          heightSizing: hug
+          segmentIcons: |-
+            home
+            globe
+            at-sign
+            mail
+            search
+            user
+          segmentLabels: |-
+            Home
+            Network
+            Mentions
+            Msgs
+            Find
+            Me
+          variant: strip
+          widthSizing: fill
+      - id: c_crumbs
+        type: Box
+        name: crumbs
+        width: 408
+        height: 26
+        tabIndex: 4
+        parent: c_root
+        binds:
+          visible: desk.value.isInside
+        props:
+          background: accent@0.08
+          borderColor: accent@0.2
+          bordered: true
+          borderEdges: bottom
+          flow: row
+          gap: 6
+          heightSizing: hug
+          items: center
+          padding: "4 8"
+          widthSizing: fill
+      - id: c_backButton
+        type: Button
+        name: backButton
+        width: 70
+        height: 20
+        tabIndex: 5
+        parent: c_crumbs
+        handlers:
+          Click: backClick
+        binds:
+          text: desk.value.backLabel
+        props:
+          text: Home
+          font: default 12px
+          iconName: chevron-left
+          look: ghost
+          tooltip: Back
+          widthSizing: hug
+      - id: c_crumbSlash
+        type: Text
+        name: crumbSlash
+        width: 8
+        height: 16
+        tabIndex: 6
+        parent: c_crumbs
+        props:
+          text: /
+          foreground: foreground@0.5
+          heightSizing: hug
+          widthSizing: hug
+      - id: c_crumbTitle
+        type: Text
+        name: crumbTitle
+        width: 260
+        height: 16
+        tabIndex: 7
+        parent: c_crumbs
+        binds:
+          text: desk.value.here.title
+        props:
+          text: Ada
+          ellipsis: true
+          font: default 12px bold
+          heightSizing: hug
+          style: bold
+          widthSizing: fill
+      - id: c_listMoreButton
+        type: Button
+        name: listMoreButton
+        width: 24
+        height: 20
+        tabIndex: 8
+        parent: c_crumbs
+        handlers:
+          Click: listMoreClick
+        binds:
+          visible: "desk.value.isAt(\"list\")"
+        props:
+          text: List
+          iconName: more-h
+          look: icon
+          tooltip: List
+      - id: c_homeFeed
+        type: FeedList
+        name: homeFeed
+        width: 408
+        height: 400
+        tabIndex: 9
+        parent: c_root
+        handlers:
+          Action: browseAsked
+        binds:
+          feed: "desk.value.feed(\"home\")"
+          visible: "desk.value.isAt(\"Home\")"
+        props:
+          emptyAction: "Browse Network…"
+          emptyIcon: user-plus
+          emptyText: Not following anyone
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_networkFeed
+        type: FeedList
+        name: networkFeed
+        width: 408
+        height: 400
+        tabIndex: 10
+        hidden: true
+        parent: c_root
+        binds:
+          feed: "desk.value.feed(\"network\")"
+          visible: "desk.value.isAt(\"Network\")"
+        props:
+          emptyIcon: globe
+          emptyText: "Waiting for notes…"
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_mentionsPane
+        type: Box
+        name: mentionsPane
+        width: 408
+        height: 400
+        tabIndex: 11
+        hidden: true
+        parent: c_root
+        binds:
+          visible: "desk.value.isAt(\"Mentions\")"
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_mentionList
+        type: Repeater
+        name: mentionList
+        width: 408
+        height: 400
+        tabIndex: 12
+        parent: c_mentionsPane
+        binds:
+          items: desk.value.mentions.value
+          visible: "!desk.value.mentions.value.isEmpty"
+        props:
+          ariaLabel: Mentions
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_mentionRow
+        type: Box
+        name: mentionRow
+        x: 0
+        y: 0
+        width: 408
+        height: 44
+        tabIndex: 13
+        parent: c_mentionList
+        handlers:
+          Click: mentionClick
+        props:
+          borderColor: foreground@0.08
+          bordered: true
+          borderEdges: bottom
+          cursor: pointer
+          flow: row
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_mentionBar
+        type: Box
+        name: mentionBar
+        width: 3
+        height: 40
+        tabIndex: 14
+        parent: c_mentionRow
+        binds:
+          visible: item.isNew
+        props:
+          background: accent
+          heightSizing: fill
+      - id: c_mentionLine
+        type: Box
+        name: mentionLine
+        width: 400
+        height: 40
+        tabIndex: 15
+        parent: c_mentionRow
+        props:
+          flow: row
+          gap: 8
+          heightSizing: hug
+          items: start
+          padding: "7 8"
+          widthSizing: fill
+      - id: c_mentionFace
+        type: Image
+        name: mentionFace
+        width: 24
+        height: 24
+        tabIndex: 16
+        parent: c_mentionLine
+        binds:
+          source: item.face
+        props: {}
+      - id: c_mentionIcon
+        type: Icon
+        name: mentionIcon
+        width: 12
+        height: 12
+        tabIndex: 17
+        parent: c_mentionLine
+        binds:
+          iconName: item.icon
+        props:
+          foreground: accent
+          iconName: heart
+          margin: "3 0 0 0"
+      - id: c_mentionSaid
+        type: Box
+        name: mentionSaid
+        width: 300
+        height: 34
+        tabIndex: 18
+        parent: c_mentionLine
+        props:
+          flow: column
+          gap: 2
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_mentionText
+        type: Text
+        name: mentionText
+        width: 300
+        height: 17
+        tabIndex: 19
+        parent: c_mentionSaid
+        binds:
+          text: item.text
+        props:
+          text: Grace liked your post
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_mentionSnippet
+        type: Text
+        name: mentionSnippet
+        width: 300
+        height: 17
+        tabIndex: 20
+        parent: c_mentionSaid
+        binds:
+          text: item.snippet
+          visible: "item.snippet != \"\""
+        props:
+          text: ""
+          foreground: foreground@0.7
+          heightSizing: hug
+          useMnemonic: false
+          widthSizing: fill
+      - id: c_mentionAge
+        type: Text
+        name: mentionAge
+        width: 30
+        height: 17
+        tabIndex: 21
+        parent: c_mentionLine
+        binds:
+          text: item.age
+        props:
+          text: "5m"
+          font: default 12px
+          foreground: foreground@0.6
+          heightSizing: hug
+          widthSizing: hug
+      - id: c_noMentions
+        type: Box
+        name: noMentions
+        width: 400
+        height: 200
+        tabIndex: 22
+        parent: c_mentionsPane
+        binds:
+          visible: desk.value.mentions.value.isEmpty
+        props:
+          flow: column
+          gap: 10
+          heightSizing: fill
+          items: center
+          justify: center
+          padding: 20
+          widthSizing: fill
+      - id: c_noMentionsIcon
+        type: Icon
+        name: noMentionsIcon
+        width: 40
+        height: 40
+        tabIndex: 23
+        parent: c_noMentions
+        props:
+          foreground: accent@0.6
+          iconName: at-sign
+      - id: c_noMentionsText
+        type: Text
+        name: noMentionsText
+        width: 240
+        height: 40
+        tabIndex: 24
+        parent: c_noMentions
+        props:
+          text: No notifications
+          foreground: foreground@0.6
+          heightSizing: hug
+          textAlign: center
+      - id: c_messagesPane
+        type: Box
+        name: messagesPane
+        width: 408
+        height: 400
+        tabIndex: 25
+        hidden: true
+        parent: c_root
+        binds:
+          visible: "desk.value.isAt(\"Msgs\")"
+        props:
+          flow: column
+          gap: 8
+          heightSizing: fill
+          padding: 8
+          widthSizing: fill
+      - id: c_toBox
+        type: Input
+        name: toBox
+        width: 392
+        height: 28
+        tabIndex: 27
+        parent: c_messagesPane
+        handlers:
+          Input: messageToTyped
+        binds:
+          value:
+            formula: desk.value.messageTo
+            twoWay: true
+        props:
+          ariaLabel: To
+          placeholder: "To: npub or hex pubkey…"
+          widthSizing: fill
+      - id: c_messageBox
+        type: TextArea
+        name: messageBox
+        width: 392
+        height: 58
+        tabIndex: 28
+        parent: c_messagesPane
+        binds:
+          value:
+            formula: message
+            twoWay: true
+        props:
+          ariaLabel: Message
+          placeholder: "Write a message…"
+          widthSizing: fill
+      - id: c_messageActions
+        type: Box
+        name: messageActions
+        width: 392
+        height: 28
+        tabIndex: 29
+        parent: c_messagesPane
+        props:
+          flow: row
+          heightSizing: hug
+          items: center
+          justify: end
+          widthSizing: fill
+      - id: c_sendMessageButton
+        type: Button
+        name: sendMessageButton
+        width: 90
+        height: 28
+        tabIndex: 30
+        parent: c_messageActions
+        handlers:
+          Click: sendMessageClick
+        binds:
+          enabled: ChirpView.canSend(sending.value, desk.value.messageTo.value, message.value)
+        props:
+          text: Send
+          widthSizing: hug
+      - id: c_messageList
+        type: Repeater
+        name: messageList
+        width: 392
+        height: 200
+        tabIndex: 31
+        parent: c_messagesPane
+        binds:
+          items: desk.value.messages.value
+        props:
+          ariaLabel: Messages
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_messageRow
+        type: Box
+        name: messageRow
+        x: 0
+        y: 0
+        width: 392
+        height: 40
+        tabIndex: 32
+        parent: c_messageList
+        props:
+          borderColor: foreground@0.08
+          bordered: true
+          borderEdges: bottom
+          flow: column
+          gap: 2
+          heightSizing: hug
+          padding: "6 0"
+          widthSizing: fill
+      - id: c_messageHead
+        type: Text
+        name: messageHead
+        width: 392
+        height: 15
+        tabIndex: 33
+        parent: c_messageRow
+        binds:
+          text: "\"%(item.from.name) → %(item.to.name) · %(ChirpText.age(item.at, desk.value.now.value))\""
+        props:
+          text: "Ada → Grace · 5m"
+          font: default 12px
+          foreground: foreground@0.6
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_messageText
+        type: Text
+        name: messageText
+        width: 392
+        height: 17
+        tabIndex: 34
+        parent: c_messageRow
+        binds:
+          text: item.text
+        props:
+          text: A private note.
+          heightSizing: hug
+          selectable: true
+          useMnemonic: false
+          widthSizing: fill
+      - id: c_findPane
+        type: Box
+        name: findPane
+        width: 408
+        height: 400
+        tabIndex: 35
+        hidden: true
+        parent: c_root
+        binds:
+          visible: "desk.value.isAt(\"Find\")"
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_findRow
+        type: Box
+        name: findRow
+        width: 408
+        height: 42
+        tabIndex: 36
+        parent: c_findPane
+        props:
+          borderColor: accent@0.2
+          bordered: true
+          borderEdges: bottom
+          flow: row
+          gap: 6
+          heightSizing: hug
+          items: center
+          padding: "6 8"
+          widthSizing: fill
+      - id: c_findBox
+        type: Input
+        name: findBox
+        width: 310
+        height: 28
+        tabIndex: 37
+        parent: c_findRow
+        handlers:
+          KeyDown: findKeyDown
+        binds:
+          value:
+            formula: query
+            twoWay: true
+        props:
+          ariaLabel: Find
+          maxLen: 80
+          placeholder: "Find posts or #tags"
+          widthSizing: fill
+      - id: c_findButton
+        type: Button
+        name: findButton
+        width: 90
+        height: 28
+        tabIndex: 38
+        parent: c_findRow
+        handlers:
+          Click: findClick
+        props:
+          text: Find
+          widthSizing: hug
+      - id: c_findStatus
+        type: Text
+        name: findStatus
+        width: 408
+        height: 20
+        tabIndex: 39
+        parent: c_findPane
+        binds:
+          text: desk.value.found.value
+          visible: "desk.value.found.value != \"\""
+        props:
+          text: "2 found"
+          font: default 12px
+          foreground: foreground@0.6
+          heightSizing: hug
+          padding: "4 8"
+          widthSizing: fill
+      - id: c_foundFeed
+        type: FeedList
+        name: foundFeed
+        width: 408
+        height: 400
+        tabIndex: 40
+        parent: c_findPane
+        binds:
+          feed: "desk.value.feed(\"found\")"
+          visible: "true"
+        props:
+          emptyIcon: search
+          emptyText: Search notes
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_mePane
+        type: Box
+        name: mePane
+        width: 408
+        height: 400
+        tabIndex: 41
+        hidden: true
+        parent: c_root
+        binds:
+          visible: "desk.value.isAt(\"Me\")"
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_myCard
+        type: ProfileCard
+        name: myCard
+        width: 408
+        height: 110
+        tabIndex: 42
+        parent: c_mePane
+        binds:
+          desk: desk.value
+          person: desk.value.me.value
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_myActions
+        type: Box
+        name: myActions
+        width: 408
+        height: 38
+        tabIndex: 43
+        parent: c_mePane
+        props:
+          flow: row
+          gap: 6
+          heightSizing: hug
+          items: center
+          padding: "0 10 10 10"
+          widthSizing: fill
+      - id: c_editProfileButton
+        type: Button
+        name: editProfileButton
+        width: 90
+        height: 28
+        tabIndex: 44
+        parent: c_myActions
+        handlers:
+          Click: editProfileClick
+        props:
+          text: "Edit Profile…"
+          widthSizing: hug
+      - id: c_relaysButton
+        type: Button
+        name: relaysButton
+        width: 90
+        height: 28
+        tabIndex: 45
+        parent: c_myActions
+        handlers:
+          Click: relaysClick
+        props:
+          text: "Relays & Media…"
+          widthSizing: hug
+      - id: c_panes
+        type: Segmented
+        name: panes
+        width: 408
+        height: 26
+        tabIndex: 46
+        parent: c_mePane
+        handlers:
+          Change: panePicked
+        binds:
+          value: desk.value.pane.value
+        props:
+          ariaLabel: Yours
+          heightSizing: hug
+          segmentIcons: |-
+            message
+            bookmark
+            bulletlist
+          segmentLabels: |-
+            Notes
+            Bookmarks
+            Lists
+          variant: subtle
+          widthSizing: fill
+      - id: c_myFeed
+        type: FeedList
+        name: myFeed
+        width: 408
+        height: 400
+        tabIndex: 47
+        parent: c_mePane
+        binds:
+          feed: "desk.value.feed(\"mine\")"
+          visible: "desk.value.isMine(\"Notes\")"
+        props:
+          emptyIcon: message
+          emptyText: Nothing posted yet. What's happening?
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_savedFeed
+        type: FeedList
+        name: savedFeed
+        width: 408
+        height: 400
+        tabIndex: 48
+        parent: c_mePane
+        binds:
+          feed: "desk.value.feed(\"saved\")"
+          visible: "desk.value.isMine(\"Bookmarks\")"
+        props:
+          emptyIcon: bookmark
+          emptyText: No bookmarks
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_listsPane
+        type: Box
+        name: listsPane
+        width: 408
+        height: 300
+        tabIndex: 49
+        parent: c_mePane
+        binds:
+          visible: "desk.value.isMine(\"Lists\")"
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_listsActions
+        type: Box
+        name: listsActions
+        width: 408
+        height: 40
+        tabIndex: 50
+        parent: c_listsPane
+        props:
+          flow: row
+          heightSizing: hug
+          items: center
+          padding: 6
+          widthSizing: fill
+      - id: c_newListButton
+        type: Button
+        name: newListButton
+        width: 90
+        height: 28
+        tabIndex: 51
+        parent: c_listsActions
+        handlers:
+          Click: newListClick
+        props:
+          text: "New List…"
+          iconName: plus
+          widthSizing: hug
+      - id: c_listRows
+        type: Repeater
+        name: listRows
+        width: 408
+        height: 200
+        tabIndex: 52
+        parent: c_listsPane
+        binds:
+          items: desk.value.lists.value
+          visible: "!desk.value.lists.value.isEmpty"
+        props:
+          ariaLabel: Lists
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_listRow
+        type: Box
+        name: listRow
+        x: 0
+        y: 0
+        width: 408
+        height: 30
+        tabIndex: 53
+        parent: c_listRows
+        handlers:
+          Click: listClick
+        props:
+          borderColor: foreground@0.08
+          bordered: true
+          borderEdges: bottom
+          cursor: pointer
+          flow: row
+          gap: 8
+          heightSizing: hug
+          items: center
+          padding: "7 10"
+          widthSizing: fill
+      - id: c_listIcon
+        type: Icon
+        name: listIcon
+        width: 16
+        height: 16
+        tabIndex: 54
+        parent: c_listRow
+        props:
+          iconName: bulletlist
+      - id: c_listName
+        type: Text
+        name: listName
+        width: 260
+        height: 17
+        tabIndex: 55
+        parent: c_listRow
+        binds:
+          text: item.name
+        props:
+          text: Engineers
+          ellipsis: true
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_listCount
+        type: Text
+        name: listCount
+        width: 80
+        height: 17
+        tabIndex: 56
+        parent: c_listRow
+        binds:
+          text: ChirpText.people(item.members.count)
+        props:
+          text: "3 people"
+          foreground: foreground@0.6
+          heightSizing: hug
+          widthSizing: hug
+      - id: c_noLists
+        type: Box
+        name: noLists
+        width: 400
+        height: 200
+        tabIndex: 57
+        parent: c_listsPane
+        binds:
+          visible: desk.value.lists.value.isEmpty
+        props:
+          flow: column
+          gap: 10
+          heightSizing: fill
+          items: center
+          justify: center
+          padding: 20
+          widthSizing: fill
+      - id: c_noListsIcon
+        type: Icon
+        name: noListsIcon
+        width: 40
+        height: 40
+        tabIndex: 58
+        parent: c_noLists
+        props:
+          foreground: accent@0.6
+          iconName: bulletlist
+      - id: c_noListsText
+        type: Text
+        name: noListsText
+        width: 240
+        height: 40
+        tabIndex: 59
+        parent: c_noLists
+        props:
+          text: No lists
+          foreground: foreground@0.6
+          heightSizing: hug
+          textAlign: center
+      - id: c_profilePane
+        type: Box
+        name: profilePane
+        width: 408
+        height: 400
+        tabIndex: 60
+        hidden: true
+        parent: c_root
+        binds:
+          visible: "desk.value.isAt(\"profile\")"
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_theirCard
+        type: ProfileCard
+        name: theirCard
+        width: 408
+        height: 110
+        tabIndex: 61
+        parent: c_profilePane
+        binds:
+          desk: desk.value
+          person: desk.value.person.value
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: c_theirActions
+        type: Box
+        name: theirActions
+        width: 408
+        height: 38
+        tabIndex: 62
+        parent: c_profilePane
+        binds:
+          visible: desk.value.person.value != null && !desk.value.person.value.mine
+        props:
+          flow: row
+          gap: 6
+          heightSizing: hug
+          items: center
+          padding: "0 10 10 10"
+          widthSizing: fill
+      - id: c_followButton
+        type: Button
+        name: followButton
+        width: 90
+        height: 28
+        tabIndex: 63
+        parent: c_theirActions
+        handlers:
+          Click: followClick
+        binds:
+          text: "desk.value.person.value != null && desk.value.person.value.following ? \"Unfollow\" : \"Follow\""
+        props:
+          text: Follow
+          widthSizing: hug
+      - id: c_messageButton
+        type: Button
+        name: messageButton
+        width: 90
+        height: 28
+        tabIndex: 64
+        parent: c_theirActions
+        handlers:
+          Click: messageClick
+        props:
+          text: Message
+          widthSizing: hug
+      - id: c_personMoreButton
+        type: Button
+        name: personMoreButton
+        width: 28
+        height: 24
+        tabIndex: 65
+        parent: c_theirActions
+        handlers:
+          Click: personMoreClick
+        props:
+          text: More
+          iconName: more-h
+          look: icon
+          tooltip: More
+      - id: c_theirNotesBand
+        type: Box
+        name: theirNotesBand
+        width: 408
+        height: 26
+        tabIndex: 66
+        parent: c_profilePane
+        props:
+          background: accent@0.08
+          borderColor: accent@0.2
+          bordered: true
+          borderEdges: bottom
+          flow: row
+          gap: 6
+          heightSizing: hug
+          items: center
+          padding: "4 8"
+          widthSizing: fill
+      - id: c_theirNotesTitle
+        type: Text
+        name: theirNotesTitle
+        width: 300
+        height: 14
+        tabIndex: 67
+        parent: c_theirNotesBand
+        props:
+          text: Notes
+          heightSizing: hug
+          style: section
+          widthSizing: fill
+      - id: c_theirNotesCount
+        type: Text
+        name: theirNotesCount
+        width: 30
+        height: 14
+        tabIndex: 68
+        parent: c_theirNotesBand
+        binds:
+          text: "\"%(desk.value.feed(\"theirs\").rows.value.count)\""
+        props:
+          text: "2"
+          font: default 12px
+          foreground: foreground@0.6
+          heightSizing: hug
+          widthSizing: hug
+      - id: c_theirFeed
+        type: FeedList
+        name: theirFeed
+        width: 408
+        height: 400
+        tabIndex: 69
+        parent: c_profilePane
+        binds:
+          feed: "desk.value.feed(\"theirs\")"
+          visible: "true"
+        props:
+          emptyIcon: message
+          emptyText: No notes
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_threadPane
+        type: Box
+        name: threadPane
+        width: 408
+        height: 400
+        tabIndex: 70
+        hidden: true
+        parent: c_root
+        binds:
+          visible: "desk.value.isAt(\"thread\")"
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_threadFeed
+        type: FeedList
+        name: threadFeed
+        width: 408
+        height: 400
+        tabIndex: 71
+        parent: c_threadPane
+        binds:
+          feed: "desk.value.feed(\"thread\")"
+          visible: "true"
+        props:
+          emptyIcon: message
+          emptyText: post unavailable
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_threadActions
+        type: Box
+        name: threadActions
+        width: 408
+        height: 42
+        tabIndex: 72
+        parent: c_threadPane
+        props:
+          borderColor: accent@0.2
+          bordered: true
+          borderEdges: top
+          flow: row
+          heightSizing: hug
+          items: center
+          justify: center
+          padding: 7
+          widthSizing: fill
+      - id: c_threadReplyButton
+        type: Button
+        name: threadReplyButton
+        width: 90
+        height: 28
+        tabIndex: 73
+        parent: c_threadActions
+        handlers:
+          Click: threadReplyClick
+        props:
+          text: "Reply…"
+          iconName: message
+          widthSizing: hug
+      - id: c_tagFeed
+        type: FeedList
+        name: tagFeed
+        width: 408
+        height: 400
+        tabIndex: 74
+        hidden: true
+        parent: c_root
+        binds:
+          feed: "desk.value.feed(\"tagged\")"
+          visible: "desk.value.isAt(\"tag\")"
+        props:
+          emptyIcon: message
+          emptyText: No cached posts with that tag yet.
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_listPane
+        type: Box
+        name: listPane
+        width: 408
+        height: 400
+        tabIndex: 75
+        hidden: true
+        parent: c_root
+        binds:
+          visible: "desk.value.isAt(\"list\")"
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_listHint
+        type: Text
+        name: listHint
+        width: 408
+        height: 30
+        tabIndex: 76
+        parent: c_listPane
+        binds:
+          visible: "desk.value.list == null || desk.value.list.members.isEmpty"
+        props:
+          text: No members
+          foreground: foreground@0.7
+          heightSizing: hug
+          padding: "8 10"
+          widthSizing: fill
+      - id: c_memberChips
+        type: Repeater
+        name: memberChips
+        width: 408
+        height: 34
+        tabIndex: 77
+        parent: c_listPane
+        binds:
+          items: "desk.value.list == null ? [] : desk.value.list.members"
+          visible: desk.value.list != null && !desk.value.list.members.isEmpty
+        props:
+          ariaLabel: Members
+          direction: row
+          gap: 6
+          padding: "5 8"
+          widthSizing: fill
+      - id: c_memberChip
+        type: Box
+        name: memberChip
+        x: 0
+        y: 0
+        width: 100
+        height: 22
+        tabIndex: 78
+        parent: c_memberChips
+        props:
+          background: accent@0.12
+          borderColor: accent@0.45
+          bordered: true
+          flow: row
+          items: center
+          padding: "0 3"
+          widthSizing: hug
+      - id: c_memberName
+        type: Button
+        name: memberName
+        width: 70
+        height: 20
+        tabIndex: 79
+        parent: c_memberChip
+        handlers:
+          Click: memberClick
+        binds:
+          text: item.name
+        props:
+          text: Ada
+          font: default 12px
+          heightSizing: hug
+          look: ghost
+          padding: "0 4"
+          widthSizing: hug
+      - id: c_memberRemove
+        type: Button
+        name: memberRemove
+        width: 18
+        height: 20
+        tabIndex: 80
+        parent: c_memberChip
+        handlers:
+          Click: memberRemoveClick
+        props:
+          text: Remove from list
+          iconName: close
+          look: icon
+          tooltip: Remove from list
+      - id: c_listFeed
+        type: FeedList
+        name: listFeed
+        width: 408
+        height: 400
+        tabIndex: 81
+        parent: c_listPane
+        binds:
+          feed: "desk.value.feed(\"listed\")"
+          visible: "true"
+        props:
+          emptyIcon: bulletlist
+          emptyText: No posts from this list's members yet.
+          heightSizing: fill
+          widthSizing: fill
+      - id: c_statusBar
+        type: StatusBar
+        name: statusBar
+        width: 410
+        height: 22
+        tabIndex: 82
+        parent: c_root
+        props:
+          widthSizing: fill
+      - id: c_statusText
+        type: Text
+        name: statusText
+        width: 390
+        height: 16
+        tabIndex: 83
+        parent: c_statusBar
+        binds:
+          text: ChirpView.status(network.value, desk.value.unread.value)
+        props:
+          text: online
+          ellipsis: true
+          widthSizing: fill
+    tray:
+      - id: t_desk
+        kind: Signal
+        name: desk
+        type: ChirpDesk
+        value: ChirpDesk.new()
+      - id: t_target
+        kind: Signal
+        name: target
+        type: ChirpRow or Null
+        value: "null"
+      - id: t_query
+        kind: Signal
+        name: query
+        type: String
+        value: "\"\""
+      - id: t_message
+        kind: Signal
+        name: message
+        type: String
+        value: "\"\""
+      - id: t_sending
+        kind: Signal
+        name: sending
+        type: Bool
+        value: "false"
+      - id: t_network
+        kind: Signal
+        name: network
+        type: String
+        value: "\"offline\""
+      - id: t_clock
+        kind: Timer
+        name: clock
+        props:
+          interval: 30000
+          enabled: true
+        handlers:
+          Tick: clockTick
+    commands:
+      - id: m_newChirp
+        name: newChirp
+        text: "New Chirp…"
+        icon: pen-square
+        group: Chirp
+        shortcut: mod+n
+        handler: newChirpRun
+      - id: m_find
+        name: find
+        text: Find
+        icon: search
+        group: Chirp
+        shortcut: mod+f
+        handler: findRun
+      - id: m_editProfile
+        name: editProfile
+        text: "Edit Profile…"
+        icon: user
+        group: Chirp
+        handler: editProfileRun
+      - id: m_relays
+        name: relays
+        text: "Relays & Media…"
+        icon: settings-cog
+        group: Chirp
+        handler: relaysRun
+      - id: m_newList
+        name: newList
+        text: "New List…"
+        icon: plus
+        group: Chirp
+        handler: newListRun
+      - id: m_repost
+        name: repost
+        text: Repost
+        icon: repeat
+        group: Note
+        handler: repostRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_quote
+        name: quote
+        text: "Quote…"
+        icon: message
+        group: Note
+        handler: quoteRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_like
+        name: like
+        text: Like
+        icon: heart
+        group: Note
+        handler: likeRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_reactLove
+        name: reactLove
+        text: "❤️"
+        group: Note
+        handler: reactRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_reactLaugh
+        name: reactLaugh
+        text: "😂"
+        group: Note
+        handler: reactRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_reactFire
+        name: reactFire
+        text: "🔥"
+        group: Note
+        handler: reactRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_reactThumb
+        name: reactThumb
+        text: "👍"
+        group: Note
+        handler: reactRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_reactParty
+        name: reactParty
+        text: "🎉"
+        group: Note
+        handler: reactRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_openThread
+        name: openThread
+        text: Open Thread
+        icon: message
+        group: Note
+        handler: openThreadRun
+        binds:
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_viewProfile
+        name: viewProfile
+        text: View Profile
+        icon: user
+        group: Note
+        handler: viewProfileRun
+        binds:
+          text: "\"View %(ChirpView.targetName(target.value))'s Profile\""
+          visible: "target.value != null && target.value.noteId != \"\""
+      - id: m_muteAuthor
+        name: muteAuthor
+        text: Mute
+        icon: volume-x
+        group: Note
+        handler: muteAuthorRun
+        binds:
+          text: "\"Mute %(ChirpView.targetName(target.value))\""
+          visible: "target.value != null && target.value.noteId != \"\" && !ChirpView.targetMine(target.value)"
+      - id: m_deleteNote
+        name: deleteNote
+        text: "Delete…"
+        icon: delete
+        group: Note
+        handler: deleteNoteRun
+        binds:
+          visible: ChirpView.targetMine(target.value)
+      - id: m_addToList
+        name: addToList
+        text: Add to List
+        icon: bulletlist
+        group: Person
+        binds:
+          visible: "desk.value.isAt(\"profile\") && desk.value.person.value != null && !desk.value.person.value.mine"
+      - id: m_mutePerson
+        name: mutePerson
+        text: Mute
+        icon: volume-x
+        group: Person
+        handler: mutePersonRun
+        binds:
+          text: "desk.value.person.value != null && desk.value.person.value.muted ? \"Unmute\" : \"Mute\""
+          visible: "desk.value.isAt(\"profile\") && desk.value.person.value != null && !desk.value.person.value.mine"
+      - id: m_blockPerson
+        name: blockPerson
+        text: Block
+        icon: close
+        group: Person
+        handler: blockPersonRun
+        binds:
+          text: "desk.value.person.value != null && desk.value.person.value.blocked ? \"Unblock\" : \"Block\""
+          visible: "desk.value.isAt(\"profile\") && desk.value.person.value != null && !desk.value.person.value.mine"
+      - id: m_renameList
+        name: renameList
+        text: "Rename List…"
+        icon: pencil
+        group: List
+        handler: renameListRun
+        binds:
+          visible: "desk.value.isAt(\"list\")"
+      - id: m_deleteList
+        name: deleteList
+        text: "Delete List…"
+        icon: delete
+        group: List
+        handler: deleteListRun
+        binds:
+          visible: "desk.value.isAt(\"list\")"
+    titleCommands:
+      - newChirp
+      - find
+      - separator
+      - editProfile
+      - relays
+    popups:
+      - id: p_repostPopup
+        name: repostPopup
+        items:
+          - repost
+          - quote
+      - id: p_likePopup
+        name: likePopup
+        items:
+          - like
+          - reactLove
+          - reactLaugh
+          - reactFire
+          - reactThumb
+          - reactParty
+      - id: p_postPopup
+        name: postPopup
+        items:
+          - openThread
+          - viewProfile
+          - separator
+          - muteAuthor
+          - deleteNote
+      - id: p_personPopup
+        name: personPopup
+        items:
+          - addToList
+          - separator
+          - mutePerson
+          - blockPerson
+      - id: p_listPopup
+        name: listPopup
+        items:
+          - renameList
+          - deleteList
+    code: |
+      import "gui/bars" for Segmented, SegmentedChangeEvent
+      import "gui/commands" for Command, CommandRunEvent
+      import "gui/toolkit" for Box, Button, Input, KeySample, Menu, PressSample, TextArea, TextControlInputEvent, Window, WindowLoadEvent, WindowShowingChangeEvent, WindowUnloadEvent
+      import "net/microblog" for MicroblogAuthor, MicroblogList, MicroblogNote
+      import "std/signal" for Signal
+      import "std/timers" for Timer, TimerTickEvent
+      import "system/dialog" for Dialog
+      import "system/nostr" for Nostr
+      import "system/program" for Program, UrlEvent
+      import "system/tray" for Tray
+      import "system/yorenet" for YoreNet
+
+      // Chirp's window. Where it is and what it shows are cells of the desk
+      // (ChirpModel): a tab or a click moves the desk, and the panes follow. What
+      // is written here is what the user does: commands, menus, links and the tray.
+      class ChirpWindow is Window {
+        _stopTray as Fn or Null
+
+        formLoad(e as WindowLoadEvent) {
+          var chirp = desk.value
+          chirp.onCompose {|kind, note| Compose.open(chirp, kind, note) }
+          chirp.onMenu {|kind, row|
+            target.set(row)
+            if (kind == "repost") this.popupMenu(repostPopup)
+            if (kind == "like") this.popupMenu(likePopup)
+            if (kind == "more") this.popupMenu(postPopup)
+          }
+          // Add to List ▸ is filled as it opens: a check for each list the person
+          // is on.
+          var lists = Menu.new()
+          lists.onOpen { fillLists_(lists) }
+          addToList.submenu(lists)
+          network.set(YoreNet.networkState)
+          YoreNet.onNetworkStateChange {|change| network.set(change.value) }
+          Tray.add({"id": "chirp", "label": "Chirp", "icon": "px-twitter"})
+          Tray.onClick("chirp") {|click| toggle_() }
+          _stopTray = Signal.effect {
+            var n = chirp.unread.value
+            Signal.untrack { Tray.update("chirp", {"attention": n > 0, "label": n > 0 ? "Chirp (%(n))" : "Chirp"}) }
+          }
+          Program.onUrl {|event as UrlEvent| openUrl(event.url) }
+          chirp.open()
+          var launched = Program.launchUrl()
+          if (launched != null) openUrl(launched)
+        }
+
+        formUnload(e as WindowUnloadEvent) {
+          if (_stopTray != null) _stopTray.call()
+          Tray.remove("chirp")
+          desk.value.close()
+        }
+
+        clockTick(e as TimerTickEvent(of Timer)) { desk.value.tick() }
+
+        openUrl(url as String) {
+          this.show()
+          this.activate()
+          desk.value.openLink(url)
+        }
+
+        openMessages(pubkey as String) { desk.value.goMessages(pubkey) }
+
+        toggle_() {
+          if (this.isShowing()) {
+            this.hide()
+            return
+          }
+          if (desk.value.unread.value > 0) desk.value.select("Mentions")
+          this.show()
+          this.activate()
+        }
+
+        // ---- getting around ----
+
+        tabPicked(e as SegmentedChangeEvent(of Segmented)) {
+          desk.value.select(e.value)
+          if (e.value == "Find") findBox.focus()
+        }
+        // A press on the tab already shown goes back to its own view.
+        tabPressed(e as PressSample(of Segmented)) { desk.value.select(desk.value.tab.value) }
+        backClick(e as PressSample(of Button)) { desk.value.back() }
+        browseAsked(e as FeedListActionEvent) { desk.value.select("Network") }
+        panePicked(e as SegmentedChangeEvent(of Segmented)) { desk.value.showPane(e.value) }
+
+        findRun(e as CommandRunEvent) {
+          desk.value.select("Find")
+          findBox.focus()
+        }
+        findKeyDown(e as KeySample) {
+          if (e.key == "Enter") desk.value.search(query.value)
+        }
+        findClick(e as PressSample(of Button)) { desk.value.search(query.value) }
+
+        mentionClick(e as PressSample(of Box), item as ChirpMention, index as Num) { desk.value.goThread(item.noteId) }
+
+        // ---- writing ----
+
+        newChirpRun(e as CommandRunEvent) { Compose.open(desk.value, "new", null) }
+        composeClick(e as PressSample(of Button)) { Compose.open(desk.value, "new", null) }
+        threadReplyClick(e as PressSample(of Button)) {
+          var rows = desk.value.feed("thread").rows.value
+          var note = rows.isEmpty ? null : rows[0].note.value
+          if (note != null) Compose.open(desk.value, "reply", note)
+        }
+
+        messageToTyped(e as TextControlInputEvent(of Input)) { desk.value.readMessages() }
+        sendMessageClick(e as PressSample(of Button)) {
+          var to = Nostr.decodeNpubOrHex(desk.value.messageTo.value.trim())
+          if (to == null) {
+            Dialog.alert("That isn't an npub or a hex public key.", {"title": "Message"})
+            return
+          }
+          sending.set(true)
+          var text = message.value.trim()
+          if (ChirpDesk.attempt("Message") { desk.value.reader.sendMessage(to, text) }) message.set("")
+          sending.set(false)
+          desk.value.readMessages()
+        }
+
+        // ---- a note's menus ----
+
+        repostRun(e as CommandRunEvent) {
+          var id = target.value.noteId
+          ChirpDesk.attempt("Repost") { desk.value.reader.repost(id) }
+        }
+        quoteRun(e as CommandRunEvent) { Compose.open(desk.value, "quote", target.value.note.value) }
+        likeRun(e as CommandRunEvent) { react_("+") }
+        reactRun(e as CommandRunEvent) { react_(e.command.getLabel()) }
+        react_(emoji as String) {
+          var id = target.value.noteId
+          ChirpDesk.attempt("Like") { desk.value.reader.react(id, emoji) }
+        }
+        openThreadRun(e as CommandRunEvent) { desk.value.goThread(target.value.noteId) }
+        viewProfileRun(e as CommandRunEvent) { desk.value.goPerson(ChirpView.targetKey(target.value)) }
+        muteAuthorRun(e as CommandRunEvent) {
+          var key = ChirpView.targetKey(target.value)
+          ChirpDesk.attempt("Mute") { desk.value.reader.setMuted(key, true) }
+        }
+        deleteNoteRun(e as CommandRunEvent) {
+          var id = target.value.noteId
+          var ok = Dialog.confirm("Delete this note? Other servers may keep a copy.",
+            {"title": "Delete Note", "okLabel": "Delete"})
+          if (ok) ChirpDesk.attempt("Delete Note") { desk.value.reader.deleteNote(id) }
+        }
+
+        // ---- a person ----
+
+        followClick(e as PressSample(of Button)) {
+          var person = desk.value.person.value
+          if (person == null) return
+          ChirpDesk.attempt("Follow") { desk.value.reader.setFollowing(person.pubkey, !person.following) }
+        }
+        messageClick(e as PressSample(of Button)) {
+          var person = desk.value.person.value
+          if (person != null) desk.value.goMessages(person.pubkey)
+        }
+        personMoreClick(e as PressSample(of Button)) { this.popupMenu(personPopup) }
+        mutePersonRun(e as CommandRunEvent) {
+          var person = desk.value.person.value
+          if (person == null) return
+          ChirpDesk.attempt("Mute") { desk.value.reader.setMuted(person.pubkey, !person.muted) }
+        }
+        blockPersonRun(e as CommandRunEvent) {
+          var person = desk.value.person.value
+          if (person == null) return
+          var blocked = !person.blocked
+          if (!ChirpDesk.attempt("Block") { desk.value.reader.setBlocked(person.pubkey, blocked) }) return
+          // Their notes went when they were blocked: ask the relays for them again.
+          if (!blocked) desk.value.ask("author", person.pubkey)
+        }
+
+        fillLists_(menu as Menu) {
+          menu.clear()
+          var person = desk.value.person.value
+          if (person == null) return
+          var key = person.pubkey
+          for (list in desk.value.memberships(key)) {
+            menu.add(Menu.new(list.name).checked(list.on).onClick {
+              desk.value.reader.setListed(list.id, key, !list.on)
+            })
+          }
+          menu.add(Menu.new().separator())
+          menu.add(Menu.new("New List…").onClick {
+            var id = askNewList_()
+            if (id != "") desk.value.reader.setListed(id, key, true)
+          })
+        }
+
+        // ---- the user's lists ----
+
+        newListRun(e as CommandRunEvent) { askNewList_() }
+        newListClick(e as PressSample(of Button)) { askNewList_() }
+        askNewList_() as String {
+          var name = Dialog.prompt("Name:", {"title": "New List", "okLabel": "Create"})
+          if (name == null || name.trim() == "") return ""
+          return desk.value.reader.createList(name.trim())
+        }
+        listClick(e as PressSample(of Box), item as MicroblogList, index as Num) { desk.value.goList(item.id, item.name) }
+        listMoreClick(e as PressSample(of Button)) { this.popupMenu(listPopup) }
+        renameListRun(e as CommandRunEvent) {
+          var list = desk.value.list
+          if (list == null) return
+          var name = Dialog.prompt("Name:", {"title": "Rename List", "defaultValue": list.name, "okLabel": "Rename"})
+          if (name != null && name.trim() != "") desk.value.reader.renameList(list.id, name.trim())
+        }
+        deleteListRun(e as CommandRunEvent) {
+          var list = desk.value.list
+          if (list == null) return
+          var ok = Dialog.confirm("Delete the list “%(list.name)”? You still follow the people in it.",
+            {"title": "Delete List", "okLabel": "Delete"})
+          if (!ok) return
+          desk.value.back()
+          desk.value.reader.deleteList(list.id)
+        }
+        memberClick(e as PressSample(of Button), item as MicroblogAuthor, index as Num) { desk.value.goPerson(item.pubkey) }
+        memberRemoveClick(e as PressSample(of Button), item as MicroblogAuthor, index as Num) {
+          var list = desk.value.list
+          if (list != null) desk.value.reader.setListed(list.id, item.pubkey, false)
+        }
+
+        // ---- the user's own card and relays ----
+
+        editProfileClick(e as PressSample(of Button)) { editProfile_() }
+        editProfileRun(e as CommandRunEvent) { editProfile_() }
+        editProfile_() {
+          var answer as ProfileAnswer or Null = Windows.EditProfile.showDialog()
+          if (answer == null) return
+          ChirpDesk.attempt("Edit Profile") {
+            var picture = answer["picture"]
+            if (picture == null) {
+              desk.value.reader.saveProfile({"name": answer["name"], "bio": answer["bio"], "links": answer["links"], "nip05": answer["nip05"]})
+            } else {
+              desk.value.reader.saveProfile({"name": answer["name"], "bio": answer["bio"], "links": answer["links"], "nip05": answer["nip05"], "picture": picture})
+            }
+          }
+        }
+        relaysClick(e as PressSample(of Button)) { Windows.RelaysAndMedia.showDialog() }
+        relaysRun(e as CommandRunEvent) { Windows.RelaysAndMedia.showDialog() }
+      }
+  - id: f_compose
+    window:
+      name: Compose
+      text: New Chirp
+      width: 360
+      height: 250
+      minWidth: 280
+      minHeight: 200
+      handlers:
+        Load: formLoad
+    controls:
+      - id: k_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 360
+        height: 250
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: k_toLine
+        type: Box
+        name: toLine
+        width: 360
+        height: 32
+        tabIndex: 1
+        parent: k_root
+        props:
+          borderColor: accent@0.2
+          bordered: true
+          borderEdges: bottom
+          flow: row
+          gap: 6
+          heightSizing: hug
+          items: center
+          padding: "6 8"
+          widthSizing: fill
+      - id: k_toCaption
+        type: Text
+        name: toCaption
+        width: 26
+        height: 17
+        tabIndex: 2
+        parent: k_toLine
+        props:
+          text: "To:"
+          foreground: foreground@0.6
+          heightSizing: hug
+      - id: k_toChip
+        type: Box
+        name: toChip
+        width: 100
+        height: 20
+        tabIndex: 3
+        parent: k_toLine
+        props:
+          background: accent@0.12
+          borderColor: accent@0.45
+          bordered: true
+          flow: row
+          gap: 4
+          heightSizing: hug
+          items: center
+          padding: "1 6"
+          widthSizing: hug
+      - id: k_everyoneIcon
+        type: Icon
+        name: everyoneIcon
+        width: 14
+        height: 14
+        tabIndex: 4
+        parent: k_toChip
+        binds:
+          visible: about.value == null
+        props:
+          iconName: globe
+      - id: k_toFace
+        type: Image
+        name: toFace
+        width: 14
+        height: 14
+        tabIndex: 5
+        parent: k_toChip
+        binds:
+          source: face.value
+          visible: about.value != null
+        props: {}
+      - id: k_toName
+        type: Text
+        name: toName
+        width: 60
+        height: 17
+        tabIndex: 6
+        parent: k_toChip
+        binds:
+          text: "about.value == null ? \"Everyone\" : about.value.author.name"
+        props:
+          text: Everyone
+          heightSizing: hug
+          widthSizing: hug
+      - id: k_toGap
+        type: Spacer
+        name: toGap
+        width: 40
+        height: 16
+        tabIndex: 7
+        parent: k_toLine
+        props:
+          widthSizing: fill
+      - id: k_kindText
+        type: Text
+        name: kindText
+        width: 40
+        height: 17
+        tabIndex: 8
+        parent: k_toLine
+        binds:
+          text: kind.value
+          visible: "kind.value != \"new\""
+        props:
+          text: reply
+          foreground: foreground@0.55
+          heightSizing: hug
+          widthSizing: hug
+      - id: k_quoted
+        type: Box
+        name: quoted
+        width: 344
+        height: 40
+        tabIndex: 9
+        parent: k_root
+        binds:
+          visible: about.value != null
+        props:
+          flow: row
+          gap: 6
+          heightSizing: hug
+          margin: "8 8 0 8"
+          widthSizing: fill
+      - id: k_quotedBar
+        type: Box
+        name: quotedBar
+        width: 2
+        height: 36
+        tabIndex: 10
+        parent: k_quoted
+        props:
+          background: accent@0.6
+          heightSizing: fill
+      - id: k_quotedText
+        type: Text
+        name: quotedText
+        width: 330
+        height: 34
+        tabIndex: 11
+        parent: k_quoted
+        binds:
+          text: "about.value == null ? \"\" : ChirpText.snippet(about.value.text)"
+        props:
+          text: The note being answered.
+          foreground: foreground@0.8
+          heightSizing: hug
+          padding: "2 0"
+          useMnemonic: false
+          widthSizing: fill
+      - id: k_noteBox
+        type: TextArea
+        name: noteBox
+        width: 344
+        height: 120
+        tabIndex: 12
+        parent: k_root
+        handlers:
+          Input: noteTyped
+        binds:
+          completions: names.value
+          placeholder: "kind.value == \"reply\" ? \"Write your reply\" : kind.value == \"quote\" ? \"Add a comment (optional)\" : \"What's happening?\""
+          value:
+            formula: text
+            twoWay: true
+        props:
+          ariaLabel: Chirp
+          heightSizing: fill
+          margin: 8
+          maxLen: 280
+          placeholder: What's happening?
+          widthSizing: fill
+      - id: k_attached
+        type: Box
+        name: attached
+        width: 344
+        height: 90
+        tabIndex: 13
+        parent: k_root
+        binds:
+          visible: media.value != null
+        props:
+          flow: row
+          gap: 6
+          heightSizing: hug
+          items: start
+          margin: "0 8"
+          widthSizing: fill
+      - id: k_attachedPicture
+        type: Image
+        name: attachedPicture
+        width: 120
+        height: 90
+        tabIndex: 14
+        parent: k_attached
+        binds:
+          source: source.value
+          visible: "media.value != null && media.value.kind == \"image\""
+        props:
+          background: foreground@0.04
+      - id: k_attachedKind
+        type: Text
+        name: attachedKind
+        width: 180
+        height: 17
+        tabIndex: 15
+        parent: k_attached
+        binds:
+          text: "media.value != null && media.value.kind == \"video\" ? \"A video is attached.\" : \"A sound is attached.\""
+          visible: "media.value != null && media.value.kind != \"image\""
+        props:
+          text: A video is attached.
+          heightSizing: hug
+          widthSizing: hug
+      - id: k_removeButton
+        type: Button
+        name: removeButton
+        width: 22
+        height: 22
+        tabIndex: 16
+        parent: k_attached
+        handlers:
+          Click: removeClick
+        props:
+          text: Remove attachment
+          iconName: close
+          look: icon
+          tooltip: Remove attachment
+      - id: k_bar
+        type: Box
+        name: bar
+        width: 360
+        height: 40
+        tabIndex: 17
+        parent: k_root
+        props:
+          flow: row
+          gap: 8
+          heightSizing: hug
+          items: center
+          padding: "4 8 8 8"
+          widthSizing: fill
+      - id: k_attachButton
+        type: Button
+        name: attachButton
+        width: 28
+        height: 24
+        tabIndex: 18
+        parent: k_bar
+        handlers:
+          Click: attachClick
+        binds:
+          visible: "kind.value == \"new\""
+        props:
+          text: Attach image, video, or audio
+          iconName: image
+          look: icon
+          tooltip: Attach image, video, or audio
+      - id: k_barGap
+        type: Spacer
+        name: barGap
+        width: 100
+        height: 16
+        tabIndex: 19
+        parent: k_bar
+        props:
+          widthSizing: fill
+      - id: k_leftText
+        type: Text
+        name: leftText
+        width: 30
+        height: 17
+        tabIndex: 20
+        parent: k_bar
+        binds:
+          text: "\"%(280 - text.value.count)\""
+        props:
+          text: "280"
+          foreground: foreground@0.55
+          heightSizing: hug
+          widthSizing: hug
+      - id: k_sendButton
+        type: Button
+        name: sendButton
+        width: 90
+        height: 28
+        tabIndex: 21
+        parent: k_bar
+        handlers:
+          Click: sendClick
+        binds:
+          enabled: canSend.value
+        props:
+          text: Send
+          widthSizing: hug
+    tray:
+      - id: kt_kind
+        kind: Signal
+        name: kind
+        type: String
+        value: "\"new\""
+      - id: kt_about
+        kind: Signal
+        name: about
+        type: MicroblogNote or Null
+        value: "null"
+      - id: kt_face
+        kind: Signal
+        name: face
+        type: String or Null
+        value: "null"
+      - id: kt_text
+        kind: Signal
+        name: text
+        type: String
+        value: "\"\""
+      - id: kt_names
+        kind: Signal
+        name: names
+        type: List(of String)
+        value: "[]"
+      - id: kt_media
+        kind: Signal
+        name: media
+        type: MicroblogMedia or Null
+        value: "null"
+      - id: kt_source
+        kind: Signal
+        name: source
+        type: String or Null
+        value: "null"
+      - id: kt_sending
+        kind: Signal
+        name: sending
+        type: Bool
+        value: "false"
+      - id: kt_canSend
+        kind: Computed
+        name: canSend
+        type: Bool
+        formula: "!sending.value && (kind.value == \"quote\" || text.value.trim() != \"\" || media.value != null)"
+    commands:
+      - id: km_send
+        name: send
+        text: Send
+        icon: check
+        group: Chirp
+        shortcut: mod+enter
+        handler: sendRun
+        binds:
+          enabled: canSend.value
+    code: |
+      import "gui/commands" for CommandRunEvent
+      import "gui/toolkit" for Button, PressSample, TextArea, TextControlInputEvent, Window, WindowLoadEvent
+      import "net/microblog" for MicroblogNote
+      import "system/dialog" for Dialog
+
+      // One note being written: a new one, a reply, or a quote (a repost with a
+      // comment). Each is a small window of its own, as an instant message is.
+      class Compose is Window {
+        _desk as ChirpDesk or Null
+        _kind as String
+        _note as MicroblogNote or Null
+
+        construct new(desk as ChirpDesk, kind as String, note as MicroblogNote or Null) {
+          _desk = desk
+          _kind = kind
+          _note = note
+        }
+
+        static open(desk as ChirpDesk, kind as String, note as MicroblogNote or Null) {
+          var window = Compose.new(desk, kind, note)
+          window.show()
+          window.activate()
+        }
+
+        formLoad(e as WindowLoadEvent) {
+          var note = _note
+          if (_kind != null) kind.set(_kind)
+          if (note != null) {
+            about.set(note)
+            this.title = (_kind == "reply" ? "Re: " : "Quote: ") + note.author.name
+            if (_desk != null) face.set(_desk.face(note.author.pubkey))
+          }
+          noteBox.focus()
+        }
+
+        // The people an @ being typed may mean.
+        noteTyped(e as TextControlInputEvent(of TextArea)) {
+          if (_desk == null) return
+          var found as List(of String) = []
+          for (word in e.value.replace("\n", " ").split(" ")) {
+            if (word.startsWith("@")) {
+              for (name in _desk.names(word[1..-1])) if (!found.contains(name)) found.add(name)
+            }
+          }
+          names.set(found)
+        }
+
+        attachClick(e as PressSample(of Button)) {
+          var path = Dialog.openFile({"title": "Attach", "fileAccept": "image/*,video/*,audio/*", "okLabel": "Attach"})
+          if (path == null || _desk == null) return
+          ChirpDesk.attempt("Attach File", "Couldn’t attach this file. Try again.") {
+            var got = _desk.reader.attach(path)
+            source.set(_desk.reader.mediaSource(got))
+            media.set(got)
+          }
+        }
+        removeClick(e as PressSample(of Button)) { media.set(null) }
+
+        sendRun(e as CommandRunEvent) { send_() }
+        sendClick(e as PressSample(of Button)) { send_() }
+        send_() {
+          var note = _note
+          if (_desk == null || !canSend.value) return
+          sending.set(true)
+          var sent = ChirpDesk.attempt("Not Sent", "Couldn’t send this note. Check your relays and try again.") {
+            var said = text.value.trim()
+            if (note != null && _kind == "reply") {
+              _desk.reader.reply(note.id, said)
+            } else if (note != null) {
+              _desk.reader.repost(note.id, said)
+            } else if (media.value != null) {
+              _desk.reader.post(said, media.value)
+            } else {
+              _desk.reader.post(said)
+            }
+          }
+          sending.set(false)
+          if (sent) this.close()
+        }
+      }
+  - id: f_edit
+    window:
+      name: EditProfile
+      text: Edit Profile
+      width: 360
+      height: 424
+      handlers:
+        Load: formLoad
+    controls:
+      - id: e_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 360
+        height: 424
+        tabIndex: 0
+        props:
+          flow: column
+          gap: 10
+          heightSizing: fill
+          padding: 16
+          widthSizing: fill
+      - id: e_pictureRow
+        type: Box
+        name: pictureRow
+        width: 328
+        height: 64
+        tabIndex: 1
+        parent: e_root
+        props:
+          flow: row
+          gap: 12
+          heightSizing: hug
+          items: center
+          widthSizing: fill
+      - id: e_preview
+        type: Image
+        name: preview
+        width: 64
+        height: 64
+        tabIndex: 2
+        parent: e_pictureRow
+        binds:
+          source: face.value
+        props:
+          background: foreground@0.08
+          fit: cover
+      - id: e_pictureActions
+        type: Box
+        name: pictureActions
+        width: 140
+        height: 62
+        tabIndex: 3
+        parent: e_pictureRow
+        props:
+          flow: column
+          gap: 6
+          heightSizing: hug
+          items: start
+          widthSizing: hug
+      - id: e_changeButton
+        type: Button
+        name: changeButton
+        width: 90
+        height: 28
+        tabIndex: 4
+        parent: e_pictureActions
+        handlers:
+          Click: changeClick
+        props:
+          text: "Change…"
+          widthSizing: hug
+      - id: e_clearButton
+        type: Button
+        name: clearButton
+        width: 90
+        height: 28
+        tabIndex: 5
+        parent: e_pictureActions
+        handlers:
+          Click: clearClick
+        props:
+          text: Use Identicon
+          widthSizing: hug
+      - id: e_nameField
+        type: Box
+        name: nameField
+        width: 328
+        height: 46
+        tabIndex: 6
+        parent: e_root
+        props:
+          flow: column
+          gap: 4
+          heightSizing: hug
+          widthSizing: fill
+      - id: e_nameCaption
+        type: Text
+        name: nameCaption
+        width: 200
+        height: 17
+        tabIndex: 7
+        parent: e_nameField
+        props:
+          text: Name
+          foreground: foreground@0.7
+          heightSizing: hug
+      - id: e_nameBox
+        type: Input
+        name: nameBox
+        width: 328
+        height: 26
+        tabIndex: 8
+        parent: e_nameField
+        binds:
+          value:
+            formula: name
+            twoWay: true
+        props:
+          ariaLabel: Name
+          maxLen: 40
+          placeholder: Display name
+          widthSizing: fill
+      - id: e_bioField
+        type: Box
+        name: bioField
+        width: 328
+        height: 46
+        tabIndex: 9
+        parent: e_root
+        props:
+          flow: column
+          gap: 4
+          heightSizing: hug
+          widthSizing: fill
+      - id: e_bioCaption
+        type: Text
+        name: bioCaption
+        width: 200
+        height: 17
+        tabIndex: 10
+        parent: e_bioField
+        props:
+          text: Bio
+          foreground: foreground@0.7
+          heightSizing: hug
+      - id: e_bioBox
+        type: TextArea
+        name: bioBox
+        width: 328
+        height: 60
+        tabIndex: 11
+        parent: e_bioField
+        binds:
+          value:
+            formula: bio
+            twoWay: true
+        props:
+          ariaLabel: Bio
+          maxLen: 200
+          placeholder: A short bio
+          widthSizing: fill
+      - id: e_addressField
+        type: Box
+        name: addressField
+        width: 328
+        height: 46
+        tabIndex: 12
+        parent: e_root
+        props:
+          flow: column
+          gap: 4
+          heightSizing: hug
+          widthSizing: fill
+      - id: e_addressCaption
+        type: Text
+        name: addressCaption
+        width: 200
+        height: 17
+        tabIndex: 13
+        parent: e_addressField
+        props:
+          text: NIP-05
+          foreground: foreground@0.7
+          heightSizing: hug
+      - id: e_addressBox
+        type: Input
+        name: addressBox
+        width: 328
+        height: 26
+        tabIndex: 14
+        parent: e_addressField
+        binds:
+          value:
+            formula: nip05
+            twoWay: true
+        props:
+          ariaLabel: NIP-05
+          placeholder: name@example.com
+          widthSizing: fill
+      - id: e_linksField
+        type: Box
+        name: linksField
+        width: 328
+        height: 46
+        tabIndex: 15
+        parent: e_root
+        props:
+          flow: column
+          gap: 4
+          heightSizing: hug
+          widthSizing: fill
+      - id: e_linksCaption
+        type: Text
+        name: linksCaption
+        width: 200
+        height: 17
+        tabIndex: 16
+        parent: e_linksField
+        props:
+          text: Links
+          foreground: foreground@0.7
+          heightSizing: hug
+      - id: e_linksBox
+        type: TextArea
+        name: linksBox
+        width: 328
+        height: 60
+        tabIndex: 17
+        parent: e_linksField
+        binds:
+          value:
+            formula: links
+            twoWay: true
+        props:
+          ariaLabel: Links
+          placeholder: |-
+            https://example.com
+            (one link per line)
+          widthSizing: fill
+      - id: e_actions
+        type: Box
+        name: actions
+        width: 328
+        height: 28
+        tabIndex: 18
+        parent: e_root
+        props:
+          flow: row
+          gap: 8
+          heightSizing: hug
+          items: center
+          justify: end
+          widthSizing: fill
+      - id: e_cancelButton
+        type: Button
+        name: cancelButton
+        width: 90
+        height: 28
+        tabIndex: 19
+        parent: e_actions
+        handlers:
+          Click: cancelClick
+        props:
+          text: Cancel
+          cancelButton: true
+          widthSizing: hug
+      - id: e_saveButton
+        type: Button
+        name: saveButton
+        width: 90
+        height: 28
+        tabIndex: 20
+        parent: e_actions
+        handlers:
+          Click: saveClick
+        props:
+          text: Save
+          defaultButton: true
+          widthSizing: hug
+    tray:
+      - id: et_name
+        kind: Signal
+        name: name
+        type: String
+        value: "\"\""
+      - id: et_bio
+        kind: Signal
+        name: bio
+        type: String
+        value: "\"\""
+      - id: et_nip05
+        kind: Signal
+        name: nip05
+        type: String
+        value: "\"\""
+      - id: et_links
+        kind: Signal
+        name: links
+        type: String
+        value: "\"\""
+      - id: et_face
+        kind: Signal
+        name: face
+        type: String or Null
+        value: "null"
+    commands: []
+    code: |
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
+      import "system/dialog" for Dialog
+
+      // The user's own card, edited. Nothing is published until Save.
+      class EditProfile is Window {
+        _desk as ChirpDesk or Null
+        _picture as String or Null
+
+        formLoad(e as WindowLoadEvent) {
+          _picture = null
+          _desk = Windows.ChirpWindow.desk.value
+          var desk = _desk
+          if (desk == null) return
+          var me = desk.me.value
+          if (me == null) return
+          name.set(me.name == me.handle ? "" : me.name)
+          bio.set(me.bio)
+          links.set(me.links.join("\n"))
+          nip05.set(me.nip05)
+          face.set(desk.face(me.pubkey))
+          nameBox.focus()
+        }
+
+        changeClick(e as PressSample(of Button)) {
+          var path = Dialog.openFile({"title": "Choose a Picture", "fileAccept": "image/*", "okLabel": "Choose"})
+          if (path == null || _desk == null) return
+          ChirpDesk.attempt("Choose a Picture") {
+            var got = _desk.reader.attach(path)
+            face.set(_desk.reader.mediaSource(got))
+            _picture = path
+          }
+        }
+        clearClick(e as PressSample(of Button)) {
+          _picture = ""
+          face.set(null)
+        }
+        cancelClick(e as PressSample(of Button)) { close(null) }
+        saveClick(e as PressSample(of Button)) {
+          var answer as ProfileAnswer = {
+            "name": name.value.trim(),
+            "bio": bio.value,
+            "links": ChirpText.lines(links.value),
+            "nip05": nip05.value.trim(),
+            "picture": _picture
+          }
+          close(answer)
+        }
+      }
+  - id: f_relays
+    window:
+      name: RelaysAndMedia
+      text: Relays & Media
+      width: 460
+      height: 520
+      handlers:
+        Load: formLoad
+    controls:
+      - id: r_root
+        type: Box
+        name: root
+        x: 0
+        y: 0
+        width: 460
+        height: 520
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: r_scroller
+        type: Box
+        name: scroller
+        width: 460
+        height: 470
+        tabIndex: 1
+        parent: r_root
+        props:
+          flow: column
+          gap: 10
+          heightSizing: fill
+          padding: 12
+          scrolling: vertical
+          widthSizing: fill
+      - id: r_relayFrame
+        type: Box
+        name: relayFrame
+        width: 436
+        height: 120
+        tabIndex: 2
+        parent: r_scroller
+        props:
+          background: accent@0.04
+          borderColor: accent@0.35
+          bordered: true
+          flow: column
+          gap: 6
+          heightSizing: hug
+          padding: 10
+          widthSizing: fill
+      - id: r_relayFrameTitle
+        type: Text
+        name: relayFrameTitle
+        width: 416
+        height: 16
+        tabIndex: 3
+        parent: r_relayFrame
+        props:
+          text: Nostr relays
+          heightSizing: hug
+          style: section
+          widthSizing: fill
+      - id: r_relayList
+        type: Repeater
+        name: relayList
+        width: 420
+        height: 80
+        tabIndex: 4
+        parent: r_relayFrame
+        binds:
+          items: relays.value
+        props:
+          ariaLabel: Relays
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_relayRow
+        type: Box
+        name: relayRow
+        x: 0
+        y: 0
+        width: 420
+        height: 26
+        tabIndex: 5
+        parent: r_relayList
+        props:
+          borderColor: foreground@0.08
+          bordered: true
+          borderEdges: bottom
+          flow: row
+          gap: 8
+          heightSizing: hug
+          items: center
+          padding: "3 2"
+          widthSizing: fill
+      - id: r_relayUrl
+        type: Text
+        name: relayUrl
+        width: 380
+        height: 17
+        tabIndex: 6
+        parent: r_relayRow
+        binds:
+          text: item
+        props:
+          text: "wss://relay.example.com"
+          ellipsis: true
+          heightSizing: hug
+          style: code
+          widthSizing: fill
+      - id: r_relayRemove
+        type: Button
+        name: relayRemove
+        width: 20
+        height: 20
+        tabIndex: 7
+        parent: r_relayRow
+        handlers:
+          Click: removeRelayClick
+        props:
+          text: Remove relay
+          iconName: close
+          look: icon
+          tooltip: Remove relay
+      - id: r_addRow
+        type: Box
+        name: addRow
+        width: 420
+        height: 28
+        tabIndex: 8
+        parent: r_relayFrame
+        props:
+          flow: row
+          gap: 8
+          heightSizing: hug
+          items: center
+          widthSizing: fill
+      - id: r_relayBox
+        type: Input
+        name: relayBox
+        width: 330
+        height: 26
+        tabIndex: 9
+        parent: r_addRow
+        handlers:
+          KeyDown: addKeyDown
+        binds:
+          value:
+            formula: typed
+            twoWay: true
+        props:
+          ariaLabel: Relay
+          placeholder: "wss://relay.example.com"
+          widthSizing: fill
+      - id: r_addButton
+        type: Button
+        name: addButton
+        width: 90
+        height: 28
+        tabIndex: 10
+        parent: r_addRow
+        handlers:
+          Click: addClick
+        props:
+          text: Add
+          widthSizing: hug
+      - id: r_relayActions
+        type: Box
+        name: relayActions
+        width: 420
+        height: 28
+        tabIndex: 11
+        parent: r_relayFrame
+        props:
+          flow: row
+          gap: 8
+          heightSizing: hug
+          items: center
+          widthSizing: fill
+      - id: r_saveRelaysButton
+        type: Button
+        name: saveRelaysButton
+        width: 90
+        height: 28
+        tabIndex: 12
+        parent: r_relayActions
+        handlers:
+          Click: saveRelaysClick
+        binds:
+          enabled: "relays.value.join(\" \") != saved.value.join(\" \")"
+        props:
+          text: Save & Publish
+          widthSizing: hug
+      - id: r_resetButton
+        type: Button
+        name: resetButton
+        width: 90
+        height: 28
+        tabIndex: 13
+        parent: r_relayActions
+        handlers:
+          Click: resetClick
+        props:
+          text: Reset to Defaults
+          widthSizing: hug
+      - id: r_relayNoteText
+        type: Text
+        name: relayNoteText
+        width: 420
+        height: 17
+        tabIndex: 14
+        parent: r_relayFrame
+        binds:
+          text: relayNote.value
+          visible: "relayNote.value != \"\""
+        props:
+          text: Saved.
+          foreground: accent
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_serverFrame
+        type: Box
+        name: serverFrame
+        width: 436
+        height: 120
+        tabIndex: 16
+        parent: r_scroller
+        props:
+          background: accent@0.04
+          borderColor: accent@0.35
+          bordered: true
+          flow: column
+          gap: 6
+          heightSizing: hug
+          padding: 10
+          widthSizing: fill
+      - id: r_serverFrameTitle
+        type: Text
+        name: serverFrameTitle
+        width: 416
+        height: 16
+        tabIndex: 17
+        parent: r_serverFrame
+        props:
+          text: Blossom media servers
+          heightSizing: hug
+          style: section
+          widthSizing: fill
+      - id: r_serverList
+        type: Repeater
+        name: serverList
+        width: 420
+        height: 40
+        tabIndex: 18
+        parent: r_serverFrame
+        binds:
+          items: servers.value
+        props:
+          ariaLabel: Media servers
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_serverUrl
+        type: Text
+        name: serverUrl
+        x: 0
+        y: 0
+        width: 420
+        height: 21
+        tabIndex: 19
+        parent: r_serverList
+        binds:
+          text: item
+        props:
+          text: "https://blossom.example.com"
+          ellipsis: true
+          heightSizing: hug
+          padding: "2 0"
+          style: code
+          widthSizing: fill
+      - id: r_uploadFrame
+        type: Box
+        name: uploadFrame
+        width: 436
+        height: 120
+        tabIndex: 21
+        parent: r_scroller
+        props:
+          background: accent@0.04
+          borderColor: accent@0.35
+          bordered: true
+          flow: column
+          gap: 6
+          heightSizing: hug
+          padding: 10
+          widthSizing: fill
+      - id: r_uploadFrameTitle
+        type: Text
+        name: uploadFrameTitle
+        width: 416
+        height: 16
+        tabIndex: 22
+        parent: r_uploadFrame
+        props:
+          text: Uploads from this desktop
+          heightSizing: hug
+          style: section
+          widthSizing: fill
+      - id: r_noUploads
+        type: Text
+        name: noUploads
+        width: 420
+        height: 17
+        tabIndex: 23
+        parent: r_uploadFrame
+        binds:
+          visible: uploads.value.isEmpty
+        props:
+          text: No uploads
+          foreground: foreground@0.5
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_uploadList
+        type: Repeater
+        name: uploadList
+        width: 420
+        height: 60
+        tabIndex: 24
+        parent: r_uploadFrame
+        binds:
+          items: uploads.value
+          visible: "!uploads.value.isEmpty"
+        props:
+          ariaLabel: Uploads
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_uploadRow
+        type: Box
+        name: uploadRow
+        x: 0
+        y: 0
+        width: 420
+        height: 48
+        tabIndex: 25
+        parent: r_uploadList
+        props:
+          borderColor: foreground@0.08
+          bordered: true
+          borderEdges: bottom
+          flow: row
+          gap: 10
+          heightSizing: hug
+          items: center
+          padding: "6 2"
+          widthSizing: fill
+      - id: r_uploadSaid
+        type: Box
+        name: uploadSaid
+        width: 320
+        height: 40
+        tabIndex: 26
+        parent: r_uploadRow
+        props:
+          flow: column
+          gap: 2
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_uploadHash
+        type: Text
+        name: uploadHash
+        width: 320
+        height: 17
+        tabIndex: 27
+        parent: r_uploadSaid
+        binds:
+          text: "\"%(item.sha256[0...10])…%(item.sha256[-4..-1])\""
+        props:
+          text: "0123456789…cdef"
+          heightSizing: hug
+          style: code
+          widthSizing: fill
+      - id: r_uploadFacts
+        type: Text
+        name: uploadFacts
+        width: 320
+        height: 15
+        tabIndex: 28
+        parent: r_uploadSaid
+        binds:
+          text: "\"%(item.mime) · %(ChirpText.size(item.size)) · %(item.sourceApp) · %(item.server)\""
+        props:
+          text: "image/png · 12 KB · chirp"
+          font: default 12px
+          foreground: foreground@0.6
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_uploadDelete
+        type: Button
+        name: uploadDelete
+        width: 90
+        height: 28
+        tabIndex: 29
+        parent: r_uploadRow
+        handlers:
+          Click: deleteUploadClick
+        binds:
+          enabled: item.deletedAt == null
+          text: "item.deletedAt == null ? \"Delete\" : \"Deleted\""
+        props:
+          text: Delete
+          widthSizing: hug
+      - id: r_uploadNoteText
+        type: Text
+        name: uploadNoteText
+        width: 420
+        height: 17
+        tabIndex: 30
+        parent: r_uploadFrame
+        binds:
+          text: uploadNote.value
+          visible: "uploadNote.value != \"\""
+        props:
+          text: Deleted.
+          foreground: accent
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_uploadHint
+        type: Text
+        name: uploadHint
+        width: 420
+        height: 30
+        tabIndex: 31
+        parent: r_uploadFrame
+        props:
+          text: Other servers may keep a deleted file.
+          font: default 12px
+          foreground: foreground@0.55
+          heightSizing: hug
+          widthSizing: fill
+      - id: r_actions
+        type: Box
+        name: actions
+        width: 460
+        height: 44
+        tabIndex: 32
+        parent: r_root
+        props:
+          borderColor: accent@0.2
+          bordered: true
+          borderEdges: top
+          flow: row
+          heightSizing: hug
+          items: center
+          justify: end
+          padding: 8
+          widthSizing: fill
+      - id: r_closeButton
+        type: Button
+        name: closeButton
+        width: 90
+        height: 28
+        tabIndex: 33
+        parent: r_actions
+        handlers:
+          Click: closeClick
+        props:
+          text: Close
+          cancelButton: true
+          defaultButton: true
+          widthSizing: hug
+    tray:
+      - id: rt_relays
+        kind: Signal
+        name: relays
+        type: List(of String)
+        value: "[]"
+      - id: rt_saved
+        kind: Signal
+        name: saved
+        type: List(of String)
+        value: "[]"
+      - id: rt_servers
+        kind: Signal
+        name: servers
+        type: List(of String)
+        value: "[]"
+      - id: rt_uploads
+        kind: Signal
+        name: uploads
+        type: List(of NostrUpload)
+        value: "[]"
+      - id: rt_typed
+        kind: Signal
+        name: typed
+        type: String
+        value: "\"\""
+      - id: rt_relayNote
+        kind: Signal
+        name: relayNote
+        type: String
+        value: "\"\""
+      - id: rt_uploadNote
+        kind: Signal
+        name: uploadNote
+        type: String
+        value: "\"\""
+    commands: []
+    code: |
+      import "gui/toolkit" for Button, Input, KeySample, PressSample, Window, WindowLoadEvent
+      import "system/dialog" for Dialog
+      import "system/nostr" for Nostr, NostrUpload
+
+      // The relays notes travel by, the servers media goes to, and what this
+      // desktop has uploaded there.
+      class RelaysAndMedia is Window {
+        _desk as ChirpDesk or Null
+
+        formLoad(e as WindowLoadEvent) {
+          _desk = Windows.ChirpWindow.desk.value
+          relays.set(Nostr.userRelays())
+          saved.set(relays.value)
+          servers.set(Nostr.blossomServers())
+          uploads.set(Nostr.uploads(true))
+        }
+
+        addClick(e as PressSample(of Button)) { add_() }
+        addKeyDown(e as KeySample) {
+          if (e.key == "Enter") add_()
+        }
+        add_() {
+          var url = Nostr.normalizeRelayUrl(typed.value)
+          if (url == null) {
+            relayNote.set("Enter an address that starts with wss://.")
+          } else if (relays.value.contains(url)) {
+            relayNote.set("That relay is already listed.")
+          } else {
+            relayNote.set("")
+            relays.set(relays.value + [url])
+            typed.set("")
+          }
+        }
+        removeRelayClick(e as PressSample(of Button), item as String, index as Num) {
+          relayNote.set("")
+          relays.set(relays.value.where {|url| url != item }.toList)
+        }
+        resetClick(e as PressSample(of Button)) {
+          relayNote.set("")
+          relays.set(Nostr.defaultRelays())
+        }
+        saveRelaysClick(e as PressSample(of Button)) {
+          if (_desk == null) return
+          if (relays.value.isEmpty) {
+            relayNote.set("Keep at least one relay.")
+            return
+          }
+          var list = relays.value
+          if (ChirpDesk.attempt("Relays") { _desk.reader.saveRelays(list) }) {
+            saved.set(list)
+            relayNote.set("Saved.")
+          }
+        }
+
+        deleteUploadClick(e as PressSample(of Button), item as NostrUpload, index as Num) {
+          var ok = Dialog.confirm("Delete this file from the server? Other servers may keep a copy.",
+            {"title": "Delete Upload", "okLabel": "Delete"})
+          if (!ok) return
+          if (ChirpDesk.attempt("Delete Upload") { Nostr.deleteUpload(item.id) }) {
+            uploadNote.set("The server was asked to delete it.")
+          }
+          uploads.set(Nostr.uploads(true))
+        }
+        closeClick(e as PressSample(of Button)) { close(null) }
+      }
+modules:
+  - id: m_model
+    name: ChirpModel
+    code: |
+      import "gui/styled-text" for Run
+      import "net/microblog" for Microblog, MicroblogAuthor, MicroblogChange, MicroblogCounts, MicroblogList, MicroblogMedia, MicroblogMention, MicroblogMessage, MicroblogNote, MicroblogPost, MicroblogProfile, MicroblogReader
+      import "std/signal" for Signal
+      import "std/time" for Date, Time
+      import "std/timers" for Timers
+      import "system/dialog" for Dialog
+      import "system/nostr" for Nostr, NostrUpload
+
+      // The openDm verb's arguments.
+      record OpenDmArgs { pubkey as String }
+
+      // What the Edit Profile window answers: the card to publish, and the path of
+      // a new picture ("" for none; the old one stays when it is null).
+      record ProfileAnswer {
+        name as String
+        bio as String
+        links as List(of String)
+        nip05 as String
+        picture as String or Null
+      }
+
+      // Plain functions of what the windows show.
+      class ChirpText {
+        // How long ago at was: "12s", "5m", "3h", "2d".
+        static age(at as Num, now as Num) as String {
+          var secs = ((now - at) / 1000).round
+          if (secs < 0) secs = 0
+          if (secs < 60) return "%(secs)s"
+          if (secs < 3600) return "%((secs / 60).floor)m"
+          if (secs < 86400) return "%((secs / 3600).floor)h"
+          return "%((secs / 86400).floor)d"
+        }
+
+        static verb(kind as String) as String {
+          if (kind == "reply") return "replied to you"
+          if (kind == "like") return "liked your post"
+          if (kind == "repost") return "reposted you"
+          return "mentioned you"
+        }
+
+        static icon(kind as String) as String {
+          if (kind == "reply") return "message"
+          if (kind == "like") return "heart"
+          if (kind == "repost") return "repeat"
+          return "at-sign"
+        }
+
+        static snippet(text as String) as String { text.count > 140 ? text[0...140] + "…" : text }
+
+        // A web page's address as a card shows it.
+        static linkLabel(url as String) as String {
+          if (url.startsWith("https://")) return url[8..-1]
+          if (url.startsWith("http://")) return url[7..-1]
+          return url
+        }
+
+        static lines(text as String) as List(of String) {
+          return text.split("\n").map {|line| line.trim() }.where {|line| line != "" }.toList
+        }
+
+        static people(n as Num) as String { n == 1 ? "1 person" : "%(n) people" }
+
+        static size(bytes as Num) as String {
+          if (bytes < 1024) return "%(bytes) B"
+          if (bytes < 1048576) return "%((bytes / 1024).round) KB"
+          return "%((bytes / 104857.6).round / 10) MB"
+        }
+
+        // A note's text with its links: web pages, #tags, nostr: names, and the
+        // people it names that known answers a key for. Tags and people open here,
+        // through links of Chirp's own.
+        static runs(text as String, known as Fn(String) as String) as List(of String or Run) {
+          var out as List(of String or Run) = []
+          var plain = ""
+          var word = ""
+          var put = Fn.new {
+            if (word != "") {
+              var end = word.count
+              while (end > 1 && ".,;:!?)".contains(word[end - 1])) end = end - 1
+              var name = word[0...end]
+              var href = ChirpText.href(name, known)
+              if (href == "") {
+                plain = plain + word
+              } else {
+                if (plain != "") out.add(plain)
+                out.add(Run.new(name).link(href))
+                plain = end < word.count ? word[end..-1] : ""
+              }
+              word = ""
+            }
+          }
+          for (c in text) {
+            if (c == " " || c == "\n" || c == "\t") {
+              put.call()
+              plain = plain + c
+            } else {
+              word = word + c
+            }
+          }
+          put.call()
+          if (plain != "" || out.isEmpty) out.add(plain)
+          return out
+        }
+
+        // Where a word of a note leads, or "".
+        static href(word as String, known as Fn(String) as String) as String {
+          if (word.startsWith("https://") || word.startsWith("http://") || word.startsWith("nostr:")) return word
+          if (word.count < 2) return ""
+          if (word.startsWith("#")) return ChirpText.isName(word[1..-1]) ? "chirp:tag?t=" + word[1..-1] : ""
+          if (!word.startsWith("@")) return ""
+          var key = known.call(word)
+          return key == "" ? "" : "chirp:user?pk=" + key
+        }
+
+        static isName(word as String) as Bool {
+          for (c in word) if (" /?&\%=#@".contains(c)) return false
+          return true
+        }
+      }
+
+      // A place Chirp shows: a tab, or somebody's profile, a thread, a tag or a
+      // list (key says which), and what the bar above it calls it.
+      class ChirpPlace {
+        _view as String
+        _key as String
+        _title as String
+        construct new(view as String, key as String, title as String) {
+          _view = view
+          _key = key
+          _title = title
+        }
+        view as String { _view }
+        key as String { _key }
+        title as String { _title }
+        titled(title as String) as ChirpPlace { ChirpPlace.new(_view, _key, title) }
+      }
+
+      // One row of a feed. The row stays while the feed is read again: what
+      // changes in it (a name that came, its counts) is in cells, so only what
+      // changed is drawn again.
+      class ChirpRow {
+        _desk as ChirpDesk or Null
+        _id as String
+        _at as Num
+        _comment as String
+        _note as Signal(of MicroblogNote or Null)
+        _by as Signal(of MicroblogAuthor or Null)
+        _counts as Signal(of MicroblogCounts or Null)
+        _fresh as Signal(of Bool)
+        _lead as Bool
+
+        construct new(desk as ChirpDesk or Null, id as String, at as Num, comment as String, lead as Bool) {
+          _desk = desk
+          _id = id
+          _at = at
+          _comment = comment
+          _lead = lead
+          _note = Signal.new(null)
+          _by = Signal.new(null)
+          _counts = Signal.new(null)
+          _fresh = Signal.new(false)
+        }
+
+        // What a card shows before it has a row: nothing.
+        static blank() as ChirpRow { ChirpRow.new(null, "", 0, "", false) }
+
+        id as String { _id }
+        desk as ChirpDesk or Null { _desk }
+        note as Signal(of MicroblogNote or Null) { _note }
+        by as Signal(of MicroblogAuthor or Null) { _by }
+        counts as Signal(of MicroblogCounts or Null) { _counts }
+        fresh as Signal(of Bool) { _fresh }
+        // The note a thread is about, over its replies.
+        lead as Bool { _lead }
+
+        noteId as String {
+          var note = _note.value
+          return note == null ? "" : note.id
+        }
+
+        // A repost with something said about it: the note sits in a frame.
+        isQuote as Bool { _comment != "" && _by.value != null }
+        isRepost as Bool { _comment == "" && _by.value != null }
+        isGone as Bool { _id != "" && _note.value == null }
+
+        // Who the card is by: whoever quoted, else the note's own author.
+        author as MicroblogAuthor or Null {
+          if (isQuote) return _by.value
+          var note = _note.value
+          return note == null ? _by.value : note.author
+        }
+        authorKey as String {
+          var author = this.author
+          return author == null ? "" : author.pubkey
+        }
+        name as String {
+          var author = this.author
+          return author == null ? "" : author.name
+        }
+        handle as String {
+          var author = this.author
+          return author == null || author.name == author.handle ? "" : "@" + author.handle
+        }
+        byline as String {
+          var by = _by.value
+          if (by == null) return ""
+          return by.name + (_comment == "" ? " reposted" : " quoted")
+        }
+        // When the card was written, not when it was reposted.
+        at as Num {
+          var note = _note.value
+          return isQuote || note == null ? _at : note.at
+        }
+        text as String {
+          if (isQuote) return _comment
+          var note = _note.value
+          return note == null ? "post unavailable" : note.text
+        }
+        quoted as List(of MicroblogNote or Null) { isQuote ? [_note.value] : [] }
+        media as List(of MicroblogMedia) {
+          var note = _note.value
+          return isQuote || note == null || note.media == null ? [] : [note.media]
+        }
+
+        age as String { _desk == null ? "" : ChirpText.age(at, _desk.now.value) }
+        face as String or Null { _desk == null || authorKey == "" ? null : _desk.face(authorKey) }
+        runs as List(of String or Run) { _desk == null ? [text] : _desk.runs(text) }
+
+        replies as String { _counts.value == null ? "0" : "%(_counts.value.replies)" }
+        reposts as String { _counts.value == null ? "0" : "%(_counts.value.reposts)" }
+        likes as String { _counts.value == null ? "0" : "%(_counts.value.likes)" }
+        liked as Bool { _counts.value != null && _counts.value.liked }
+        bookmarked as Bool { _counts.value != null && _counts.value.bookmarked }
+
+        // The row as the feed has it now.
+        take(note as MicroblogNote or Null, by as MicroblogAuthor or Null) {
+          if (ChirpRow.writer_(_note.value) != ChirpRow.writer_(note)) _note.set(note)
+          if (ChirpRow.called_(_by.value) != ChirpRow.called_(by)) _by.set(by)
+        }
+
+        // A note's text never changes; its author's name may, and a note that was
+        // missing may come.
+        static writer_(note as MicroblogNote or Null) as String or Null { note == null ? null : note.author.name }
+        static called_(who as MicroblogAuthor or Null) as String or Null { who == null ? null : who.name }
+
+        static sameCounts_(a as MicroblogCounts, b as MicroblogCounts) as Bool {
+          return a.replies == b.replies && a.reposts == b.reposts && a.likes == b.likes &&
+            a.liked == b.liked && a.bookmarked == b.bookmarked
+        }
+
+        count(counts as MicroblogCounts) {
+          var had = _counts.value
+          if (had == null || !ChirpRow.sameCounts_(had, counts)) _counts.set(counts)
+        }
+      }
+
+      // One feed on screen: its rows, read again when the microblog changes while
+      // it shows, or as it next shows.
+      class ChirpFeed {
+        _desk as ChirpDesk
+        _kind as String
+        _key as String
+        _rows as Signal(of List(of ChirpRow))
+        _byId as Map(of String, ChirpRow)
+        _shows as Bool
+        _reading as Bool
+        _again as Bool
+        _leftAt as Num
+
+        construct new(desk as ChirpDesk, kind as String) {
+          _desk = desk
+          _kind = kind
+          _key = ""
+          _rows = Signal.new([])
+          _byId = {}
+          _shows = false
+          _reading = false
+          _again = false
+          _leftAt = 0
+        }
+
+        kind as String { _kind }
+        key as String { _key }
+        rows as Signal(of List(of ChirpRow)) { _rows }
+        isShowing as Bool { _shows }
+
+        // Show the feed (a profile's, a tag's: key says whose).
+        show(key as String) {
+          if (key != _key) {
+            _key = key
+            _byId = {}
+            _rows.set([])
+          }
+          _shows = true
+          refresh()
+        }
+
+        // Leave it: what comes from now on is new when it is next shown.
+        leave() {
+          if (!_shows) return
+          _shows = false
+          _leftAt = Time.now()
+        }
+
+        refresh() {
+          if (!_shows) return
+          // A change that comes while the feed is being read reads it once more.
+          if (_reading) {
+            _again = true
+            return
+          }
+          _reading = true
+          _again = true
+          while (_again) {
+            _again = false
+            read_()
+          }
+          _reading = false
+        }
+
+        read_() {
+          var reader = _desk.reader
+          if (reader == null) return
+          var key = _key
+          var posts = reader.feed(_kind, key)
+          var root = _kind == "replies" ? reader.note(key) : null
+          // Another place may have been picked while this one was read.
+          if (key != _key) return
+          var rows as List(of ChirpRow) = []
+          var kept as Map(of String, ChirpRow) = {}
+          if (_kind == "replies") {
+            var lead = row_(key, root == null ? 0 : root.at, "", true)
+            lead.take(root, null)
+            rows.add(lead)
+            kept[key] = lead
+          }
+          for (post in posts) {
+            if (kept.containsKey(post.id)) continue
+            var row = row_(post.id, post.at, post.comment, false)
+            row.take(post.note, post.repostedBy)
+            row.fresh.set(_leftAt > 0 && post.at > _leftAt && (post.note == null || !post.note.mine))
+            rows.add(row)
+            kept[post.id] = row
+          }
+          _byId = kept
+          if (!ChirpFeed.same_(rows, _rows.value)) _rows.set(rows)
+          count()
+        }
+
+        row_(id as String, at as Num, comment as String, lead as Bool) as ChirpRow {
+          var had = _byId[id]
+          return had == null ? ChirpRow.new(_desk, id, at, comment, lead) : had
+        }
+
+        static same_(a as List(of ChirpRow), b as List(of ChirpRow)) as Bool {
+          if (a.count != b.count) return false
+          for (i in 0...a.count) if (a[i] != b[i]) return false
+          return true
+        }
+
+        // The numbers under the notes.
+        count() {
+          var reader = _desk.reader
+          if (reader == null || !_shows) return
+          var rows = _rows.value
+          var ids as List(of String) = []
+          var counted as List(of ChirpRow) = []
+          for (row in rows) {
+            var id = Signal.untrack { row.noteId }
+            if (id == "") continue
+            ids.add(id)
+            counted.add(row)
+          }
+          if (ids.isEmpty) return
+          var counts = reader.counts(ids)
+          for (i in 0...counts.count) counted[i].count(counts[i])
+        }
+      }
+
+      // Something about the user, as Mentions lists it. It stays marked as new for
+      // the visit, though the tab's badge clears at once.
+      class ChirpMention {
+        _desk as ChirpDesk
+        _item as MicroblogMention
+        _isNew as Bool
+        construct new(desk as ChirpDesk, item as MicroblogMention, isNew as Bool) {
+          _desk = desk
+          _item = item
+          _isNew = isNew
+        }
+        id as String { _item.id }
+        noteId as String { _item.noteId }
+        isNew as Bool { _isNew }
+        icon as String { ChirpText.icon(_item.kind) }
+        face as String or Null { _desk.face(_item.by.pubkey) }
+        age as String { ChirpText.age(_item.at, _desk.now.value) }
+        text as List(of String or Run) { [Run.new(_item.by.name).bold(), " " + ChirpText.verb(_item.kind)] }
+        snippet as String { ChirpText.snippet(_item.text) }
+        same(other as ChirpMention) as Bool {
+          return id == other.id && isNew == other.isNew && name_ == other.name_
+        }
+        name_ as String { _item.by.name }
+      }
+
+      // A list of the user's that a person may be on.
+      class ChirpMembership {
+        _list as MicroblogList
+        _on as Bool
+        construct new(list as MicroblogList, on as Bool) {
+          _list = list
+          _on = on
+        }
+        id as String { _list.id }
+        name as String { _list.name }
+        on as Bool { _on }
+      }
+
+      // The window's model: the microblog it reads, where it is, and what each
+      // place shows. Everything a control shows is a cell here, or a formula of
+      // the cells.
+      class ChirpDesk {
+        _reader as MicroblogReader or Null
+        _trail as Signal(of List(of ChirpPlace))
+        _tab as Signal(of String)
+        _now as Signal(of Num)
+        _me as Signal(of MicroblogProfile or Null)
+        _person as Signal(of MicroblogProfile or Null)
+        _mentions as Signal(of List(of ChirpMention))
+        _unread as Signal(of Num)
+        _messages as Signal(of List(of MicroblogMessage))
+        _messageTo as Signal(of String)
+        _lists as Signal(of List(of MicroblogList))
+        _pane as Signal(of String)
+        _found as Signal(of String)
+        _query as String
+        _feeds as Map(of String, ChirpFeed)
+        _news as Map(of String, Bool)
+        _faces as Map(of String, Signal(of String or Null))
+        _sources as Map(of String, Signal(of String or Null))
+        _checks as Map(of String, Signal(of String))
+        _names as Map(of String, String)
+        _wanted as List(of String)
+        _drawing as Bool
+        _compose as Fn(String, MicroblogNote or Null)
+        _menu as Fn(String, ChirpRow)
+
+        construct new() {
+          _reader = null
+          _tab = Signal.new("Home")
+          _trail = Signal.new([ChirpPlace.new("Home", "", "Home")])
+          _now = Signal.new(Time.now())
+          _me = Signal.new(null)
+          _person = Signal.new(null)
+          _mentions = Signal.new([])
+          _unread = Signal.new(0)
+          _messages = Signal.new([])
+          _messageTo = Signal.new("")
+          _lists = Signal.new([])
+          _pane = Signal.new("Notes")
+          _found = Signal.new("")
+          _query = ""
+          _news = {}
+          _faces = {}
+          _sources = {}
+          _checks = {}
+          _names = {}
+          _wanted = []
+          _drawing = false
+          _compose = Fn.new {|kind, note| null }
+          _menu = Fn.new {|kind, row| null }
+          _feeds = {
+            "home": ChirpFeed.new(this, "home"),
+            "network": ChirpFeed.new(this, "network"),
+            "mine": ChirpFeed.new(this, "author"),
+            "saved": ChirpFeed.new(this, "bookmarks"),
+            "theirs": ChirpFeed.new(this, "author"),
+            "thread": ChirpFeed.new(this, "replies"),
+            "tagged": ChirpFeed.new(this, "tag"),
+            "listed": ChirpFeed.new(this, "list"),
+            "found": ChirpFeed.new(this, "search")
+          }
+        }
+
+        reader as MicroblogReader or Null { _reader }
+        tab as Signal(of String) { _tab }
+        trail as Signal(of List(of ChirpPlace)) { _trail }
+        now as Signal(of Num) { _now }
+        me as Signal(of MicroblogProfile or Null) { _me }
+        person as Signal(of MicroblogProfile or Null) { _person }
+        mentions as Signal(of List(of ChirpMention)) { _mentions }
+        unread as Signal(of Num) { _unread }
+        messages as Signal(of List(of MicroblogMessage)) { _messages }
+        // Who a message is to, as typed: an npub or a key.
+        messageTo as Signal(of String) { _messageTo }
+        lists as Signal(of List(of MicroblogList)) { _lists }
+        // What Me shows under the card: "Notes", "Bookmarks" or "Lists".
+        pane as Signal(of String) { _pane }
+        // What Find says about its last search.
+        found as Signal(of String) { _found }
+        feed(name as String) as ChirpFeed { _feeds[name] }
+
+        // How a card asks the window for a compose window or a menu.
+        onCompose(fn as Fn(String, MicroblogNote or Null)) {
+          _compose = fn
+        }
+        onMenu(fn as Fn(String, ChirpRow)) {
+          _menu = fn
+        }
+        compose(kind as String, note as MicroblogNote or Null) {
+          _compose.call(kind, note)
+        }
+        menu(kind as String, row as ChirpRow) {
+          _menu.call(kind, row)
+        }
+
+        // ---- where the window is ----
+
+        here as ChirpPlace { _trail.value[-1] }
+        isAt(view as String) as Bool { here.view == view }
+        isMine(pane as String) as Bool { here.view == "Me" && _pane.value == pane }
+        isInside as Bool { _trail.value.count > 1 }
+        backLabel as String { isInside ? _trail.value[-2].title : "" }
+        badges as List(of String) { ["", "", _unread.value > 0 ? "%(_unread.value)" : ""] }
+
+        // The list the window shows, or null.
+        list as MicroblogList or Null {
+          var id = here.key
+          if (here.view != "list") return null
+          for (list in _lists.value) if (list.id == id) return list
+          return null
+        }
+
+        // Pick a tab. Picking the one shown goes back to its own view.
+        select(tab as String) {
+          if (_tab.value == tab && _trail.value.count == 1) return
+          _tab.set(tab)
+          move_([ChirpPlace.new(tab, "", tab == "Msgs" ? "Messages" : tab)])
+        }
+
+        go(view as String, key as String, title as String) {
+          if (here.view == view && here.key == key) return
+          move_(_trail.value + [ChirpPlace.new(view, key, title)])
+        }
+        goPerson(key as String) {
+          if (key == "" || _reader == null) return
+          go("profile", key, _reader.profile(key).name)
+        }
+        goThread(id as String) {
+          if (id != "") go("thread", id, "Thread")
+        }
+        goTag(tag as String) { go("tag", tag, "#" + tag) }
+        goList(id as String, name as String) { go("list", id, name) }
+        goMessages(to as String) {
+          if (to != "") _messageTo.set(Nostr.encodeNpub(to))
+          select("Msgs")
+          readMessages()
+        }
+        back() {
+          if (!isInside) return
+          move_(_trail.value.take(_trail.value.count - 1).toList)
+        }
+
+        showPane(pane as String) {
+          leave_()
+          _pane.set(pane)
+          arrive_()
+        }
+
+        move_(trail as List(of ChirpPlace)) {
+          leave_()
+          _trail.set(trail)
+          arrive_()
+        }
+
+        leave_() {
+          for (feed in _feeds.values) feed.leave()
+          _news = {}
+        }
+
+        arrive_() {
+          var view = here.view
+          var key = here.key
+          if (view == "Home") show_("home", "")
+          if (view == "Network") show_("network", "")
+          if (view == "Mentions") readMentions_()
+          if (view == "Msgs") readMessages()
+          if (view == "Find") show_("found", _query)
+          if (view == "Me") {
+            readMe_()
+            if (_pane.value == "Notes" && _me.value != null) show_("mine", _me.value.pubkey)
+            if (_pane.value == "Bookmarks") show_("saved", "")
+          }
+          if (view == "profile") {
+            readPerson_()
+            show_("theirs", key)
+            ask("author", key)
+          }
+          if (view == "thread") {
+            show_("thread", key)
+            ask("replies", key)
+          }
+          if (view == "tag") {
+            show_("tagged", key)
+            ask("tag", key)
+          }
+          if (view == "list") {
+            show_("listed", key)
+            ask("list", key)
+          }
+        }
+
+        show_(feed as String, key as String) { _feeds[feed].show(key) }
+
+        // Ask the relays for more of a feed, once the window has shown what is
+        // here. A relay that does not answer changes nothing.
+        ask(feed as String, key as String) {
+          soon_ {
+            if (_reader != null) _reader.load(feed, key)
+          }
+        }
+
+        // ---- the microblog ----
+
+        open() {
+          var reader = Microblog.open()
+          _reader = reader
+          reader.onChange {|change| changed_(change) }
+          readMe_()
+          _lists.set(reader.lists())
+          _unread.set(reader.unread())
+          arrive_()
+        }
+
+        close() {
+          if (_reader != null) _reader.close()
+          _reader = null
+        }
+
+        tick() { _now.set(Time.now()) }
+
+        changed_(change as MicroblogChange) {
+          var reader = _reader
+          if (reader == null) return
+          tick()
+          if (change.people) {
+            _names = {}
+            readMe_()
+            if (here.view == "profile") readPerson_()
+            for (key in _faces.keys.toList) wantFace_(key)
+          }
+          if (change.notes || change.people) {
+            for (feed in _feeds.values) feed.refresh()
+            if (here.view == "Mentions") {
+              readMentions_()
+            } else {
+              _unread.set(reader.unread())
+            }
+          }
+          if (change.counts && !change.notes) {
+            for (feed in _feeds.values) feed.count()
+          }
+          if (change.lists || change.people) {
+            _lists.set(reader.lists())
+            var list = this.list
+            if (list != null) retitle_(list.name)
+          }
+          if (change.messages && here.view == "Msgs") readMessages()
+        }
+
+        readMe_() {
+          var reader = _reader
+          if (reader != null) _me.set(reader.profile(reader.me().pubkey))
+        }
+
+        readPerson_() {
+          var key = here.key
+          if (_reader == null) return
+          var person = _reader.profile(key)
+          if (here.key != key) return
+          _person.set(person)
+          retitle_(person.name)
+        }
+
+        retitle_(title as String) {
+          if (here.title != title) _trail.set(_trail.value[0...-1] + [here.titled(title)])
+        }
+
+        readMentions_() {
+          var reader = _reader
+          if (reader == null) return
+          var items = reader.mentions()
+          for (item in items) if (item.unread) _news[item.id] = true
+          var list = items.map {|item| ChirpMention.new(this, item, _news.containsKey(item.id)) }.toList
+          // A row that says what it said stays the row it was.
+          var had as Map(of String, ChirpMention) = {}
+          for (row in _mentions.value) had[row.id] = row
+          for (i in 0...list.count) {
+            var row = had[list[i].id]
+            if (row != null && row.same(list[i])) list[i] = row
+          }
+          _mentions.set(list)
+          _unread.set(0)
+          if (reader.unread() > 0) reader.markMentionsRead()
+        }
+
+        // The messages with whoever is named, or everyone's.
+        readMessages() {
+          if (_reader == null) return
+          var to = Nostr.decodeNpubOrHex(_messageTo.value.trim())
+          _messages.set(_reader.messages(to == null ? "" : to))
+        }
+
+        // Look for query: what is here at once, then what the relays find.
+        search(query as String) {
+          _query = query.trim()
+          var feed = _feeds["found"]
+          feed.show(_query)
+          if (_query == "" || _reader == null) {
+            _found.set("")
+            return
+          }
+          var asked = _query
+          var here = feed.rows.value.count
+          _found.set("%(here) here · asking relays…")
+          var fiber = Fiber.new { _reader.load("search", asked) }
+          fiber.try()
+          if (asked != _query) return
+          feed.refresh()
+          var all = feed.rows.value.count
+          if (all == 0) {
+            _found.set("Nothing found (relays may not support search).")
+          } else {
+            _found.set(all > here ? "%(all) found · %(here) here, %(all - here) from relays" : "%(all) found")
+          }
+        }
+
+        // Open a nostr: or chirp: link.
+        openLink(url as String) {
+          if (url.startsWith("chirp:tag?t=")) {
+            goTag(url[12..-1])
+            return
+          }
+          if (_reader == null) return
+          var target = _reader.openLink(url)
+          if (target.kind == "note") goThread(target.id)
+          if (target.kind == "profile") goPerson(target.id)
+          if (target.kind == "messages") goMessages(target.id)
+        }
+
+        // Who may be named after an @, by the start of the name being typed.
+        names(prefix as String) as List(of String) { _reader == null ? [] : _reader.names(prefix) }
+
+        memberships(key as String) as List(of ChirpMembership) {
+          var out as List(of ChirpMembership) = []
+          for (list in _lists.value) out.add(ChirpMembership.new(list, list.members.any {|m| m.pubkey == key }))
+          return out
+        }
+
+        runs(text as String) as List(of String or Run) { ChirpText.runs(text) {|name| keyOf_(name) } }
+
+        keyOf_(name as String) as String {
+          var key = _names[name]
+          if (key == null) {
+            key = _reader == null ? "" : _reader.findName(name)
+            _names[name] = key
+          }
+          return key
+        }
+
+        // ---- pictures: asked for as they are first shown ----
+
+        // What an Image shows for a person; null until it is here.
+        face(key as String) as String or Null {
+          var cell = _faces[key]
+          if (cell == null) {
+            cell = Signal.new(null)
+            _faces[key] = cell
+            wantFace_(key)
+          }
+          return cell.value
+        }
+
+        wantFace_(key as String) {
+          if (!_wanted.contains(key)) _wanted.add(key)
+          if (_drawing) return
+          _drawing = true
+          soon_ {
+            while (!_wanted.isEmpty && _reader != null) {
+              var next = _wanted.removeAt(0)
+              _faces[next].set(_reader.avatar(next, 64))
+            }
+            _drawing = false
+          }
+        }
+
+        // What an Image or a player shows for a note's media; null until it is here.
+        source(media as MicroblogMedia) as String or Null {
+          var id = media.hash + media.url
+          var cell = _sources[id]
+          if (cell == null) {
+            cell = Signal.new(null)
+            _sources[id] = cell
+            soon_ {
+              var source = _reader == null ? "" : _reader.mediaSource(media)
+              if (source != "") _sources[id].set(source)
+            }
+          }
+          return cell.value
+        }
+
+        // Whether an address someone gives is really theirs.
+        check(person as MicroblogProfile) as String {
+          var id = person.pubkey + person.nip05
+          var cell = _checks[id]
+          if (cell == null) {
+            cell = Signal.new("unknown")
+            _checks[id] = cell
+            soon_ { _checks[id].set(Nostr.verifyNip05(person.pubkey, person.nip05)) }
+          }
+          return cell.value
+        }
+
+        // Run fn once what is running now is done. What fails is left as it was.
+        soon_(fn as Fn()) {
+          Timers.after(0) { Fiber.new { fn.call() }.try() }
+        }
+
+        // Do something that may fail, and say so when it does.
+        static attempt(title as String, fn as Fn()) as Bool { attempt(title, "", fn) }
+
+        // The same, with words of our own for a failure that is not the file's fault.
+        static attempt(title as String, words as String, fn as Fn()) as Bool {
+          var fiber = Fiber.new { fn.call() }
+          fiber.try()
+          if (fiber.error == null) return true
+          var why = fiber.error.toString
+          Dialog.alert(words == "" || why.startsWith("This file") ? why : words, {"title": title})
+          return false
+        }
+      }
+
+      class Verbs {
+        static openDm(args as OpenDmArgs) {
+          var window = Windows.ChirpWindow
+          window.show()
+          window.activate()
+          window.openMessages(args["pubkey"])
+        }
+      }
+
+      // What the main window's formulas say about the note a menu is for, and the
+      // person a profile shows.
+      class ChirpView {
+        static targetKey(row as ChirpRow or Null) as String {
+          var note = row == null ? null : row.note.value
+          return note == null ? "" : note.author.pubkey
+        }
+        static targetName(row as ChirpRow or Null) as String {
+          var note = row == null ? null : row.note.value
+          return note == null ? "" : note.author.name
+        }
+        static targetMine(row as ChirpRow or Null) as Bool {
+          var note = row == null ? null : row.note.value
+          return note != null && note.mine
+        }
+        static status(network as String, unread as Num) as String {
+          return unread > 0 ? "%(network) · %(unread) new in Mentions" : network
+        }
+        static canSend(sending as Bool, to as String, text as String) as Bool {
+          return !sending && to.trim() != "" && text.trim() != ""
+        }
+      }
+resources:
+  - name: Help.md
+    text: |
+      # Chirp
+
+      Chirp is a **Nostr client**. Notes, likes, follows, profiles, and DMs travel
+      over public Nostr relays (via NDK). Your identity is the desktop secp256k1
+      key — the same pubkey verifies in Damus, Primal, and other clients.
+
+      ## The window
+
+      Chirp is a narrow pager window:
+
+      - **What's happening?** at the top opens a **New Chirp** window. Press
+        **Ctrl+N** (⌘N on a Mac) in Chirp for the same thing. Send with the button or
+        **Ctrl+Enter** (⌘↩ on a Mac).
+      - The **tabs** switch views: **Home** (people you follow), **Network** (a
+        throttled sample of public notes), **Mentions** (replies, @mentions, likes
+        and reposts of your chirps; the badge counts what's new) and **Msgs**
+        (private messages). At the right end of the strip sit **Find** (**Ctrl+F**
+        jumps there) and **Me**, your own page.
+      - **Me** is your card — **Edit Profile…** and **Relays & Media…** — over
+        your **Notes**, **Bookmarks** and **Lists**.
+      - Open a thread, a profile, a #tag or a list and a thin band under the tabs shows
+        where you are, with **‹** to go back. Clicking the current tab again also
+        takes you back to it.
+
+      Empty Home is normal for a new key: browse Network, open someone's profile,
+      and Follow.
+
+      ## Posting, replying, quoting
+
+      Each opens its own small window, like an instant message: **Reply** (the
+      speech bubble under a note), **Repost ▸ Quote…** (a repost with your
+      comment), or **New Chirp**. Plain **Repost** sends right away. A note's
+      **time** opens its thread; **⋯** has Open Thread, the author's profile, and
+      Mute (or Delete on your own notes). Notes that arrived since you last left
+      Home or Network have a bar on the left.
+
+      ## Messages vs Buzz
+
+      |           | Chirp **Messages**             | Buzz **Chat**                   |
+      | --------- | ------------------------------ | ------------------------------- |
+      | Transport | Nostr relays (NIP-17)          | Live WebRTC mesh                |
+      | When      | Async private notes to an npub | “Are they online? Instant chat” |
+
+      Cards uses **Chat (live)** → Buzz and **Message** → Chirp DM so the two
+      never share one ambiguous button.
+
+      ## Reactions & bookmarks
+
+      The heart button opens a **NIP-25** reaction picker (`+` is the default like;
+      emoji reactions are published the same way). **Bookmark** saves a note to your
+      NIP-51 bookmark set (kind 10003) and the Bookmarks tab.
+
+      ## NIP-05
+
+      Edit Profile accepts a `name@domain` NIP-05 address. Profiles show a verified
+      badge when `/.well-known/nostr.json` resolves to your pubkey (checked via the
+      media proxy under COEP).
+
+      ## Media
+
+      Attach images/video/audio from the composer. Uploads prefer a Blossom server
+      (BUD-02) with a signed kind-24242 auth event; if every public host fails, Chirp
+      falls back to a same-origin SW upload (`/media-upload`) so attach still works
+      (weaker interop). Display under COEP uses `/media-proxy`. **Me → Relays & Media…** holds the NIP-65 relay list editor, the Blossom server list, and
+      the upload audit log with per-row delete (best-effort per server — mirrors
+      may remain).
+
+      ## Delete
+
+      **Delete** on your own posts publishes a NIP-09 deletion _request_. Relays
+      and other clients may ignore it or keep a copy. Chirp does **not** claim
+      global erasure.
+
+      ## Mute / block
+
+      Mute publishes a NIP-51 mute list by default (portable across Nostr clients).
+      Block stays local and rejects that author in your feeds.
+
+      ## Relays & deep links
+
+      Ordinary Nostr relays + NIP-65 outbox. Edit/publish your kind **10002** list
+      under **Me → Relays & Media…**. There is no peer “be a relay” mode. `nostr:` / `npub1` /
+      `note1` / `nevent1` links open in Chirp (NIP-21). YoreNet’s Trystero mesh is still used
+      by Buzz/YoreLink/games — not by Chirp’s feed.
+
+      ## Search
+
+      Search checks the local cache first, then asks relays (NIP-50). If relays
+      don’t support search, you still see local hits.
+tests:
+  - id: t_1
+    name: ChirpTests
+    code: |
+      import "wren-testie/testie" for Testie, Expect
+      import "system/testing" for Fake, TestRun
+      import "net/testing" for FakeNet
+      import "system/files" for Files
+
+      // The first card of a feed, by the part of it a test reads or presses.
+      var First = Fn.new {|feed, part| "%(feed).posts[0].card.%(part)" }
+
+      Testie.test("Reading") {|it|
+        it.should("say where to start while nobody is followed") {
+          var form = TestRun.open("ChirpWindow")
+          Expect.value(form["homeFeed.nothing"].visible).toEqual(true)
+          form.click("homeFeed.actionButton")
+          Expect.value(form["tabs"].value).toEqual("Network")
+          Expect.value(form["networkFeed"].visible).toEqual(true)
+          Expect.value(form["homeFeed"].visible).toEqual(false)
+        }
+        it.should("show a public note on Network, with who wrote it") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Network")
+          grace.post("Hello from the relay")
+          Expect.value(form[First.call("networkFeed", "nameText")].text).toEqual("Grace")
+          Expect.value(form[First.call("networkFeed", "bodyText")].text).toEqual("Hello from the relay")
+          Expect.value(form[First.call("networkFeed", "likeButton")].text).toEqual("0")
+        }
+        it.should("follow somebody from their profile, and stop") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Network")
+          grace.post("Compilers")
+          form.click(First.call("networkFeed", "nameText"))
+          Expect.value(form["profilePane"].visible).toEqual(true)
+          Expect.value(form["theirCard.nameText"].text).toEqual("Grace")
+          Expect.value(form["backButton"].text).toEqual("Network")
+          Expect.value(form["followButton"].text).toEqual("Follow")
+          form.click("followButton")
+          Expect.value(form["followButton"].text).toEqual("Unfollow")
+          form.select("tabs", "Home")
+          Expect.value(form[First.call("homeFeed", "bodyText")].text).toEqual("Compilers")
+          form.click(First.call("homeFeed", "nameText"))
+          form.click("followButton")
+          form.click("backButton")
+          Expect.value(form["homeFeed.nothing"].visible).toEqual(true)
+        }
+        it.should("open a note's thread with its replies under it") {
+          var grace = FakeNet.microblog.person("Grace")
+          var alan = FakeNet.microblog.person("Alan")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Network")
+          var note = grace.post("Can machines think?")
+          alan.reply(note, "Let us play a game.")
+          Expect.value(form[First.call("networkFeed", "replyButton")].text).toEqual("1")
+          form.click(First.call("networkFeed", "ageText"))
+          Expect.value(form["threadPane"].visible).toEqual(true)
+          Expect.value(form["threadFeed.posts[0].card.bodyText"].text).toEqual("Can machines think?")
+          Expect.value(form["threadFeed.posts[1].card.bodyText"].text).toEqual("Let us play a game.")
+        }
+        it.should("show what somebody followed says over a note they quote") {
+          var grace = FakeNet.microblog.person("Grace")
+          var alan = FakeNet.microblog.person("Alan")
+          var form = TestRun.open("ChirpWindow")
+          form.app.openUrl("nostr:" + alan.pubkey)
+          form.click("followButton")
+          form.select("tabs", "Home")
+          var note = grace.post("A first program")
+          alan.repost(note, "Worth reading")
+          Expect.value(form[First.call("homeFeed", "bylineText")].text).toEqual("Alan quoted")
+          Expect.value(form[First.call("homeFeed", "bodyText")].text).toEqual("Worth reading")
+          Expect.value(form[First.call("homeFeed", "quotes[0].quoteText")].text).toEqual("A first program")
+        }
+        it.should("find notes by #tag") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          grace.post("Found a moth #bugs")
+          grace.post("Nothing to see")
+          form.select("tabs", "Find")
+          form.type("findBox", "#bugs")
+          form.click("findButton")
+          Expect.value(form[First.call("foundFeed", "bodyText")].text).toEqual("Found a moth #bugs")
+          Expect.value(form["findStatus"].text).toEqual("1 found")
+        }
+      }
+
+      Testie.test("Writing") {|it|
+        it.should("post a note from a window of its own") {
+          var form = TestRun.open("ChirpWindow")
+          form.click("composeButton")
+          var compose = form.app.window("Compose")
+          Expect.value(compose["toName"].text).toEqual("Everyone")
+          Expect.value(compose["sendButton"].enabled).toEqual(false)
+          compose.type("noteBox", "My first chirp")
+          Expect.value(compose["leftText"].text).toEqual("266")
+          compose.click("sendButton")
+          Expect.value(compose.shown).toEqual(false)
+          form.select("tabs", "Me")
+          Expect.value(form[First.call("myFeed", "bodyText")].text).toEqual("My first chirp")
+        }
+        it.should("reply to a note") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Network")
+          grace.post("Anyone here?")
+          form.click(First.call("networkFeed", "replyButton"))
+          var compose = form.app.window("Compose")
+          Expect.value(compose["toName"].text).toEqual("Grace")
+          Expect.value(compose["quotedText"].text).toEqual("Anyone here?")
+          Expect.value(compose["attachButton"].visible).toEqual(false)
+          compose.type("noteBox", "I am")
+          compose.run("send")
+          Expect.value(form[First.call("networkFeed", "replyButton")].text).toEqual("1")
+        }
+        it.should("repost and quote a note from its menu") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Network")
+          grace.post("Pass it on")
+          form.click(First.call("networkFeed", "repostButton"))
+          form.run("quote")
+          var compose = form.app.window("Compose")
+          Expect.value(compose["kindText"].text).toEqual("quote")
+          // A quote may say nothing: it is a repost.
+          Expect.value(compose["sendButton"].enabled).toEqual(true)
+          compose.type("noteBox", "Yes")
+          compose.click("sendButton")
+          form.select("tabs", "Me")
+          Expect.value(form[First.call("myFeed", "bodyText")].text).toEqual("Yes")
+          Expect.value(form[First.call("myFeed", "quotes[0].quoteText")].text).toEqual("Pass it on")
+        }
+        it.should("attach a picture to a new note, and take it off") {
+          var picture = Files.folder("pictures") + "/moth.png"
+          Fake.files.write(picture, "a moth")
+          var form = TestRun.open("ChirpWindow")
+          form.run("newChirp")
+          var compose = form.app.window("Compose")
+          Fake.dialogs.answer("open-file", picture)
+          compose.click("attachButton")
+          Expect.value(compose["attachedPicture"].visible).toEqual(true)
+          Expect.value(compose["sendButton"].enabled).toEqual(true)
+          compose.click("removeButton")
+          Expect.value(compose["attached"].visible).toEqual(false)
+          Expect.value(compose["sendButton"].enabled).toEqual(false)
+        }
+        it.should("complete the name of somebody it knows") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          grace.post("Hello")
+          form.run("newChirp")
+          var compose = form.app.window("Compose")
+          compose.type("noteBox", "Thanks @gr")
+          Expect.value(compose["noteBox"].completions.any {|name| name.contains("Grace") }).toEqual(true)
+        }
+      }
+
+      Testie.test("A note's buttons") {|it|
+        it.should("like a note and count it") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Network")
+          grace.post("Like this")
+          form.click(First.call("networkFeed", "likeButton"))
+          form.run("like")
+          Expect.value(form[First.call("networkFeed", "likeButton")].text).toEqual("1")
+          Expect.value(form[First.call("networkFeed", "likeButton")].selected).toEqual(true)
+        }
+        it.should("bookmark a note for the Me tab") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Network")
+          grace.post("Keep this")
+          form.click(First.call("networkFeed", "bookmarkButton"))
+          form.select("tabs", "Me")
+          form.select("panes", "Bookmarks")
+          Expect.value(form[First.call("savedFeed", "bodyText")].text).toEqual("Keep this")
+        }
+        it.should("mute an author, whose notes go") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Network")
+          grace.post("Loud")
+          form.click(First.call("networkFeed", "moreButton"))
+          Expect.value(form.command("muteAuthor").getLabel()).toEqual("Mute Grace")
+          Expect.value(form.command("deleteNote").isVisible()).toEqual(false)
+          form.run("muteAuthor")
+          Expect.value(form["networkFeed.nothing"].visible).toEqual(true)
+        }
+        it.should("ask before deleting one of the user's own") {
+          var form = TestRun.open("ChirpWindow")
+          form.run("newChirp")
+          var compose = form.app.window("Compose")
+          compose.type("noteBox", "Oops")
+          compose.click("sendButton")
+          form.select("tabs", "Me")
+          form.click(First.call("myFeed", "moreButton"))
+          Fake.dialogs.answer("Delete this note?", false)
+          form.run("deleteNote")
+          Expect.value(form["myFeed.nothing"].visible).toEqual(false)
+          Fake.dialogs.answer("Delete this note?", true)
+          form.run("deleteNote")
+          Expect.value(form["myFeed.nothing"].visible).toEqual(true)
+        }
+      }
+
+      Testie.test("Mentions and messages") {|it|
+        it.should("count what is new, and clear the count once it is read") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.run("newChirp")
+          var compose = form.app.window("Compose")
+          compose.type("noteBox", "Notice me")
+          compose.click("sendButton")
+          form.select("tabs", "Me")
+          Fake.clock.advance(2000)
+          var mine = form["myFeed.posts[0].card.bodyText"].text
+          Expect.value(mine).toEqual("Notice me")
+          grace.like(FakeNet.microblog.posted[-1].id)
+          Expect.value(form["statusText"].text.endsWith("1 new in Mentions")).toEqual(true)
+          form.select("tabs", "Mentions")
+          Expect.value(form["mentionList[0].mentionText"].text).toEqual("Grace liked your post")
+          // A like says nothing of its own.
+          Expect.value(form["mentionList[0].mentionSnippet"].visible).toEqual(false)
+          Expect.value(form["mentionList[0].mentionBar"].visible).toEqual(true)
+          Expect.value(form["statusText"].text.contains("new in Mentions")).toEqual(false)
+          form.click("mentionList[0].mentionRow")
+          Expect.value(form["threadPane"].visible).toEqual(true)
+        }
+        it.should("send a private message, and show the answer") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Msgs")
+          Expect.value(form["sendMessageButton"].enabled).toEqual(false)
+          form.type("toBox", grace.pubkey)
+          form.type("messageBox", "Lunch?")
+          form.click("sendMessageButton")
+          Expect.value(form["messageBox"].value).toEqual("")
+          Expect.value(form["messageList[0].messageText"].text).toEqual("Lunch?")
+          Fake.clock.advance(2000)
+          grace.message("At noon.")
+          Expect.value(form["messageList[0].messageText"].text).toEqual("At noon.")
+        }
+        it.should("refuse a message to what is not a key") {
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Msgs")
+          form.type("toBox", "nobody")
+          form.type("messageBox", "Hello?")
+          form.click("sendMessageButton")
+          Expect.value(Fake.dialogs.shown[-1]).toEqual("That isn't an npub or a hex public key.")
+          Expect.value(form["messageBox"].value).toEqual("Hello?")
+        }
+      }
+
+      Testie.test("Lists") {|it|
+        it.should("make a list, rename it and delete it") {
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Me")
+          form.select("panes", "Lists")
+          Expect.value(form["noLists"].visible).toEqual(true)
+          Fake.dialogs.answer("Name:", "Engineers")
+          form.click("newListButton")
+          Expect.value(form["listRows[0].listName"].text).toEqual("Engineers")
+          Expect.value(form["listRows[0].listCount"].text).toEqual("0 people")
+          form.click("listRows[0].listRow")
+          Expect.value(form["listHint"].visible).toEqual(true)
+          Fake.dialogs.answer("Name:", "Compilers")
+          form.run("renameList")
+          Expect.value(form["crumbTitle"].text).toEqual("Compilers")
+          Fake.dialogs.answer("Delete the list", true)
+          form.run("deleteList")
+          Expect.value(form["noLists"].visible).toEqual(true)
+        }
+      }
+
+      Testie.test("The user's own card") {|it|
+        it.should("publish what Edit Profile saves") {
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Me")
+          form.nextDialog("EditProfile").type("nameBox", "Lady Ada").type("bioBox", "First programmer.").type("linksBox", "https://ada.test\n").click("saveButton")
+          form.click("editProfileButton")
+          Expect.value(form["myCard.nameText"].text).toEqual("Lady Ada")
+          Expect.value(form["myCard.bioText"].text).toEqual("First programmer.")
+          Expect.value(form["myCard.links[0].linkText"].text).toEqual("ada.test")
+        }
+        it.should("change nothing when it is cancelled") {
+          var form = TestRun.open("ChirpWindow")
+          form.select("tabs", "Me")
+          var was = form["myCard.nameText"].text
+          form.nextDialog("EditProfile").type("nameBox", "Somebody Else").click("cancelButton")
+          form.run("editProfile")
+          Expect.value(form["myCard.nameText"].text).toEqual(was)
+        }
+      }
+
+      Testie.test("From elsewhere") {|it|
+        it.should("open links to a person and to a #tag") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          grace.post("Linked #bugs")
+          form.app.openUrl("nostr:" + grace.pubkey)
+          Expect.value(form["theirCard.nameText"].text).toEqual("Grace")
+          form.app.openUrl("chirp:tag?t=bugs")
+          Expect.value(form["crumbTitle"].text).toEqual("#bugs")
+          Expect.value(form[First.call("tagFeed", "bodyText")].text).toEqual("Linked #bugs")
+        }
+        it.should("open messages with somebody for another app") {
+          var grace = FakeNet.microblog.person("Grace")
+          var form = TestRun.open("ChirpWindow")
+          TestRun.tell("openDm", {"pubkey": grace.pubkey})
+          Expect.value(form["tabs"].value).toEqual("Msgs")
+          Expect.value(form["toBox"].value.startsWith("npub1")).toEqual(true)
+        }
+      }
+
+      Testie.test("Text") {|it|
+        it.should("say how long ago, in one unit") {
+          Expect.value(ChirpText.age(1000, 13000)).toEqual("12s")
+          Expect.value(ChirpText.age(0, 300000)).toEqual("5m")
+          Expect.value(ChirpText.age(0, 10800000)).toEqual("3h")
+          Expect.value(ChirpText.age(0, 172800000)).toEqual("2d")
+          Expect.value(ChirpText.age(5000, 0)).toEqual("0s")
+        }
+        it.should("link pages, tags and the people it knows, and nothing else") {
+          var known = Fn.new {|name| name == "@Grace" ? "abc" : "" }
+          Expect.value(ChirpText.href("https://yore.test/a", known)).toEqual("https://yore.test/a")
+          Expect.value(ChirpText.href("#bugs", known)).toEqual("chirp:tag?t=bugs")
+          Expect.value(ChirpText.href("#", known)).toEqual("")
+          Expect.value(ChirpText.href("#a/b", known)).toEqual("")
+          Expect.value(ChirpText.href("@Grace", known)).toEqual("chirp:user?pk=abc")
+          Expect.value(ChirpText.href("@nobody", known)).toEqual("")
+          // What ends a sentence is not part of the link.
+          var runs = ChirpText.runs("See #bugs, @Grace!", known)
+          Expect.value(runs.map {|run| run is String ? run : "<link>" }.toList).toEqual(["See ", "<link>", ", ", "<link>", "!"])
+          Expect.value(ChirpText.runs("", known)).toEqual([""])
+        }
+        it.should("write sizes and counts as people say them") {
+          Expect.value(ChirpText.size(512)).toEqual("512 B")
+          Expect.value(ChirpText.size(2048)).toEqual("2 KB")
+          Expect.value(ChirpText.size(1572864)).toEqual("1.5 MB")
+          Expect.value(ChirpText.people(1)).toEqual("1 person")
+          Expect.value(ChirpText.people(3)).toEqual("3 people")
+        }
+      }
+userControls:
+  - id: u_post
+    control:
+      name: PostCard
+      width: 400
+      height: 250
+      icon: message
+    controls:
+      - id: p_card
+        type: Box
+        name: card
+        x: 0
+        y: 0
+        width: 400
+        height: 92
+        tabIndex: 0
+        props:
+          borderColor: foreground@0.08
+          bordered: true
+          borderEdges: bottom
+          flow: column
+          heightSizing: hug
+          widthSizing: fill
+      - id: p_shell
+        type: Box
+        name: shell
+        width: 400
+        height: 90
+        tabIndex: 1
+        parent: p_card
+        props:
+          flow: row
+          heightSizing: hug
+          widthSizing: fill
+      - id: p_freshBar
+        type: Box
+        name: freshBar
+        width: 3
+        height: 90
+        tabIndex: 2
+        parent: p_shell
+        binds:
+          visible: post.value.fresh.value
+        props:
+          background: accent
+          heightSizing: fill
+      - id: p_inner
+        type: Box
+        name: inner
+        width: 397
+        height: 90
+        tabIndex: 3
+        parent: p_shell
+        props:
+          flow: column
+          gap: 3
+          heightSizing: hug
+          padding: "7 8 5 8"
+          widthSizing: fill
+      - id: p_bylineRow
+        type: Box
+        name: bylineRow
+        width: 380
+        height: 14
+        tabIndex: 4
+        parent: p_inner
+        binds:
+          visible: "post.value.byline != \"\""
+        props:
+          flow: row
+          gap: 4
+          heightSizing: hug
+          items: center
+          padding: "0 0 0 40"
+          widthSizing: fill
+      - id: p_repostIcon
+        type: Icon
+        name: repostIcon
+        width: 12
+        height: 12
+        tabIndex: 5
+        parent: p_bylineRow
+        props:
+          foreground: foreground@0.6
+          iconName: repeat
+      - id: p_bylineText
+        type: Text
+        name: bylineText
+        width: 300
+        height: 14
+        tabIndex: 6
+        parent: p_bylineRow
+        binds:
+          text: post.value.byline
+        props:
+          text: Grace reposted
+          ellipsis: true
+          font: default 11px
+          foreground: foreground@0.6
+          heightSizing: hug
+          widthSizing: fill
+      - id: p_line
+        type: Box
+        name: line
+        width: 380
+        height: 60
+        tabIndex: 7
+        parent: p_inner
+        props:
+          flow: row
+          gap: 8
+          heightSizing: hug
+          items: start
+          widthSizing: fill
+      - id: p_facePicture
+        type: Image
+        name: facePicture
+        width: 32
+        height: 32
+        tabIndex: 8
+        parent: p_line
+        handlers:
+          Click: faceClick
+        binds:
+          source: post.value.face
+        props:
+          cursor: pointer
+      - id: p_said
+        type: Box
+        name: said
+        width: 340
+        height: 60
+        tabIndex: 9
+        parent: p_line
+        props:
+          flow: column
+          gap: 3
+          heightSizing: hug
+          widthSizing: fill
+      - id: p_head
+        type: Box
+        name: head
+        width: 340
+        height: 17
+        tabIndex: 10
+        parent: p_said
+        props:
+          flow: row
+          gap: 5
+          heightSizing: hug
+          items: center
+          widthSizing: fill
+      - id: p_nameText
+        type: Text
+        name: nameText
+        width: 80
+        height: 17
+        tabIndex: 11
+        parent: p_head
+        handlers:
+          Click: nameClick
+        binds:
+          text: post.value.name
+        props:
+          text: Ada
+          cursor: pointer
+          heightSizing: hug
+          nowrap: true
+          style: bold
+          tooltip: View Profile
+          widthSizing: hug
+      - id: p_handleText
+        type: Text
+        name: handleText
+        width: 120
+        height: 17
+        tabIndex: 12
+        parent: p_head
+        binds:
+          text: post.value.handle
+        props:
+          text: "@aaaaaaaa"
+          ellipsis: true
+          foreground: foreground@0.5
+          heightSizing: hug
+          widthSizing: fill
+      - id: p_ageText
+        type: Text
+        name: ageText
+        width: 30
+        height: 17
+        tabIndex: 13
+        parent: p_head
+        handlers:
+          Click: ageClick
+        binds:
+          text: post.value.age
+        props:
+          text: "5m"
+          cursor: pointer
+          font: default 12px
+          foreground: foreground@0.6
+          heightSizing: hug
+          nowrap: true
+          tooltip: Open Thread
+          widthSizing: hug
+      - id: p_bodyText
+        type: Text
+        name: bodyText
+        width: 340
+        height: 17
+        tabIndex: 14
+        parent: p_said
+        binds:
+          text: post.value.runs
+          visible: "post.value.text != \"\""
+        props:
+          text: The Analytical Engine weaves algebraic patterns.
+          heightSizing: hug
+          selectable: true
+          useMnemonic: false
+          widthSizing: fill
+      - id: p_quotes
+        type: Repeater
+        name: quotes
+        width: 340
+        height: 50
+        tabIndex: 15
+        parent: p_said
+        binds:
+          items: post.value.quoted
+          visible: "!post.value.quoted.isEmpty"
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: p_quoteBox
+        type: Box
+        name: quoteBox
+        x: 0
+        y: 0
+        width: 340
+        height: 44
+        tabIndex: 16
+        parent: p_quotes
+        handlers:
+          Click: quoteClick
+        props:
+          background: input
+          borderColor: foreground@0.2
+          bordered: true
+          cursor: pointer
+          flow: column
+          gap: 2
+          heightSizing: hug
+          padding: "5 7"
+          widthSizing: fill
+      - id: p_quoteName
+        type: Text
+        name: quoteName
+        width: 300
+        height: 17
+        tabIndex: 17
+        parent: p_quoteBox
+        binds:
+          text: "item == null ? \"\" : item.author.name"
+          visible: item != null
+        props:
+          text: Ada
+          heightSizing: hug
+          style: bold
+          widthSizing: fill
+      - id: p_quoteText
+        type: Text
+        name: quoteText
+        width: 300
+        height: 17
+        tabIndex: 18
+        parent: p_quoteBox
+        binds:
+          text: "item == null ? \"post unavailable\" : item.text"
+        props:
+          text: What they quoted.
+          heightSizing: hug
+          useMnemonic: false
+          widthSizing: fill
+      - id: p_attachments
+        type: Repeater
+        name: attachments
+        width: 340
+        height: 50
+        tabIndex: 19
+        parent: p_said
+        binds:
+          items: post.value.media
+          visible: "!post.value.media.isEmpty"
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: p_attachment
+        type: MediaView
+        name: attachment
+        x: 0
+        y: 0
+        width: 340
+        height: 200
+        tabIndex: 20
+        parent: p_attachments
+        binds:
+          desk: post.value.desk
+          media: item
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: p_actions
+        type: Box
+        name: actions
+        width: 340
+        height: 22
+        tabIndex: 21
+        parent: p_said
+        binds:
+          visible: "!post.value.isGone"
+        props:
+          flow: row
+          gap: 10
+          heightSizing: hug
+          items: center
+          widthSizing: fill
+      - id: p_replyButton
+        type: Button
+        name: replyButton
+        width: 44
+        height: 22
+        tabIndex: 22
+        parent: p_actions
+        handlers:
+          Click: replyClick
+        binds:
+          text: post.value.replies
+        props:
+          text: "0"
+          ariaLabel: Reply
+          font: default 12px
+          foreground: foreground@0.6
+          iconName: message
+          look: ghost
+          padding: "0 4"
+          tooltip: Reply
+          widthSizing: hug
+      - id: p_repostButton
+        type: Button
+        name: repostButton
+        width: 44
+        height: 22
+        tabIndex: 23
+        parent: p_actions
+        handlers:
+          Click: repostClick
+        binds:
+          text: post.value.reposts
+        props:
+          text: "0"
+          ariaLabel: Repost
+          font: default 12px
+          foreground: foreground@0.6
+          iconName: repeat
+          look: ghost
+          padding: "0 4"
+          tooltip: Repost
+          widthSizing: hug
+      - id: p_likeButton
+        type: Button
+        name: likeButton
+        width: 44
+        height: 22
+        tabIndex: 24
+        parent: p_actions
+        handlers:
+          Click: likeClick
+        binds:
+          selected: post.value.liked
+          text: post.value.likes
+        props:
+          text: "0"
+          ariaLabel: Like
+          font: default 12px
+          foreground: foreground@0.6
+          iconName: heart
+          look: ghost
+          padding: "0 4"
+          tooltip: Like
+          widthSizing: hug
+        states:
+          selected:
+            foreground: accent
+      - id: p_bookmarkButton
+        type: Button
+        name: bookmarkButton
+        width: 44
+        height: 22
+        tabIndex: 25
+        parent: p_actions
+        handlers:
+          Click: bookmarkClick
+        binds:
+          selected: post.value.bookmarked
+        props:
+          text: Bookmark
+          font: default 12px
+          foreground: foreground@0.6
+          iconName: bookmark
+          look: icon
+          tooltip: Bookmark
+          widthSizing: hug
+        states:
+          selected:
+            foreground: accent
+      - id: p_filler
+        type: Spacer
+        name: filler
+        width: 40
+        height: 20
+        tabIndex: 26
+        parent: p_actions
+        props:
+          widthSizing: fill
+      - id: p_moreButton
+        type: Button
+        name: moreButton
+        width: 44
+        height: 22
+        tabIndex: 27
+        parent: p_actions
+        handlers:
+          Click: moreClick
+        props:
+          text: More
+          font: default 12px
+          foreground: foreground@0.6
+          iconName: more-h
+          look: icon
+          tooltip: More
+          widthSizing: hug
+      - id: p_leadRule
+        type: Box
+        name: leadRule
+        width: 400
+        height: 2
+        tabIndex: 28
+        parent: p_card
+        binds:
+          visible: post.value.lead
+        props:
+          background: accent
+          widthSizing: fill
+    tray:
+      - id: pt_post
+        kind: Signal
+        name: post
+        type: ChirpRow
+        value: ChirpRow.blank()
+    code: |
+      import "gui/toolkit" for Box, Button, PressSample, Text
+      import "gui/pictures" for Image
+      import "net/microblog" for MicroblogNote
+
+      // One note, as every feed shows it. The row it shows is its own (ChirpRow),
+      // and what is pressed goes to the row's desk.
+      class PostCard is UserControl {
+        row as ChirpRow or Null { post.value }
+        row=(value as ChirpRow or Null) { post.set(value == null ? ChirpRow.blank() : value) }
+
+        faceClick(e as PressSample(of Image)) { person_() }
+        nameClick(e as PressSample(of Text)) { person_() }
+        person_() {
+          var row = post.value
+          if (row.desk != null) row.desk.goPerson(row.authorKey)
+        }
+        ageClick(e as PressSample(of Text)) { thread_() }
+        quoteClick(e as PressSample(of Box), item as MicroblogNote or Null, index as Num) { thread_() }
+        thread_() {
+          var row = post.value
+          if (row.desk != null) row.desk.goThread(row.noteId)
+        }
+        replyClick(e as PressSample(of Button)) {
+          var row = post.value
+          if (row.desk != null) row.desk.compose("reply", row.note.value)
+        }
+        repostClick(e as PressSample(of Button)) { menu_("repost") }
+        likeClick(e as PressSample(of Button)) { menu_("like") }
+        moreClick(e as PressSample(of Button)) { menu_("more") }
+        menu_(kind as String) {
+          var row = post.value
+          if (row.desk != null) row.desk.menu(kind, row)
+        }
+        bookmarkClick(e as PressSample(of Button)) {
+          var row = post.value
+          if (row.desk == null) return
+          ChirpDesk.attempt("Bookmark") { row.desk.reader.setBookmarked(row.noteId, !row.bookmarked) }
+        }
+      }
+  - id: u_media
+    control:
+      name: MediaView
+      width: 320
+      height: 470
+      icon: image
+    controls:
+      - id: v_holder
+        type: Box
+        name: holder
+        x: 0
+        y: 0
+        width: 320
+        height: 200
+        tabIndex: 0
+        props:
+          flow: column
+          gap: 4
+          heightSizing: hug
+          widthSizing: fill
+      - id: v_picture
+        type: Image
+        name: picture
+        width: 320
+        height: 200
+        tabIndex: 1
+        parent: v_holder
+        binds:
+          source: source.value
+          visible: "shown.value != null && shown.value.kind == \"image\""
+        props:
+          ariaLabel: Picture
+          background: foreground@0.04
+          widthSizing: fill
+      - id: v_film
+        type: VideoPlayer
+        name: film
+        width: 320
+        height: 180
+        tabIndex: 2
+        parent: v_holder
+        binds:
+          source: "shown.value != null && shown.value.kind == \"video\" ? source.value : null"
+          visible: "shown.value != null && shown.value.kind == \"video\""
+        props:
+          widthSizing: fill
+      - id: v_sound
+        type: AudioPlayer
+        name: sound
+        width: 320
+        height: 1
+        tabIndex: 3
+        parent: v_holder
+        binds:
+          source: "shown.value != null && shown.value.kind == \"audio\" ? source.value : null"
+          visible: "shown.value != null && shown.value.kind == \"audio\""
+        props:
+          widthSizing: fill
+      - id: v_filmControls
+        type: MediaControls
+        name: filmControls
+        width: 320
+        height: 32
+        tabIndex: 4
+        parent: v_holder
+        handlers:
+          Download: filmSave
+        binds:
+          player: film
+          visible: "shown.value != null && shown.value.kind == \"video\""
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: v_soundControls
+        type: MediaControls
+        name: soundControls
+        width: 320
+        height: 32
+        tabIndex: 5
+        parent: v_holder
+        handlers:
+          Download: soundSave
+        binds:
+          player: sound
+          visible: "shown.value != null && shown.value.kind == \"audio\""
+        props:
+          heightSizing: hug
+          widthSizing: fill
+    tray:
+      - id: vt_shown
+        kind: Signal
+        name: shown
+        type: MicroblogMedia or Null
+        value: "null"
+      - id: vt_from
+        kind: Signal
+        name: from
+        type: ChirpDesk or Null
+        value: "null"
+      - id: vt_source
+        kind: Computed
+        name: source
+        type: String or Null
+        formula: "from.value == null || shown.value == null ? null : from.value.source(shown.value)"
+    code: |
+      import "gui/content" for AudioPlayer, MediaControls, MediaControlsDownloadEvent, VideoPlayer
+      import "net/microblog" for MicroblogMedia
+      import "system/media-save" for MediaSave
+
+      // A note's picture, film or sound.
+      class MediaView is UserControl {
+        media as MicroblogMedia or Null { shown.value }
+        media=(value as MicroblogMedia or Null) { shown.set(value) }
+        desk as ChirpDesk or Null { from.value }
+        desk=(value as ChirpDesk or Null) { from.set(value) }
+
+        filmSave(e as MediaControlsDownloadEvent(of MediaControls)) {
+          MediaSave.saveMediaSource(film, name_())
+        }
+        soundSave(e as MediaControlsDownloadEvent(of MediaControls)) {
+          MediaSave.saveMediaSource(sound, name_())
+        }
+        name_() as String {
+          var media = shown.value
+          return "chirp-media." + (media == null ? "bin" : media.mime.split("/")[-1])
+        }
+      }
+  - id: u_feed
+    control:
+      name: FeedList
+      width: 400
+      height: 400
+      raises:
+        - name: Action
+      icon: bulletlist
+    controls:
+      - id: l_holder
+        type: Box
+        name: holder
+        x: 0
+        y: 0
+        width: 400
+        height: 400
+        tabIndex: 0
+        props:
+          flow: column
+          heightSizing: fill
+          widthSizing: fill
+      - id: l_posts
+        type: Repeater
+        name: posts
+        width: 400
+        height: 400
+        tabIndex: 1
+        parent: l_holder
+        binds:
+          items: "source.value == null ? [] : source.value.rows.value"
+          visible: source.value != null && !source.value.rows.value.isEmpty
+        props:
+          ariaLabel: Notes
+          heightSizing: fill
+          widthSizing: fill
+      - id: l_card
+        type: PostCard
+        name: card
+        x: 0
+        y: 0
+        width: 400
+        height: 92
+        tabIndex: 2
+        parent: l_posts
+        binds:
+          row: item
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: l_nothing
+        type: Box
+        name: nothing
+        width: 400
+        height: 200
+        tabIndex: 3
+        parent: l_holder
+        binds:
+          visible: "source.value == null || source.value.rows.value.isEmpty"
+        props:
+          flow: column
+          gap: 10
+          heightSizing: fill
+          items: center
+          justify: center
+          padding: 20
+          widthSizing: fill
+      - id: l_nothingIcon
+        type: Icon
+        name: nothingIcon
+        width: 40
+        height: 40
+        tabIndex: 4
+        parent: l_nothing
+        binds:
+          iconName: icon.value
+        props:
+          foreground: accent@0.6
+          iconName: message
+      - id: l_nothingText
+        type: Text
+        name: nothingText
+        width: 240
+        height: 40
+        tabIndex: 5
+        parent: l_nothing
+        binds:
+          text: note.value
+        props:
+          text: Nothing here
+          foreground: foreground@0.6
+          heightSizing: hug
+          textAlign: center
+      - id: l_actionButton
+        type: Button
+        name: actionButton
+        width: 140
+        height: 28
+        tabIndex: 6
+        parent: l_nothing
+        handlers:
+          Click: actionClick
+        binds:
+          text: action.value
+          visible: "action.value != \"\""
+        props:
+          text: "Browse Network…"
+          widthSizing: hug
+    tray:
+      - id: lt_source
+        kind: Signal
+        name: source
+        type: ChirpFeed or Null
+        value: "null"
+      - id: lt_icon
+        kind: Signal
+        name: icon
+        type: String
+        value: "\"message\""
+      - id: lt_note
+        kind: Signal
+        name: note
+        type: String
+        value: "\"\""
+      - id: lt_action
+        kind: Signal
+        name: action
+        type: String
+        value: "\"\""
+    code: |
+      import "gui/toolkit" for Button, PressSample
+
+      // A feed's notes, or what its place says while it has none.
+      class FeedList is UserControl {
+        feed as ChirpFeed or Null { source.value }
+        feed=(value as ChirpFeed or Null) { source.set(value) }
+        emptyIcon as String { icon.value }
+        emptyIcon=(value as String) { icon.set(value) }
+        emptyText as String { note.value }
+        emptyText=(value as String) { note.set(value) }
+        // A button under the empty text, "" for none; it raises Action.
+        emptyAction as String { action.value }
+        emptyAction=(value as String) { action.set(value) }
+
+        actionClick(e as PressSample(of Button)) {
+          raise("Action", {})
+        }
+      }
+  - id: u_profile
+    control:
+      name: ProfileCard
+      width: 400
+      height: 140
+      icon: user
+    controls:
+      - id: w_card
+        type: Box
+        name: card
+        x: 0
+        y: 0
+        width: 400
+        height: 120
+        tabIndex: 0
+        props:
+          flow: column
+          gap: 6
+          heightSizing: hug
+          padding: 10
+          widthSizing: fill
+      - id: w_topBox
+        type: Box
+        name: topBox
+        width: 380
+        height: 56
+        tabIndex: 1
+        parent: w_card
+        props:
+          flow: row
+          gap: 10
+          heightSizing: hug
+          items: start
+          widthSizing: fill
+      - id: w_facePicture
+        type: Image
+        name: facePicture
+        width: 56
+        height: 56
+        tabIndex: 2
+        parent: w_topBox
+        binds:
+          source: face.value
+        props: {}
+      - id: w_names
+        type: Box
+        name: names
+        width: 300
+        height: 56
+        tabIndex: 3
+        parent: w_topBox
+        props:
+          flow: column
+          gap: 2
+          heightSizing: hug
+          widthSizing: fill
+      - id: w_nameText
+        type: Text
+        name: nameText
+        width: 300
+        height: 19
+        tabIndex: 4
+        parent: w_names
+        binds:
+          text: "who.value == null ? \"\" : who.value.name"
+        props:
+          text: Ada
+          ellipsis: true
+          font: default 16px bold
+          heightSizing: hug
+          style: bold
+          widthSizing: fill
+      - id: w_handleText
+        type: Text
+        name: handleText
+        width: 300
+        height: 17
+        tabIndex: 5
+        parent: w_names
+        binds:
+          text: "who.value == null ? \"\" : \"@\" + who.value.handle"
+        props:
+          text: "@aaaaaaaa"
+          foreground: foreground@0.6
+          heightSizing: hug
+          widthSizing: fill
+      - id: w_addressRow
+        type: Box
+        name: addressRow
+        width: 300
+        height: 16
+        tabIndex: 6
+        parent: w_names
+        binds:
+          visible: "who.value != null && who.value.nip05 != \"\""
+        props:
+          flow: row
+          gap: 4
+          heightSizing: hug
+          items: center
+          widthSizing: fill
+      - id: w_checkedIcon
+        type: Icon
+        name: checkedIcon
+        width: 12
+        height: 12
+        tabIndex: 7
+        parent: w_addressRow
+        binds:
+          visible: "checked.value == \"verified\""
+        props:
+          foreground: success
+          iconName: check
+          tooltip: "Checked: the address names this key"
+      - id: w_failedIcon
+        type: Icon
+        name: failedIcon
+        width: 12
+        height: 12
+        tabIndex: 8
+        parent: w_addressRow
+        binds:
+          visible: "checked.value == \"failed\""
+        props:
+          foreground: danger
+          iconName: close
+          tooltip: The address does not name this key
+      - id: w_addressText
+        type: Text
+        name: addressText
+        width: 280
+        height: 16
+        tabIndex: 9
+        parent: w_addressRow
+        binds:
+          text: "who.value == null ? \"\" : who.value.nip05"
+        props:
+          text: ada@example.org
+          ellipsis: true
+          font: default 12px
+          foreground: foreground@0.7
+          heightSizing: hug
+          widthSizing: fill
+      - id: w_bioText
+        type: Text
+        name: bioText
+        width: 380
+        height: 17
+        tabIndex: 10
+        parent: w_card
+        binds:
+          text: "who.value == null ? \"\" : who.value.bio"
+          visible: "who.value != null && who.value.bio != \"\""
+        props:
+          text: First programmer.
+          heightSizing: hug
+          selectable: true
+          useMnemonic: false
+          widthSizing: fill
+      - id: w_links
+        type: Repeater
+        name: links
+        width: 380
+        height: 17
+        tabIndex: 11
+        parent: w_card
+        binds:
+          items: "who.value == null ? [] : who.value.links"
+          visible: who.value != null && !who.value.links.isEmpty
+        props:
+          heightSizing: hug
+          widthSizing: fill
+      - id: w_linkRow
+        type: Box
+        name: linkRow
+        x: 0
+        y: 0
+        width: 380
+        height: 18
+        tabIndex: 12
+        parent: w_links
+        props:
+          flow: row
+          gap: 5
+          heightSizing: hug
+          items: center
+          widthSizing: fill
+      - id: w_linkIcon
+        type: Icon
+        name: linkIcon
+        width: 14
+        height: 14
+        tabIndex: 13
+        parent: w_linkRow
+        props:
+          foreground: accent
+          iconName: link
+      - id: w_linkText
+        type: Text
+        name: linkText
+        width: 350
+        height: 17
+        tabIndex: 14
+        parent: w_linkRow
+        binds:
+          text: "[Run.new(ChirpText.linkLabel(item)).link(item)]"
+        props:
+          text: example.org
+          ellipsis: true
+          heightSizing: hug
+          widthSizing: fill
+    tray:
+      - id: wt_who
+        kind: Signal
+        name: who
+        type: MicroblogProfile or Null
+        value: "null"
+      - id: wt_from
+        kind: Signal
+        name: from
+        type: ChirpDesk or Null
+        value: "null"
+      - id: wt_face
+        kind: Computed
+        name: face
+        type: String or Null
+        formula: "from.value == null || who.value == null ? null : from.value.face(who.value.pubkey)"
+      - id: wt_checked
+        kind: Computed
+        name: checked
+        type: String
+        formula: "from.value == null || who.value == null || who.value.nip05 == \"\" ? \"\" : from.value.check(who.value)"
+    code: |
+      import "gui/styled-text" for Run
+      import "net/microblog" for MicroblogProfile
+
+      // Somebody's card: their picture, name, address, bio and links.
+      class ProfileCard is UserControl {
+        person as MicroblogProfile or Null { who.value }
+        person=(value as MicroblogProfile or Null) { who.set(value) }
+        desk as ChirpDesk or Null { from.value }
+        desk=(value as ChirpDesk or Null) { from.set(value) }
+      }

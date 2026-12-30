@@ -260,6 +260,10 @@ export const PROGRAM_ACTIONS = {
     doing: "change the relays and media servers your Nostr account uses",
   },
   chat: { title: "Chat as You", doing: "chat in rooms as you" },
+  microblog: {
+    title: "Read Your Microblog",
+    doing: "read the notes and people you follow in Chirp, and change your lists",
+  },
   news: { title: "Read and Post News as You", doing: "read your YoreNews feeds and post to yours" },
   calendar: {
     title: "Use Your Calendar",

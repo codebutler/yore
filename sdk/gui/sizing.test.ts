@@ -99,6 +99,14 @@ test("a Fill child of a container that Hugs that axis Hugs", () => {
   expect(out.width).toEqual({ unit: "auto" });
 });
 
+test("a Fill child still Fills across the flow of a container that Hugs", () => {
+  const out = resolveSizing(
+    { height: Sizing.fill() },
+    { container: "row", align: "center", containerSizing: { height: Sizing.hug() } },
+  );
+  expect(out.alignSelf).toBe("stretch");
+});
+
 test("the kernel re-resolves when the child moves or the container turns", () => {
   const child = new Box().widthSizing("fill");
   const container = new Box().flexRow();
@@ -210,6 +218,16 @@ test("layout: a Fill child of a Hug row Hugs instead of collapsing", () => {
   const [r, t] = laidOut(root, [hugRow, text]);
   expect(t.w).toBe(50);
   expect(r.w).toBe(50);
+});
+
+test("layout: a Fill bar beside text in a Hug row is as tall as the row", () => {
+  const bar = new Box().widthSizing(Sizing.fixed(3)).heightSizing("fill");
+  const said = new Box().widthSizing(Sizing.fixed(100)).heightSizing(Sizing.fixed(40));
+  const hugRow = new Box().flexRow().heightSizing("hug").children([bar, said]);
+  const root = new Box().flexCol().w(300).h(200).child(hugRow);
+  const [r, b] = laidOut(root, [hugRow, bar]);
+  expect(r.h).toBe(40);
+  expect(b).toMatchObject({ w: 3, h: 40 });
 });
 
 test("layout: a Hug child of a stretching grid keeps its content height, as in a column", () => {

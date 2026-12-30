@@ -2155,6 +2155,17 @@ export const membersTextArea = (o: M.TextArea): ClassImpl<typeof D.TextArea> => 
         const r = o.getAutoGrow();
         return nul(r);
       },
+      completions: (a, _c) => {
+        o.completions([...a.words]);
+      },
+      getCompletions: (_a, _c) => {
+        const r = o.getCompletions();
+        return [...r];
+      },
+      completionTrigger: (a, _c) => {
+        o.completionTrigger(a.text);
+      },
+      getCompletionTrigger: (_a, _c) => o.getCompletionTrigger(),
       resizable: (a, _c) => {
         o.resizable(nul(a.mode));
       },

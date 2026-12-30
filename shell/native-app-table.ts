@@ -22,7 +22,6 @@ export const NATIVE_EXCLUDED: Readonly<Record<string, string>> = {
   buzz: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   butler: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   wire: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
-  chirp: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   aftertalk: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   amp: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   cam: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",

@@ -180,20 +180,34 @@ A control that picks one of a few values: filter buttons (All / Active / Complet
 - `static new(_,_)` (Wren) — `new(options as List(of SegmentedOption), opts as SegmentedOptions)`. Makes the control over `options` (for "icons", List and Icons when none are given), the first selected.
 - `variant` (Wren) — `variant as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
 - `variant=(_)` (Wren) — `variant=(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `compact` (Wren) — `compact as Bool`. Draws a tab strip's tabs narrower, for a strip in a small window ("strip" or "subtle").
+- `compact=(_)` (Wren) — `compact=(value as Bool)`. Draws a tab strip's tabs narrower, for a strip in a small window ("strip" or "subtle").
 - `segmentLabels` (Wren) — `segmentLabels as List(of String)`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentLabels=(_)` (Wren) — `segmentLabels=(value as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `segmentIcons` (Wren) — `segmentIcons as List(of String)`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
 - `segmentIcons=(_)` (Wren) — `segmentIcons=(value as List(of String))`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
+- `segmentBadges` (Wren) — `segmentBadges as List(of String)`. What the badge after each segment's label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").
+- `segmentBadges=(_)` (Wren) — `segmentBadges=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. What the badge after each segment's label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").
+- `endIcons` (Wren) — `endIcons as Num`. How many segments, counted from the last, sit at a tab strip's far end as their glyphs alone (each one's label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").
+- `endIcons=(_)` (Wren) — `endIcons=(value as Num)`. How many segments, counted from the last, sit at a tab strip's far end as their glyphs alone (each one's label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").
 - `empty` (Wren) — `empty as String`. The note shown while it has no segments ("" shows none).
 - `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no segments ("" shows none).
 - `value` (Wren) — `value as String`. Selects the segment whose value is `value`.
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Selects the segment whose value is `value`.
 - `variant(_)` → `gui/bars.Segmented.variant` — `variant(value as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons")`. Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.
+- `compact()` → `gui/bars.Segmented.compact` — `compact()`. Draws a tab strip's tabs narrower, for a strip in a small window ("strip" or "subtle").
+- `compact(_)` → `gui/bars.Segmented.compact` — `compact(on as Bool)`. Draws a tab strip's tabs narrower, for a strip in a small window ("strip" or "subtle").
+- `isCompact()` → `gui/bars.Segmented.isCompact` — `isCompact() as Bool`. Whether a tab strip's tabs are drawn narrower.
 - `getVariant()` → `gui/bars.Segmented.getVariant` — `getVariant() as "tabs" or "pill" or "pill-xs" or "strip" or "subtle" or "icons"`. The look (`variant`).
 - `segmentLabels(_)` → `gui/bars.Segmented.segmentLabels` — `segmentLabels(labels as List(of String))`. Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.
 - `getSegmentLabels()` → `gui/bars.Segmented.getSegmentLabels` — `getSegmentLabels() as List(of String)`. The segments' labels, in order.
 - `segmentIcons(_)` → `gui/bars.Segmented.segmentIcons` — `segmentIcons(names as List(of String))`. The segments' glyphs, a `px-` icon name each, in their order: what an "icons" control shows for each (its label is then the tooltip), and a strip tab's glyph before its label. A segment with a glyph of its own keeps it.
 - `getSegmentIcons()` → `gui/bars.Segmented.getSegmentIcons` — `getSegmentIcons() as List(of String)`. The glyphs given with `segmentIcons`.
+- `segmentBadges(_)` → `gui/bars.Segmented.segmentBadges` — `segmentBadges(texts as List(of String))`. What the badge after each segment's label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").
+- `getSegmentBadges()` → `gui/bars.Segmented.getSegmentBadges` — `getSegmentBadges() as List(of String)`. What the segments' badges say.
+- `bindSegmentBadges(_)` (Wren) — `bindSegmentBadges(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. `segmentBadges()` that follows a signal.
+- `endIcons(_)` → `gui/bars.Segmented.endIcons` — `endIcons(count as Num)`. How many segments, counted from the last, sit at a tab strip's far end as their glyphs alone (each one's label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").
+- `getEndIcons()` → `gui/bars.Segmented.getEndIcons` — `getEndIcons() as Num`. How many segments sit at the strip's far end as glyphs.
 - `empty(_)` → `gui/bars.Segmented.empty` — `empty(text as String)`. The note shown while it has no segments ("" shows none).
 - `getEmpty()` → `gui/bars.Segmented.getEmpty` — `getEmpty() as String`. The note shown while it has no segments.
 - `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no segments (see `empty`).
@@ -4819,7 +4833,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `value` (Wren) — `value as String`. Sets the text in the field (a dropped field starts empty).
 - `value=(_)` (Wren) — `value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the text in the field (a dropped field starts empty).
 - `placeholder` (Wren) — `placeholder as String`. Sets the grey text shown while the field is empty.
-- `placeholder=(_)` (Wren) — `placeholder=(value as String)`. Sets the grey text shown while the field is empty.
+- `placeholder=(_)` (Wren) — `placeholder=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. Sets the grey text shown while the field is empty.
 - `maxLen` (Wren) — `maxLen as Num`. Sets the most characters the field takes (0: no limit).
 - `maxLen=(_)` (Wren) — `maxLen=(value as Num)`. Sets the most characters the field takes (0: no limit).
 - `autocomplete` (Wren) — `autocomplete as "on" or "off" or Null`. Sets whether the browser may offer earlier entries: "on" or "off".
@@ -4839,6 +4853,7 @@ The base of Input and TextArea: an editable text value, with its editing events.
 - `getValue()` → `gui/toolkit.TextControl.getValue` — `getValue() as String`. The text in the field.
 - `placeholder(_)` → `gui/toolkit.TextControl.placeholder` — `placeholder(value as String)`. Sets the grey text shown while the field is empty.
 - `getPlaceholder()` → `gui/toolkit.TextControl.getPlaceholder` — `getPlaceholder() as String`. The hint shown while the field is empty.
+- `bindPlaceholder(_)` (Wren) — `bindPlaceholder(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal with the grey text shown while the field is empty.
 - `maxLen(_)` → `gui/toolkit.TextControl.maxLen` — `maxLen(value as Num)`. Sets the most characters the field takes (0: no limit).
 - `getMaxLen()` → `gui/toolkit.TextControl.getMaxLen` — `getMaxLen() as Num`. The most characters the field takes (0: no limit).
 - `autocomplete()` → `gui/toolkit.TextControl.autocomplete` — `autocomplete()`. Sets whether the browser may offer earlier entries: "on" or "off".
@@ -4958,6 +4973,10 @@ A text field for several lines.
 - `rows=(_)` (Wren) — `rows=(value as Num or Null)`. Sets how many lines tall the area is.
 - `autoGrow` (Wren) — `autoGrow as Num or Null`. Grows the area with its text, up to maxRows lines.
 - `autoGrow=(_)` (Wren) — `autoGrow=(value as Num)`. Grows the area with its text, up to maxRows lines.
+- `completions` (Wren) — `completions as List(of String)`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
+- `completions=(_)` (Wren) — `completions=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
+- `completionTrigger` (Wren) — `completionTrigger as String`. What starts a completion ("@" for people, "#" for tags).
+- `completionTrigger=(_)` (Wren) — `completionTrigger=(value as String)`. What starts a completion ("@" for people, "#" for tags).
 - `resizable` (Wren) — `resizable as "both" or "horizontal" or "vertical" or "none" or Null`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `resizable=(_)` (Wren) — `resizable=(value as "both" or "horizontal" or "vertical" or "none" or Null)`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `ruledNote()` → `gui/toolkit.TextArea.ruledNote` — `ruledNote()`. Draws ruled lines behind the text, like a note pad.
@@ -4967,6 +4986,11 @@ A text field for several lines.
 - `autoGrow()` → `gui/toolkit.TextArea.autoGrow` — `autoGrow()`. Grows the area with its text, up to maxRows lines.
 - `autoGrow(_)` → `gui/toolkit.TextArea.autoGrow` — `autoGrow(maxRows as Num)`. Grows the area with its text, up to maxRows lines.
 - `getAutoGrow()` → `gui/toolkit.TextArea.getAutoGrow` — `getAutoGrow() as Num or Null`. How many lines the area grows to with its text, or null where it does not grow.
+- `completions(_)` → `gui/toolkit.TextArea.completions` — `completions(words as List(of String))`. The words offered while the user types a name after the Completion Trigger: those that start with what is typed so far. Up, Down and Enter (or a click) put one in.
+- `getCompletions()` → `gui/toolkit.TextArea.getCompletions` — `getCompletions() as List(of String)`. The words offered as completions.
+- `bindCompletions(_)` (Wren) — `bindCompletions(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))`. `completions()` that follows a signal.
+- `completionTrigger(_)` → `gui/toolkit.TextArea.completionTrigger` — `completionTrigger(text as String)`. What starts a completion ("@" for people, "#" for tags).
+- `getCompletionTrigger()` → `gui/toolkit.TextArea.getCompletionTrigger` — `getCompletionTrigger() as String`. What starts a completion.
 - `resizable()` → `gui/toolkit.TextArea.resizable` — `resizable()`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `resizable(_)` → `gui/toolkit.TextArea.resizable` — `resizable(mode as "both" or "horizontal" or "vertical" or "none")`. Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none".
 - `getResizable()` → `gui/toolkit.TextArea.getResizable` — `getResizable() as "both" or "horizontal" or "vertical" or "none" or Null`. Which way the user can resize the area, or null where it never said.
@@ -7860,6 +7884,174 @@ A server's reply: its status and headers, and a body read once as text, JSON or 
 - `json()` → `net/http.HttpResponse.json` — `json() as Any`. The body parsed as JSON: a Map, List, String, Num, Bool or null.
 - `bytes()` → `net/http.HttpResponse.bytes` — `bytes() as Bytes`. The body's raw bytes (an image, an archive).
 
+## Microblog (service, import "net/microblog")
+
+The microblog: read the short notes of people the user follows on Nostr, and post, reply, repost and like as them.
+
+- `static NOTE_LIMIT` (Wren) — `NOTE_LIMIT = 280`. The longest note Chirp writes.
+- `static open()` → `net/microblog.Microblog.open` — `open() as MicroblogReader`. Opens the desktop's microblog.
+
+## MicroblogReader (class, import "net/microblog")
+
+The desktop's microblog: the notes of the people the user follows, the user's own, and what is about them.
+
+- `me()` → `net/microblog.MicroblogReader.me` — `me() as MicroblogAuthor`. The user, as other people see them.
+- `feed(_)` → `net/microblog.MicroblogReader.feed` — `feed(feed as "home" or "network" or "author" or "replies" or "tag" or "list" or "bookmarks" or "search") as List(of MicroblogPost)`. The posts in a feed, newest first (a thread's replies oldest first), 200 at most.
+- `feed(_,_)` → `net/microblog.MicroblogReader.feed` — `feed(feed as "home" or "network" or "author" or "replies" or "tag" or "list" or "bookmarks" or "search", key as String) as List(of MicroblogPost)`. The posts in a feed, newest first (a thread's replies oldest first), 200 at most.
+- `load(_)` → `net/microblog.MicroblogReader.load` — `load(feed as "home" or "network" or "author" or "replies" or "tag" or "list" or "bookmarks" or "search")`. Asks the relays for more of a feed than has arrived: someone's notes, a thread's replies, a tag, a search.
+- `load(_,_)` → `net/microblog.MicroblogReader.load` — `load(feed as "home" or "network" or "author" or "replies" or "tag" or "list" or "bookmarks" or "search", key as String)`. Asks the relays for more of a feed than has arrived: someone's notes, a thread's replies, a tag, a search.
+- `note(_)` → `net/microblog.MicroblogReader.note` — `note(id as String) as MicroblogNote or Null`. The note `id`, or null when it is not here.
+- `counts(_)` → `net/microblog.MicroblogReader.counts` — `counts(ids as List(of String)) as List(of MicroblogCounts)`. How many replies, reposts and likes each note of `ids` has, and whether the user liked or bookmarked it.
+- `mentions()` → `net/microblog.MicroblogReader.mentions` — `mentions() as List(of MicroblogMention)`. What is about the user, newest first: replies to, likes and reposts of their notes, and notes that name them.
+- `unread()` → `net/microblog.MicroblogReader.unread` — `unread() as Int`. How many mentions are newer than the last one read.
+- `markMentionsRead()` → `net/microblog.MicroblogReader.markMentionsRead` — `markMentionsRead()`. Marks every mention read.
+- `profile(_)` → `net/microblog.MicroblogReader.profile` — `profile(pubkey as String) as MicroblogProfile`. Someone's card: their name, bio and links, and whether the user follows, mutes or blocks them.
+- `findName(_)` → `net/microblog.MicroblogReader.findName` — `findName(name as String) as String`. The public key of whoever `name` (as a mention spells it, `@` or not) is, or "" when nobody known has it.
+- `names(_)` → `net/microblog.MicroblogReader.names` — `names(prefix as String) as List(of String)`. Up to six names of people known that start with `prefix`, as a mention spells them.
+- `avatar(_,_)` → `net/microblog.MicroblogReader.avatar` — `avatar(pubkey as String, size as Num) as String`. Something an `Image` shows for a person, `size` pixels square: their picture, or their identicon while it loads and when they have none.
+- `attach(_)` → `net/microblog.MicroblogReader.attach` — `attach(path as String) as MicroblogMedia`. Gets the picture, video or sound at `path` ready to post, and returns it for `post`.
+- `mediaSource(_)` → `net/microblog.MicroblogReader.mediaSource` — `mediaSource(media as MicroblogMedia) as String`. Something an `Image` or a player shows for a note's media, or "" when it cannot be had.
+- `post(_)` → `net/microblog.MicroblogReader.post` — `post(text as String) as String`. Posts a note as the user, with `media` from `attach`, and returns its id.
+- `post(_,_)` → `net/microblog.MicroblogReader.post` — `post(text as String, media as MicroblogMedia) as String`. Posts a note as the user, with `media` from `attach`, and returns its id.
+- `reply(_,_)` → `net/microblog.MicroblogReader.reply` — `reply(id as String, text as String) as String`. Answers the note `id` and returns the reply's id.
+- `repost(_)` → `net/microblog.MicroblogReader.repost` — `repost(id as String) as String`. Reposts the note `id`, quoting it when there is a `comment`, and returns the repost's id.
+- `repost(_,_)` → `net/microblog.MicroblogReader.repost` — `repost(id as String, comment as String) as String`. Reposts the note `id`, quoting it when there is a `comment`, and returns the repost's id.
+- `react(_)` → `net/microblog.MicroblogReader.react` — `react(id as String)`. Likes the note `id` ("+"), or answers it with an emoji.
+- `react(_,_)` → `net/microblog.MicroblogReader.react` — `react(id as String, emoji as String)`. Likes the note `id` ("+"), or answers it with an emoji.
+- `deleteNote(_)` → `net/microblog.MicroblogReader.deleteNote` — `deleteNote(id as String)`. Asks the relays to delete one of the user's own notes (others may keep their copy).
+- `setBookmarked(_,_)` → `net/microblog.MicroblogReader.setBookmarked` — `setBookmarked(id as String, on as Bool)`. Bookmarks the note `id`, or lets it go.
+- `setFollowing(_,_)` → `net/microblog.MicroblogReader.setFollowing` — `setFollowing(pubkey as String, on as Bool)`. Follows someone, or stops.
+- `setMuted(_,_)` → `net/microblog.MicroblogReader.setMuted` — `setMuted(pubkey as String, on as Bool)`. Mutes someone (their notes leave every feed but their own), or stops.
+- `setBlocked(_,_)` → `net/microblog.MicroblogReader.setBlocked` — `setBlocked(pubkey as String, on as Bool)`. Blocks someone (nothing of theirs is taken or shown), or stops.
+- `lists()` → `net/microblog.MicroblogReader.lists` — `lists() as List(of MicroblogList)`. The user's own lists of people, each a feed ("list"). They stay on this desktop.
+- `createList(_)` → `net/microblog.MicroblogReader.createList` — `createList(name as String) as String`. Makes an empty list and returns its id.
+- `renameList(_,_)` → `net/microblog.MicroblogReader.renameList` — `renameList(id as String, name as String)`. Renames a list.
+- `deleteList(_)` → `net/microblog.MicroblogReader.deleteList` — `deleteList(id as String)`. Deletes a list (nobody on it is unfollowed).
+- `setListed(_,_,_)` → `net/microblog.MicroblogReader.setListed` — `setListed(id as String, pubkey as String, on as Bool)`. Puts someone on a list, or takes them off.
+- `saveProfile(_)` → `net/microblog.MicroblogReader.saveProfile` — `saveProfile(edit as MicroblogProfileEdit)`. Publishes the user's own card; a new name is the desktop's screen name too.
+- `saveRelays(_)` → `net/microblog.MicroblogReader.saveRelays` — `saveRelays(urls as List(of String))`. Uses these relays from now on, and publishes the list so others know where to find the user.
+- `messages()` → `net/microblog.MicroblogReader.messages` — `messages() as List(of MicroblogMessage)`. The private messages with someone (everyone's when `pubkey` is ""), newest first.
+- `messages(_)` → `net/microblog.MicroblogReader.messages` — `messages(pubkey as String) as List(of MicroblogMessage)`. The private messages with someone (everyone's when `pubkey` is ""), newest first.
+- `sendMessage(_,_)` → `net/microblog.MicroblogReader.sendMessage` — `sendMessage(pubkey as String, text as String)`. Sends someone a private message.
+- `openLink(_)` → `net/microblog.MicroblogReader.openLink` — `openLink(url as String) as MicroblogLinkTarget`. What a link names: `nostr:npub1…` or `nostr:note1…`, `chirp:note?id=…`, `chirp:user?pk=…` or `chirp:dm?pk=…`.
+- `close()` → `net/microblog.MicroblogReader.close` — `close()`. Lets go of the microblog (it closes by itself when its program ends).
+- `onChange(_)` → `net/microblog.MicroblogReader.onChange` — `onChange(fn as Fn(MicroblogChange))`. Runs `handler` whenever notes, counts, people, lists or messages change; changes that come together are told once.
+
+## MicroblogAuthor (value, import "net/microblog")
+
+Somebody who writes notes.
+
+- `pubkey` — `pubkey as String`. Their public key (64 hex digits).
+- `name` — `name as String`. Their name, or the start of their key when they have none.
+- `handle` — `handle as String`. The start of their key: tells two people of one name apart.
+
+## MicroblogPost (value, import "net/microblog")
+
+One row of a feed: a note, or somebody's repost of one.
+
+- `id` — `id as String`. The row's own id (the repost's, when it is one).
+- `at` — `at as Num`. When it was posted, on the desktop's clock.
+- `note` — `note as MicroblogNote or Null`. The note, or null when a reposted note is not here.
+- `repostedBy` — `repostedBy as MicroblogAuthor or Null`. Who reposted it, or null when it is the note itself.
+- `comment` — `comment as String`. What they said about it, "" for a plain repost.
+
+## MicroblogNote (value, import "net/microblog")
+
+A note.
+
+- `id` — `id as String`. Its id.
+- `author` — `author as MicroblogAuthor`. Who wrote it.
+- `at` — `at as Num`. When, on the desktop's clock (milliseconds since 1970).
+- `text` — `text as String`. What it says.
+- `replyTo` — `replyTo as String`. The id of the note it answers, or "".
+- `media` — `media as MicroblogMedia or Null`. What it carries, or null.
+- `mine` — `mine as Bool`. Whether the user wrote it.
+
+## MicroblogCounts (value, import "net/microblog")
+
+A note's numbers.
+
+- `id` — `id as String`. The note's id.
+- `replies` — `replies as Int`. How many replies it has.
+- `reposts` — `reposts as Int`. How often it was reposted.
+- `likes` — `likes as Int`. How many people like it.
+- `liked` — `liked as Bool`. Whether the user likes it.
+- `bookmarked` — `bookmarked as Bool`. Whether the user bookmarked it.
+
+## MicroblogMention (value, import "net/microblog")
+
+Something about the user.
+
+- `id` — `id as String`. Its id.
+- `kind` — `kind as "reply" or "like" or "repost" or "mention"`. What happened: a reply, a like or a repost of a note of theirs, or a note naming them.
+- `by` — `by as MicroblogAuthor`. Who did it.
+- `at` — `at as Num`. When, on the desktop's clock.
+- `text` — `text as String`. What it says, or "".
+- `noteId` — `noteId as String`. The note it is about: the user's own, or the one naming them.
+- `unread` — `unread as Bool`. Whether it is newer than the last one read.
+
+## MicroblogProfile (value, import "net/microblog")
+
+Somebody's card.
+
+- `pubkey` — `pubkey as String`. Their public key.
+- `name` — `name as String`. Their name, or the start of their key.
+- `handle` — `handle as String`. The start of their key.
+- `bio` — `bio as String`. What they say about themselves.
+- `links` — `links as List(of String)`. Their web pages.
+- `nip05` — `nip05 as String`. Their NIP-05 address ("ada@example.com"), unchecked: `Nostr.verifyNip05` checks it.
+- `mine` — `mine as Bool`. Whether it is the user.
+- `following` — `following as Bool`. Whether the user follows them.
+- `muted` — `muted as Bool`. Whether the user muted them.
+- `blocked` — `blocked as Bool`. Whether the user blocked them.
+
+## MicroblogMedia (value, import "net/microblog")
+
+A picture, video or sound on a note.
+
+- `kind` — `kind as "image" or "video" or "audio"`. What it is.
+- `hash` — `hash as String`. Its content's SHA-256 (hex).
+- `mime` — `mime as String`. Its type ("image/jpeg").
+- `width` — `width as Int`. Its width in pixels, 0 when unknown.
+- `height` — `height as Int`. Its height in pixels, 0 when unknown.
+- `url` — `url as String`. Where it is on the web, or "" before it is posted.
+
+## MicroblogList (value, import "net/microblog")
+
+A list of people the user reads together.
+
+- `id` — `id as String`. Its id.
+- `name` — `name as String`. Its name.
+- `members` — `members as List(of MicroblogAuthor)`. Who is on it.
+
+## MicroblogMessage (value, import "net/microblog")
+
+A private message.
+
+- `id` — `id as String`. Its id.
+- `from` — `from as MicroblogAuthor`. Who sent it.
+- `to` — `to as MicroblogAuthor`. Who it is for.
+- `at` — `at as Num`. When, on the desktop's clock.
+- `text` — `text as String`. What it says.
+
+## MicroblogLinkTarget (value, import "net/microblog")
+
+What a link names.
+
+- `kind` — `kind as "note" or "profile" or "messages" or "none"`. A note, a person, messages with someone, or nothing known.
+- `id` — `id as String`. The note's id or the person's public key, or "".
+
+## MicroblogChange (value, import "net/microblog")
+
+What changed in the microblog.
+
+- `notes` — `notes as Bool`. Notes came or went: feeds and mentions are worth reading again.
+- `counts` — `counts as Bool`. Replies, reposts, likes or bookmarks changed.
+- `people` — `people as Bool`. Names, pictures, or who is followed, muted or blocked changed.
+- `lists` — `lists as Bool`. The user's lists changed.
+- `messages` — `messages as Bool`. Private messages came.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## RemoteDesktopAddress (value, import "net/remote-desktop-address")
 
 A normalized, pinned host key with an optional short-lived invite token.
@@ -8119,6 +8311,7 @@ The fake YoreNet the program under test is on: arrange who else is there, and ac
 - `static sessions` → `net/testing.FakeNet.sessions` — `sessions as FakeSessions (read-only)`. The test's YoreLink: other members of the program's sessions.
 - `static sockets` → `net/testing.FakeNet.sockets` — `sockets as FakeSockets (read-only)`. The test's virtual network: servers the test plays, for the program's `Socket.connect`.
 - `static news` → `net/testing.FakeNet.news` — `news as FakeNews (read-only)`. The test's YoreNews: other desktops publishing feeds, for the program's `YoreNews` reader.
+- `static microblog` → `net/testing.FakeNet.microblog` — `microblog as FakeMicroblog (read-only)`. The test's microblog: other people posting, replying and liking, for the program's `Microblog` reader.
 
 ## FakeSockets (class, import "net/testing")
 
@@ -8204,6 +8397,27 @@ Another desktop on the test's YoreNews: publish to its feed, and read what reach
 - `received()` → `net/testing.FakeNewsPeer.received` — `received() as List(of String)`. The titles of the posts this desktop has from others (the program's among them), newest first.
 - `leave()` → `net/testing.FakeNewsPeer.leave` — `leave()`. Leaves YoreNews, and waits until the program has heard it.
 
+## FakeMicroblog (class, import "net/testing")
+
+The microblog of a test: play the people the program's user reads.
+
+- `posted` → `net/testing.FakeMicroblog.posted` — `posted as List(of FakePostedNote) (read-only)`. The notes the program's user has posted, replies included, oldest first.
+- `person(_)` → `net/testing.FakeMicroblog.person` — `person(name as String) as FakeBlogger`. Somebody called `name`, who has a card with that name: the same person each time.
+
+## FakeBlogger (class, import "net/testing")
+
+Somebody a test plays on the microblog. Everything they do waits until the program has handled it.
+
+- `name` → `net/testing.FakeBlogger.name` — `name as String (read-only)`. Their name.
+- `pubkey` → `net/testing.FakeBlogger.pubkey` — `pubkey as String (read-only)`. Their public key: what the program follows, mutes and blocks.
+- `post(_)` → `net/testing.FakeBlogger.post` — `post(text as String) as String`. Posts a note and returns its id.
+- `reply(_,_)` → `net/testing.FakeBlogger.reply` — `reply(id as String, text as String) as String`. Answers the note `id` and returns the reply's id.
+- `like(_)` → `net/testing.FakeBlogger.like` — `like(id as String)`. Likes the note `id`.
+- `repost(_)` → `net/testing.FakeBlogger.repost` — `repost(id as String) as String`. Reposts the note `id`, quoting it when there is a `comment`, and returns the repost's id.
+- `repost(_,_)` → `net/testing.FakeBlogger.repost` — `repost(id as String, comment as String) as String`. Reposts the note `id`, quoting it when there is a `comment`, and returns the repost's id.
+- `deleteNote(_)` → `net/testing.FakeBlogger.deleteNote` — `deleteNote(id as String)`. Deletes a note of theirs.
+- `message(_)` → `net/testing.FakeBlogger.message` — `message(text as String)`. Sends the program's user a private message.
+
 ## FakeRoomMessage (value, import "net/testing")
 
 A message the program sent in a room (`FakeNet.rooms.sent`).
@@ -8213,6 +8427,13 @@ A message the program sent in a room (`FakeNet.rooms.sent`).
 - `from` — `from as String`. The program's peer id.
 - `to` — `to as String or Null`. The peer it was sent to, or null when it went to everyone.
 - `data` — `data as Any`. What was sent.
+
+## FakePostedNote (value, import "net/testing")
+
+A note the program posted in a test (`FakeNet.microblog.posted`).
+
+- `id` — `id as String`. The note's id: what a FakeBlogger likes, reposts or answers.
+- `text` — `text as String`. What it says.
 
 ## YoreLink (service, import "net/yorelink")
 
@@ -9302,6 +9523,7 @@ Nostr, as the user: publish notes signed with their key, read and follow what th
 - `static account()` → `system/nostr.Nostr.account` — `account() as NostrAccount`. The user's Nostr account: public key, npub, and whether the network is the in-memory one.
 - `static publish(_)` → `system/nostr.Nostr.publish` — `publish(event as NostrEvent) as NostrNote`. Signs `event` as the user and publishes it to their relays; returns it as published.
 - `static query(_)` → `system/nostr.Nostr.query` — `query(filters as List(of NostrFilter)) as List(of NostrNote)`. The stored events matching any of `filters`, from the user's relays (it waits a few seconds at most).
+- `static query(_,_)` → `system/nostr.Nostr.query` — `query(filters as List(of NostrFilter), options as NostrQueryOptions) as List(of NostrNote)`. The stored events matching any of `filters`, from the user's relays (it waits a few seconds at most).
 - `static subscribe(_,_)` → `system/nostr.Nostr.subscribe` — `subscribe(filters as List(of NostrFilter), fn as Fn(NostrNote)) as NostrSubscription`. Calls `fn` with each event matching any of `filters`: the stored ones, then new ones as they arrive.
 - `static sendDm(_,_)` → `system/nostr.Nostr.sendDm` — `sendDm(to as String, text as String) as DirectMessage`. Sends `text` to `to` (a public key) as a direct message from the user.
 - `static directMessages()` → `system/nostr.Nostr.directMessages` — `directMessages() as List(of DirectMessage)`. The direct messages this session has sent (and, on the in-memory network, received), with `withPubkey` only when given.
@@ -10008,7 +10230,7 @@ One window of the running program, as a test reads and drives it.
 - `app` → `system/testing.TestWindow.app` — `app as TestApp (read-only)`. The running program, to open its other forms.
 - `shown` → `system/testing.TestWindow.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
 - `documentValue` → `system/testing.TestWindow.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
-- `[_]` → `system/testing.TestWindow.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
+- `[_]` → `system/testing.TestWindow.[]` — `[name as String] as Widget`. Reads a named control as its live widget; aborts when absent.
 - `command(_)` → `system/testing.TestWindow.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
 - `run(_)` → `system/testing.TestWindow.run` — `run(name as String)`. Runs the form's command `name` as the palette, its key or a toolbar button does, and waits until its handler has run; aborts when it is disabled.
 - `click(_)` → `system/testing.TestWindow.click` — `click(name as String)`. Clicks the named control.
@@ -10059,6 +10281,7 @@ A picture a test compares with a stored snapshot (`Snapshot.of`).
 The running program a form belongs to.
 
 - `open(_)` → `system/testing.TestApp.open` — `open(name as String) as TestWindow`. Shows the window named `window` in the running program and answers it.
+- `window(_)` → `system/testing.TestApp.window` — `window(name as String) as TestWindow`. Answers the window named `name` that the program is showing, without showing it: one its own code opened, the last when it opened several.
 - `openUrl(_)` → `system/testing.TestApp.openUrl` — `openUrl(url as String)`. Hands the running program `url`, as a link opened elsewhere does: its `Program.onUrl` runs, then what that queued.
 
 ## TestDialog (class, import "system/testing")

@@ -1,7 +1,12 @@
 // Retained TextArea widget infrastructure (#950).
 
+import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
+import { attachInlineCompletion } from "../../inline-completion.ts";
 import { TextControl } from "./text-control.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
+
+/** How many completions are offered at once. */
+const COMPLETIONS_SHOWN = 8;
 
 /**
  * A text field for several lines.
@@ -11,6 +16,11 @@ import type { KeyInput } from "../../../platform/keyboard.ts";
  * @wren-placed minH=0 resizable=none
  */
 export class TextArea extends TextControl {
+  readonly #completions = signal<readonly string[]>([]);
+  readonly #trigger = signal("@");
+  /** Stops offering completions, once some were given. */
+  #offering: (() => void) | null = null;
+
   override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
     return sample.key === "Enter" ? "native" : super._keyDefault(sample);
   }
@@ -54,6 +64,64 @@ export class TextArea extends TextControl {
   /** How many lines the area grows to with its text, or null where it does not grow. */
   getAutoGrow(): number | null {
     return this.state.control.autoGrowRows ?? null;
+  }
+
+  /**
+   * The words offered while the user types a name after the Completion
+   * Trigger: those that start with what is typed so far. Up, Down and Enter
+   * (or a click) put one in.
+   *
+   * @wren-design
+   */
+  completions(words: readonly string[]): this {
+    this.#completions.set([...words]);
+    if (words.length) this.#offer();
+    return this;
+  }
+
+  /** The words offered as completions. */
+  getCompletions(): readonly string[] {
+    return this.#completions.get();
+  }
+
+  /** `completions()` that follows a signal. */
+  bindCompletions(words: ReadSignal<readonly string[]>): this {
+    return this.own(effect(() => this.completions(words.get())));
+  }
+
+  /**
+   * What starts a completion ("@" for people, "#" for tags).
+   *
+   * @wren-design label=Completion_Trigger
+   * @wren-default "@"
+   */
+  completionTrigger(text: string): this {
+    const trigger = text || "@";
+    if (trigger === untrack(() => this.#trigger.get())) return this;
+    this.#trigger.set(trigger);
+    if (this.#offering) {
+      this.#offering();
+      this.#offering = null;
+      this.#offer();
+    }
+    return this;
+  }
+
+  /** What starts a completion. */
+  getCompletionTrigger(): string {
+    return this.#trigger.get();
+  }
+
+  #offer(): void {
+    this.#offering ??= attachInlineCompletion(this, {
+      trigger: untrack(() => this.#trigger.get()),
+      getCandidates: (typed) => {
+        const start = typed.toLowerCase();
+        return untrack(() => this.#completions.get())
+          .filter((word) => word.toLowerCase().startsWith(start))
+          .slice(0, COMPLETIONS_SHOWN);
+      },
+    });
   }
 
   /** Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none". */

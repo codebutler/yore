@@ -12,7 +12,10 @@ import { FakeChatMember } from "./FakeChatMember.ts";
 import { FakeSessions } from "./FakeSessions.ts";
 import { FakeNews } from "./FakeNews.ts";
 import { FakeNewsPeer } from "./FakeNewsPeer.ts";
+import { FakeMicroblog } from "./FakeMicroblog.ts";
+import { FakeBlogger } from "./FakeBlogger.ts";
 import { FakeRoomMessage } from "./FakeRoomMessage.ts";
+import { FakePostedNote } from "./FakePostedNote.ts";
 export {
   FakeNet,
   FakeSockets,
@@ -24,10 +27,13 @@ export {
   FakeSessions,
   FakeNews,
   FakeNewsPeer,
+  FakeMicroblog,
+  FakeBlogger,
   FakeRoomMessage,
+  FakePostedNote,
 };
 
-/** `import "net/testing" for FakeNet, FakeSockets, FakeSocketServer, FakeRooms, FakeRoomPeer, FakeChat, FakeChatMember, FakeSessions, FakeNews, FakeNewsPeer, FakeRoomMessage` */
+/** `import "net/testing" for FakeNet, FakeSockets, FakeSocketServer, FakeRooms, FakeRoomPeer, FakeChat, FakeChatMember, FakeSessions, FakeNews, FakeNewsPeer, FakeMicroblog, FakeBlogger, FakeRoomMessage, FakePostedNote` */
 export const MODULE = {
   path: "net/testing",
   file: "sdk/net/testing.ts",
@@ -42,6 +48,9 @@ export const MODULE = {
     FakeSessions,
     FakeNews,
     FakeNewsPeer,
+    FakeMicroblog,
+    FakeBlogger,
     FakeRoomMessage,
+    FakePostedNote,
   ] as readonly AnyDesc[],
 } as const;

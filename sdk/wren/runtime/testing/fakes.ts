@@ -39,6 +39,7 @@ import { HttpResponse } from "../../generated/net/http/HttpResponse.ts";
 import type { PrintLine } from "../../../gui/printer.ts";
 import { createTestRoomHub, type TestRoomHub } from "../test-rooms.ts";
 import { createTestMailbox, type TestMailbox } from "../test-mail.ts";
+import { createTestMicroblog, prepareTestMedia, type TestMicroblog } from "../test-microblog.ts";
 import { createTestNostrNetwork, type TestNostr } from "../test-nostr.ts";
 import { createTestChatHub, type TestChatHub } from "../test-chat.ts";
 import { createTestSessionHub, type TestSessionHub } from "../test-session.ts";
@@ -302,7 +303,7 @@ export interface FakeOptions {
 }
 
 /** The fakes behind YoreNet's rooms, Mail, Nostr, Chat, YoreLink, Packages
- *  and Sync, Sharing, YoreNews and Archive. */
+ *  and Sync, Sharing, YoreNews, the microblog and Archive. */
 export interface FakeHubs {
   readonly network: TestRoomHub;
   readonly mailbox: TestMailbox;
@@ -313,6 +314,8 @@ export interface FakeHubs {
   readonly sharing: TestSharing;
   /** YoreNews: the program's reader and the desktops FakeNet.news brings in. */
   readonly news: TestNews;
+  /** The microblog: the program's reader and the people FakeNet.microblog plays. */
+  readonly microblog: TestMicroblog;
   readonly archives: TestArchives;
 }
 
@@ -412,11 +415,30 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       http: (url) => http.reply(url),
     }),
   );
+  const microblog = own(undefined, () =>
+    createTestMicroblog({
+      user: { pubkey: card.pubkey, screenName: card.screenName },
+      nostr,
+      now: () => nowMs,
+      // A file in a test is text; its name says what it stands for.
+      prepare: async (path) => {
+        const text = files.get(path);
+        if (text === undefined) throw new Error(`There is no file at ${path}.`);
+        return prepareTestMedia(text, path);
+      },
+    }),
+  );
   /** Deliver everything the room, chat and session hubs have set off: true
    *  when something was. */
   const drainNetwork = async () => {
     const delivered = (
-      await Promise.all([network.drain(), chat.drain(), sessions.drain(), news.drain()])
+      await Promise.all([
+        network.drain(),
+        chat.drain(),
+        sessions.drain(),
+        news.drain(),
+        microblog.drain(),
+      ])
     ).some(Boolean);
     return delivered;
   };
@@ -916,6 +938,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
     archives.binding,
     calendar.binding,
     news.binding,
+    microblog.binding,
     // The user, with a fixed key; signing is refused (no key in a test run).
     stub(Identity, {
       me: () => card,
@@ -1001,6 +1024,42 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
             await news.settle();
             await quiesce("FakeNewsPeer.leave");
           },
+        };
+      },
+    },
+    microblog: {
+      posted: () => microblog.posted(),
+      async person(name) {
+        const born = generation;
+        const them = microblog.person(name);
+        const label = `FakeBlogger "${name}"`;
+        /** Runs one act, and waits until the program has handled it. */
+        const act = async <T>(what: string, run: () => T): Promise<T> => {
+          alive(born, label);
+          const result = run();
+          await microblog.settle();
+          await quiesce(`FakeBlogger.${what}`);
+          return result;
+        };
+        await quiesce("FakeNet.microblog.person");
+        return {
+          name: them.name,
+          pubkey: them.pubkey,
+          post: (text) => act("post", () => them.post(text)),
+          reply: (id, text) => act("reply", () => them.reply(id, text)),
+          like: (id) =>
+            act("like", () => {
+              them.like(id);
+            }),
+          repost: (id, comment) => act("repost", () => them.repost(id, comment)),
+          remove: (id) =>
+            act("remove", () => {
+              them.remove(id);
+            }),
+          message: (text) =>
+            act("message", () => {
+              them.message(text);
+            }),
         };
       },
     },
@@ -1179,7 +1238,7 @@ export function createFakes(opts: FakeOptions = {}): Fakes {
       },
     },
     timers,
-    hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing, news, archives },
+    hubs: { network, mailbox, nostr, chat, sessions, shelf, sharing, news, microblog, archives },
     drainNetwork,
     networkDeliveries,
     mail: {

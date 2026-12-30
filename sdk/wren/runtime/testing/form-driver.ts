@@ -96,6 +96,17 @@ export function createFormDriver(
   return driver;
 }
 
+/** The driver of the form named `form` the program shows: the last of them
+ *  it opened, when it shows several (a compose window per note). */
+function shownDriver(host: ProgramHost, form: string, raster: Rasterizer): FormDriver {
+  const target = host
+    .shownForms()
+    .filter((shown) => shown.name === form)
+    .at(-1);
+  if (!target) throw new Error(`the program shows no window "${form}"`);
+  return createFormDriver(host, target, raster);
+}
+
 /** Drive the window code built and showed `index`-th (`host.windows`): its
  *  title is its name, keys go to its root widget, and closing it is its
  *  close button. Controls by name refuse (`NO_NAMED_CONTROLS`). */
@@ -398,6 +409,7 @@ function makeDriver(host: ProgramHost, target: ProgramFormTarget, raster: Raster
       await act(`open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
     },
+    showing: (form) => shownDriver(host, form, raster),
     openUrl: (url) => openUrlOn(host, url),
     dialogStep: (form, step) => {
       queueDialogStep(host, form, step);
@@ -497,6 +509,7 @@ function makeWindowDriver(host: ProgramHost, index: number, raster: Rasterizer):
       await actOn(host, `open ${form}`, () => host.showForm(form));
       return createFormDriver(host, form, raster);
     },
+    showing: (form) => shownDriver(host, form, raster),
     openUrl: (url) => openUrlOn(host, url),
     dialogStep: (form, step) => {
       queueDialogStep(host, form, step);

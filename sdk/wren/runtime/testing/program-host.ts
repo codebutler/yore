@@ -555,8 +555,8 @@ interface TestControl {
  *  running (`attachTerminal`): what it waits for could only run after. */
 class WaitingForInputError extends Error {}
 
-/** A control in a list's row, as a test names it: `list[index].control`. */
-const ROW_CONTROL = /^(.+)\[(\d+)\]\.(.+)$/;
+/** One step of a dotted control name: a control, or a list's row. */
+const PATH_STEP = /^([^[\]]+)(?:\[(\d+)\])?$/;
 
 /** Compile the project, boot every form, run the startup object (or the
  *  form `opts.startup` names). */
@@ -1514,28 +1514,58 @@ export async function startProgramHost(
         return c.spec.id;
     return null;
   }
-  /** The control named (or with the designer id) `name` in row `index`
-   *  (from 0) of the list control `list` repeats it in: `list[1].doneBox`.
-   *  The row is the list's own (its row widgets, from the first shown);
-   *  null when the list, the row or the control is not there. */
-  function rowControlId(list: string, index: number, name: string, formId: string): string | null {
-    const listId = namedControlId(list, formId);
-    const widget = listId === null ? null : all.get(listId)?.instance.widget;
-    if (!widget) return null;
-    const rows = widget as unknown as {
+  /** The control a dotted name is: each step after the first is inside the
+   *  one before it. `list[1].doneBox` is a control of row 1 (from 0) of the
+   *  list, `card.title` one of the UserControl `card`'s own, and
+   *  `feed.posts[0].card.title` all of those. Null when a step is not there. */
+  function pathControlId(path: string, formId: string): string | null {
+    let id: string | null = null;
+    // What the next step is looked for in, and how deep in UserControls.
+    let within: WidgetNode | null = null;
+    let depth = 0;
+    let inRow = false;
+    for (const step of path.split(".")) {
+      const [, name, row] = PATH_STEP.exec(step) ?? [];
+      if (name === undefined) return null;
+      id = within
+        ? controlWithin(within, depth, inRow, name, formId)
+        : namedControlId(name, formId);
+      const widget: Widget | undefined = id === null ? undefined : all.get(id)?.instance.widget;
+      if (id === null || !widget) return null;
+      inRow = row !== undefined;
+      depth = partDepth(id) + (inRow ? 0 : 1);
+      within = row === undefined ? widget : rowWidget(widget, Number(row));
+      if (!within) return null;
+    }
+    return id;
+  }
+  const partDepth = (id: string): number => id.split("/").length;
+  /** The control named (or with the designer id) `name` that `node` holds,
+   *  `depth` UserControls in, on its surface or (`inRow`) in a list's row. */
+  function controlWithin(
+    node: WidgetNode,
+    depth: number,
+    inRow: boolean,
+    name: string,
+    formId: string,
+  ): string | null {
+    for (const c of all.values()) {
+      if (c.formId !== formId || partDepth(c.spec.id) !== depth) continue;
+      const own = c.spec.id.replace(/^.*\//, "");
+      if (own.includes("@") !== inRow) continue;
+      if (c.spec.name !== name && own.replace(/@.*$/, "") !== name) continue;
+      if (contains(node, c.instance.widget.id)) return c.spec.id;
+    }
+    return null;
+  }
+  /** Row `index` (from 0) of a list, if the list has it on screen. */
+  function rowWidget(list: Widget, index: number): WidgetNode | null {
+    const rows = list as unknown as {
       getRowWidgets?(): readonly WidgetNode[];
       visibleRange?(): { readonly start: number; readonly end: number };
     };
     if (typeof rows.getRowWidgets !== "function") return null;
-    const start = rows.visibleRange?.().start ?? 0;
-    const row = rows.getRowWidgets()[index - start];
-    if (!row) return null;
-    for (const c of all.values()) {
-      if (c.formId !== formId || !rowControls.has(c.spec.id)) continue;
-      if (c.spec.name !== name && c.spec.id.replace(/@.*$/, "") !== name) continue;
-      if (contains(row, c.instance.widget.id)) return c.spec.id;
-    }
-    return null;
+    return rows.getRowWidgets()[index - (rows.visibleRange?.().start ?? 0)] ?? null;
   }
   /** The widget a double-click lands on: the picked row inside the control
    *  (the first selected widget within it, as a list marks its row), or the
@@ -2237,15 +2267,7 @@ export async function startProgramHost(
       return startupTarget;
     },
     controlId(name, formId) {
-      const inRow = ROW_CONTROL.exec(name);
-      if (inRow)
-        return rowControlId(
-          requireFixture(inRow[1], "program-host.ts: expected inRow[1]"),
-          Number(inRow[2]),
-          requireFixture(inRow[3], "program-host.ts: expected inRow[3]"),
-          formId,
-        );
-      return namedControlId(name, formId);
+      return namedControlId(name, formId) ?? pathControlId(name, formId);
     },
     parentOf(id) {
       const child = all.get(idOf(id));

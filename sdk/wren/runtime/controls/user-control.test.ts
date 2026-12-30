@@ -31,6 +31,10 @@ function rating(code?: string) {
   value=(n as Num) { _value = n }
   mood { _mood }
   mood=(m as "happy" or "sad") { _mood = m }
+  best { _best }
+  best=(b as Contact or Null) { _best = b }
+  votes { _votes }
+  votes=(v as List(of Num)) { _votes = v }
   loose { _loose }
   loose=(x) { _loose = x }
   secret_ { 1 }
@@ -60,6 +64,12 @@ describe("a UserControl's rows (F15.3)", () => {
       ).kind,
     );
     expect(keys).not.toContain("gone");
+    // Any other type takes a formula: a list says so.
+    expect(kind.props.find((p) => p.key === "best")).toMatchObject({ kind: "formula" });
+    expect(kind.props.find((p) => p.key === "votes")).toMatchObject({
+      kind: "formula",
+      expects: "list",
+    });
     // Code: typed from the setter's annotation; an unannotated pair and a
     // private one get no row.
     expect(kind.props.find((p) => p.key === "value")?.kind).toBe("number");

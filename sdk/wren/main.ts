@@ -386,7 +386,17 @@ export async function createMainVM(
     },
   };
   try {
-    if (await vm.interpret(bootstrap)) throw new Error("wren: bootstrap failed");
+    // The first error the bootstrap reports says why it failed: without it a
+    // program that cannot start gives no reason at all.
+    let why = "";
+    let starting = true;
+    h.onError = (type, module, line, message, post, context) => {
+      if (starting) why ||= ` (${module || "main"} line ${String(line)}: ${message})`;
+      host.onError(type, module, line, message, post, context);
+    };
+    const failed = await vm.interpret(bootstrap);
+    starting = false;
+    if (failed) throw new Error(`wren: bootstrap failed${why}`);
     // Enabled after the bootstrap, so its declarations are not the caller's.
     if (debug)
       h.debug = debug.create(

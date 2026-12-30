@@ -30,6 +30,7 @@ export const TextControl = defineClass("TextControl", {
     }),
     placeholder: prop(t.string, "Sets the grey text shown while the field is empty.", {
       wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
+      bind: "bindPlaceholder",
       reads: t.string,
     }),
     maxLen: prop(t.num, "Sets the most characters the field takes (0: no limit).", {
@@ -89,6 +90,15 @@ export const TextControl = defineClass("TextControl", {
       { fluent: true, nowait: true },
     ),
     getPlaceholder: method({}, t.string, "The hint shown while the field is empty."),
+    bindPlaceholder: method(
+      { signal: t.follows(t.string) },
+      t.void,
+      "Follows a signal with the grey text shown while the field is empty.",
+      {
+        wren: 'Signal.bind_(this, "placeholder", signal) {|v| this.placeholder(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
     maxLen: method(
       { value: t.num },
       t.void,

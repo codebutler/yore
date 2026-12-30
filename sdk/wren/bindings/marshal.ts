@@ -56,10 +56,14 @@ export type Compact<T> = {
 };
 
 /** An options record with every null field dropped, so each reads as
- *  absent (a TypeScript optional); required fields stay required. */
-export function compact<T extends object>(record: T | null | undefined): Compact<T> {
+ *  absent (a TypeScript optional); required fields stay required. A record
+ *  the program left out is itself absent, never one with no fields. */
+export function compact<T extends object>(record: T): Compact<T>;
+export function compact<T extends object>(record: T | null | undefined): Compact<T> | undefined;
+export function compact<T extends object>(record: T | null | undefined): Compact<T> | undefined {
+  if (record == null) return undefined;
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(record ?? {})) if (v != null) out[k] = v;
+  for (const [k, v] of Object.entries(record)) if (v != null) out[k] = v;
   return out as Compact<T>;
 }
 

@@ -111,7 +111,7 @@ import {
   type ProjectNames,
 } from "./form-model.ts";
 import { type AppParam, type ParamType } from "./params.ts";
-import { formBasesSource, preludeForms } from "./prelude.ts";
+import { basesSource, preludeForms } from "./prelude.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 import {
   dataRecordName,
@@ -1128,21 +1128,21 @@ export interface SourceUnit {
 export interface ProjectSource {
   readonly source: string;
   readonly units: readonly SourceUnit[];
-  /** The generated lines before the first unit: the forms' base classes. */
+  /** The generated lines before the first unit: the UserControls' and forms' base classes. */
   readonly prefixLines: number;
 }
 
-/** The forms' generated base classes, then every module, then every form,
+/** The UserControls' and forms' generated base classes, then every module, then every form,
  *  as one Wren text: one compile, so any file can name a class another
  *  declares (a separate compile per file could not see a class declared by
- *  a later one), and a form's tray and bound rows — in its base class —
+ *  a later one), and a form's or UserControl's tray and bound rows — in its base class —
  *  can name a module's class. Each unit starts on a fresh line and keeps
  *  its own line numbers through `locateLine`. */
 export function projectSource(p: ProjectDoc): ProjectSource {
   const parts: string[] = [];
   const units: SourceUnit[] = [];
   let line = 1;
-  const bases = formBasesSource(preludeForms(p.forms));
+  const bases = basesSource(preludeForms(p.forms), preludeForms(p.userControls));
   if (bases) {
     const text = bases.endsWith("\n") ? bases : bases + "\n";
     parts.push(text);

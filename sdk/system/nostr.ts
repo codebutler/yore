@@ -168,6 +168,14 @@ export interface DirectMessage {
   readonly ts: number;
 }
 
+/** How to ask the relays (`query`). */
+export interface NostrQueryOptions {
+  /** Fail with `NO_ANSWER` when no relay answered in time, rather than give
+   *  what little came: for a caller to whom "nothing" and "nobody said" are
+   *  not the same, such as one about to replace the user's follow list. */
+  readonly mustAnswer?: boolean;
+}
+
 /** What a program acting as the user passes (the caller supplies it). */
 export interface NostrOptions {
   /** The program asking. A Wren program's call supplies its own; the
@@ -325,9 +333,12 @@ export async function publish(event: NostrEvent, options: NostrOptions = {}): Pr
  * //> #yore rocks
  * ```
  */
-export async function query(filters: readonly NostrFilter[]): Promise<NostrNote[]> {
+export async function query(
+  filters: readonly NostrFilter[],
+  options: NostrQueryOptions = {},
+): Promise<NostrNote[]> {
   const h = await ensureNostr();
-  return (await h.query(filters.map(wireFilter))).map(note);
+  return (await h.query(filters.map(wireFilter), options.mustAnswer)).map(note);
 }
 
 let makeSubscription: (stop: () => void, signal?: AbortSignal) => NostrSubscription;

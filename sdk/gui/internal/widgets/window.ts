@@ -2625,6 +2625,7 @@ export class Window extends WindowBody {
     return this;
   }
 
+  #pendingAppearance: WindowFrameAppearance | null = null;
   #pendingBodySize: { width: number; height: number } | null = null;
   #pendingPosition: { left: number; top: number } | null = null;
 
@@ -3203,7 +3204,21 @@ export class Window extends WindowBody {
       appearance.taskLabel !== undefined
     )
       this.#presentation.set(this.#presentation.get() + 1);
-    this.#command({ type: "set-appearance", appearance });
+    // Before it is shown the look waits for the frame.
+    if (this.#frame.lifecycle === "detached") {
+      if (!this.#pendingAppearance)
+        this.afterMount(() => {
+          const pending = this.#pendingAppearance;
+          this.#pendingAppearance = null;
+          if (pending) this.#command({ type: "set-appearance", appearance: pending });
+        });
+      this.#pendingAppearance = { ...this.#pendingAppearance, ...appearance };
+    } else {
+      // What still waits goes first, so it never undoes this.
+      const look = { ...this.#pendingAppearance, ...appearance };
+      this.#pendingAppearance = null;
+      this.#command({ type: "set-appearance", appearance: look });
+    }
     if (appearance.detached !== undefined) this.#groupDetached = appearance.detached;
     if (appearance.independentClose !== undefined)
       this.#independentClose = appearance.independentClose;

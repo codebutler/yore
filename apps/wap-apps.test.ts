@@ -230,7 +230,12 @@ describe("shipped .wap apps pass their own tests", () => {
         // Four times the default: CI's shared CPUs run a form several times
         // slower than a desk does.
         timeoutMs: 20_000,
-        onResult: (r) => results.push(r),
+        onResult: (r) => {
+          results.push(r);
+          // Said at once: this test's own timeout would lose it.
+          if (r.status !== "pass" && r.status !== "skip")
+            console.log(`${name}: ${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`);
+        },
         onProblem: (p) => problems.push(JSON.stringify(p)),
         snapshots: {
           read: (snapshot) =>
@@ -246,6 +251,7 @@ describe("shipped .wap apps pass their own tests", () => {
           .map((r) => `${r.path.join(" › ")}: ${r.status} ${r.failure?.message ?? ""}`),
       ).toEqual([]);
       expect(summary.passed).toBeGreaterThan(0);
-    }, 120_000);
+      // Chirp has about 35 tests, each a program of its own.
+    }, 240_000);
   }
 });

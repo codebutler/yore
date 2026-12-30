@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { valueFields } from "./marshal.ts";
+import { compact, valueFields } from "./marshal.ts";
 
 test("wire value snapshots copy own data and getter values without carrying a prototype", () => {
   const tag = Symbol("metadata");
@@ -28,4 +28,10 @@ test("wire value snapshots copy own data and getter values without carrying a pr
   expect(Reflect.get(snapshot, tag)).toBe(7);
   expect("method" in snapshot).toBe(false);
   expect("hidden" in snapshot).toBe(false);
+});
+
+test("compact drops null fields, and an omitted record stays omitted", () => {
+  expect(compact({ hash: "a", alt: null })).toEqual({ hash: "a" });
+  expect(compact(null)).toBeUndefined();
+  expect(compact(undefined)).toBeUndefined();
 });

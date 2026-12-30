@@ -53,8 +53,7 @@ class TestWindow {
   // The document app's current content, or null when it has no document.
   documentValue as Any // read-only
 
-  // Reads a named control, or a qualified id for one inside a user control,
-  // as its live widget; aborts when absent.
+  // Reads a named control as its live widget; aborts when absent.
   [name as String] as Widget
 
   // The form's command `name`: whether it is enabled or checked, and its
@@ -175,6 +174,10 @@ class SnapshotMatch {
 class TestApp {
   // Shows the window named `window` in the running program and answers it.
   open(name as String) as TestWindow
+
+  // Answers the window named `name` that the program is showing, without
+  // showing it: one its own code opened, the last when it opened several.
+  window(name as String) as TestWindow
 
   // Hands the running program `url`, as a link opened elsewhere does: its
   // `Program.onUrl` runs, then what that queued.

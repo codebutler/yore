@@ -234,6 +234,10 @@ export class TextControl extends Widget {
   getPlaceholder(): string {
     return this.state.control.placeholder ?? "";
   }
+  /** Follows a signal with the grey text shown while the field is empty. */
+  bindPlaceholder(value: ReadSignal<string>): this {
+    return this.own(effect(() => this.placeholder(value.get())));
+  }
 
   /**
    * Sets the most characters the field takes (0: no limit).

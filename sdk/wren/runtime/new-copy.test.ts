@@ -12,7 +12,7 @@ import { afterAll, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
 import {
   bootSource,
-  formBasesSource,
+  basesSource,
   newCopySource,
   preludeSource,
   runnableFormCode,
@@ -39,7 +39,7 @@ async function booted() {
   const adopted: string[] = [];
   const vm = await createVM({
     stdlib: true,
-    library: `${preludeSource(FORMS)}\n${formBasesSource(FORMS)}`,
+    library: `${preludeSource(FORMS)}\n${basesSource(FORMS)}`,
     methods: {
       "wrench.window": (arg: string) => {
         adopted.push((JSON.parse(arg) as [unknown, string])[1]);

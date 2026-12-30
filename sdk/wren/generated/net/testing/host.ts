@@ -203,6 +203,44 @@ export const membersFakeNewsPeer = (o: M.FakeNewsPeer): ClassImpl<typeof D.FakeN
   };
 };
 export const wrapFakeNewsPeer = handleClass(D.FakeNewsPeer, M.FakeNewsPeer, membersFakeNewsPeer);
+export const membersFakeMicroblog = (o: M.FakeMicroblog): ClassImpl<typeof D.FakeMicroblog> => {
+  return {
+    props: { posted: { get: () => [...o.posted] } },
+    methods: {
+      person: async (a, _c) => {
+        const r = await o.person(a.name);
+        return wrapFakeBlogger.wrap(r);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeMicroblog = handleClass(
+  D.FakeMicroblog,
+  M.FakeMicroblog,
+  membersFakeMicroblog,
+);
+export const membersFakeBlogger = (o: M.FakeBlogger): ClassImpl<typeof D.FakeBlogger> => {
+  return {
+    props: { name: { get: () => o.name }, pubkey: { get: () => o.pubkey } },
+    methods: {
+      post: async (a, _c) => await o.post(a.text),
+      reply: async (a, _c) => await o.reply(a.id, a.text),
+      like: async (a, _c) => {
+        await o.like(a.id);
+      },
+      repost: async (a, _c) => await o.repost(a.id, opt(a.comment)),
+      deleteNote: async (a, _c) => {
+        await o.deleteNote(a.id);
+      },
+      message: async (a, _c) => {
+        await o.message(a.text);
+      },
+    },
+    events: {},
+  };
+};
+export const wrapFakeBlogger = handleClass(D.FakeBlogger, M.FakeBlogger, membersFakeBlogger);
 function out_ChatLine(v: unknown): unknown {
   const r = v as U_ChatLine & { source?: Parameters<typeof wrapChatRoom.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapChatRoom.wrap(r.source) };
@@ -237,6 +275,10 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.FakeNet.news;
         return wrapFakeNews.wrap(r);
       },
+      microblog: () => {
+        const r = M.FakeNet.microblog;
+        return wrapFakeMicroblog.wrap(r);
+      },
     },
   }),
   constructorsOf(D.FakeSockets, {}),
@@ -248,4 +290,6 @@ export const bindings: readonly ServiceBinding[] = [
   constructorsOf(D.FakeSessions, {}),
   constructorsOf(D.FakeNews, {}),
   constructorsOf(D.FakeNewsPeer, {}),
+  constructorsOf(D.FakeMicroblog, {}),
+  constructorsOf(D.FakeBlogger, {}),
 ];

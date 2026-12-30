@@ -454,6 +454,13 @@ class DocumentWindow is Window {
           ),
         )?.id,
       ).toBe(id("c_part/c_rep"));
+      // A test names what is inside a UserControl by the way there.
+      expect(host.controlId("part.label", fid)).toBe(id("c_part/c_text"));
+      expect(host.controlId("part.rep[0].leaf", fid)).toBe(
+        strictFixture(strictFixture(rows[0], "expected rows[0]").leaf, "expected rows[0]!.leaf"),
+      );
+      for (const wrong of ["label", "part.leaf", "part.rep[1].leaf", "part.rep[0].label", "part."])
+        expect(host.controlId(wrong, fid)).toBeNull();
     } finally {
       await host.dispose();
     }

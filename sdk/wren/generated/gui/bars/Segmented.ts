@@ -55,6 +55,11 @@ export const Segmented = defineClass("Segmented", {
         reads: t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]),
       },
     ),
+    compact: prop(
+      t.bool,
+      'Draws a tab strip\'s tabs narrower, for a strip in a small window ("strip" or "subtle").',
+      { wren: { get: "return this.isCompact()", set: "this.compact(value)" }, reads: t.bool },
+    ),
     segmentLabels: prop(
       t.list(t.string),
       "Replaces the segments with one per label (its value is the label). The selected segment stays when a label still carries its value, else the first is selected.",
@@ -70,6 +75,20 @@ export const Segmented = defineClass("Segmented", {
         wren: { get: "return this.getSegmentIcons()", set: "this.segmentIcons(value)" },
         reads: t.list(t.string),
       },
+    ),
+    segmentBadges: prop(
+      t.list(t.string),
+      'What the badge after each segment\'s label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").',
+      {
+        wren: { get: "return this.getSegmentBadges()", set: "this.segmentBadges(value)" },
+        bind: "bindSegmentBadges",
+        reads: t.list(t.string),
+      },
+    ),
+    endIcons: prop(
+      t.num,
+      'How many segments, counted from the last, sit at a tab strip\'s far end as their glyphs alone (each one\'s label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").',
+      { wren: { get: "return this.getEndIcons()", set: "this.endIcons(value)" }, reads: t.num },
     ),
     empty: prop(t.string, 'The note shown while it has no segments ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
@@ -92,6 +111,13 @@ export const Segmented = defineClass("Segmented", {
       'Sets how the control is drawn (see `SegmentedVariant`). Its segments and value stay; an "icons" control with no segments gets List and Icons.',
       { fluent: true, nowait: true },
     ),
+    compact: method(
+      { on: t.optional(t.bool) },
+      t.void,
+      'Draws a tab strip\'s tabs narrower, for a strip in a small window ("strip" or "subtle").',
+      { fluent: true, nowait: true },
+    ),
+    isCompact: method({}, t.bool, "Whether a tab strip's tabs are drawn narrower."),
     getVariant: method(
       {},
       t.enum(["tabs", "pill", "pill-xs", "strip", "subtle", "icons"]),
@@ -111,6 +137,29 @@ export const Segmented = defineClass("Segmented", {
       { fluent: true, nowait: true },
     ),
     getSegmentIcons: method({}, t.list(t.string), "The glyphs given with `segmentIcons`."),
+    segmentBadges: method(
+      { texts: t.list(t.string) },
+      t.void,
+      'What the badge after each segment\'s label says, in their order ("" shows none): how many things are new behind a tab. For a tab strip ("strip" or "subtle").',
+      { fluent: true, nowait: true },
+    ),
+    getSegmentBadges: method({}, t.list(t.string), "What the segments' badges say."),
+    bindSegmentBadges: method(
+      { signal: t.follows(t.list(t.string)) },
+      t.void,
+      "`segmentBadges()` that follows a signal.",
+      {
+        wren: 'Signal.bind_(this, "segmentBadges", signal) {|v| this.segmentBadges(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    endIcons: method(
+      { count: t.num },
+      t.void,
+      'How many segments, counted from the last, sit at a tab strip\'s far end as their glyphs alone (each one\'s label is its tooltip), such as Find. For a tab strip ("strip" or "subtle").',
+      { fluent: true, nowait: true },
+    ),
+    getEndIcons: method({}, t.num, "How many segments sit at the strip's far end as glyphs."),
     empty: method(
       { text: t.string },
       t.void,

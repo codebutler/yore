@@ -163,6 +163,21 @@ describe("formula units", () => {
     expect(service.problems().get(unit)).toEqual([]);
   });
 
+  test("a text row takes what its setter takes: styled runs, not a list of numbers", () => {
+    const names: TrayItemSpec = { ...count, id: "t_runs", name: "runs", value: "[]" };
+    const problems = (type: string) => {
+      const p = project((doc) => ({
+        ...setBind(doc, "c_status", "text", { formula: "runs.value" }),
+        tray: [{ ...names, type }],
+      }));
+      return serviceFor(p)
+        .diagnostics("formula:f_1/c_status/text")
+        .map((d) => d.code);
+    };
+    expect(problems("List(of String or Run)")).toEqual([]);
+    expect(problems("List(of Num)")).toEqual(["formula-type"]);
+  });
+
   test("the rules: a type that does not fit the row, ↔ on a non-cell, and a cycle", () => {
     const p = project((doc) => {
       doc = setBind(doc, "c_status", "text", { formula: "count.value" });

@@ -2,7 +2,7 @@
 // sdk/wren/stdlib.ts) would otherwise refuse, although a program has every
 // reason to use them: its own preferences, its tray icon, a notification,
 // what it tells the desktop's awareness,
-// the size of the desktop it runs on, whether the network is on. Each is a
+// the size of the desktop it runs on, whether the networks are on. Each is a
 // private, empty version for the length of one test: nothing reaches the
 // page's own preferences, tray, notifications or network settings. They are
 // not part of the `Fake` API a test drives (a test cannot read them); add a
@@ -24,9 +24,20 @@ import { Notification } from "../../generated/system/notify/Notification.ts";
 import { Awareness } from "../../generated/system/awareness-publish/Awareness.ts";
 import { Presence } from "../../generated/system/presence/Presence.ts";
 import { Bus } from "../../generated/system/scripting/bus/Bus.ts";
+import { YoreNet } from "../../generated/system/yorenet/YoreNet.ts";
 
 /** The desktop a test run's program sees (`Screen.width`/`height`). */
 const TEST_SCREEN = { width: 1280, height: 800 } as const;
+
+/** YoreNet's statistics while nothing is on it. */
+const NO_TRAFFIC = {
+  peerCount: 0,
+  roomCount: 0,
+  txBytes: 0,
+  rxBytes: 0,
+  txMsgs: 0,
+  rxMsgs: 0,
+} as const;
 
 export interface StandIns {
   readonly bindings: readonly ServiceBinding[];
@@ -77,6 +88,17 @@ export function createStandIns(enabled: boolean): StandIns {
         getRoster: () => [],
         getByPubkey: () => null,
         isPresenceRunning: () => false,
+      }),
+      // The desktop never comes onto YoreNet: a test's peers are the fakes of
+      // `FakeNet`, which no connection reaches. Coming online has no stand-in.
+      stub(YoreNet, {
+        props: { networkState: { get: () => "offline" }, peerStats: { get: () => NO_TRAFFIC } },
+        onPeerStatsChange: () => {},
+        onNetworkStateChange: () => {},
+        getState: () => "offline",
+        getLastError: () => null,
+        getConnections: () => [],
+        getRelayCount: () => 0,
       }),
       // A desktop of a fixed size with nothing on it and no pointer.
       stub(Screen, {

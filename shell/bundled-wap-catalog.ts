@@ -38,6 +38,12 @@ export const SHIPPED_WRAP_PROJECTS: readonly BundledWap[] = [
     present: present("px-rss-square"),
   },
   {
+    path: "/Apps/Internet/Chirp.wap",
+    url: new URL("../apps/chirp/chirp.wap", import.meta.url).href,
+    icon: "px-twitter",
+    present: present("px-twitter"),
+  },
+  {
     path: "/Apps/Internet/Mail.wap",
     url: new URL("../apps/mail/mail.wap", import.meta.url).href,
     icon: "px-mail",

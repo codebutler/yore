@@ -7,7 +7,7 @@ import { implement, stub } from "../bindings/define.ts";
 import { Nostr } from "../generated/system/nostr/Nostr.ts";
 import { NostrSubscription } from "../generated/system/nostr/NostrSubscription.ts";
 import { bindings as nostrBindings } from "../generated/system/nostr/host.ts";
-import type { DirectMessage, NostrNote } from "../../system/nostr.ts";
+import type { DirectMessage, NostrEvent, NostrFilter, NostrNote } from "../../system/nostr.ts";
 
 /** A filter as a script passes it: any field may be null. */
 type ScriptFilter = {
@@ -22,6 +22,13 @@ type ScriptFilter = {
   readonly hashtags?: readonly string[] | null;
   readonly search?: string | null;
 };
+
+/** An event as a script passes it: any field but its kind may be null. */
+interface ScriptEvent {
+  readonly kind: number;
+  readonly content?: string | null | undefined;
+  readonly tags?: readonly (readonly string[])[] | null | undefined;
+}
 
 function matches(n: NostrNote, f: ScriptFilter): boolean {
   const tagged = (name: string, want: readonly string[] | null | undefined) =>
@@ -44,9 +51,25 @@ export function createTestNostr(pubkey: string): ReturnType<typeof stub<typeof N
   return createTestNostrNetwork(pubkey).binding;
 }
 
+/** One account on an in-memory Nostr network. */
+export interface TestNostrAccount {
+  publish(event: NostrEvent): NostrNote;
+  query(filters: readonly NostrFilter[]): NostrNote[];
+  /** Gives what is there, then what comes; returns how to stop. */
+  subscribe(filters: readonly NostrFilter[], fn: (note: NostrNote) => void): () => void;
+  /** This account's messages, with one other when `pubkey` says who; newest first. */
+  messages(pubkey: string): DirectMessage[];
+  sendMessage(to: string, text: string): DirectMessage;
+  /** Runs `fn` with who sent each message this account is part of. */
+  watchMessages(fn: (from: string) => void): () => void;
+}
+
 /** One in-memory Nostr network, as the account `pubkey`. */
 export interface TestNostr {
   readonly binding: ReturnType<typeof stub<typeof Nostr>>;
+  /** The network as another account uses it: another fake's service (the
+   *  microblog), or somebody a test plays. `now` dates what it sends (ms). */
+  as(pubkey: string, now: () => number): TestNostrAccount;
   /** Forgets every note, DM, subscription and DM watch (between tests). */
   reset(): void;
 }
@@ -76,6 +99,64 @@ export function createTestNostrNetwork(pubkey: string): TestNostr {
       const hits = events.filter((n) => matches(n, f));
       return f.limit == null ? hits : hits.slice(-f.limit);
     });
+  /** Puts a signed note on the network: whoever subscribed hears it. */
+  const deliver = (note: NostrNote): NostrNote => {
+    events.push(note);
+    for (const s of subs) if (s.filters.some((f) => matches(note, f))) s.fn(note);
+    return note;
+  };
+  const signed = (author: string, event: ScriptEvent, createdAt: number): NostrNote => ({
+    id: hex(seq),
+    pubkey: author,
+    createdAt,
+    kind: event.kind,
+    tags: (event.tags ?? []).map((t) => [...t]),
+    content: event.content ?? "",
+    sig: "00".repeat(64),
+  });
+  const listen = (filters: readonly ScriptFilter[], fn: (n: NostrNote) => void) => {
+    const sub = { filters, fn };
+    for (const n of select(filters)) fn(n);
+    subs.add(sub);
+    return () => {
+      subs.delete(sub);
+    };
+  };
+  const mail = (from: string, to: string, text: string, ts: number): DirectMessage => {
+    const m: DirectMessage = { id: hex(seq), from, to, text, ts };
+    dms.push(m);
+    for (const fn of dmWatches) fn(m);
+    return m;
+  };
+  /** The newest second used: two notes of one second still have an order. */
+  let lastSecond = 0;
+  const as = (account: string, now: () => number): TestNostrAccount => ({
+    publish(event) {
+      seq += 1;
+      lastSecond = Math.max(Math.floor(now() / 1000), lastSecond + 1);
+      return deliver(signed(account, event, event.createdAt ?? lastSecond));
+    },
+    query: (filters) => select(filters),
+    subscribe: listen,
+    messages: (other) =>
+      dms
+        .filter((m) => m.from === account || m.to === account)
+        .filter((m) => !other || m.from === other || m.to === other)
+        .reverse(),
+    sendMessage(to, text) {
+      seq += 1;
+      return mail(account, to, text, now());
+    },
+    watchMessages(fn) {
+      const watch = (m: DirectMessage) => {
+        if (m.from === account || m.to === account) fn(m.from);
+      };
+      dmWatches.add(watch);
+      return () => {
+        dmWatches.delete(watch);
+      };
+    },
+  });
   const real = defined(
     nostrBindings.find((b) => b.desc === Nostr),
     "nostrBindings.find((b) => b.desc === Nostr) must exist",
@@ -86,37 +167,18 @@ export function createTestNostrNetwork(pubkey: string): TestNostr {
     account: () => ({ pubkey, npub: "npub1" + pubkey.slice(0, 58), mock: true }),
     publish: ({ event }) => {
       seq += 1;
-      const n: NostrNote = {
-        id: hex(seq),
-        pubkey,
-        createdAt: event.createdAt ?? 1_700_000_000 + seq,
-        kind: event.kind,
-        tags: (event.tags ?? []).map((t) => [...t]),
-        content: event.content ?? "",
-        sig: "00".repeat(64),
-      };
-      events.push(n);
-      for (const s of subs) if (s.filters.some((f) => matches(n, f))) s.fn(n);
-      return n;
+      return deliver(signed(pubkey, event, event.createdAt ?? 1_700_000_000 + seq));
     },
     query: ({ filters }) => select(filters),
     subscribe: ({ filters, fn }) => {
-      const sub = {
-        filters,
-        fn: (n: NostrNote) => {
-          fn({ note: n });
-        },
-      };
-      for (const n of select(filters)) sub.fn(n);
-      subs.add(sub);
-      return subscription(() => subs.delete(sub));
+      const stop = listen(filters, (n) => {
+        fn({ note: n });
+      });
+      return subscription(stop);
     },
     sendDm: ({ to, text }) => {
       seq += 1;
-      const m: DirectMessage = { id: hex(seq), from: pubkey, to, text, ts: seq };
-      dms.push(m);
-      for (const fn of dmWatches) fn(m);
-      return m;
+      return mail(pubkey, to, text, seq);
     },
     directMessages: ({ withPubkey }) =>
       dms.filter((m) => !withPubkey || m.from === withPubkey || m.to === withPubkey),
@@ -136,12 +198,14 @@ export function createTestNostrNetwork(pubkey: string): TestNostr {
   });
   return {
     binding,
+    as,
     reset() {
       events.length = 0;
       subs.clear();
       dms.length = 0;
       dmWatches.clear();
       seq = 0;
+      lastSecond = 0;
     },
   };
 }

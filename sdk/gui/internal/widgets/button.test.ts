@@ -147,7 +147,8 @@ test("a look sets the face and takes it back; the caller's own settings stay", (
   expect(widgetKernel(tool).state.paint.recipe).toBe("tool-button");
   expect(tool.getIconName()).toBe("play");
   expect(widgetKernel(tool).state.content.tooltip).toBe("Start (F5)");
-  expect(tool.childNodes).toHaveLength(1);
+  // The glyph, then the caption.
+  expect(tool.childNodes).toHaveLength(2);
 
   const icon = new Button("Refresh").look("icon").iconName("reload");
   expect(widgetKernel(icon).state.content.text).toBe("");
@@ -314,4 +315,19 @@ test("state overrides replace as a layer; clearing them shows the widget's own",
   expect(kernel.ownStates.hover?.opacity).toBeUndefined();
   kernel.setStateOverrides({});
   expect(widgetKernel(button).state.paint.states).toEqual(kernel.ownStates);
+});
+
+test("a glyph comes before the caption, whichever is set first", () => {
+  const kinds = (button: Button) => button.childNodes.map((child) => child.constructor.name);
+  for (const button of [
+    new Button("Find").iconName("search"),
+    new Button().iconName("search").text("Find"),
+  ]) {
+    expect(kinds(button)).toEqual(["Icon", "Text"]);
+    expect(button.getText()).toBe("Find");
+    // The caption is the child's: a widget's own text would come first.
+    expect(widgetKernel(button).state.content.text ?? "").toBe("");
+    button.text("");
+    expect(kinds(button)).toEqual(["Icon"]);
+  }
 });

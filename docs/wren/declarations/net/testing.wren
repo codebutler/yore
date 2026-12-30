@@ -33,6 +33,10 @@ class FakeNet {
   // The test's YoreNews: other desktops publishing feeds, for the program's
   // `YoreNews` reader.
   static news as FakeNews // read-only
+
+  // The test's microblog: other people posting, replying and liking, for the
+  // program's `Microblog` reader.
+  static microblog as FakeMicroblog // read-only
 }
 
 // The virtual network of a test: listen on a port as a server, for the
@@ -213,6 +217,49 @@ class FakeNewsPeer {
   leave()
 }
 
+// The microblog of a test: play the people the program's user reads.
+class FakeMicroblog {
+  // The notes the program's user has posted, replies included, oldest first.
+  posted as List(of FakePostedNote) // read-only
+
+  // Somebody called `name`, who has a card with that name: the same person
+  // each time.
+  person(name as String) as FakeBlogger
+}
+
+// Somebody a test plays on the microblog. Everything they do waits until the
+// program has handled it.
+class FakeBlogger {
+  // Their name.
+  name as String // read-only
+
+  // Their public key: what the program follows, mutes and blocks.
+  pubkey as String // read-only
+
+  // Posts a note and returns its id.
+  post(text as String) as String
+
+  // Answers the note `id` and returns the reply's id.
+  reply(id as String, text as String) as String
+
+  // Likes the note `id`.
+  like(id as String)
+
+  // Reposts the note `id`, quoting it when there is a `comment`, and returns
+  // the repost's id.
+  repost(id as String) as String
+
+  // Reposts the note `id`, quoting it when there is a `comment`, and returns
+  // the repost's id.
+  repost(id as String, comment as String) as String
+
+  // Deletes a note of theirs.
+  deleteNote(id as String)
+
+  // Sends the program's user a private message.
+  message(text as String)
+}
+
 // A message the program sent in a room (`FakeNet.rooms.sent`).
 class FakeRoomMessage {
   // The room's name.
@@ -229,4 +276,13 @@ class FakeRoomMessage {
 
   // What was sent.
   data as Any
+}
+
+// A note the program posted in a test (`FakeNet.microblog.posted`).
+class FakePostedNote {
+  // The note's id: what a FakeBlogger likes, reposts or answers.
+  id as String
+
+  // What it says.
+  text as String
 }

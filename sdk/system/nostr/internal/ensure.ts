@@ -57,7 +57,8 @@ export interface NostrHandle {
     created_at?: number;
   }): Promise<NostrNote>;
   subscribe(filters: NostrFilter[], onEvent: (ev: NostrNote) => void): () => void;
-  query(filters: NostrFilter[]): Promise<NostrNote[]>;
+  /** `mustAnswer`: reject when no relay said it had given all it has. */
+  query(filters: NostrFilter[], mustAnswer?: boolean): Promise<NostrNote[]>;
   /** NDK instance when not mocking — typed loosely for optional advanced use. */
   ndk: unknown;
   messenger: unknown;
@@ -247,16 +248,16 @@ async function buildNdk(): Promise<NostrHandle> {
         }
       };
     },
-    async query(filters) {
+    async query(filters, mustAnswer = false) {
       const sub = noteSubscription(ndk.subscribe(filters, { closeOnEose: true }));
       const out: NostrNote[] = [];
-      await new Promise<void>((resolve) => {
+      const answered = await new Promise<boolean>((resolve) => {
         sub.on("event", (ev: NostrNote) => out.push(toNote(ev)));
         sub.on("eose", () => {
-          resolve();
+          resolve(true);
         });
         setTimeout(() => {
-          resolve();
+          resolve(false);
         }, 3500);
       });
       try {
@@ -264,6 +265,10 @@ async function buildNdk(): Promise<NostrHandle> {
       } catch {
         /* */
       }
+      if (mustAnswer && !answered)
+        throw Object.assign(new Error("Your Nostr relays did not answer. Try again."), {
+          code: "NO_ANSWER",
+        });
       return out;
     },
   };

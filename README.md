@@ -1,162 +1,133 @@
 # Yore
 
-**A personal computer from another timeline.**
+A personal computer from another timeline.
 
-Yore imagines another way personal computing could have turned out: a cohesive
-desktop where modern tools, collaborative documents, a visual app builder, and
-decades of classic operating systems and software all share the same windows,
-filesystem, clipboard, and peer-to-peer network.
+Yore is a desktop environment with its own window manager, filesystem,
+peer-to-peer network, native apps, visual app builder, and integrations for
+running classic operating systems and software alongside modern tools.
 
-**[Try it now at yore.computer](https://yore.computer/)** — runs straight from
-a static site in your browser, with native macOS, Linux, and iOS hosts built
-from the same codebase.
+Try it at [yore.computer](https://yore.computer/). The browser version runs
+from a static site. macOS, Linux, and iOS hosts run the same shell, apps, and
+UI toolkit.
 
-Vibe-coded with multiple AI models and coding agents, including Claude Code and
-Codex, under human direction. The [development blog](blog/) chronicles the
-experiments, wrong turns, and discoveries along the way.
+Built with multiple AI models and coding agents, including Claude Code and
+Codex, under human direction. The [development blog](blog/) documents the
+experiments, wrong turns, and fixes along the way.
 
----
+## Cross-platform UI library (YoreUI)
 
-## Classic OS & Legacy App Integrations
+Yore's desktop shell and built-in apps are written once in TypeScript against
+**YoreUI** (`sdk/gui/`), a custom widget and windowing toolkit with signal-based
+state and Yoga layout. Apps do not write DOM or CSS directly.
 
-One of Yore's core ideas is treating software from other eras and operating
-systems as first-class citizens on the desktop — wired into Yore's filesystem
-(**YoreFS**), clipboard, window manager, and virtual TCP/IP network rather than
-trapped in isolated sandboxes.
+The renderer and host layer (`sdk/platform/`) swap out per platform:
 
-### Run programs directly (no full VM required)
+- **Browser:** Renders to the DOM. In production there is no build step —
+  `sw.js` transpiles TypeScript on the fly.
+- **macOS:** Renders with **Skia** on Metal inside an SDL3 window via Bun FFI.
+  Supports running from checkout, packaging as `Yore.app`, building standalone
+  single-app `.app` bundles, or compiling to a single signed executable (with
+  optional AOT compilation).
+- **Linux:** Runs as a native Wayland desktop environment using **Smithay** and
+  **Skia**, where each app runs as its own AOT-compiled process integrated with
+  D-Bus, PipeWire, CUPS, and FUSE.
+- **iOS Simulator (experimental):** AOT-compiled Bun executable rendered with
+  Skia, without WebViews.
 
-- **Berrrywine (Windows 98 / Win32):** Runs `.exe` programs and classic `.hlp`
-  WinHelp files on an x86 PE interpreter in WebAssembly (`berrry-wine`).
-  Includes a browsable catalog of ~110 classic programs and demos, native Win98
-  window frames, file-dialog bridges to YoreFS, clipboard sharing, and a
-  virtual LAN uplink.
-- **Executor (Classic 68k Mac OS):** Runs System 6/7-era 68k Macintosh
-  applications with no Apple ROM or system software (Executor 2000 in
-  WebAssembly), with rootless windows, clipboard integration, and sockets.
-- **Champagne (Mac OS X 10.6 Snow Leopard):** Runs Snow Leopard apps (TextEdit,
-  Calculator, Stickies, and more) on a reimplemented Darwin kernel using
-  Apple's 10.6.7 libraries in WebAssembly, opening YoreFS documents directly.
-- **Pumpkin (Palm OS):** Runs Palm OS applications (`PumpkinOS` with 68k
-  emulation) in WebAssembly, switchable between Desktop mode and Handheld PDA
-  mode with Graffiti input.
-- **DOSBox (MS-DOS):** Full `C:\>` MS-DOS environment in WebAssembly with
-  automatic `.com`/`.bat`/`.exe` routing and `.zip` extraction.
+**Wrench** is a built-in visual app builder using the Wren scripting language,
+with a form designer, debugger, and live collaboration. Apps built in Wrench
+package as `.wap` files and run on the same YoreUI toolkit and renderers.
 
-### Full operating systems & real Linux
+## Legacy OS and app integrations
 
+Yore integrates emulators and OS compatibility layers with its filesystem
+(YoreFS), clipboard, windows, and virtual TCP/IP network:
+
+- **Berrrywine (Windows 98 / Win32):** Runs `.exe` programs and `.hlp` WinHelp
+  files via an x86 PE interpreter in WebAssembly (`berrry-wine`). Includes a
+  catalog of ~110 classic programs and demos, Win98 window frames, file-dialog
+  bridges to YoreFS, clipboard sharing, and a virtual LAN uplink.
+- **Executor (Classic 68k Mac OS):** Runs System 6/7-era 68k Mac apps without
+  an Apple ROM or system software (Executor 2000 in WebAssembly), with rootless
+  windows, clipboard, and sockets.
+- **Champagne (Mac OS X 10.6):** Runs Snow Leopard programs (TextEdit,
+  Calculator, Stickies, and others) on a reimplemented Darwin kernel using
+  Apple's 10.6.7 libraries in WebAssembly, opening YoreFS files directly.
+- **Pumpkin (Palm OS):** Runs Palm OS apps (`PumpkinOS` with 68k emulation) in
+  WebAssembly in either Desktop mode or Handheld PDA mode with Graffiti.
+- **DOSBox (MS-DOS):** MS-DOS environment in WebAssembly with `.com`, `.bat`,
+  `.exe`, and `.zip` support.
 - **Linux:** Boots a real Linux kernel in WebAssembly (`yorenix` / `unkernel`)
-  with Debian (`aarch64`) or Nix userspace, sharing `/Home` over 9P and
-  rendering guest Wayland GUI apps directly onto the Yore desktop.
-- **Machines (Virtual Machines):** Boots full guest operating systems inside a
-  window via **QEMU** (`x86_64`, `aarch64`, `riscv64`), **v86** (x86),
-  **TinyEMU** (RISC-V), **Basilisk II** (68k Mac / System 7.5), and **Mini
-  vMac**. Guests share folders (9P/SMB), clipboard, audio, and YoreNet virtual
-  networking — guest IRC and AIM clients can even join Yore's Buzz chat rooms.
-- **AfterTalk (AppleTalk / AFP):** Discovers AppleTalk and AFP servers, mounts
-  Classic Mac volumes directly into YoreFS, and shares Yore folders over
-  AppleShare.
-
-### Web, Flash, consoles & classic media
-
-- **Surf (Gecko):** Firefox's Gecko engine compiled to WebAssembly, browsing
-  YoreNet sites, local documents, and the wider web over Yore's virtual TCP/IP
+  with Debian (`aarch64`) or Nix userspace, mounting `/Home` over 9P and
+  displaying guest Wayland apps on the desktop.
+- **Machines (Virtual Machines):** Runs full guest operating systems using
+  **QEMU** (`x86_64`, `aarch64`, `riscv64`), **v86** (x86), **TinyEMU**
+  (RISC-V), **Basilisk II** (68k Mac / System 7.5), and **Mini vMac**, with
+  9P/SMB shared folders, clipboard, audio, and YoreNet networking (guest IRC
+  and AIM clients can join Buzz rooms).
+- **AfterTalk (AppleTalk / AFP):** Browses AppleTalk and AFP servers, mounts
+  Classic Mac volumes into YoreFS, and shares folders over AppleShare.
+- **Surf (Gecko):** Runs Firefox's Gecko engine compiled to WebAssembly to
+  browse YoreNet sites, local files, and the web over Yore's virtual TCP/IP
   stack.
-- **Flash (Ruffle):** Plays `.swf` Flash movies and games in WebAssembly, with
-  an integrated Internet Archive catalog.
-- **ScummVM & Retro Consoles:** Point-and-click adventures in **ScummVM**,
-  libretro console cores in **Retro** (NES, SNES, Game Boy / Color / GBA,
-  Genesis, Master System, Game Gear), plus **TIC-80** and **WASM-4** fantasy
-  consoles.
-- **Classic 3D & Ports:** **DOOM** (`chocolate-doom`), **ClassiCube**, and
-  **Tux Racer**.
-- **Classic Speech & MIDI:** Built-in text-to-speech using **MacinTalk**,
-  **DECtalk**, **SAM**, eSpeak, Pico, and Flite, plus General MIDI SoundFont
-  playback in **Amp**.
+- **Flash, consoles, and games:** **Flash** (Ruffle `.swf` player with an
+  Internet Archive catalog), **ScummVM** (point-and-click adventures),
+  **Retro** (libretro cores for NES, SNES, Game Boy, Color, GBA, Genesis,
+  Master System, and Game Gear), **TIC-80**, **WASM-4**, **DOOM**,
+  **ClassiCube**, and **Tux Racer**.
+- **Classic speech and MIDI:** Text-to-speech via **MacinTalk**, **DECtalk**,
+  **SAM**, eSpeak, Pico, and Flite, plus General MIDI SoundFont playback in
+  **Amp**.
 
----
+## Built-in apps and networking
 
-## Cross-Platform UI Toolkit (YoreUI & Skia)
+- **Documents and graphics:** Text, Page, Sheet, Slide, Brush, and Burst share
+  YoreFS, drafts, and version history.
+- **YoreNet:** Peer-to-peer WebRTC networking (signaled over Nostr relays) for
+  **Buzz** (chat and IM), **Mail**, **Wire** (file sharing), **YoreLink**
+  (collaborative editing), **Neighbors** (shared folders), **Sync** (folder
+  sync), **Spin** (self-hosted websites), **Beacon** (feeds and dev blog), and
+  **Chirp** (Nostr).
+- **Utilities and reference:** **Omnia** (reference works), **Atlas**
+  (multi-era maps), **Amp**, **Groove**, **Cam**, **Scribe** (desktop
+  scripting), and **Butler** (local AI assistant).
 
-Every native Yore app and the desktop shell itself are written once in
-TypeScript against **YoreUI** (`sdk/gui/`), a custom cross-platform UI library:
+Large content libraries, models, and some engines download on demand.
 
-- **Fluent, reactive widgets:** Composable widget trees driven by fine-grained
-  Solid-style signals, Yoga layout, menus, sheets, tables, split views, dock
-  layouts, shortcuts, and a shared window manager — with no app-level DOM or
-  CSS code.
-- **Pluggable renderers (`sdk/platform/`):**
-  - **Browser (DOM):** Serves TypeScript directly with zero build step (`sw.js`
-    transpiles `.ts`/`.tsx` on the fly).
-  - **Native (Skia):** GPU-accelerated **Skia** (Ganesh Metal on macOS/iOS,
-    Skia + Smithay Wayland on Linux) driven through Bun FFI and SDL3, keeping
-    frames on the GPU through presentation.
-- **One codebase, multiple platforms:**
+## Run it
 
-| Platform | How it runs | Guide |
-|---|---|---|
-| **Browser** | Static site (DOM renderer + Service Worker) | [Quick start](#quick-start) |
-| **macOS native desktop** | Full desktop in a Skia/Metal SDL3 window, packaged `Yore.app`, standalone `.app`s, or single signed executable (with optional AOT) | [Running natively](docs/running-native.md) · [Manual](docs/native-desktop-manual.md) |
-| **Linux desktop** | Native Wayland compositor (Smithay + Skia) with every app running as its own AOT-compiled process (D-Bus, PipeWire, CUPS, FUSE) | [Linux desktop](docs/linux-desktop.md) |
-| **iOS Simulator** | AOT-compiled Bun executable rendered with Skia (no WebViews; experimental) | [Running natively](docs/running-native.md#ios) |
-
-- **Build apps inside Yore with Wrench:** A visual form designer, Wren code
-  editor, debugger, and live collaborative IDE. Apps you create export as
-  `.wap` bundles and run across the same YoreUI toolkit and renderers.
-
----
-
-## Built-In Apps & YoreNet
-
-- **Create & write:** Text, Page (rich documents), Sheet (spreadsheets), Slide
-  (presentations), Brush (pixel art), and Burst (vector graphics) — all sharing
-  YoreFS, drafts, and document version history.
-- **Connect over YoreNet:** Peer-to-peer WebRTC/Nostr networking powers **Buzz**
-  (chat rooms & IM), **Mail** (YorePost), **Wire** (file transfer),
-  **YoreLink** (live collaborative editing), **Neighbors** (shared folders),
-  **Sync** (folder sync), **Spin** (self-hosted websites), **Beacon** (feeds &
-  dev blog), and **Chirp** (Nostr).
-- **Explore & assist:** **Omnia** (historical reference works), **Atlas**
-  (multi-era maps), **Amp / Groove / Cam** (music & media), **Scribe** (desktop
-  automation), and **Butler** (local AI assistant).
-
-Large content libraries, models, and some engines install on demand.
-
----
-
-## Quick Start
-
-### Browser (recommended)
+### Browser
 
 ```sh
 bun install
 bun run dev
 ```
 
-Open <http://localhost:8000>. Vite transpiles TypeScript on demand and hot
-reloads app windows during development (there is no production bundle step).
+Open <http://localhost:8000>. Vite transpiles TypeScript on demand and reloads
+app windows as you edit. There is no production bundle step.
 
-To run the exact production service-worker path locally (with cross-origin
-isolation headers):
+To run the production service-worker path locally (with the required
+cross-origin isolation headers):
 
 ```sh
 python3 dev-server.py 8000
 ```
 
-For macOS, Linux, and iOS native builds, see
-[docs/running-native.md](docs/running-native.md) and
-[docs/linux-desktop.md](docs/linux-desktop.md).
+### Native hosts
 
----
+- macOS native desktop, standalone Mac apps, packaged `Yore.app`, single
+  executable, and iOS Simulator: [docs/running-native.md](docs/running-native.md)
+  and [docs/native-desktop-manual.md](docs/native-desktop-manual.md)
+- Linux Wayland desktop environment: [docs/linux-desktop.md](docs/linux-desktop.md)
 
-## Documentation & License
+## Documentation and license
 
-- [Architecture, repo layout & development checks](docs/architecture.md)
-- [Running Yore natively (macOS & iOS)](docs/running-native.md) ·
+- [Architecture, repo layout, and development checks](docs/architecture.md)
+- [Running natively (macOS and iOS)](docs/running-native.md) ·
   [Native desktop manual](docs/native-desktop-manual.md) ·
   [Linux desktop](docs/linux-desktop.md)
-- [Contributor & coding-agent guide](CLAUDE.md) · [Environment notes](AGENTS.md)
-- [Third-party assets & credits](docs/third-party.md)
+- [Agent and contributor guide](CLAUDE.md) · [Environment notes](AGENTS.md)
+- [Third-party assets and credits](docs/third-party.md)
 
 Yore is released under the [MIT License](LICENSE). Third-party engines,
 libraries, fonts, and artwork remain under their respective licenses.

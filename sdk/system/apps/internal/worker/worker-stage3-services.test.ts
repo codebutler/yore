@@ -1293,6 +1293,12 @@ test("what is typed next is held only for who typed in the menu, and until a dia
   try {
     // A press outside: the user has left the menu that does not answer.
     await openMenu();
+    // (The menu says that it hears such presses once it has its place.)
+    await until(
+      () =>
+        widgetKernel(required(desktop.overlays[0], "menu")).state.interactions.outsidePress ===
+        true,
+    );
     let wake = await hang();
     desktop.renderer.emit({
       type: "outside-press",

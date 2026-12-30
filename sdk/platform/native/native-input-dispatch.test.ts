@@ -256,6 +256,8 @@ test("a window that gets the keyboard lets go of the key that closed the one bef
   dialog();
   // The dialog's window went with the key's release and its own focus lost.
   r.send(record(11));
+  // (What the text is told of the focus is not typed.)
+  r.calls.length = 0;
   r.send(record(8, {}, "é"));
   expect(typed(r)).toEqual([{ type: "text", text: "é" }]);
 });

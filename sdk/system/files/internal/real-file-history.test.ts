@@ -1892,6 +1892,12 @@ test.if(process.platform === "darwin")(
   },
 );
 
+/** The program asks after its files: only then does it look after them all. */
+async function asked(): Promise<void> {
+  await fs.stat(docs);
+  await historyUsage();
+}
+
 test("a clone that cannot be deleted does not end the look after all files", async () => {
   const real = copying(0);
   const clones = {
@@ -1908,6 +1914,7 @@ test("a clone that cannot be deleted does not end the look after all files", asy
   await writeFile(join(CLONES(), "open"), "x");
   setSystemTime(Date.now() + 2 * HOUR);
   await restart(program);
+  await asked();
   await swept;
   const left = await cloned();
   expect(left).toContain("locked");
@@ -1976,11 +1983,13 @@ test("a clone that a stopped program left goes, and those that are versions stay
   await fs.checkpoint(path);
   await writeFile(join(CLONES(), "left"), "x");
   await restart(program);
+  await asked();
   await swept;
   // (It may be one that another program is making.)
   expect(await cloned()).toContain("left");
   setSystemTime(Date.now() + 2 * HOUR);
   await restart(program);
+  await asked();
   await swept;
   expect(await cloned()).toHaveLength(1);
   expect(await fs.listVersions(path)).toHaveLength(1);

@@ -28,7 +28,8 @@ test("accepted document close awaits persistence after confirmation", async () =
       events.push("save-finished");
     },
   });
-  await Promise.resolve();
+  // (The question, then the save there is none of here, each a turn.)
+  for (let turn = 0; turn < 4; turn++) await Promise.resolve();
   expect(events).toEqual(["confirmed", "save-started"]);
   save.resolve();
   expect(await authorization).toBe(true);

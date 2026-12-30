@@ -134,16 +134,18 @@ const isUnfinished = ({ name, stat }: Item) =>
 /** The files that are kept in `folder`, by their paths in there. A deleted folder
  *  has the name `name`, and is no part of anything. */
 async function partsIn(folder: string, name: string): Promise<string[]> {
-  const parts: string[] = [];
+  // The file itself before what is kept of it in a folder, whatever order the
+  // disk lists them in: in the Trash the first of a name keeps it.
+  const [parts, within]: string[][] = [[], []];
   for (const item of await itemsIn(folder)) {
     if (item.stat.kind === "file") {
       if (!isUnfinished(item)) parts.push(item.name);
     } else if (item.name !== name)
       for (const inner of await itemsIn(`${folder}/${item.name}`))
         if (inner.stat.kind === "file" && !isUnfinished(inner))
-          parts.push(`${item.name}/${inner.name}`);
+          within.push(`${item.name}/${inner.name}`);
   }
-  return parts.slice(0, MOST_PARTS);
+  return [...parts.sort(), ...within.sort()].slice(0, MOST_PARTS);
 }
 
 /** A folder is deleted once nothing is in it, and what was deleted from it before

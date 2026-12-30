@@ -1161,7 +1161,8 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
     expect(revert.enabled?.()).toBe(true);
 
     // 3. Apply a bold formatting command → records history step on main & marks document edited!
-    vfs.refusal = Object.assign(new Error("changed since"), { code: "ECHANGED" });
+    // (Not one the user is asked about, as a file another program changed is.)
+    vfs.refusal = Object.assign(new Error("no room"), { code: "ENOSPC" });
     const boldCmd = required(win.command("sheet.bold"), "sheet.bold");
     expect(boldCmd.run()).toBe(true);
     await until(() => history.canUndo(), 5_000, "history.canUndo updated on main");
@@ -1171,7 +1172,7 @@ test("apps/sheet runs in a real worker: formulas, writable DocumentCfg, history/
     // The last save of a close says why it failed: the code crosses with it.
     const save = required(docCfg?.save, "sheet save");
     const refused = await Promise.resolve(save(win)).catch((error: unknown) => error);
-    expect(refused).toMatchObject({ message: "changed since", code: "ECHANGED" });
+    expect(refused).toMatchObject({ message: "no room", code: "ENOSPC" });
     vfs.refusal = null;
     await save(win);
 

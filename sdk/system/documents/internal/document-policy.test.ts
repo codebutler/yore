@@ -35,12 +35,14 @@ function fixture(options: {
   readonly confirmation: DocumentDraftConfirmation;
   readonly confirm?: () => Promise<DocumentDraftConfirmation>;
   readonly beforeClose?: () => void | Promise<void>;
+  readonly save?: () => Promise<unknown>;
+  readonly path?: string;
 }) {
   const host = recordingEnvironment();
   const events: string[] = [];
   let removed = 0;
   let trashed = 0;
-  const path = "/Home/Library/brush/Drafts/Draft";
+  const path = options.path ?? "/Home/Library/brush/Drafts/Draft";
   const vfs = Object.freeze({
     pathFor: () => fixturePromise(() => path),
     watch: () => vfsWatch(() => {}),
@@ -97,6 +99,7 @@ function fixture(options: {
           appLabel: "Brush",
           open: () => {},
           beforeClose: options.beforeClose,
+          ...(options.save ? { save: options.save } : {}),
         },
       },
       null,
@@ -231,9 +234,11 @@ test("accepted document close awaits save before publication and continues defau
 test("failed document save preserves falsey error and blocks publication and deletion", async () => {
   const host = fixture({
     confirmation: "confirmed",
+    // (Not a draft: one whose deletion was confirmed gives its edits up.)
+    path: "/Home/Documents/Picture",
     // Retain the original failure value in this propagation/cleanup regression.
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors
-    beforeClose: () => Promise.reject(undefined),
+    save: () => Promise.reject(undefined),
   });
   try {
     const window = await host.mount();
@@ -245,7 +250,7 @@ test("failed document save preserves falsey error and blocks publication and del
       failure = error;
     }
     expect(failure).toBeUndefined();
-    expect(host.events).toEqual(["confirm:confirmed"]);
+    expect(host.events).toEqual([]);
     expect(host.counts()).toEqual({ removed: 0, trashed: 0 });
     expect(window.lifecycle).toBe("mounted");
   } finally {

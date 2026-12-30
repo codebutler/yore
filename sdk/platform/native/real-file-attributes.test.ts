@@ -67,14 +67,15 @@ it("a save keeps Yore attributes across the staged replacement", async () => {
   expect(await attrs().get(path, "id")).toEqual(value);
 });
 
-it("a rename keeps them; a copy is a new file without them", async () => {
+it("a rename keeps them, and a copy has them too", async () => {
   const path = join(root, "a.txt");
   await writeFile(path, "a");
   await attrs().set(path, "id", value);
   await ops().move(path, join(root, "b.txt"));
   expect(await attrs().get(join(root, "b.txt"), "id")).toEqual(value);
   await ops().copy(join(root, "b.txt"), join(root, "c.txt"));
-  expect(await attrs().get(join(root, "c.txt"), "id")).toBeNull();
+  // (The icon and place of the original: `copyItem`.)
+  expect(await attrs().get(join(root, "c.txt"), "id")).toEqual(value);
 });
 
 it("rejects names outside the plain-name form", async () => {

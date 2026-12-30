@@ -277,6 +277,9 @@ test("a folder copy says what it copied, and leaves nothing once it is stopped",
   try {
     await vfs.init();
     await seedFolder(vfs, "/Home/Src");
+    // (A note's text is in its record: only a file of bytes has a size to tell.)
+    for (const name of ["film.bin", "Inner/reel.bin"])
+      await vfs.write(`/Home/Src/${name}`, { type: "file", blob: new Blob(["some bytes"]) });
     const said: { name: string; done: number }[] = [];
     await vfs.copy("/Home/Src", "/Home/Dst", { onProgress: (progress) => said.push(progress) });
     const files = [...(await vfs.list("/Home/Src")), ...(await vfs.list("/Home/Src/Inner"))];

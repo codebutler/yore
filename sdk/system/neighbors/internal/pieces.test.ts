@@ -13,6 +13,7 @@ import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { createNativeSqliteUserFs } from "../../files/internal/backends/native-sqlite-user-fs.ts";
 import { createVfsInstance, type BackendFs } from "../../files/internal/vfs-instance.ts";
 import { MAX_PART_BYTES } from "./protocol.ts";
+import { PIECE_BYTES } from "../../files/internal/piece-writer.ts";
 
 type Json = Record<string, unknown>;
 type Hear = (payload: unknown, peer: string) => void;
@@ -401,8 +402,10 @@ describe("from a neighbor", () => {
   });
 
   test("a copy says how far it is, and stopped on the way it leaves nothing", async () => {
-    await theirs.write("/Home/Shared/film.bin", pdf(LONG));
-    await mine.write("/Home/mine.bin", pdf(LONG));
+    // (Longer than two of the pieces a copy is read in, each of which is said.)
+    const film = bytesOf(2 * PIECE_BYTES + 77);
+    await theirs.write("/Home/Shared/film.bin", pdf(film));
+    await mine.write("/Home/mine.bin", pdf(film));
     for (const [from, to] of [
       [`${AT}/film.bin`, "/Home/film.bin"],
       ["/Home/mine.bin", `${AT}/mine.bin`],
@@ -419,7 +422,7 @@ describe("from a neighbor", () => {
       const said: number[] = [];
       await mine.copy(from, to, { onProgress: ({ done }) => said.push(done) });
       expect(said.length).toBeGreaterThan(2);
-      expect(said.at(-1)).toBe(LONG.length);
+      expect(said.at(-1)).toBe(film.length);
     }
     for (const files of [mine, theirs]) {
       const names = (await files.list("/Home", { hidden: true })).map((entry) => entry.name);

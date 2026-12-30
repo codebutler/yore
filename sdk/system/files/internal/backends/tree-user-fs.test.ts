@@ -55,9 +55,16 @@ async function text(tree: MemoryByteTree, path: string) {
   return (await tree.read(path)).text();
 }
 
-defineUserFsConformance("tree storage (memory)", () => open(newDisk()).fs, {
-  preservesBlobParts: false,
-});
+defineUserFsConformance(
+  "tree storage (memory)",
+  () => {
+    const disk = newDisk();
+    // (The contract tells one state of a file from another by its time.)
+    Object.defineProperty(disk.clock, "now", { get: () => Date.now() });
+    return open(disk).fs;
+  },
+  { preservesBlobParts: false },
+);
 
 describe("tree storage layout", () => {
   test("names and bytes are the literal tree; attributes are rows", async () => {

@@ -38,19 +38,28 @@ export function mountObjViewer(window: Window) {
     return { root: window, mesh, error, status };
   });
   let loadSeq = 0;
+  function show(path: string, bytes: Uint8Array): void {
+    mesh.obj(bytes);
+    mesh.hidden(false);
+    error.hidden();
+    status.set(`${path.slice(path.lastIndexOf("/") + 1)} · ${bytes.length.toLocaleString()} bytes`);
+  }
   return {
+    /** Shows the file as another program left it. */
+    async reload(path: string): Promise<void> {
+      const seq = loadSeq;
+      const bytes = new Uint8Array(await (await readBlob(path)).arrayBuffer());
+      if (seq !== loadSeq) return;
+      if (!bytes.length) throw new Error(`${path} is still being written`);
+      show(path, bytes);
+    },
     async loadPath(path: string): Promise<void> {
       const seq = ++loadSeq;
       status.set("Loading model…");
       try {
         const bytes = new Uint8Array(await (await readBlob(path)).arrayBuffer());
         if (seq !== loadSeq) return;
-        mesh.obj(bytes);
-        mesh.hidden(false);
-        error.hidden();
-        status.set(
-          `${path.slice(path.lastIndexOf("/") + 1)} · ${bytes.length.toLocaleString()} bytes`,
-        );
+        show(path, bytes);
       } catch (failure) {
         if (seq !== loadSeq) return;
         mesh.hidden();

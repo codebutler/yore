@@ -67,6 +67,7 @@ function shareTitle(s: SyncShare): string {
   const tags: string[] = [];
   if (s.role === "read-only") tags.push("read-only");
   if (s.paused) tags.push("paused");
+  else if (!s.online) tags.push("offline");
   if (s.offlineRelay) tags.push("relay");
   return tags.length ? `${s.name} (${tags.join(", ")})` : s.name;
 }

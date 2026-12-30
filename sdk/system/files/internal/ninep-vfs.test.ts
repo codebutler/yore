@@ -104,6 +104,31 @@ test("the original of a file that could not be kept stays, and other files go", 
   expect(await works(() => vfs.move("/there/a", "/there/old"))).toBe(true);
 });
 
+test("a guest's fsync waits for the disk, and hears when that fails", async () => {
+  const { files } = world();
+  let synced = 0;
+  files.openWrite = () =>
+    Promise.resolve({
+      size: 0,
+      write: () => Promise.resolve(),
+      truncate: () => Promise.resolve(),
+      flush: () => Promise.resolve(),
+      sync: () => (++synced > 1 ? Promise.reject(new Error("EIO")) : Promise.resolve()),
+      close: () => Promise.resolve(),
+    });
+  const open = { append: true, mime: undefined, versioning: false, deferPersistence: true };
+  const writer = await ninePVfs(files).openWrite?.("/there/a", open);
+  if (!writer) throw new Error("expected a writer");
+  await writer.flush();
+  expect(synced).toBe(1);
+  expect(
+    await writer.flush().then(
+      () => "done",
+      () => "refused",
+    ),
+  ).toBe("refused");
+});
+
 test("a folder goes, or has its place taken, only once it is empty", async () => {
   const { files, vfs, works } = world();
   const inside = [{ path: "/here/.a", type: "file" }];

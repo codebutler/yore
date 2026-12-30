@@ -21,7 +21,7 @@
 //       unobserve(),       // detach observers
 //     }),
 //   });
-//   collab.startHost(entry, hooks) -> invite link
+//   collab.startHost(entry, hooks) -> invite link, or null when it was stopped meanwhile
 //   collab.startPeer(entry, { roomId, secret, hostPubkey }, hooks)
 //   collab.pushLocal(entry)   // call from the app's scheduleSave
 //   collab.stopSharing(entry); collab.stopActive();
@@ -61,6 +61,10 @@ async function loadIdentity(): Promise<void> {
   await loadLocalIdentity();
 }
 
+/** Set in a side's presence as its session ends by a fault. Older Yore reads
+ *  only the names it knows there. */
+const FAULT = "fault";
+
 interface DocBinding {
   seed?: () => void | Promise<void>;
   push?: () => void | Promise<void>;
@@ -81,10 +85,18 @@ interface YoreLinkStatus {
   participants: LinkParticipant[];
 }
 
+/** Why a session ended: it was left, a change from the others could not be
+ *  shown here, or the network is gone. */
+export type YoreLinkEnd = "left" | "fault" | "offline";
+
 interface YoreLinkHooks {
   onStart?: (link: string) => void;
-  onStop?: () => void;
+  /** The session is over. A guest whose network is gone hears of it as a
+   *  status, `disconnected`, instead: its window keeps the document. */
+  onStop?: (why: YoreLinkEnd) => void;
   onStatus?: (s: YoreLinkStatus) => void;
+  /** Another window's session ended by a fault; this one goes on. */
+  onFaultElsewhere?: () => void;
 }
 
 // The minimal shape yorelink-doc.ts itself needs off an app's window entry —
@@ -97,10 +109,11 @@ interface YoreLinkEntryBase {
 
 interface YoreLinkSession {
   hooks: YoreLinkHooks;
+  /** Somebody ends it already, and tells the app. */
+  isEnding?: boolean;
   binding: DocBinding;
   transport: { leave: () => Promise<void> } | null;
-  state: string;
-  memberCount: number;
+  status: YoreLinkStatus | null;
   leaving: boolean;
   retirement?: Promise<void>;
   awareness: awarenessProtocol.Awareness;
@@ -122,11 +135,17 @@ export function createYoreLink<TEntry extends object>({
     /** `localStorage["yore.yorelink.debug"]="1"` traces the binding's local
      *  and remote changes as `[<scheme>-collab]` lines. */
     trace: (...values: unknown[]) => void;
+    /** The binding can show no more changes: the session ends, and the others
+     *  hear why. */
+    fault: () => void;
   }) => DocBinding;
 }) {
   // At most one window may collaborate at a time within this app module.
   let sharedEntry: TEntry | null = null;
   let session: YoreLinkSession | null = null;
+  // Guests whose network went, or who could not join: the session is over, the
+  // window is still there, and leaving it is still to be told.
+  const adrift = new WeakMap<TEntry, YoreLinkHooks>();
   let seeding: {
     entry: TEntry;
     cancelled: boolean;
@@ -179,7 +198,7 @@ export function createYoreLink<TEntry extends object>({
     const ydoc = new Y.Doc();
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
-    const binding = createBinding({ ydoc, awareness, entry, trace });
+    const binding = createBinding({ ydoc, awareness, entry, trace, fault: endByFault(ydoc) });
     // Seeding can await editor work. A close during that wait must retire it
     // before any transport is created.
     if (seeding) await stopSharing(seeding.entry);
@@ -210,7 +229,7 @@ export function createYoreLink<TEntry extends object>({
       if (seeding === pendingSeed) seeding = null;
       finishSeed();
     }
-    await beginSession(
+    const isJoined = await beginSession(
       entry,
       { roomId, password: secret, role: "host" },
       ydoc,
@@ -218,6 +237,7 @@ export function createYoreLink<TEntry extends object>({
       binding,
       hooks,
     );
+    if (!isJoined) return null;
     const link = buildJoinUrl({ scheme, secret, hostPubkey: id.signingPubkey });
     if (typeof hooks.onStart === "function") {
       try {
@@ -240,7 +260,7 @@ export function createYoreLink<TEntry extends object>({
     const ydoc = new Y.Doc();
     const awareness = new awarenessProtocol.Awareness(ydoc);
     setLocalAwarenessUser(awareness);
-    const binding = createBinding({ ydoc, awareness, entry, trace });
+    const binding = createBinding({ ydoc, awareness, entry, trace, fault: endByFault(ydoc) });
     if (seeding) await stopSharing(seeding.entry);
     await beginSession(
       entry,
@@ -257,21 +277,48 @@ export function createYoreLink<TEntry extends object>({
     );
   }
 
-  async function stopSharing(entry: TEntry) {
+  /** Ends the session of `ydoc` once its binding says that it cannot go on. */
+  function endByFault(ydoc: Y.Doc): () => void {
+    return () => {
+      if (session?.ydoc !== ydoc || session.leaving || !sharedEntry) return;
+      session.awareness.setLocalStateField(FAULT, true);
+      endSharing(sharedEntry, "fault").catch(reportTeardown);
+    };
+  }
+
+  function reportTeardown(error: unknown): void {
+    console.error(`[${scheme}/collab] teardown failed:`, error);
+  }
+
+  function stopSharing(entry: TEntry): Promise<void> {
+    return endSharing(entry, "left");
+  }
+
+  async function endSharing(entry: TEntry, why: YoreLinkEnd) {
     if (seeding?.entry === entry) {
       const pending = seeding;
       pending.cancelled = true;
       await pending.done;
     }
-    if (sharedEntry !== entry) return;
-    const hooks = session?.hooks;
+    if (sharedEntry !== entry) {
+      const hooks = adrift.get(entry);
+      adrift.delete(entry);
+      if (hooks) tellStop(hooks, why);
+      return;
+    }
+    const ending = session;
+    const isTold = ending ? ending.isEnding === true : true;
+    if (ending) ending.isEnding = true;
     await leaveSession();
-    if (typeof hooks?.onStop === "function") {
-      try {
-        hooks.onStop();
-      } catch (e) {
-        console.error(`[${scheme}/collab] onStop threw:`, e);
-      }
+    if (isTold) return;
+    if (ending) tellStop(ending.hooks, why);
+  }
+
+  function tellStop(hooks: YoreLinkHooks, why: YoreLinkEnd): void {
+    try {
+      hooks.onStop?.(why);
+    } catch (e) {
+      console.error(`[${scheme}/collab] onStop threw:`, e);
     }
   }
 
@@ -312,19 +359,27 @@ export function createYoreLink<TEntry extends object>({
     hooks: YoreLinkHooks,
   ) {
     sharedEntry = entry;
+    adrift.delete(entry);
     binding.observe?.();
-    session = {
+    const current: YoreLinkSession = {
       ydoc,
       awareness,
       binding,
       role: conn.role,
       transport: null,
-      memberCount: 1,
-      state: conn.role === "host" ? "connected" : "connecting",
+      status: null,
       leaving: false,
       hooks,
     };
-    session.transport = await joinSession({
+    session = current;
+    let isTold = false;
+    awareness.on("change", () => {
+      if (isTold) return;
+      for (const [id, state] of awareness.getStates())
+        if (id !== awareness.clientID && state[FAULT] === true) isTold = true;
+      if (isTold) hooks.onFaultElsewhere?.();
+    });
+    const joining = joinSession({
       roomId: conn.roomId,
       appId,
       password: conn.password,
@@ -335,32 +390,37 @@ export function createYoreLink<TEntry extends object>({
       awareness,
       hooks: {
         onStatusChange: (s: YoreLinkStatus) => {
-          if (!session) return;
-          session.state = s.state;
-          session.memberCount = s.memberCount;
+          if (current.leaving) return;
           // Forward the whole status (participants, hostDocName, …); only
           // the role is ours to pin.
-          hooks.onStatus?.({ ...s, role: conn.role });
+          current.status = { ...s, role: conn.role };
+          hooks.onStatus?.(current.status);
         },
         onTeardown: () => {
-          if (!session || session.leaving) return;
-          if (sharedEntry) {
-            // Returning this chain would make transport teardown await itself.
-            leaveSession()
-              .then(() => {
-                if (typeof hooks.onStop === "function") {
-                  try {
-                    hooks.onStop();
-                  } catch {}
-                }
-              })
-              .catch((error: unknown) => {
-                console.error(`[${scheme}/collab] teardown failed:`, error);
-              });
-          }
+          if (current.leaving) return;
+          // Returning this chain would make transport teardown await itself.
+          endSharing(entry, "left").catch(reportTeardown);
         },
       },
     });
+    let transport: Awaited<typeof joining>;
+    try {
+      transport = await joining;
+    } catch (error) {
+      if (current.leaving) return false;
+      await leaveSession();
+      if (conn.role === "peer") adrift.set(entry, hooks);
+      throw error;
+    }
+    // Sharing was stopped while the room was being joined: nobody else has it.
+    if (current.leaving) {
+      try {
+        await transport.leave();
+      } catch {}
+      return false;
+    }
+    current.transport = transport;
+    return true;
   }
 
   function leaveSession(): Promise<void> {
@@ -371,7 +431,9 @@ export function createYoreLink<TEntry extends object>({
     current.retirement = (async () => {
       try {
         await current.binding.unobserve?.();
-      } catch {}
+      } catch (error) {
+        console.error(`[${scheme}/collab] the last changes did not get in:`, error);
+      }
       try {
         await current.transport?.leave();
       } catch {}
@@ -391,13 +453,32 @@ export function createYoreLink<TEntry extends object>({
 
   // A network drop tears the room down; y-session fires onTeardown which
   // lands at leaveSession. This handles the symmetric "was already offline"
-  // case — no auto-rejoin in v1.
+  // case — no auto-rejoin in v1. The host's window goes back to an unshared
+  // document; a guest's keeps the text it has, to read and copy.
   networkState.on((next: string, prev: string | undefined) => {
     if (prev === undefined) return;
     if (prev === "online" && next !== "online" && sharedEntry) {
-      leaveSession().catch((error: unknown) => {
-        console.error(`[${scheme}/collab] teardown failed:`, error);
-      });
+      if (session?.role === "peer") {
+        const gone = session;
+        const { hooks, status } = gone;
+        const entry = sharedEntry;
+        leaveSession()
+          .then(() => {
+            // Left by hand meanwhile: that is told already.
+            if (gone.isEnding) return;
+            adrift.set(entry, hooks);
+            if (status)
+              hooks.onStatus?.({
+                ...status,
+                state: "disconnected",
+                memberCount: 1,
+                hostProblem: "You are offline. This document is read only.",
+                // Oneself is the first.
+                participants: status.participants.slice(0, 1),
+              });
+          })
+          .catch(reportTeardown);
+      } else endSharing(sharedEntry, "offline").catch(reportTeardown);
     }
   });
 

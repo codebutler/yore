@@ -37,9 +37,11 @@
 // go into the file of that name where the link leads. So who is to change an
 // item says which one was seen (`was`), and another at its place is refused.
 import { YoreError } from "../../../std/errors.ts";
+import { lettingGo, type CopyWatch } from "../../../platform/copy-steps.ts";
 import type {
   RealFileOperations,
   RealMoving,
+  RealFileSource,
   RealStat,
   RealWritten,
   RealCopies,
@@ -164,6 +166,16 @@ export const ledTo = (stat: RealStat | null): RealStat | null => (stat?.link?.br
 export const anotherItem = (path: string) =>
   new YoreError(`EBUSY: ${path} is another item by now`, "EBUSY");
 
+/** What was copied, while nobody else uses the places. The ways there lead
+ *  through the open folders, wherever those have moved by now. */
+export interface CopiesHeld {
+  readonly from: string;
+  readonly to: string;
+  readonly copies: RealCopies;
+  /** Gives an item in there an attribute. */
+  setAttribute(at: string, name: string, value: Uint8Array): Promise<void>;
+}
+
 /** The operations, those that change an item for one that was seen. */
 export interface KeptOperations extends Omit<
   RealFileOperations,
@@ -173,6 +185,8 @@ export interface KeptOperations extends Omit<
   | "write"
   | "append"
   | "truncate"
+  | "writeAt"
+  | "sync"
   | "mkdir"
   | "move"
   | "copy"
@@ -188,13 +202,20 @@ export interface KeptOperations extends Omit<
    *  looked at again when the bytes take the place of `was`. */
   write(
     path: string,
-    bytes: Uint8Array,
+    bytes: Uint8Array | RealFileSource,
     how?: Pick<Use, "was" | "into" | "unchanged"> & {
       readonly holds?: (stat: RealStat) => boolean;
     },
   ): Promise<RealWritten>;
   append(path: string, bytes: Uint8Array, seen?: Pick<Use, "was" | "into">): Promise<RealStat>;
   truncate?(path: string, length: number, was?: SeenItem | null): Promise<RealStat>;
+  writeAt?(
+    path: string,
+    offset: number,
+    bytes: Uint8Array,
+    was?: SeenItem | null,
+  ): Promise<RealStat>;
+  sync?(path: string, was?: SeenItem | null): Promise<void>;
   mkdir(path: string, recursive: boolean, into?: SeenItem | null): Promise<void>;
   /** `was` moves into the folder `into`, with `overwrite` over the item
    *  `replaces`. Resolves with what the item is there, and with the copies when
@@ -208,11 +229,15 @@ export interface KeptOperations extends Omit<
       readonly begun?: (() => void) | undefined;
     },
   ): Promise<{ readonly stat: RealStat; readonly copies: RealCopies }>;
-  /** Copies `was` into the folder `into`; resolves with the copy, and all of them. */
+  /** Copies `was` into the folder `into`; resolves with the copy, and all of
+   *  them, once `copied` is done with them. */
   copy(
     from: string,
     to: string,
-    seen?: Pick<Use, "was" | "into">,
+    seen?: Pick<Use, "was" | "into"> & {
+      readonly copied?: ((held: CopiesHeld) => Promise<void>) | undefined;
+    },
+    watch?: CopyWatch,
   ): Promise<{ readonly stat: RealStat; readonly copies: RealCopies }>;
   remove(path: string, was?: SeenItem | null): Promise<void>;
 }
@@ -443,11 +468,13 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
   /** Runs `run` on the real places of `uses` that are not only `judged`, in
    *  their order, for `program`: on `at`, which leads to them through the
    *  folders they are in where the host can do that. They lead nowhere else
-   *  until it is done. */
+   *  until it is done. `around` runs that, and may let go of it: then the places
+   *  are free, and it keeps the folders it goes through until it ends. */
   async function using<T>(
     uses: readonly Use[],
     run: (at: string[], places: string[]) => Promise<T>,
     program = caller(),
+    around: (work: () => Promise<T>) => Promise<T> = (work) => work(),
   ): Promise<T> {
     let admitted = "";
     for (;;) {
@@ -496,7 +523,7 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               await requireSeen(use, at[n] ?? place, place);
             return run(at, real);
           };
-          return await (ops.within ? ops.within(work, asSeen) : asSeen(real));
+          return await around(() => (ops.within ? ops.within(work, asSeen) : asSeen(real)));
         }
       } finally {
         if (uses.some(({ alone }) => alone)) known = null;
@@ -562,6 +589,10 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
         was,
       );
     const { attributes } = ops;
+    // (`attributes.set` below would wait for the place that is held.)
+    const setAttribute: CopiesHeld["setAttribute"] = async (at, name, value) => {
+      await attributes?.set(at, name, value);
+    };
     const judged: Judged = {
       attributes: attributes && {
         ...attributes,
@@ -605,19 +636,41 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
               was,
             )
         : undefined,
+      writeAt: ops.writeAt
+        ? (path, offset, bytes, was) =>
+            open(
+              path,
+              (at) => {
+                if (!ops.writeAt) throw new Error("The file operation is gone");
+                return ops.writeAt(at, offset, bytes);
+              },
+              was,
+            )
+        : undefined,
+      sync: ops.sync
+        ? (path, was) =>
+            open(
+              path,
+              async (at) => {
+                await ops.sync?.(at);
+              },
+              was,
+            )
+        : undefined,
       mkdir: (path, recursive, into) =>
         using(
           [{ path, as: into ? "itself" : "open", makes: recursive, into }],
           ([at = path]) => ops.mkdir(at, recursive),
           program(),
         ),
-      move: (from, to, options, { was, into, unchanged, replaces, begun } = {}) =>
-        using(
+      move: (from, to, options = {}, { was, into, unchanged, replaces, begun } = {}) => {
+        const { onMade, onPart, run } = lettingGo(options, from, to);
+        return using(
           [
             { path: from, as: "itself", alone: true, was, unchanged },
             { path: to, as: "new", alone: true, was: replaces, into },
             // What has the new name is taken away.
-            ...(options?.overwrite ? [{ path: to, as: "itself", judged: true } as const] : []),
+            ...(options.overwrite ? [{ path: to, as: "itself", judged: true } as const] : []),
           ],
           async ([source = from, target = to], [place = from, end = to]) => {
             // Another name in one folder: not in the one its path leads to by now.
@@ -632,14 +685,19 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             begun?.();
             const copies = await ops.move(source, target, {
               ...options,
+              onMade,
+              onPart,
               isMeant: (copied) => isSeen(copied, its, shared),
             });
             return { stat: await asMade(copies.get("")?.made ?? item, target, end), copies };
           },
           program(),
-        ),
-      copy: (from, to, { was, into } = {}) =>
-        using(
+          run,
+        );
+      },
+      copy: (from, to, { was, into, copied } = {}, watch = {}) => {
+        const { onMade, onPart, run } = lettingGo(watch, from, to);
+        return using(
           [
             { path: from, as: "itself", was },
             { path: to, as: "new", alone: true, into },
@@ -647,13 +705,16 @@ export function keepYoreFiles(ops: RealFileOperations, given: Given): KeptFiles 
             { path: from, as: "open", judged: true },
           ],
           async ([source = from, target = to], [, end = to]) => {
-            const copies = await ops.copy(source, target);
+            const copies = await ops.copy(source, target, { ...watch, onMade, onPart });
             const made = copies.get("")?.made;
             if (!made) throw new YoreError(`ENOENT: ${to}`, "ENOENT");
+            await copied?.({ from: source, to: target, copies, setAttribute });
             return { stat: await asMade(made, target, end), copies };
           },
           program(),
-        ),
+          run,
+        );
+      },
       remove: (path, was) =>
         using(
           [{ path, as: "itself", alone: true, was }],

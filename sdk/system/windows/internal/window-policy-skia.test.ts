@@ -50,6 +50,7 @@ import {
   showWindowGroup,
 } from "../../windows.ts";
 import { progressDialog } from "../../dialog.ts";
+import { bindInactiveWindowHost } from "../../../platform/inactive-windows.ts";
 import { on } from "../../bus.ts";
 import { TOPIC_WINDOW_OPENED, TOPIC_WINDOWS_CHANGED } from "./window-system-events.ts";
 import { isOnCurrentWorkspace, moveWindowToDesktop, windowDesktop } from "../../desktops.ts";
@@ -557,6 +558,50 @@ test("a progress dialog's titlebar close cancels it on the native renderer", asy
       requireFixture(dialog, "window-policy-skia.test.ts:303: expected dialog").lifecycle,
     ).toBe("disposed");
   } finally {
+    d.dispose();
+  }
+});
+
+test("a progress dialog that opens by itself is in front without the keyboard", async () => {
+  const d = await desktop();
+  const announced: string[] = [];
+  const release = bindInactiveWindowHost({
+    announce(title) {
+      announced.push(`${title}, with ${String(d.system.windows().length)} windows`);
+      return Promise.resolve();
+    },
+  });
+  try {
+    let cancelled = 0;
+    const main = await d.mount("Files");
+    main.activate();
+    await d.settle();
+    progressDialog({ title: "Copying", message: "Working", opensInactive: true }, () => {
+      cancelled++;
+    });
+    let found: Window | undefined;
+    for (let i = 0; i < 50 && !found; i++) {
+      await d.settle(10);
+      found = d.system.windows().find((win) => win.app() === "dialog");
+    }
+    const dialog = requireFixture(found, "window-policy-skia.test.ts: expected dialog");
+    await d.settle(300);
+    // Its desktop was told before it was there.
+    expect(announced).toEqual(["Copying, with 1 windows"]);
+    expect([main.isActive(), dialog.isActive()]).toEqual([true, false]);
+    const [front, behind] = [dialog, main].map(
+      (win) => windowSystem(win).authoredGeometry().zIndex ?? 0,
+    );
+    expect(front).toBeGreaterThan(behind ?? 0);
+    // Once the user goes to it, its keys are its own.
+    dialog.activate();
+    await d.settle();
+    expect(dialog.isActive()).toBe(true);
+    expect(dialog.pressWindowAction("cancel")).toBe(true);
+    await d.settle(300);
+    expect(cancelled).toBe(1);
+  } finally {
+    release();
     d.dispose();
   }
 });

@@ -13,6 +13,7 @@ import { bindFileSystem } from "../../files/internal/files-binding.ts";
 import { createNativeSqliteUserFs } from "../../files/internal/backends/native-sqlite-user-fs.ts";
 import { createVfsInstance, type BackendFs } from "../../files/internal/vfs-instance.ts";
 import { MAX_PART_BYTES } from "./protocol.ts";
+import { PIECE_BYTES } from "../../files/internal/piece-writer.ts";
 
 type Json = Record<string, unknown>;
 type Hear = (payload: unknown, peer: string) => void;
@@ -398,6 +399,35 @@ describe("from a neighbor", () => {
     expect(await content(mine, "/Home/over.pdf")).toEqual(LONG);
     const names = (await mine.list("/Home", { hidden: true })).map((entry) => entry.name);
     expect(names.filter((name) => name?.startsWith(".copy-"))).toEqual([]);
+  });
+
+  test("a copy says how far it is, and stopped on the way it leaves nothing", async () => {
+    // (Longer than two of the pieces a copy is read in, each of which is said.)
+    const film = bytesOf(2 * PIECE_BYTES + 77);
+    await theirs.write("/Home/Shared/film.bin", pdf(film));
+    await mine.write("/Home/mine.bin", pdf(film));
+    for (const [from, to] of [
+      [`${AT}/film.bin`, "/Home/film.bin"],
+      ["/Home/mine.bin", `${AT}/mine.bin`],
+    ] as const) {
+      const stop = new AbortController();
+      const copying = mine.copy(from, to, {
+        signal: stop.signal,
+        onProgress: ({ done }) => {
+          if (done > 0) stop.abort();
+        },
+      });
+      expect(await copying.catch((error: unknown) => error === stop.signal.reason)).toBe(true);
+      expect(await mine.stat(to)).toBeNull();
+      const said: number[] = [];
+      await mine.copy(from, to, { onProgress: ({ done }) => said.push(done) });
+      expect(said.length).toBeGreaterThan(2);
+      expect(said.at(-1)).toBe(film.length);
+    }
+    for (const files of [mine, theirs]) {
+      const names = (await files.list("/Home", { hidden: true })).map((entry) => entry.name);
+      expect(names.filter((name) => name?.startsWith(".copy-"))).toEqual([]);
+    }
   });
 
   test("read whole, or a range of it", async () => {

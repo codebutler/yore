@@ -156,6 +156,7 @@ record WindowFrameOptions {
   noTitlebar as Bool or Null
   dragAnywhere as Bool or Null
   noActivate as Bool or Null
+  opensInactive as Bool or Null
   noTaskButton as Bool or Null
   utility as Bool or Null
   compact as Bool or Null
@@ -237,9 +238,10 @@ class Toolkit {
   // Opens a quick-open palette on the desktop's floating layer.
   static openQuickOpen(options as QuickOpenOptions) as QuickOpen
 
-  // Combine two semantic lengths with addition or subtraction. Both renderers
-  // resolve the expression against the same containing geometry.
-  static calculatedLength(left as Length, operator as "add" or "subtract", right as Length) as Length
+  // Combine two semantic lengths: their sum, their difference, or the smaller
+  // of them ("min"). Both renderers resolve the expression against the same
+  // containing geometry.
+  static calculatedLength(left as Length, operator as "add" or "subtract" or "min", right as Length) as Length
 
   // Read a host safe-area inset as a semantic length.
   static environmentLength(name as "safe-area-inset-top" or "safe-area-inset-right" or "safe-area-inset-bottom" or "safe-area-inset-left") as Length
@@ -5004,8 +5006,8 @@ class Length {
   // A calculation's first length.
   left as Length or Null
 
-  // A calculation's "add" or "subtract".
-  operator as "add" or "subtract" or Null
+  // A calculation's "add", "subtract", or "min" (the smaller of the two).
+  operator as "add" or "subtract" or "min" or Null
 
   // A calculation's second length.
   right as Length or Null

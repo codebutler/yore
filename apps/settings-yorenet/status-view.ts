@@ -29,7 +29,11 @@ import { getAutoConnect, setAutoConnect } from "../../sdk/system/yorenet.ts";
 import { getTurnServer, setTurnServer, clearTurnServer } from "../../sdk/system/yorenet-turn.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { randomHostname } from "../../sdk/system/neighbors/hostnames.ts";
-import { yoreNetAway, yoreNetConnection } from "../../sdk/system/yorenet-connection.ts";
+import {
+  onTestNetwork,
+  yoreNetAway,
+  yoreNetConnection,
+} from "../../sdk/system/yorenet-connection.ts";
 import { loadIdentity, formatBytes } from "./store.ts";
 import { setComputerName as saveComputerName } from "../../sdk/system/sharing.ts";
 import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
@@ -62,7 +66,7 @@ export function buildStatusView(): StatusViewHandle {
   );
 
   const online = computed(() => fabricState.get() === "online");
-  const stateLabel = computed(() => {
+  const connectionLabel = computed(() => {
     switch (fabricState.get()) {
       case "online": {
         const r = relayCount.get();
@@ -76,6 +80,9 @@ export function buildStatusView(): StatusViewHandle {
         return now.get().error ? `Offline — ${now.get().error}` : "Offline";
     }
   });
+  const stateLabel = computed(
+    () => `${connectionLabel.get()}${onTestNetwork() ? " · Test network" : ""}`,
+  );
   const dotColor = computed(() => {
     switch (fabricState.get()) {
       case "online":

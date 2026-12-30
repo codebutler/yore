@@ -187,9 +187,13 @@ export const Toolkit = defineService("Toolkit", {
       "Opens a quick-open palette on the desktop's floating layer.",
     ),
     calculatedLength: method(
-      { left: t.value(Length), operator: t.enum(["add", "subtract"]), right: t.value(Length) },
+      {
+        left: t.value(Length),
+        operator: t.enum(["add", "subtract", "min"]),
+        right: t.value(Length),
+      },
       t.value(Length),
-      "Combine two semantic lengths with addition or subtraction. Both renderers resolve the expression against the same containing geometry.",
+      'Combine two semantic lengths: their sum, their difference, or the smaller of them ("min"). Both renderers resolve the expression against the same containing geometry.',
     ),
     environmentLength: method(
       {

@@ -15,6 +15,7 @@ import {
 import { signal, type Signal } from "../../../std/signal.ts";
 import { Widget, accentColor, px } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { openedBy } from "../opened-by.ts";
 import { itemAt } from "../../../std/array.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { HandlerSlot } from "../listeners.ts";
@@ -124,6 +125,7 @@ export class Listbox extends Widget {
     if (this.lifecycle !== "detached" || this.parent) {
       throw new Error("only a detached root listbox can open as an overlay");
     }
+    openedBy(this, this.#options.anchor, Z_BANDS[this.#options.band ?? "menu"]);
     const mounted = environment.mount(this);
     this.#unmountOverlay = () => {
       mounted.dispose();

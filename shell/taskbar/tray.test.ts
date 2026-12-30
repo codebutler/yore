@@ -15,7 +15,9 @@ import {
   flashActivity,
 } from "../../sdk/system/tray.ts";
 import { putIcon } from "../../sdk/system/tray/internal/model.ts";
-import { taskbarCovered } from "./covered.ts";
+import { showsFullScreen } from "../../sdk/gui/internal/full-screen.ts";
+import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+import { taskbarCovered, taskbarOverlaid } from "./covered.ts";
 import { createTrayInstance } from "./tray-instance.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
@@ -164,21 +166,46 @@ test("over a window that covers the taskbar, only what must stay in sight shows,
       expect(ids(corner())).toEqual(["seen"]);
       const [shown] = corner()?.childNodes ?? [];
       const before = host.mountedRoots.length;
-      host.renderer.emit(press(required(shown, "the icon in the corner").id));
+      const tile = required(shown, "the icon in the corner");
+      const at = { left: 300, top: 8, right: 328, bottom: 36, width: 28, height: 28 };
+      const menuBox = { left: 0, top: 0, right: 100, bottom: 60, width: 100, height: 60 };
+      const command = host.renderer.command.bind(host.renderer);
+      host.renderer.command = (tree, request) =>
+        request.type === "measure" || request.type === "measure-layout"
+          ? measured(request.id === tile.id ? at : menuBox)
+          : command(tree, request);
+      host.renderer.emit(press(tile.id, at));
       // A menu opens once its rows are known.
       for (let i = 0; i < 10; i++) await Promise.resolve();
       expect(host.mountedRoots.length).toBeGreaterThan(before);
+      // It hangs under the icon, right edge at right edge.
+      const menu = required(host.mountedRoots.at(-1), "the menu");
+      expect(widgetKernel(menu).state.layout).toMatchObject({
+        left: { unit: "px", value: at.right - menuBox.width },
+        top: { unit: "px", value: at.bottom },
+      });
       remove("seen");
       expect(corner()).toBeUndefined();
       putIcon(icon);
       expect(ids(corner())).toEqual(["seen"]);
       taskbarCovered.set(false);
       expect(corner()).toBeUndefined();
+      // Another program's panel, or a film of the desktop's own, over the taskbar.
+      taskbarOverlaid.set(true);
+      expect(ids(corner())).toEqual(["seen"]);
+      const film = showsFullScreen();
+      taskbarOverlaid.set(false);
+      expect(ids(corner())).toEqual(["seen"]);
+      const root = corner();
+      expect(root && widgetKernel(root).state.layout.zIndex).toBe(Z_LAYERS.inSight);
+      film();
+      expect(corner()).toBeUndefined();
       taskbarCovered.set(true);
       mounted.dispose();
       expect(corner()).toBeUndefined();
     } finally {
       taskbarCovered.set(false);
+      taskbarOverlaid.set(false);
       remove("plain");
       remove("seen");
       host.environment.dispose();

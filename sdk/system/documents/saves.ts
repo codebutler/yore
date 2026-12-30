@@ -1,30 +1,71 @@
 // How a document window writes its file: one save at a time, nothing written
 // that is already there, and never over what another program wrote since this
-// window last read or saved it (`FileBase`, sdk/system/files.ts).
+// window last read or saved it (`FileBase`, sdk/system/files.ts) unless the
+// user says so.
 import { alertDialog } from "../dialog.ts";
 import { documentSaved, documentSaveFailed } from "../documents.ts";
-import { saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
-import type { FileBase, WriteOptions } from "../files.ts";
+import { answered } from "../files/internal/answered-save.ts";
+import { changedFile } from "./internal/changed-file.ts";
+import { busyIn } from "./internal/busy-window.ts";
+import { watchFile } from "./internal/file-watch.ts";
+import { saveQueue, type DocumentSaves, type SaveTold } from "./internal/save-queue.ts";
+import { statById, watch, type FileBase, type WriteOptions } from "../files.ts";
 import type { Window } from "../../gui/toolkit.ts";
 
-export { saveBeforeClose, type DocumentClosing } from "./internal/document-close-lifecycle.ts";
-export { saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
+export { isUndecidedSave, saveQueue, type DocumentSaves } from "./internal/save-queue.ts";
 
-export function documentSaves(
+/** The saves of the document that `win` shows. `write` hands its `options` to
+ *  the file system as they are. When another program has changed the file the
+ *  user is asked whose version stays; the window's `setWindowRevert` shows the
+ *  other one. `file` is the file's id: a window that holds nothing unsaved
+ *  shows then what others write to it, and waits with that while `isBusy`: the
+ *  user is in the middle of something that is not in the document yet (a stroke,
+ *  a cell being typed in). An open dialog and a word being composed count by
+ *  themselves. */
+export function documentSaves<T = string>(
   win: Window,
-  write: (content: string, options: WriteOptions) => Promise<FileBase>,
-): DocumentSaves {
-  return saveQueue((content, base) => write(content, { window: win, ...(base ? { base } : {}) }), {
-    saved: () => {
-      documentSaved(win);
+  write: (content: T, options: WriteOptions) => Promise<FileBase>,
+  {
+    file,
+    isBusy = () => false,
+    holds,
+    ...also
+  }: Partial<Pick<SaveTold, "saved" | "failed">> & {
+    file?: string | null | undefined;
+    isBusy?: () => boolean;
+    /** What the window holds now: for an app that can't tell `loaded` what it
+     *  would write. */
+    holds?: () => T | undefined;
+  } = {},
+): DocumentSaves<T> {
+  let isUserBusy = () => false;
+  const isInTheMiddle = () => isUserBusy() || isBusy();
+  const saves = saveQueue<T>(
+    (content, base, answer) => {
+      const options = { window: win, ...(base ? { base } : {}) };
+      return write(content, answer ? answered(options, answer) : options);
     },
-    failed: (error) => {
-      documentSaveFailed(win, error);
+    {
+      saved: () => {
+        documentSaved(win);
+        also.saved?.();
+      },
+      failed: (error) => {
+        documentSaveFailed(win, error);
+        also.failed?.(error);
+      },
+      unreadable: (error) => {
+        documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
+      },
     },
-    unreadable: (error) => {
-      documentUnreadable(win, `Can’t read “${win.label()}”. The file was not changed.`, error);
-    },
-  });
+    () => changedFile(win, isInTheMiddle),
+    holds,
+  );
+  if (file) {
+    isUserBusy = busyIn(win);
+    watchFile(win, file, (look) => saves.fileChanged(look), { statById, watch }, isInTheMiddle);
+  }
+  return saves;
 }
 
 /** Tells the user what is wrong with the file of `win`, on the window: a

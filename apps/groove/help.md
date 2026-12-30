@@ -55,6 +55,9 @@ asks before discarding it. The title palette also provides Undo, Redo, History,
 Revert, and **Export to MIDI…** for a standard `.mid` copy that Amp and other
 MIDI software can play.
 
+When another program changes the file, Groove shows it. If you have changes
+that are not saved yet, Groove asks whose version to keep.
+
 The editor supports beat-based (PPQ) Standard MIDI formats 0 and 1 and RIFF
 MIDI containers (`.rmi`). Format 2 and SMPTE-timed files are rejected with an
 explanation. Audio files such as MP3 are not MIDI documents.

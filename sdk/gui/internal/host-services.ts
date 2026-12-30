@@ -15,6 +15,7 @@ import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 import type { PdfEngine } from "../../platform/pdf.ts";
 import type { ExternalDropFile } from "../../platform/renderer/file-transfer-contract.ts";
+import type { WidgetNode } from "../widget-kernel.ts";
 import type { Box } from "./widgets/box.ts";
 import type { Window } from "./widgets/window.ts";
 import type { WindowShowRequest } from "./window-presenter.ts";
@@ -64,6 +65,9 @@ export interface WindowHost {
   /** Ask the user for a line of text in a sheet on `win` (e.g. Save Layout…);
    *  resolves to the entered string, or null when cancelled. */
   prompt?(win: Window, request: WindowPromptRequest): Promise<string | null>;
+  /** Tell the user that the text widget `at` did not take an edit: it would
+   *  have left lines too long to show. */
+  linesTooLong?(at: WidgetNode): void;
 }
 
 /** The files a FileList, FolderList or `Image.file` reads. Either call may

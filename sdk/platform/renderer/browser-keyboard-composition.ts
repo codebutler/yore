@@ -88,6 +88,16 @@ export class BrowserKeyboardComposition {
     },
   };
 
+  /** Whether a menu has every key: text that comes meanwhile is nobody's. */
+  holdsEveryKey(): boolean {
+    return this.#keyboard.holdsEveryKey();
+  }
+
+  /** Whether that menu is still open: only then is text composed for nobody. */
+  hasOpenMenu(): boolean {
+    return this.#keyboard.hasOpenMenu();
+  }
+
   routeDesktop(route: (sample: DesktopKeySample) => KeyDispatchResult | null): () => void {
     if (this.#routeDesktop) throw new Error("Browser desktop router is already attached");
     this.#routeDesktop = route;

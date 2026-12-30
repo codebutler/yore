@@ -1,15 +1,20 @@
 import { expect, test } from "bun:test";
+import { NoSoundOutputError } from "../../audio-host.ts";
 import { createAudioOutput, type AudioDriver } from "./output.ts";
 import { nativeAudioTasks } from "./tasks.ts";
 function fixture() {
   let bytes = 0,
     peak = 0,
     puts = 0,
-    streams = 0;
+    streams = 0,
+    time = 0,
+    silent = false;
   const gains = new Map<number, number>();
   const driver: AudioDriver = {
     ensure() {},
+    renew() {},
     open() {
+      if (silent) throw new NoSoundOutputError();
       streams++;
       return streams;
     },
@@ -31,7 +36,7 @@ function fixture() {
     },
     dispose() {},
   };
-  const host = createAudioOutput(driver);
+  const host = createAudioOutput(driver, () => time);
   const tasks = nativeAudioTasks(host, new URL("../../../../", import.meta.url).href);
   const create = (options = {}) =>
     tasks.create(new URL("./task-fixture.ts", import.meta.url).href, options);
@@ -50,6 +55,14 @@ function fixture() {
     },
     get streams() {
       return streams;
+    },
+    /** Takes the computer's sound output away, or gives it one. */
+    silence(on: boolean) {
+      silent = on;
+    },
+    /** Lets `seconds` go by. */
+    wait(seconds: number) {
+      time += seconds;
     },
     drain() {
       bytes = 0;
@@ -108,6 +121,40 @@ test("Bun graph renders bounded PCM, pauses exactly, resumes and disposes", asyn
     f.host.dispose();
   }
 });
+test("a task without a sound output says so, and plays once there is one", async () => {
+  const f = fixture();
+  f.silence(true);
+  const task = f.create();
+  const failures: unknown[] = [];
+  task.onError = (error) => failures.push(error);
+  try {
+    await task.call("time");
+    task.setRunning(true);
+    await until(
+      () => failures.length > 0,
+      () => {
+        f.host.pump();
+      },
+    );
+    expect(failures).toEqual([new NoSoundOutputError()]);
+    // It still answers, and the next start is a new try.
+    await task.call("time");
+    f.silence(false);
+    f.wait(3);
+    task.setRunning(true);
+    await until(
+      () => f.peak > 0,
+      () => {
+        f.host.pump();
+      },
+    );
+    expect(failures).toHaveLength(1);
+  } finally {
+    await f.tasks.dispose();
+    f.host.dispose();
+  }
+}, 15_000);
+
 test("one pump fills the queue to its target, each block following the last", async () => {
   const f = fixture(),
     task = f.create();

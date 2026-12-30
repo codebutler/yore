@@ -8,6 +8,7 @@
 
 import { registerService, type TcpConn } from "./services.ts";
 import type { HostSocket } from "./host-socket.ts";
+import { LastWrites } from "./last-writes.ts";
 import { formatIp } from "./wan/codecs.ts";
 
 export const SOCKS5_PORT = 1080;
@@ -101,6 +102,10 @@ export async function handleSocks5Connection(
   const writer = conn.writable.getWriter();
   const br = new ByteReader(reader);
   let upstream: HostSocket | null = null;
+  const last = new LastWrites(writer, () => {
+    conn.abort?.();
+    upstream?.close();
+  });
 
   const closeAll = async () => {
     try {
@@ -109,7 +114,7 @@ export async function handleSocks5Connection(
       /* ignore */
     }
     try {
-      await writer.close();
+      await last.close();
     } catch {
       /* ignore */
     }
@@ -120,6 +125,11 @@ export async function handleSocks5Connection(
     }
     reader.releaseLock();
     writer.releaseLock();
+  };
+  const refuse = async (answer: Uint8Array) => {
+    // A client that does not take it is not waited for: closeAll() has a limit
+    last.write(answer).catch(() => {});
+    await closeAll();
   };
 
   try {
@@ -136,11 +146,10 @@ export async function handleSocks5Connection(
       return;
     }
     if (!methods.includes(AUTH_NONE)) {
-      await writer.write(Uint8Array.of(SOCKS_VER, AUTH_NO_ACCEPTABLE));
-      await closeAll();
+      await refuse(Uint8Array.of(SOCKS_VER, AUTH_NO_ACCEPTABLE));
       return;
     }
-    await writer.write(Uint8Array.of(SOCKS_VER, AUTH_NONE));
+    await last.write(Uint8Array.of(SOCKS_VER, AUTH_NONE));
 
     // 2. Request: VER(1) CMD(1) RSV(1) ATYP(1) DST.ADDR DST.PORT(2)
     const reqHdr = await br.readExact(4);
@@ -180,8 +189,7 @@ export async function handleSocks5Connection(
       }
       host = formatIp(addr);
     } else {
-      await writer.write(replyPacket(SOCKS5_REP.ATYP_NOT_SUPPORTED));
-      await closeAll();
+      await refuse(replyPacket(SOCKS5_REP.ATYP_NOT_SUPPORTED));
       return;
     }
 
@@ -193,14 +201,12 @@ export async function handleSocks5Connection(
     const port = (byteAt(portBytes, 0) << 8) | byteAt(portBytes, 1);
 
     if (cmd !== CMD_CONNECT) {
-      await writer.write(replyPacket(SOCKS5_REP.CMD_NOT_SUPPORTED));
-      await closeAll();
+      await refuse(replyPacket(SOCKS5_REP.CMD_NOT_SUPPORTED));
       return;
     }
 
     if (!host || port <= 0 || port > 65535) {
-      await writer.write(replyPacket(SOCKS5_REP.GENERAL_FAILURE));
-      await closeAll();
+      await refuse(replyPacket(SOCKS5_REP.GENERAL_FAILURE));
       return;
     }
 
@@ -212,37 +218,35 @@ export async function handleSocks5Connection(
       const rep = msg.includes("refused")
         ? SOCKS5_REP.CONNECTION_REFUSED
         : SOCKS5_REP.HOST_UNREACHABLE;
-      await writer.write(replyPacket(rep));
-      await closeAll();
+      await refuse(replyPacket(rep));
       return;
     }
 
-    await writer.write(replyPacket(SOCKS5_REP.SUCCEEDED));
+    await last.write(replyPacket(SOCKS5_REP.SUCCEEDED));
 
     const activeUpstream = upstream;
-    // 4. Bidirectional relay.
-    let closed = false;
-    const isClosed = () => closed;
-    let resolveUpstreamClosed!: () => void;
-    const upstreamClosed = new Promise<void>((resolve) => {
-      resolveUpstreamClosed = resolve;
+    // 4. Relay in both directions, each until its sender is done.
+    let over = false;
+    let finish!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
     });
+    /** The client is gone: nothing it asked for is of use any more. */
+    const giveUp = () => {
+      over = true;
+      activeUpstream.close();
+      finish();
+    };
+    // Heard also while nothing is being written to it
+    writer.closed.catch(giveUp);
 
-    let writeChain = Promise.resolve();
+    let writing = Promise.resolve();
     activeUpstream.onData = (data: Uint8Array) => {
-      if (isClosed() || data.length === 0) return;
+      if (over || data.length === 0) return;
       const copy = new Uint8Array(data);
-      writeChain = writeChain
-        .then(() => (isClosed() ? undefined : writer.write(copy)))
-        .catch(() => {
-          closed = true;
-          activeUpstream.close();
-          resolveUpstreamClosed();
-        });
+      writing = writing.then(() => (over ? undefined : last.write(copy))).catch(giveUp);
     };
-    activeUpstream.onClose = () => {
-      resolveUpstreamClosed();
-    };
+    activeUpstream.onClose = finish;
 
     // Forward any bytes pipelined right after the CONNECT request.
     const trailing = br.takeBuffered();
@@ -250,19 +254,33 @@ export async function handleSocks5Connection(
       activeUpstream.send(trailing);
     }
 
-    const pumpClient = (async () => {
-      while (!isClosed()) {
+    const passOn = async () => {
+      for (;;) {
         const chunk = await br.readChunk();
+        if (over) return;
         if (chunk === null) break;
         if (chunk.length > 0) activeUpstream.send(chunk);
       }
-      activeUpstream.close();
-    })();
+      if (activeUpstream.end) {
+        // Its answer may still come. A quiet one is not waited for forever,
+        // since a client that has gone altogether looks the same. While what
+        // the client sent is still going out, it cannot be expected yet.
+        last.wait();
+        activeUpstream.end(() => {
+          if (!over) last.wait();
+        });
+      } else {
+        activeUpstream.close();
+        finish();
+      }
+    };
+    passOn().catch(giveUp);
 
-    await Promise.race([pumpClient, upstreamClosed]);
+    await finished;
     // What came from upstream goes to the client first
-    await writeChain;
-    closed = true;
+    last.wait();
+    await writing;
+    over = true;
     await closeAll();
   } catch {
     await closeAll();

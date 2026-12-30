@@ -33,7 +33,7 @@ import {
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
-import { peerReadOnlyBanner } from "../../sdk/net/yorelink/collab.ts";
+import { peerReadOnlyBanner, type YoreLinkEnd } from "../../sdk/net/yorelink/collab.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import {
@@ -48,9 +48,11 @@ import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/s
 import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { pathLabel } from "./page-model.ts";
 import { importedBody } from "./document-storage.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import { notify } from "../../sdk/system/notify.ts";
 import { clearDocumentContext } from "../../sdk/system/awareness.ts";
 import type { DocumentCfg } from "../../sdk/system/documents.ts";
-import { saveBeforeClose } from "../../sdk/system/documents/saves.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -111,17 +113,12 @@ function newEntry(path: string | null | undefined, win: PageWin, view: PageViewH
     shareInfo: null,
     unfollow: null,
     collabRead: () => "",
-    collabCheckpoint: () => {
-      return promiseFrom(() => {
-        throw new Error("Page editor is not ready");
-      });
-    },
     collabCheckpointDocument: () => {
       return promiseFrom(() => {
         throw new Error("Page editor is not ready");
       });
     },
-    collabWrite: () => {
+    collabReceive: () => {
       return promiseFrom(() => {
         throw new Error("Page editor is not ready");
       });
@@ -176,10 +173,14 @@ export function create() {
     folderIcon: "px-pen-square",
     draftBody: { type: "page", creator: "page", body: "<p></p>" },
     open: (p: string) => show(p),
-    beforeClose: async (win, closing) => {
-      await saveBeforeClose(closing, () =>
-        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
-      );
+    save: (win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave(),
+    isSharing: (win) => {
+      const entry = getWindowInstance(win, pageWindowInstanceKey);
+      return !!entry?.shareMod?.isSharing(entry);
+    },
+    stopSharing: (win) => {
+      const entry = getWindowInstance(win, pageWindowInstanceKey);
+      return entry?.shareMod?.isSharing(entry) ? entry.shareMod.stopSharing(entry) : undefined;
     },
     exporter: {
       formats: ["pdf", "html", "md"],
@@ -254,9 +255,10 @@ export function create() {
       onStatus: (s: CollabStatus) => {
         onShareStatus(entry, s);
       },
-      onStop: () => {
-        onShareStopped(entry);
+      onStop: (why) => {
+        onShareStopped(entry, why);
       },
+      onFaultElsewhere: sayFaultElsewhere,
     });
     if (isRetired() || entry.win.isClosed()) {
       await mod.stopSharing(entry);
@@ -295,12 +297,46 @@ export function create() {
     entry.view.setBanner(peerReadOnlyBanner(state, s.hostProblem));
   }
 
-  function onShareStopped(entry: PageEntry): void {
+  function sayFaultElsewhere(): void {
+    notify("Sharing stopped on another computer after an error.", { title: "Page" });
+  }
+
+  function onShareStopped(entry: PageEntry, why: YoreLinkEnd): void {
     launchPageWork(entry.win, () => entry.shareInfo?.close());
     entry.shareInfo = null;
     entry.view.setSharing(false);
     entry.view.clearShareStatus();
-    if (!entry.isPeer) entry.driver?.applyWritability();
+    entry.driver?.applyWritability();
+    if (entry.win.isClosed()) return;
+    if (why === "fault")
+      notify("Sharing stopped after an error. Your text is safe. Share it again to continue.", {
+        title: "Page",
+      });
+    if (why === "offline") notify("You are offline. Sharing stopped.", { title: "Page" });
+  }
+
+  /** A guest's session is over, and its window goes with it. After a fault the
+   *  window says so first: closing it may end the app, message and all. */
+  function onGuestStopped(entry: PageEntry, why: YoreLinkEnd): void {
+    entry.shareInfo?.close();
+    entry.shareInfo = null;
+    const close = () => {
+      if (entry.win.isClosed()) return;
+      entry.win.visible(false);
+      hideWindowGroup(entry.win);
+    };
+    if (why !== "fault" || entry.win.isClosed()) {
+      close();
+      return;
+    }
+    entry.view.clearShareStatus();
+    entry.view.setEditable(false);
+    alertDialog("Page could not show a change from another computer.", {
+      title: "YoreLink Stopped",
+      parent: entry.win,
+    })
+      .catch((error: unknown) => console.error("[page] dialog failed:", error))
+      .finally(close);
   }
 
   // Mount a transient fileless window for a joining peer.
@@ -352,20 +388,10 @@ export function create() {
         onStatus: (s: CollabStatus) => {
           onShareStatus(entry, s);
         },
-        onStop: () => {
-          try {
-            launchPageWork(entry.win, () => entry.shareInfo?.close());
-          } catch {
-            /* ignore */
-          }
-          entry.shareInfo = null;
-          try {
-            entry.win.visible(false);
-          } catch {
-            /* ignore */
-          }
-          hideWindowGroup(entry.win);
+        onStop: (why) => {
+          onGuestStopped(entry, why);
         },
+        onFaultElsewhere: sayFaultElsewhere,
       });
       if (isRetired() || entry.win.isClosed()) await mod.stopSharing(entry);
     })().catch((e: unknown) => console.error("[page] peer join failed:", e));
@@ -517,8 +543,8 @@ export function create() {
       flush: async () => {
         await entry.driver?.flushSave();
       },
-      apply: async () => {
-        await entry.driver?.revert();
+      apply: async (options) => {
+        await entry.driver?.revert(options);
       },
     });
     entry.unfollow = followById(browserVfs, entry.id as string, {
@@ -561,11 +587,13 @@ export function create() {
 
   async function onQuit(): Promise<void> {
     retired = true;
-    const saves = await Promise.allSettled(
-      livePages().map((win) =>
-        Promise.resolve(getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()),
-      ),
-    );
+    const saves = await Promise.allSettled([
+      saveForQuit(livePages(), pageDocumentCfg),
+      // A closed window's save may still be under way.
+      ...livePages()
+        .filter((win) => win.isClosed())
+        .map((win) => getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave()),
+    ]);
     const failed = saves.find((result) => result.status === "rejected");
     const failures: unknown[] = [];
     if (failed?.status === "rejected") failures.push(failed.reason);

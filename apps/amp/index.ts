@@ -53,7 +53,13 @@ import { getProc, openApp, toggleAppVisibility, quitApp } from "../../sdk/system
 import { offerPlayer } from "../../sdk/system/audio/now-playing.ts";
 import { setMusic, clearMusic } from "../../sdk/system/awareness.ts";
 import { loadMidiFile, startPlaybackLoop } from "../../sdk/system/midi-playback.ts";
-import { createBackend, observeAmpFailure, type AmpBackend, type AmpMidi } from "./backend.ts";
+import {
+  createBackend,
+  observeAmpFailure,
+  playbackTrouble,
+  type AmpBackend,
+  type AmpMidi,
+} from "./backend.ts";
 import {
   BACKEND_OPTIONS,
   formatTime,
@@ -223,9 +229,8 @@ export function create() {
       stopProgressLoop();
       driver.stopViz();
       setDisplayState("stopped");
-      driver.setNowPlaying(
-        "Playback failed: " + (error instanceof Error ? error.message : String(error)),
-      );
+      driver.setNowPlaying(playbackTrouble(error));
+      refreshTrayPlayingState();
       publishActivity();
     };
   }
@@ -1256,9 +1261,7 @@ export function create() {
     store.playing.set(false);
     setDisplayState("stopped");
     driver.stopViz();
-    driver.setNowPlaying(
-      "Audio failed: " + (error instanceof Error ? error.message : String(error)),
-    );
+    driver.setNowPlaying(playbackTrouble(error));
     refreshTrayPlayingState();
     publishActivity();
     console.error("[amp] audio playback failed:", error);

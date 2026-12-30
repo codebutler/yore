@@ -18,6 +18,8 @@ export interface MidiSynthBackend {
   pause(): void;
   stop(): void;
   getPositionSec(): number;
+  /** Hears why the song that played stopped by itself. */
+  onSongFailed?: ((error: unknown) => void) | null;
   dispose(): void;
 }
 

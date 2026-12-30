@@ -15,6 +15,7 @@ import type {
   WaylandWindowHost,
 } from "../../../sdk/platform/vendors/wayland/contract.ts";
 import type {
+  LayerRequest,
   WaylandServer,
   WaylandServerEvent,
 } from "../../../sdk/platform/native/linux/wayland/server.ts";
@@ -228,6 +229,7 @@ function rig(
           transfer: (_width, _height, shown) => void (layerShown = shown),
           place: ({ left, top, width, height }) =>
             calls.push(`at ${String(left)},${String(top)} ${String(width)}x${String(height)}`),
+          setZ: (z) => calls.push(`lies at ${String(z)}`),
           setBacking: nothing,
           onPointer: (handler) => void (layerPointer = handler),
           setCursor: nothing,
@@ -297,6 +299,7 @@ function rig(
           : (hold ?? "free"),
       ),
     covers: (on) => calls.push(on ? "covers the taskbar" : "shows the taskbar"),
+    overlays: (on) => calls.push(on ? "over the taskbar" : "beside the taskbar"),
     reserve(edge, size) {
       calls.push(`keep ${edge} ${String(size)}`);
       return nothing;
@@ -624,6 +627,31 @@ test("a program's next window has the keyboard when its last one had it", async 
   say({ type: "focus-requested", id: 1, earned: true });
   calls.length = 0;
   appear(3);
+  await make();
+  expect(calls).toContain("keyboard 3");
+});
+
+test("a window that comes by itself leaves the keyboard where it is, once", async () => {
+  const { calls, clients, say, appear, make } = rig();
+  appear(1, 1);
+  await make();
+  say({ type: "focus-requested", id: 1, earned: true });
+  calls.length = 0;
+  clients.opensInactive(1, "Copying Files");
+  // The user opens another one in that moment.
+  appear(4, 1);
+  say({ type: "title", id: 4, title: "Documents" });
+  await make();
+  expect(calls).toContain("keyboard 4");
+  appear(2, 1);
+  say({ type: "title", id: 2, title: "Copying Files" });
+  await make();
+  expect(calls).not.toContain("keyboard 2");
+  // The user goes to it.
+  say({ type: "focus-requested", id: 2, earned: true });
+  expect(calls).toContain("keyboard 2");
+  // The one after it is like any other.
+  appear(3, 1);
   await make();
   expect(calls).toContain("keyboard 3");
 });
@@ -1692,6 +1720,50 @@ test("a full-screen window covers the taskbar while it is the active one", async
   expect(told()).toEqual(["shows the taskbar"]);
 });
 
+test("what a program puts over the taskbar is told, a menu of it too", () => {
+  const { calls, say, draw } = rig();
+  const told = () => calls.splice(0).filter((call) => call.endsWith("the taskbar"));
+  const layer = (id: number, level: "overlay" | "top", zone: number, height: number) => {
+    say({
+      type: "layer",
+      id,
+      pid: 3,
+      level,
+      edges: { top: true, bottom: false, left: true, right: true },
+      zone,
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+      keys: "none",
+      size: { width: 0, height },
+    });
+    draw(id, 1000, height);
+  };
+  // In the room that is left, it is beside the taskbar.
+  layer(2, "overlay", 0, 100);
+  expect(told()).toEqual([]);
+  layer(3, "overlay", -1, 700);
+  expect(told()).toEqual(["over the taskbar"]);
+  say({ type: "destroyed", id: 3 });
+  expect(told()).toEqual(["beside the taskbar"]);
+  // A panel is under the taskbar, and what it opens is over it.
+  layer(4, "top", -1, 700);
+  expect(told()).toEqual([]);
+  say({
+    type: "content",
+    id: 5,
+    parent: 4,
+    dx: 0,
+    dy: 500,
+    width: 100,
+    height: 200,
+    buffer: { width: 100, height: 200 },
+    geometry: { x: 0, y: 0, width: 100, height: 200 },
+  });
+  expect(told()).toEqual(["over the taskbar"]);
+  say({ type: "destroyed", id: 4 });
+  say({ type: "destroyed", id: 5 });
+  expect(told()).toEqual(["beside the taskbar"]);
+});
+
 /** Past what the desktop waits for a size, or an answer to one, to hold. */
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 160));
 
@@ -1927,6 +1999,28 @@ test("a menu of a panel over the taskbar has the whole screen", () => {
   expect(calls).toEqual(["room for 3: 1000x700 at -400,-285"]);
 });
 
+test("a popup never lies on the active window of another program", async () => {
+  const d = rig();
+  d.appear(1, 1);
+  d.appear(2, 2);
+  await d.make();
+  d.windowOf(2).activate();
+  const at = () => d.calls.filter((call) => call.startsWith("popup at")).at(-1);
+  // Open before the other window asks something, and opened after.
+  d.popup(3, 2);
+  expect(at()).toBe("popup at 10,10");
+  d.windowOf(1).activate();
+  expect(at()).toBe("popup at -50,-50");
+  d.popup(4, 2);
+  expect(at()).toBe("popup at -50,-50");
+  // Its own does, and one beside it.
+  d.popup(5, 1);
+  expect(at()).toBe("popup at 10,10");
+  d.windowOf(2).setFrame({ left: 200, top: 0, width: 100, height: 100 });
+  d.popup(4, 2);
+  expect(at()).toBe("popup at 210,10");
+});
+
 test("a popup that cannot be placed costs itself, never the desktop or its window", async () => {
   const { calls, appear, make, popup, say } = rig();
   appear(1);
@@ -1971,6 +2065,146 @@ test("while a program asks for a permission its windows are known by it", async 
   expect(asks()).toEqual([2, 3]);
   again();
   expect(asks()).toEqual([]);
+});
+
+/** Window 1 of program 1, 100 by 100 in the corner, is the active one. */
+async function asker() {
+  const d = rig();
+  d.appear(1, 1);
+  d.appear(2, 2);
+  await d.make();
+  d.windowOf(2).setFrame({ left: 500, top: 0, width: 100, height: 100 });
+  d.windowOf(1).activate();
+  /** What program `pid` shows over the windows from the top left corner. */
+  const overlay = (
+    id: number,
+    pid: number,
+    {
+      keys = "none",
+      size = { width: 60, height: 40 },
+      margin = { top: 0, right: 0, bottom: 0, left: 0 },
+    }: Partial<LayerRequest> = {},
+  ) => {
+    d.say({
+      type: "layer",
+      id,
+      pid,
+      level: "overlay",
+      edges: { top: true, bottom: false, left: true, right: false },
+      zone: 0,
+      margin,
+      keys,
+      size,
+    });
+    d.draw(id, size.width, size.height);
+  };
+  const lies = () => d.calls.splice(0).filter((call) => call.startsWith("lies at"));
+  const windowOf = (id: number) => d.windowOf(id);
+  return { ...d, overlay, lies, windowOf };
+}
+
+test("no overlay of another program's lies on a question about permission", async () => {
+  const { clients, overlay, lies, popup, windowOf, settled, step } = await asker();
+  overlay(8, 8);
+  popup(9, 8);
+  expect(lies()).toEqual([]);
+  // Under the windows, and its menu just over it.
+  const answered = clients.askingPermission(1);
+  expect(lies()).toEqual(["lies at 49", "lies at 50"]);
+  // One that comes meanwhile too, but not one of the program that asks.
+  overlay(10, 8);
+  expect(lies()).toEqual(["lies at 49"]);
+  overlay(11, 1);
+  expect(lies()).toEqual([]);
+  // Back as soon as the user is in another window, or the question is elsewhere.
+  windowOf(2).activate();
+  expect(lies()).toEqual(["lies at 9999", "lies at 10000", "lies at 9999"]);
+  windowOf(1).activate();
+  expect(lies()).toHaveLength(3);
+  step({ left: 300 });
+  settled();
+  expect(lies()).toEqual(["lies at 9999", "lies at 10000", "lies at 9999"]);
+  step({ left: 0 });
+  settled();
+  expect(lies()).toHaveLength(3);
+  answered();
+  expect(lies()).toEqual(["lies at 9999", "lies at 10000", "lies at 9999"]);
+});
+
+test("what lies beside a question stays, and only its menu on the question goes under", async () => {
+  const { clients, say, draw, popup, lies } = await asker();
+  // A keyboard on the screen, along the bottom.
+  say({
+    type: "layer",
+    id: 8,
+    pid: 8,
+    level: "overlay",
+    edges: { top: false, bottom: true, left: true, right: true },
+    zone: 200,
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    keys: "none",
+    size: { width: 0, height: 200 },
+  });
+  draw(8, 1000, 200);
+  clients.askingPermission(1);
+  popup(9, 8);
+  expect(lies()).toEqual([]);
+  const size = { width: 50, height: 50 };
+  const geometry = { x: 0, y: 0, ...size };
+  say({ type: "content", id: 9, parent: 8, dx: 10, dy: -450, ...size, geometry, buffer: size });
+  expect(lies()).toEqual(["lies at 50"]);
+});
+
+test("another program's lock screen stays over a question, whose program hears that it is not seen", async () => {
+  const { clients, say, overlay, lies, unseen } = await asker();
+  const all = { width: 1000, height: 700 };
+  clients.askingPermission(1);
+  overlay(8, 8, { keys: "always", size: all });
+  expect(lies()).toEqual([]);
+  expect([...unseen]).toEqual([1]);
+  say({ type: "destroyed", id: 8 });
+  expect([...unseen]).toEqual([]);
+  // Without the keyboard, or over a part of it, the question could be answered
+  // under it.
+  overlay(9, 8, { size: all });
+  overlay(10, 8, { keys: "always" });
+  expect(lies()).toEqual(["lies at 49", "lies at 49"]);
+  expect([...unseen]).toEqual([]);
+});
+
+test("a question in a sheet on a sheet is kept clear, and hears of a lock screen", async () => {
+  const { clients, say, dialog, make, windowOf, overlay, lies, unseen } = await asker();
+  dialog(3, 1);
+  await make();
+  dialog(4, 1);
+  await make();
+  // It reaches past the window and the sheet it is on.
+  windowOf(4).setFrame({ left: 200, top: 0, width: 100, height: 100 });
+  windowOf(1).activate();
+  lies();
+  overlay(8, 8, { margin: { top: 0, right: 0, bottom: 0, left: 210 } });
+  clients.askingPermission(1);
+  expect(lies()).toEqual(["lies at 49"]);
+  overlay(9, 8, { keys: "always", size: { width: 1000, height: 700 } });
+  expect(lies()).toEqual([]);
+  expect([...unseen].sort((a, b) => a - b)).toEqual([1, 3, 4]);
+  say({ type: "destroyed", id: 9 });
+  expect([...unseen]).toEqual([]);
+  // The window it lay on has gone.
+  say({ type: "destroyed", id: 4 });
+  expect(lies()).toEqual(["lies at 9999"]);
+});
+
+test("a question that is not in front hears of what lies on it", async () => {
+  const { clients, overlay, lies, unseen, windowOf } = await asker();
+  clients.askingPermission(1);
+  windowOf(2).activate();
+  overlay(8, 8);
+  expect(lies()).toEqual([]);
+  expect([...unseen]).toEqual([1]);
+  windowOf(1).activate();
+  expect(lies()).toEqual(["lies at 49"]);
+  expect([...unseen]).toEqual([]);
 });
 
 test("a window something goes wrong with keeps showing", async () => {

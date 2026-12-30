@@ -62,6 +62,8 @@ import {
 } from "../../../sdk/platform/native/linux/wayland/surfaces.ts";
 import { createNativeNetwork } from "../../../sdk/platform/native/network.ts";
 import { createNativePixelEncoding } from "../../../sdk/platform/native/pixel-encoding.ts";
+import { bindCopyRangeHost } from "../../../sdk/platform/copy-range.ts";
+import { createCopyRanges } from "../../../sdk/platform/native/linux/copy-range.ts";
 import { createNativeThumbnails } from "../../../sdk/platform/native/thumbnails.ts";
 import { createNativePixelWorkerSurfaces } from "../../../sdk/platform/native/pixels/worker-surfaces.ts";
 import { bunRealFileOperations } from "../../../sdk/platform/native/real-files.ts";
@@ -101,7 +103,7 @@ import {
   createPictureReader,
   readPictureFile,
 } from "../../../sdk/platform/native/linux/pictures-apart.ts";
-import { taskbarCovered } from "../../../shell/taskbar/covered.ts";
+import { taskbarCovered, taskbarOverlaid } from "../../../shell/taskbar/covered.ts";
 import { createScreenLock, isLockKey } from "../../../shell/platforms/linux-desktop/lock.ts";
 import { openLogin } from "../../../shell/platforms/linux-desktop/own-login.ts";
 import { askAboutStrangers } from "../../../shell/platforms/linux-desktop/stranger-view.ts";
@@ -505,6 +507,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
     const thumbnails = createNativeThumbnails(options.library, { films: openApartFilm });
     push(() => thumbnails.dispose());
     push(bindThumbnailEngine(thumbnails.engine));
+    const ranges = createCopyRanges();
+    push(() => ranges.dispose());
+    push(bindCopyRangeHost(ranges.host));
     const pdf = createPdfiumEngine();
     push(() => pdf.dispose());
     push(bindPdfEngine(pdf.engine));
@@ -1034,6 +1039,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
             covers(on) {
               taskbarCovered.set(on);
             },
+            overlays(on) {
+              taskbarOverlaid.set(on);
+            },
             copied(types) {
               clipboard.copied(types);
             },
@@ -1358,6 +1366,9 @@ export async function runLinuxDesktop(options: LinuxDesktopOptions): Promise<Des
               focusedPid: () => made.focusedPid(),
               programs: () => made.programs(),
               askingPermission: (pid) => made.askingPermission(pid),
+              opensInactive: (pid, title) => {
+                made.opensInactive(pid, title);
+              },
               forgetCopied: (ms) => {
                 clipboard.forget(ms);
               },

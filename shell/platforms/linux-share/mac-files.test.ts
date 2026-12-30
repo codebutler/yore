@@ -16,6 +16,7 @@ import { open } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { createXdgTrash } from "../../../sdk/platform/native/linux/trash.ts";
+import { bunRenameNew } from "../../../sdk/platform/native/real-file-rename.ts";
 import {
   AFP,
   decodeRecord,
@@ -223,6 +224,100 @@ test("a file that is moved does not get what another left beside its new name", 
   expect(existsSync(join(papers, "._old"))).toBe(false);
 });
 
+test("another program's file beside the new name stays, and so does the moved file", async () => {
+  for (const renameNew of [null, bunRenameNew()]) {
+    const files = macFiles({
+      shares: () => [{ name: "Papers", path: papers, change: true }],
+      ...aside(),
+      renameNew,
+    });
+    const move = async (entry: { id?: string } | null, name: string) =>
+      files.whole?.moveById(entry?.id ?? "", join(papers, name)).then(() => "moved", String);
+    const made = await files.write(join(papers, "drawing"), {
+      macType: "PICT",
+      macCreator: "ttxt",
+    });
+    writeFileSync(join(papers, "._new"), "not a Mac's");
+    expect(await move(made, "new")).toContain("another program's file");
+    expect(onDisk("._new")).toBe("not a Mac's");
+    expect(existsSync(join(papers, "new"))).toBe(false);
+    expect(await files.stat(join(papers, "drawing"))).toMatchObject({ macType: "PICT" });
+    // One with nothing beside it can go there.
+    const note = await files.stat(join(papers, "note.txt"));
+    expect(await move(note, "new")).toBe("moved");
+    expect(onDisk("._new")).toBe("not a Mac's");
+    // And when it is empty and deleted, the other's file is still not its own.
+    writeFileSync(join(papers, "new"), "");
+    await files.removeById(note?.id ?? "");
+    expect(existsSync(join(papers, "new"))).toBe(false);
+    expect(onDisk("._new")).toBe("not a Mac's");
+    // Without it both go.
+    rmSync(join(papers, "._new"));
+    expect(await move(made, "new")).toBe("moved");
+    expect(await files.stat(join(papers, "new"))).toMatchObject({ macType: "PICT" });
+    expect(readdirSync(papers).filter((name) => name.includes("drawing"))).toEqual([]);
+    rmSync(join(papers, "new"));
+    rmSync(join(papers, "._new"));
+    writeFileSync(join(papers, "note.txt"), "what the owner wrote");
+  }
+});
+
+test("a file whose other half cannot be moved stays where it is", async () => {
+  // Another program is quicker, once.
+  const rename = bunRenameNew();
+  const files = macFiles({
+    shares: () => [{ name: "Papers", path: papers, change: true }],
+    ...aside(),
+    renameNew: (from, to) => {
+      if (to.endsWith("/._new")) writeFileSync(to, "not a Mac's");
+      return rename?.(from, to) ?? null;
+    },
+  });
+  const made = await files.write(join(papers, "drawing"), { macType: "PICT", macCreator: "ttxt" });
+  const moved = files.whole?.moveById(made.id ?? "", join(papers, "new"));
+  expect(await moved?.then(() => "moved", String)).toContain("EEXIST");
+  expect(onDisk("._new")).toBe("not a Mac's");
+  expect(existsSync(join(papers, "new"))).toBe(false);
+  expect(await files.stat(join(papers, "drawing"))).toMatchObject({ macType: "PICT" });
+});
+
+test("only the disk that a file goes to is asked for its room, and not for long", async () => {
+  const other = join(root, "Other");
+  mkdirSync(other);
+  const asked: string[] = [];
+  let answer = (_space: { bavail: number; bsize: number }) => {};
+  const files = macFiles({
+    shares: () => [
+      { name: "Papers", path: papers, change: true },
+      { name: "Other", path: other, change: true },
+    ],
+    ...aside(),
+    spaceMs: 5,
+    spaceOf: (path) => {
+      asked.push(path);
+      if (path === papers) return Promise.resolve({ bavail: 10, bsize: 512 });
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    },
+  });
+  expect(await files.freeBytes?.(papers)).toBe(5120);
+  expect(await files.quotaShortfall?.(5121, papers)).toBe("The disk is full.");
+  expect(await files.quotaShortfall?.(5120, papers)).toBeNull();
+  expect(asked).toEqual([papers, papers, papers]);
+  // One that hangs says nothing, and gets one question.
+  asked.length = 0;
+  expect(await files.freeBytes?.(other)).toBeNull();
+  expect(await files.quotaShortfall?.(5121, other)).toBeNull();
+  expect(await files.freeBytes?.(papers)).toBe(5120);
+  expect(asked).toEqual([other, papers]);
+  answer({ bavail: 1, bsize: 512 });
+  await new Promise((resolve) => setTimeout(resolve));
+  const again = files.freeBytes?.(other);
+  answer({ bavail: 2, bsize: 512 });
+  expect(await again).toBe(1024);
+});
+
 test("a folder is not moved with one in it that is shared to look at only", async () => {
   const inner = join(papers, "Old", "Kept");
   mkdirSync(inner);
@@ -416,6 +511,23 @@ test("a save that fails half way leaves what was there", async () => {
     cut.mockRestore();
   }
   expect(readFileSync(join(papers, "note.txt"), "utf8")).toBe("what the owner wrote");
+  // Where the old ones can't be put back either, it says where they are.
+  const never = spyOn(handles, "truncate").mockImplementation(() =>
+    Promise.reject(new Error("the disk is full")),
+  );
+  let why = "";
+  try {
+    const saved = files.writeById(id, { blob: new Blob(["new"]) } as never);
+    why = await saved.then(() => "saved", String);
+  } finally {
+    never.mockRestore();
+  }
+  const [kept = ""] = hidden();
+  expect(why).toContain(`what it held is in ${join(papers, kept)}`);
+  expect(why).toContain(`${join(papers, "note.txt")} could not be written`);
+  expect(why).not.toContain("/proc/");
+  expect(readFileSync(join(papers, kept, "note.txt"), "utf8")).toBe("what the owner wrote");
+  rmSync(join(papers, kept), { recursive: true });
   // And one that goes well leaves nothing else, in the same file.
   const saved = await files.writeById(id, { blob: new Blob(["new"]) } as never);
   expect(saved.id).toBe(id);

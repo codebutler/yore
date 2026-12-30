@@ -272,6 +272,42 @@ test("a folder copy on the tree storage overlaps up to four file creates", async
   }
 });
 
+test("a folder copy says what it copied, and leaves nothing once it is stopped", async () => {
+  const { vfs, tree } = treeVfs();
+  try {
+    await vfs.init();
+    await seedFolder(vfs, "/Home/Src");
+    // (A note's text is in its record: only a file of bytes has a size to tell.)
+    for (const name of ["film.bin", "Inner/reel.bin"])
+      await vfs.write(`/Home/Src/${name}`, { type: "file", blob: new Blob(["some bytes"]) });
+    const said: { name: string; done: number }[] = [];
+    await vfs.copy("/Home/Src", "/Home/Dst", { onProgress: (progress) => said.push(progress) });
+    const files = [...(await vfs.list("/Home/Src")), ...(await vfs.list("/Home/Src/Inner"))];
+    const bytes = files.reduce(
+      (sum, { type, size }) => sum + (type === "folder" ? 0 : (size ?? 0)),
+      0,
+    );
+    expect(said.at(-1)?.done).toBe(bytes);
+    expect(said.map(({ name }) => name)).toContain("m3.txt");
+    // Stopped with some of it copied, and with all of it.
+    for (const last of [1, bytes]) {
+      const stop = new AbortController();
+      const copying = vfs.copy("/Home/Src", "/Home/Stopped", {
+        signal: stop.signal,
+        onProgress: ({ done }) => {
+          if (done >= last) stop.abort();
+        },
+      });
+      expect(await copying.catch((error: unknown) => error === stop.signal.reason)).toBe(true);
+      expect(await vfs.stat("/Home/Stopped")).toBeNull();
+      expect(tree.paths().some((path) => path.includes(".copy-"))).toBe(false);
+    }
+    expect((await vfs.list("/Home/Src")).length).toBe((await vfs.list("/Home/Dst")).length);
+  } finally {
+    await vfs.dispose();
+  }
+});
+
 test("a folder copy that meets a new destination or a failure leaves no stage and no late write", async () => {
   for (const scenario of ["collision", "failure"] as const) {
     const { vfs, tree } = treeVfs();

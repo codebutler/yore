@@ -242,6 +242,15 @@ export interface RichTextDocumentSnapshot {
   readonly tree: RichTextTreeNode;
 }
 
+/** A document others changed, as HTML or as its tree. */
+export type RichTextReceipt =
+  | { readonly html: string }
+  | {
+      readonly tree: RichTextTreeNode;
+      /** Take the tree also when its HTML is the document's own. */
+      readonly adoptEquivalentStructure?: boolean;
+    };
+
 export type RichTextAction =
   | { readonly type: "read-html" }
   /** Capture HTML and its structural tree from the same accepted revision. */
@@ -261,11 +270,12 @@ export type RichTextAction =
   /** Admit a structural document directly, without reparsing its HTML projection. */
   | { readonly type: "load-tree"; readonly root: RichTextTreeNode }
   | { readonly type: "receive-html"; readonly html: string }
-  /** Admit a remote tree with receive-html's history and selection rules. */
+  /** Receive content made from the document `over`, only while that is what the
+   *  editor holds: answered with null when it is not. */
   | {
-      readonly type: "receive-tree";
-      readonly root: RichTextTreeNode;
-      readonly adoptEquivalentStructure?: boolean;
+      readonly type: "receive-over";
+      readonly content: RichTextReceipt;
+      readonly over: string;
     }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }

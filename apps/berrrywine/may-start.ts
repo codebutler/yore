@@ -37,6 +37,13 @@ export function entryName(entry: WineEntry | null | undefined): string {
   return String(entry?.origName || entry?.name || "app.exe");
 }
 
+/** What the program finds a file called: as the user knows it, unless that is no
+ *  name of one and could lead out of the folder. */
+function calledBeside(path: string, record: WineEntry): string {
+  const name = entryName(record);
+  return /^\.{0,2}$|[/\\]/.test(name) ? baseName(path) : name;
+}
+
 /** What lies beside the program, and in a folder of its own (`deep`) all that is
  *  in there: read once, which is what the question is about
  *  and what becomes its C:\. */
@@ -54,7 +61,7 @@ async function gatherSiblings(
             {
               relPath:
                 path.slice(dir.length + 1, path.lastIndexOf("/") + 1) +
-                entryName(record as WineEntry),
+                calledBeside(path, record as WineEntry),
               bytes,
             },
           ]

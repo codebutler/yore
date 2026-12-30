@@ -451,7 +451,7 @@ test("nobody sees the desktop whom the tray does not name", async () => {
   line.visitors([ada]);
   await until(() => stills.length === 1);
   expect(icon).toMatchObject({
-    label: "Your screen is viewed by Ada (ada012345678…)",
+    label: '"Ada" sees this screen',
     attention: false,
   });
   draw();
@@ -474,6 +474,7 @@ const rows = () => menuRows(icon?.menu ?? new Menu()).map((each) => each.header 
 test("the tray takes the control back, at once and until it is given anew", async () => {
   const line = await uses();
   await until(() => icon?.attention === true);
+  expect(icon?.label).toBe('"Ada" controls this screen');
   expect(rows()).toEqual([
     "From Other Computers",
     "Controlled by Ada (ada012345678…)",
@@ -704,5 +705,5 @@ test("a name cannot pose as something else in the tray", async () => {
   const line = await open();
   line.visitors([{ ...ada, name: "\u202eYore\n\nNobody\u200b", key: "k" }]);
   await until(() => icon !== null);
-  expect(icon?.label).toBe("Your screen is viewed by Yore Nobody (k…)");
+  expect(icon?.label).toBe('"Yore Nobody" sees this screen');
 });

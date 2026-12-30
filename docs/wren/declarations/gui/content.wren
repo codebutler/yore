@@ -1487,6 +1487,13 @@ class PdfPages is Widget {
   // opens a file while it builds its window) opens it when it joins one.
   open(bytes as Bytes) as PdfPages
 
+  // Shows another version of the open document, as when its file has changed:
+  // the place in it, the zoom and what `find` looks for stay, and `onLoad`
+  // reports it. Answers false, and goes on showing the version there was,
+  // when the bytes are no PDF it can read (a file that is still being
+  // written). With no document open it does what `open` does.
+  reopen(bytes as Bytes) as Bool
+
   // Closes the document.
   close() as PdfPages
 

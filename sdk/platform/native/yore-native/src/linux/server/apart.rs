@@ -149,11 +149,18 @@ impl State {
             .filter(|mime| is_plain(mime))
             .cloned()
             .collect();
-        if types.is_empty() {
+        let copy = self.clipboard.copy();
+        // What it copied itself it has, and with more to it than this.
+        let id = client.get_data::<Client>().map(|data| data.id);
+        if id.is_some() && self.clipboard.apart == id.map(|id| (id, copy)) {
             return;
         }
-        let copy = self.clipboard.copy();
         for device in self.data_devices(&client) {
+            // It may have what was copied before, and is not to paste that.
+            if types.is_empty() {
+                device.selection(None);
+                continue;
+            }
             let Ok(offer) = client.create_resource::<WlDataOffer, _, Self>(
                 &self.display,
                 device.version(),
@@ -226,9 +233,19 @@ impl Dispatch<WlDataDevice, DataDeviceUserData> for State {
     ) {
         if let wl_data_device::Request::SetSelection { source, .. } = &request
             && is_apart(client)
-            && !(source.is_some() && state.answers_user(client))
         {
-            if let Some(source) = source {
+            let source = source.clone();
+            let before = state.clipboard.copy();
+            if source.is_some() && state.answers_user(client) {
+                <DataDeviceState as Dispatch<_, _, Self>>::request(
+                    state, client, device, request, data, display, init,
+                );
+            }
+            // Smithay says nothing to one that has not got the keyboard.
+            let copy = state.clipboard.copy();
+            if copy != before {
+                state.clipboard.apart = client.get_data::<Client>().map(|data| (data.id, copy));
+            } else if let Some(source) = source {
                 source.cancelled();
             }
             return;

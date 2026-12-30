@@ -975,6 +975,58 @@ test("a command-stream canvas moved to another root keeps streaming there", asyn
   }
 });
 
+test("a command-stream canvas moved to another root shows a change of a part of it there", async () => {
+  const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
+  const { host } = fakeHost();
+  const current = twoRoots(host);
+  const mode = canvasModes(current.canvas);
+  const paint = (color: string) => ({
+    color,
+    alpha: 1,
+    mode: "fill" as const,
+    strokeWidth: 1,
+    cap: "butt" as const,
+    join: "miter" as const,
+    miter: 4,
+    antialias: false,
+    blend: "sourceOver" as const,
+    shader: null,
+    pathEffect: null,
+    maskFilter: null,
+    imageFilter: null,
+  });
+  // The same background each time, and another rectangle on it.
+  const picture = (color: string, frame: number) => {
+    mode.drawingPicture({
+      frame,
+      size: { width: 4, height: 3, density: 1 },
+      appearance: { colorScheme: "light", palette: themePalette("light") },
+      picture: [
+        { op: "clear", args: ["#ff3300"] },
+        { op: "drawRect", args: [0, 0, 4, 3, paint(color)] },
+      ],
+    });
+    mode.workerFrameCommitted();
+  };
+  try {
+    mode.beginDrawing(4, 3);
+    picture("#0000ff", 1);
+    expect(current.a.pixel()).toEqual([0, 0, 255, 255]);
+    current.b.root.child(current.canvas);
+    current.b.root.flush();
+    current.a.root.flush();
+    await Promise.resolve();
+    // What it showed goes with it.
+    expect(current.b.pixel()).toEqual([0, 0, 255, 255]);
+    picture("#00ff00", 2);
+    expect(current.b.pixel()).toEqual([0, 255, 0, 255]);
+    picture("#0000ff", 3);
+    expect(current.b.pixel()).toEqual([0, 0, 255, 255]);
+  } finally {
+    current.dispose();
+  }
+});
+
 test("a worker canvas taken back by its first root survives the second root's disposal", async () => {
   // A full-screen overlay closing: the canvas returns to the window's root,
   // which flushes, and then the overlay's root is disposed.

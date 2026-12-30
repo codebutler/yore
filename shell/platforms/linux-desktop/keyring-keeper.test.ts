@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sampleKeyring } from "../../../sdk/platform/native/linux/fixtures/keyring-sample.ts";
 import { keepKeyrings, mendKeyrings, type Unsaved } from "./keyring-keeper.ts";
-import { saveKeyringAgain } from "./keyring-session.ts";
+import { saveKeyringAgain } from "../../../sdk/platform/native/linux/keyring.ts";
 
 const LOGIN = "login.keyring";
 let folder = "";
@@ -30,6 +30,7 @@ function oo7() {
     /** Each save of what is new has its own. */
     savedAt: 1_750_000_000,
     said: [] as Unsaved[],
+    settled: 0,
     save() {
       const whole = sampleKeyring("test", it.savedAt);
       writeFileSync(join(folder, ".tmp"), disk.full ? "" : whole);
@@ -54,6 +55,7 @@ function oo7() {
       return Promise.resolve("asked");
     },
     tell: (unsaved) => void it.said.push(unsaved),
+    settled: () => void it.settled++,
     signal: ended.signal,
     againMs: 50,
     write(path, bytes) {
@@ -83,8 +85,11 @@ test("on a full disk the file is mended, and what is new is saved once there is 
   await it.until(() => it.said.length === 1);
   expect(it.said).toEqual(["full"]);
   expect(it.onDisk()).toEqual(good);
+  const { settled } = it;
+  await Bun.sleep(120);
+  expect(it.settled).toBe(settled);
   it.disk.full = false;
-  await it.until(() => it.said.length === 2);
+  await it.until(() => it.settled > settled);
   expect(it.said).toEqual(["full", "saved"]);
   expect(it.onDisk()).toEqual(sampleKeyring("test", 1_760_000_000));
 });
@@ -121,15 +126,22 @@ test("one that cannot write it again is said to be failing", async () => {
 
 /** The desktop comes, and finds oo7 with those collections, or none. */
 async function comes(known: string[] | null) {
-  const it = { restarts: 0, mended: [""], lost: [""], startOver: () => Promise.resolve() };
+  const it = {
+    restarts: 0,
+    mended: [""],
+    lost: [""],
+    isLoaded: true,
+    startOver: () => Promise.resolve(),
+  };
   const paths = known?.map((name) => `/org/freedesktop/secrets/collection/${name}`) ?? null;
   await mendKeyrings({
     folder,
     copies: new Map(),
     atLogin: true,
-    known: () => Promise.resolve(paths),
+    known: () => Promise.resolve(paths && { paths, startedAt: 1 }),
     restart: () => Promise.resolve(it.restarts++),
-    tell(found, startOver) {
+    tell(found, startOver, isLoaded) {
+      it.isLoaded = isLoaded;
       it.mended = found.mended.map(({ name }) => name);
       it.lost = [...found.lost];
       it.startOver = startOver;
@@ -158,6 +170,24 @@ test("oo7 is started again for what it could not read", async () => {
   put(WORK, new Uint8Array());
   put(`${WORK}.yore-copy`, sampleKeyring());
   expect((await comes(["login"])).restarts).toBe(1);
+});
+
+test("oo7 is not started again while it has what it could not write in an earlier session", async () => {
+  put(LOGIN, new Uint8Array());
+  put(`${LOGIN}.yore-copy`, sampleKeyring());
+  await comes(["login"]);
+  put(WORK, new Uint8Array());
+  put(`${WORK}.yore-copy`, sampleKeyring());
+  const it = await comes(["login"]);
+  expect([it.mended, it.restarts, it.isLoaded]).toEqual([[WORK], 0, false]);
+  // Once that is written, nothing keeps it from it.
+  await Bun.sleep(5);
+  // (Each a new file, as a save leaves it: what was put back is its copy's file.)
+  for (const name of [LOGIN, WORK]) rmSync(join(folder, name));
+  put(LOGIN, sampleKeyring("test", 1_760_000_000));
+  put(WORK, new Uint8Array());
+  const next = await comes(["login"]);
+  expect([next.restarts, next.isLoaded]).toEqual([1, true]);
 });
 
 test("a damaged file that nobody has is put aside when the user starts over", async () => {

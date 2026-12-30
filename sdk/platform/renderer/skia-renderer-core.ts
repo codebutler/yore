@@ -9206,9 +9206,11 @@ export class SkiaWidgetRenderer
         tree.workerCanvases.set(id, worker);
       }
       if (drawing) {
-        // Its replay surface was made from the old root's target: start a new one.
+        // Its replay surface was made from the old root's target: start a new one,
+        // which has nothing on it yet, so that the next picture is drawn whole.
         drawing.surface?.dispose();
         drawing.surface = null;
+        drawing.stale = null;
         tree.drawingCanvases.set(id, drawing);
       }
       if (worker || drawing) tree.target.invalidate?.();

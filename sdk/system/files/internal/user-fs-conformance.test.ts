@@ -376,6 +376,87 @@ export function defineUserFsConformance(
       }
     });
 
+    test("a window's save over another program's change is kept, and waits for an answer", async () => {
+      const fs = createBackend();
+      // (Times are what tells one state from another.)
+      const later = () => new Promise((done) => setTimeout(done, 3));
+      const bodies = async (id: string) => {
+        const rows = await fs.listVersionsById(id);
+        const kept = await Promise.all(rows.map(({ vid }) => fs.readVersionById(id, vid)));
+        return kept.map((version) => version?.snapshot.body);
+      };
+      const codeOf = (asked: Promise<unknown>) =>
+        asked.then(
+          () => null,
+          (error: unknown) => (error as { code?: unknown }).code,
+        );
+      try {
+        await fs.init();
+        const { id, ...file } = await fs.write("/file", { type: "file", body: "start" });
+        const text = (body: string) => ({ type: "file", body });
+        const window = { sessionFor: () => "a window" };
+        await later();
+        await fs.write("/file", text("theirs"));
+        const theirs = await fs.readById(id);
+
+        // Refused, and kept in the same breath; a later one takes its place.
+        const read = { ...window, base: file };
+        expect(await codeOf(fs.writeById(id, text("mine 1"), read))).toBe("ECHANGED");
+        expect(await bodies(id)).toContain("mine 1");
+        expect(await codeOf(fs.patchById(id, { body: "mine 2" }, read))).toBe("ECHANGED");
+        await fs.writeById(id, text("mine 3"), { ...window, answer: "open" });
+        expect((await bodies(id)).filter((body) => String(body).startsWith("mine"))).toEqual([
+          "mine 3",
+        ]);
+        // What is no content is no save of it.
+        await fs.patchById(id, { x: 3 }, read);
+        expect((await fs.readById(id)).body).toBe("theirs");
+
+        // Theirs stays: the file is as it was, and mine a version of it.
+        const before = await fs.readById(id);
+        const left = await fs.writeById(id, text("mine"), { ...window, answer: "theirs" });
+        expect([left.modifiedAt, (await fs.readById(id)).body]).toEqual([
+          before.modifiedAt,
+          "theirs",
+        ]);
+        expect((await bodies(id)).filter((body) => String(body).startsWith("mine"))).toEqual([
+          "mine",
+        ]);
+
+        // Mine stays: theirs is a version, however lately it was written, and
+        // what was kept meanwhile is the file now.
+        await later();
+        await fs.write("/file", text("theirs, later"));
+        const again = { ...window, base: theirs };
+        expect(await codeOf(fs.writeById(id, text("wanted"), again))).toBe("ECHANGED");
+        await fs.patchById(id, { body: "wanted" }, { ...window, answer: "mine" });
+        expect((await fs.readById(id)).body).toBe("wanted");
+        expect(await bodies(id)).toContain("theirs, later");
+        expect(await bodies(id)).not.toContain("wanted");
+
+        // Another window's save is the user's own, not another program's.
+        const seen = await fs.readById(id);
+        await later();
+        await fs.writeById(id, text("from another window"), window);
+        expect(
+          await codeOf(fs.writeById(id, text("and from this"), { ...window, base: seen })),
+        ).toBeNull();
+
+        // But where that window had another program's text before it, this one
+        // has not seen that.
+        const old = await fs.readById(id);
+        await later();
+        const base = await fs.write("/file", text("theirs, unseen"));
+        await later();
+        await fs.writeById(id, text("theirs, and more"), { ...window, base });
+        expect(
+          await codeOf(fs.writeById(id, text("without theirs"), { ...window, base: old })),
+        ).toBe("ECHANGED");
+      } finally {
+        await fs.dispose();
+      }
+    });
+
     test("does not version metadata-only or opted-out writes", async () => {
       const fs = createBackend();
       try {

@@ -23,6 +23,7 @@ import { bindCallingContext } from "../../program/internal/calling.ts";
 import { moveDocumentFile } from "../../documents/internal/document-move.ts";
 import type { FileSystemHost } from "./files-binding.ts";
 import { placeHolds, placeKind } from "./kept-files.ts";
+import { createMemoryRealFileRecords } from "./real-file-records.ts";
 import { createRealFileSystem } from "./real-file-system.ts";
 
 let root = "";
@@ -393,6 +394,68 @@ test("another program that exchanges a folder has nothing done to what it leads 
       await rm(join(documents, "moved"), { force: true });
     }
   expect(read).not.toBe("the key");
+});
+
+test("a move to a server that does not answer is let go of once it is stopped", async () => {
+  const [file, share] = [join(home, "Documents", "film"), join(home, "Share")];
+  await mkdir(share);
+  await writeFile(file, "mine");
+  const asked = Promise.withResolvers<null>();
+  const answer = Promise.withResolvers<string[]>();
+  const records = createMemoryRealFileRecords();
+  let isAsleep = false;
+  fs = createRealFileSystem({
+    ops: {
+      ...bunRealFileOperations(() => Promise.resolve(null), {
+        within: withinFolders,
+        renameNew() {
+          isAsleep = true;
+          return "EXDEV";
+        },
+        // (Asked for once the bytes are there, while the copy is a part.)
+        attributes: {
+          list() {
+            if (!isAsleep) return Promise.resolve([]);
+            asked.resolve(null);
+            return answer.promise;
+          },
+          support: () => Promise.resolve("supported"),
+          get: () => Promise.resolve(null),
+          set: () => Promise.resolve(),
+          remove: () => Promise.resolve(),
+        },
+      }),
+      homeDirectory: () => home,
+    },
+    appDataRoot: appData,
+    closed: { yore: [] },
+    records,
+  });
+  const stop = new AbortController();
+  const moving = fs
+    .move(file, join(share, "film"), {
+      acrossVolumes: true,
+      signal: stop.signal,
+      stoppingMs: 20,
+    })
+    .catch((error: unknown) => error);
+  await asked.promise;
+  stop.abort();
+  // It has the folder's own name, which the work itself does not go by.
+  expect(((await moving) as Error).message).toBe(
+    "The unfinished copy of “film” in “Share” is removed later.",
+  );
+  isAsleep = false;
+  expect(await fs.readText(file)).toBe("mine");
+  const [left = "", ...others] = await readdir(share);
+  expect(others).toEqual([]);
+  // (Should this program end before the server answers.)
+  expect(records.unfinished()).toEqual([join(share, left)]);
+  // The work goes on in the folders it holds, and leaves nothing.
+  answer.resolve([]);
+  while (records.unfinished().length) await Bun.sleep(5);
+  expect(await readdir(share)).toEqual([]);
+  expect(await readFile(file, "utf8")).toBe("mine");
 });
 
 test("a second process that exchanges a folder all the time gets nothing either", async () => {

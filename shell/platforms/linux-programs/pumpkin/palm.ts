@@ -84,9 +84,11 @@ export function startScript(id: string, values: ShelfItem["values"]): string {
     3,
     Math.max(1, Math.trunc(Number(values["scale"] ?? DEFAULTS.scale)) || 1),
   );
+  // As a handheld it runs one program at a time (1). With several (2) it draws
+  // before there is a program to draw for, and ends at once.
   const start =
     id === HANDHELD
-      ? { mode: 2, dia: true, width: 320, height: 544 }
+      ? { mode: 1, dia: true, width: 320, height: 544 }
       : { mode: 0, width: screen?.width, height: screen?.height };
   const all = {
     ...start,

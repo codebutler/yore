@@ -166,7 +166,7 @@ export async function probeMountedRichSurface(inputJourney = false) {
         const receipt = await surface.receiveHtml("<P>remote</P>");
         const changed = receipt === "<P>remote</P>" && content.textContent === "remote";
         const typing = port.input({type:"insert-text",text:"local "});
-        const stale = surface.receiveHtml("wrong").then(()=>false,error=>String(error).includes("stale base revision"));
+        const stale = surface.receiveOver({html:"wrong"}, receipt).then((html)=>html === null);
         await typing;
         const rejected = await stale;
         const preserved = content.textContent === "local remote";

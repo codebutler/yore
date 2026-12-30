@@ -106,9 +106,10 @@ test("typing with a look switched on puts the letters in one span, typed or comp
       '<p>a<span style="font-weight:bold"><u>wxyz</u></span>b</p>',
     );
     expect(typed.state.selection).toEqual({ anchor: 5, focus: 5 });
-    expect(typed.document.undo).toHaveLength(4);
+    // Letters typed in one go are one step, each composition one of its own.
+    expect(typed.document.undo).toHaveLength(composed ? 4 : 1);
     expect(owner.input({ type: "undo" }).document.current.html).toBe(
-      '<p>a<span style="font-weight:bold"><u>wxy</u></span>b</p>',
+      composed ? '<p>a<span style="font-weight:bold"><u>wxy</u></span>b</p>' : "<p>ab</p>",
     );
   }
 });

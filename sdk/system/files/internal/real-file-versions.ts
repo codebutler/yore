@@ -3,7 +3,12 @@
 // over a store of its own); without it real files keep no versions, and
 // asking for them rejects with ENOTSUP.
 
-import type { RealSpace, RealStat } from "../../../platform/real-files.ts";
+import {
+  realFileOperations,
+  type RealFileSource,
+  type RealSpace,
+  type RealStat,
+} from "../../../platform/real-files.ts";
 import type {
   HistoryUsage,
   SessionParticipant,
@@ -34,6 +39,9 @@ export interface VersionedFiles {
   /** Whether the file is, or may be, at a path known for it. Fails when it
    *  cannot be looked at. */
   mayBeWhereItWas(file: Pick<VersionedFile, "id" | "path">): Promise<boolean>;
+  /** Whether a window has the file `id` open: it stays that file whatever
+   *  another program puts in its place. */
+  isOpen(id: string): boolean;
   /** Whether the file `stat` describes took the place of the file `id` in one
    *  step: a save that writes a new file and gives it the old one's name. */
   replaced(id: string, stat: RealStat): boolean;
@@ -57,7 +65,9 @@ export type Whereabouts =
 
 /** The content of a file as it was: a save by replacement leaves it there. */
 export interface FileContent {
-  /** Null when it is not there any more. */
+  /** The clone it is, of a large file: that is kept, and not read. */
+  readonly clone?: string;
+  /** Null when it is not there any more, or is a clone. */
   read(): Promise<Uint8Array | null>;
   close(): void;
 }
@@ -73,6 +83,8 @@ export interface FileAt {
 export interface FileMoment extends FileAt {
   /** Null for a file whose versions are not kept. */
   readonly content: FileContent | null;
+  /** Its versions would be kept, but it is large and cannot be cloned. */
+  readonly unkept?: boolean;
 }
 
 export interface FileSave {
@@ -81,8 +93,16 @@ export interface FileSave {
   /** What the save replaced; null when it made the file. */
   readonly before: FileMoment | null;
   readonly after: RealStat;
-  readonly bytes: Uint8Array;
+  readonly bytes: Uint8Array | RealFileSource;
   readonly context?: WriteCtx | undefined;
+}
+
+/** The content of a version that is a clone of the file. */
+export interface ClonedContent {
+  /** Reads it when it is read, and as long as the version is there. */
+  blob(type: string): Promise<Blob>;
+  /** It, whatever becomes of the version, until that is closed. */
+  hold(): Promise<{ readonly source: RealFileSource; close(): void }>;
 }
 
 export interface FileVersionContent {
@@ -90,7 +110,7 @@ export interface FileVersionContent {
   /** The file's name then. */
   readonly name: string;
   readonly mime: string;
-  readonly bytes: Uint8Array;
+  readonly content: Uint8Array | ClonedContent;
 }
 
 /** A version that was kept of a file before it came to this computer. */
@@ -117,6 +137,9 @@ export interface RealFileHistory {
   moved(from: string, to: string, file?: FileMoment): void;
   /** The file `id` is at `path` now, as `stat` says. */
   carried(id: string, path: string, stat: RealStat): void;
+  /** Another program put a new file in the place of `id`, which goes on as that:
+   *  what is there now is not what was kept, however alike the two look. */
+  replaced(id: string): void;
   /** These files were deleted for good. */
   removed(ids: readonly string[]): void;
   /** The file at `path` was changed, but not by a save: by another program,
@@ -151,6 +174,22 @@ export interface RealFileHistory {
    *  versions are kept of the file, or there is no space for this one beside
    *  what was kept here: none of that goes for it. */
   bring(file: FileAt, version: BroughtVersion): Promise<boolean>;
+  /** Keeps `bytes`, which the file never held, with its versions, and waits
+   *  until they are safely on the disk. Rejects when they cannot be kept. A
+   *  window's text while the user is asked whose version stays takes the place
+   *  of the one before it (`asideKey`). */
+  aside(file: FileAt, bytes: Uint8Array, context: WriteCtx | undefined): Promise<void>;
+  /** The file holds the window's text now: the version kept meanwhile goes. */
+  asideSaved(id: string, context: WriteCtx | undefined): Promise<void>;
+  /** Whether what the file holds is the user's own doing in Yore (a document
+   *  window's save, an older version put back), and no other program wrote to
+   *  it since it was from `readAt`. */
+  isOwn(id: string, stat: RealStat, readAt: number): Promise<boolean>;
+  /** `old` is what `file` held before: the file whose name it has now, which
+   *  another program took away, or a copy made before it was written over.
+   *  Keeps that as a version, and what was kept of `old` with it. False when
+   *  no versions are kept of the file, or this one can't be. */
+  was(file: FileMoment, old: FileMoment): Promise<boolean>;
   usage(): Promise<HistoryUsage>;
   begin(
     file: FileMoment,
@@ -270,4 +309,49 @@ export async function takeOverVersions(id: string): Promise<void> {
 export async function bringVersion(id: string, version: BroughtVersion): Promise<boolean> {
   const file = await fileOf(id);
   return file && attached ? attached.history.bring(file, version) : false;
+}
+
+/** What editors add to a file's name when they put a new one in its place. */
+const BACKUPS = ["~", ".bak", ".orig"];
+
+/** The names a file at `path` has as the backup of a new one there. */
+export const backupsOf = (path: string): string[] => BACKUPS.map((ending) => path + ending);
+
+/** A file by the path it has, and by one that leads to it through the folder it
+ *  is in, held open (`RealFileOperations.within`). */
+export interface HeldPath {
+  readonly path: string;
+  readonly by: string;
+}
+
+/** `RealFileHistory.was` for two files that are there. False too where one of
+ *  them is a link, or no file. */
+export function keepAsBefore(file: HeldPath, old: HeldPath): Promise<boolean> {
+  return beforeHistoryCloses(asBefore(file, old));
+}
+
+async function asBefore(file: HeldPath, old: HeldPath): Promise<boolean> {
+  const history = here()?.history;
+  if (!history || !attached) return false;
+  const { files } = attached;
+  const ops = realFileOperations();
+  const at = async ({ path, by }: HeldPath): Promise<FileAt | null> => {
+    const stat = await ops.stat(by);
+    return stat?.kind === "file" && !stat.link ? { id: files.idAt(path, stat), path, stat } : null;
+  };
+  const [now, before] = [await at(file), await at(old)];
+  if (!now || !before) return false;
+  const contentOf = ({ stat }: FileAt, { by }: HeldPath) => ({
+    async read() {
+      const bytes = await ops.read(by).catch(() => null);
+      return bytes?.length === stat.size ? bytes : null;
+    },
+    close() {},
+  });
+  const kept = await history.was(
+    { ...now, content: contentOf(now, file) },
+    { ...before, content: contentOf(before, old) },
+  );
+  if (kept) files.changed(now.id);
+  return kept;
 }

@@ -4,6 +4,7 @@
 import { defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { SynthSongEndedEvent } from "./SynthSongEndedEvent.ts";
+import { SynthSongFailedEvent } from "./SynthSongFailedEvent.ts";
 
 export const Synth = defineClass("Synth", {
   module: "system/audio",
@@ -59,6 +60,10 @@ export const Synth = defineClass("Synth", {
     SongEnded: event(
       { e: t.value(SynthSongEndedEvent) },
       "A song played to its end (not a looping one, and not one stopped).",
+    ),
+    SongFailed: event(
+      { e: t.value(SynthSongFailedEvent) },
+      'The song stopped by itself; `reason` says why ("No sound output. …"). A looping song starts again when the computer has a sound output.',
     ),
   },
 });

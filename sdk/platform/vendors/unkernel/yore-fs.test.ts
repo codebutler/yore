@@ -1,4 +1,5 @@
 import { expect, mock, test } from "bun:test";
+import { diskBlob, diskOf } from "../../../std/testing/disk-blob.ts";
 import { portFs, serveFsOverPort } from "./yore-fs.ts";
 import type { NinePVfs } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
 import { bindTestStorage } from "../../storage-test-fixture.ts";
@@ -534,5 +535,52 @@ test("a file written through is not read back, and one that is lost is told and 
     expect(files.has("/a")).toBe(false);
   } finally {
     await stop();
+  }
+});
+
+test("a file too large to be held in memory is changed where it is", async () => {
+  const { vfs, code } = fixture();
+  const files = new Map([["/big", "0123456789"]]);
+  const disk = diskOf(files);
+  vfs.stat = (path) =>
+    Promise.resolve(
+      files.has(path) ? { path, name: "big", type: "file", size: files.get(path)?.length } : null,
+    );
+  vfs.readBlob = (path) => Promise.resolve(diskBlob(files.get(path) ?? ""));
+  vfs.write = () => {
+    throw new Error("written whole");
+  };
+  vfs.openWrite = disk.openWrite;
+  const { port1, port2 } = new MessageChannel();
+  const stop = serveFsOverPort(vfs, port1);
+  const fs = portFs(port2);
+  const enc = new TextEncoder();
+  try {
+    const f = await fs.open("/big", { read: true, write: true, append: false, truncate: false });
+    await f.write(2, enc.encode("XY"));
+    expect(files.get("/big")).toBe("01XY456789");
+    expect(new TextDecoder().decode(await f.read(1, 4))).toBe("1XY4");
+    await f.write(10, enc.encode("!"));
+    await f.setattr({ size: 12 });
+    await f.setattr({ size: 5 });
+    await f.write(0, enc.encode("ab"));
+    expect(new TextDecoder().decode(await f.read(0, 100))).toBe("abXY4");
+    disk.fail(Object.assign(new Error("full"), { code: "ENOSPC" }));
+    expect(await Promise.resolve(f.write(1, enc.encode("c"))).catch(code)).toBe("ENOSPC");
+    // Its fsync waits for the disk, hears what goes wrong there, and may ask again.
+    expect(await Promise.resolve(f.fsync()).catch(code)).toBe("ENOSPC");
+    disk.fail(null);
+    expect(disk.done).not.toContain("sync");
+    await f.fsync();
+    expect(disk.done.filter((what) => what === "sync")).toHaveLength(1);
+    await f.fsync(); // nothing was written since
+    expect(disk.done.filter((what) => what === "sync")).toHaveLength(1);
+    await f.close();
+    expect(files.get("/big")).toBe("abXY4");
+    expect(disk.done.filter((what) => what === "open")).toHaveLength(1);
+    expect(disk.done.at(-1)).toBe("close");
+  } finally {
+    await stop();
+    port2.close();
   }
 });

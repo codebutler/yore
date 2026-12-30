@@ -6,6 +6,9 @@
 /** One open connection, TCP or UDP to a single host. */
 export interface HostSocket {
   send(bytes: Uint8Array): void;
+  /** Nothing more is sent from here. What the other side sends still comes.
+   *  `moved` hears each time that some of what was sent before has gone out. */
+  end?(moved?: () => void): void;
   close(): void;
   /** What came before this was set is handed over then. */
   onData: ((bytes: Uint8Array) => void) | null;

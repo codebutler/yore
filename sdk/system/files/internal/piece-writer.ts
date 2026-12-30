@@ -3,8 +3,14 @@
 // piece that could not be kept, where every program hears it: Linux drops the
 // errors of a close.
 
+import type { CopySteps } from "../../../platform/copy-steps.ts";
 import { YoreError } from "../../../std/errors.ts";
-import { byteLengthOf, type FileWriter, type LiveWriterRegistry } from "./open-write.ts";
+import {
+  byteLengthOf,
+  checkOffset,
+  type FileWriter,
+  type LiveWriterRegistry,
+} from "./open-write.ts";
 
 /** How much goes in one write. */
 export const PIECE_BYTES = 1024 * 1024;
@@ -58,6 +64,26 @@ export function statedSize(size: unknown, path: string): number {
 
 export const closeSource = (source: PieceSource): Promise<void> =>
   source instanceof Blob ? Promise.resolve() : source.close();
+
+/** A file that is read for a copy: it says what is read of it, and is read no
+ *  further once the copy is to stop. */
+export function watchedSource(source: PieceSource, steps: CopySteps): PieceSource {
+  if (!steps.isWatched) return source;
+  const read = async (at: number, count: number) =>
+    source instanceof Blob
+      ? new Uint8Array(await source.slice(at, at + count).arrayBuffer())
+      : source.read(at, count);
+  return {
+    size: source.size,
+    read: async (at, count) => {
+      steps.goOn();
+      const bytes = await read(at, count);
+      steps.copied(bytes.length);
+      return bytes;
+    },
+    close: () => closeSource(source),
+  };
+}
 
 /** The first `size` bytes of a file. */
 const startOf = (source: PieceSource, size: number): PieceSource =>
@@ -209,10 +235,18 @@ export async function writeThrough(
         await file.truncate(size);
       });
     },
+    async writeAt(offset, data) {
+      guard();
+      checkOffset(offset);
+      if (offset !== writer.size)
+        throw new YoreError(`${path} can only be written at its end there`, "ENOTSUP");
+      await writer.write(data);
+    },
     async flush() {
       guard();
       await inTurn(() => Promise.resolve()); // each piece is kept already
     },
+    sync: () => writer.flush(), // (the rest is the other computer's)
     close() {
       return (closing ??= inTurn(async () => {
         if (to) changed(await to.finish());

@@ -22,6 +22,9 @@ link(".gone", "nowhere");
 link(".all", ".");
 link(".usr", "/usr");
 link(".run", join(at, "usr/run"));
+make("disk/play/Keen", "disk/play/.keys/x", "disk/moved/app");
+link(".games", join(at, "disk/play"));
+link(".local", join(at, "disk/moved"));
 link("links/papers", join(home, "Documentos"));
 link("links/apps", join(at, "data/yore/apps/x"));
 const places: UserPlaces = {
@@ -35,6 +38,8 @@ test("hidden files, and what they are links to, are private", () => {
   expect(privatePlaces(places).sort()).toEqual(
     [
       join(at, "data/yore"),
+      join(at, "disk/play"),
+      join(at, "disk/moved"),
       join(home, ".ssh"),
       join(home, ".themes"),
       join(home, "setup/config"),
@@ -47,6 +52,9 @@ test("a folder with one program in it is that program's", () => {
   expect(folderKind(join(home, "Documentos/Letters"), places)).toBeNull();
   // Beside the settings, not around them.
   expect(folderKind(join(home, "setup/other"), places)).toBeNull();
+  // One of many on the disk that `.games` leads to.
+  expect(folderKind(join(at, "disk/play/Keen"), places)).toBeNull();
+  expect(folderKind(join(home, ".games/Keen"), places)).toBeNull();
 });
 
 test("a folder with other things in it is nobody's, whatever it is called", () => {
@@ -63,6 +71,11 @@ test("a folder with other things in it is nobody's, whatever it is called", () =
     join(home, "setup/config"),
     join(at, "data/yore/apps/x"),
     join(home, "links/apps"),
+    join(at, "disk"),
+    join(at, "disk/play"),
+    join(at, "disk/play/.keys/x"),
+    // Where any other hidden link leads.
+    join(at, "disk/moved/app"),
     join(at, "usr"),
     join(at, "usr/run"),
     join(at, "everybodys"),

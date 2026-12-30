@@ -18,6 +18,7 @@ function output() {
   let streams = 0;
   const driver: AudioDriver = {
     ensure() {},
+    renew() {},
     open: () => ++streams,
     format() {},
     put(_stream, data) {

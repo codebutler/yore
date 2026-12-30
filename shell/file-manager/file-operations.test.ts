@@ -1,5 +1,5 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   mkdir,
   mkdtemp,
@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bunRealFileOperations } from "../../sdk/platform/native/real-files.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import { sleepingFiles } from "../../sdk/platform/sleeping-files.fixture.ts";
 import * as dialogs from "../../sdk/system/dialog.ts";
 import * as notices from "../../sdk/system/notify.ts";
@@ -440,32 +441,126 @@ test("a link is renamed and duplicated itself, wherever it leads", async () => {
   }
 });
 
-test("a copy that takes its time is shown until it is done or has failed", async () => {
-  const says = (name: string) => ({ title: "Copy", message: `Copying “${name}”…` });
-  const log: string[] = [];
-  const progress = spyOn(dialogs, "progressDialog").mockImplementation((options) => {
-    log.push(options?.message ?? "");
-    return { close: () => void log.push("closed") } as unknown as dialogs.ProgressDialog;
-  });
-  try {
-    expect(await showWork(says("a"), () => Promise.resolve(1), 50)).toBe(1);
-    await Bun.sleep(80);
-    expect(log).toEqual([]);
-    await showWork(says("b"), () => Bun.sleep(60), 1);
-    expect(log.splice(0)).toEqual(["Copying “b”…", "closed"]);
-    const failed = showWork(
-      says("c"),
-      async () => {
-        await Bun.sleep(60);
-        throw new Error("no room");
-      },
-      1,
-    );
-    expect(await failed.catch((error: unknown) => String(error))).toContain("no room");
-    expect(log).toEqual(["Copying “c”…", "closed"]);
-  } finally {
-    progress.mockRestore();
+describe("the window of a copy", () => {
+  const sizes: Record<string, number> = { "/a": 100, "/b": 300 };
+  const files = {
+    stat: (path: string) => Promise.resolve({ path, size: sizes[path] }),
+    list: () => Promise.resolve([]),
+  };
+  /** The windows shown, and what each said. */
+  function windows() {
+    const log: string[] = [];
+    const bars: (number | null)[] = [];
+    const shown = { cancel: () => {} };
+    const spy = spyOn(dialogs, "progressDialog").mockImplementation((options, onCancel) => {
+      log.push(options?.title ?? "", options?.message ?? "");
+      options?.signal?.addEventListener("abort", () => void log.push("closed"));
+      shown.cancel = () => onCancel?.();
+      return {
+        setMessage: (message: string) => {
+          if (log.at(-1) !== message) log.push(message);
+        },
+        setProgress: (value: number | null) => void bars.push(value),
+        close() {},
+      } as unknown as dialogs.ProgressDialog;
+    });
+    const end = () => {
+      spy.mockRestore();
+    };
+    return { log, bars, shown, end };
   }
+
+  test("is there only for one that takes its time, until it is done or has failed", async () => {
+    const { log, end } = windows();
+    try {
+      const quick = await showWork(files, ["/a"], () => Promise.resolve(1), 50);
+      expect(quick).toBe(1);
+      await Bun.sleep(80);
+      expect(log).toEqual([]);
+      const failed = showWork(
+        files,
+        ["/a"],
+        async (work) => {
+          work.begin("/a", "Moving Files");
+          await Bun.sleep(60);
+          throw new Error("no room");
+        },
+        1,
+      );
+      expect(await failed.catch((error: unknown) => String(error))).toContain("no room");
+      expect(log).toEqual(["Moving Files", "a", "closed"]);
+    } finally {
+      end();
+    }
+  });
+
+  test("says which file it is at, and how far all of them are", async () => {
+    const { log, bars, end } = windows();
+    try {
+      const shown = showWork(
+        files,
+        ["/a", "/b"],
+        async (work) => {
+          work.begin("/a", "Copying Files").onProgress?.({ name: "a", done: 100 });
+          await Bun.sleep(250);
+          work.begin("/b", "Copying Files").onProgress?.({ name: "in b", done: 100 });
+          await Bun.sleep(250);
+          return "done";
+        },
+        1,
+      );
+      expect(await shown).toBe("done");
+      expect(log).toEqual(["Copying Files", "a", "in b", "closed"]);
+      expect(bars).toContain(0.25);
+      expect(bars.at(-1)).toBe(0.5);
+    } finally {
+      end();
+    }
+  });
+
+  test("Cancel stops the copy, which is no failure; another failure still is one", async () => {
+    const { shown, end } = windows();
+    /** Waits until it is told to stop, then fails with `error`, or as told. */
+    const waiting = (error?: Error) =>
+      showWork(
+        files,
+        ["/a"],
+        ({ signal }) =>
+          new Promise<never>((_, reject) => {
+            signal.addEventListener("abort", () => {
+              reject(error ?? (signal.reason as Error));
+            });
+          }),
+        1,
+      );
+    try {
+      const stopped = waiting();
+      await Bun.sleep(30);
+      shown.cancel();
+      expect(await stopped).toBeNull();
+      // One that could not take back what it had made says so, and is no failure.
+      const left = waiting(
+        new YoreError("The unfinished copy of “a” in “b” is removed later.", "ECANCELED"),
+      );
+      await Bun.sleep(30);
+      const said = spyOn(notices, "notify").mockImplementation(
+        () => ({ dismiss() {} }) as ReturnType<typeof notices.notify>,
+      );
+      try {
+        shown.cancel();
+        expect(await left).toBeNull();
+        expect(said.mock.calls).toEqual([["The unfinished copy of “a” in “b” is removed later."]]);
+      } finally {
+        said.mockRestore();
+      }
+      const failed = waiting(new Error("no room"));
+      await Bun.sleep(30);
+      shown.cancel();
+      expect(await failed.catch((error: unknown) => String(error))).toContain("no room");
+    } finally {
+      end();
+    }
+  });
 });
 
 test("the system's own errors are said in words, and others keep theirs", () => {

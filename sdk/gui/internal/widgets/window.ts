@@ -55,6 +55,7 @@ import type { FileDragSource } from "../../../platform/renderer/file-transfer-co
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { PrintHost } from "./print-host.ts";
 import { openMenu } from "../menu-engine.ts";
+import { setAsked } from "../opened-by.ts";
 import type { Menu } from "../menu-tree.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { curatedList, type PaletteList } from "../palette-model.ts";
@@ -102,8 +103,10 @@ import { keepWindow, markWindowOpening, windowSettled } from "../window-presente
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { initializeMobileShell } from "../../../platform/mobile.ts";
 import { FRAME_EDGE } from "../../../platform/renderer/frame-defaults.ts";
+import { PROGRAM_Z_MAX, Z_LAYERS } from "../../../platform/z-bands.ts";
 import type { WindowHost } from "../host-services.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
+import { noteQuestion } from "../open-questions.ts";
 import { windowLifetime } from "../window-lifetime.ts";
 import {
   attachDocument,
@@ -645,6 +648,9 @@ export class Window extends WindowBody {
         isQuestion: () => w.#question,
         markQuestion: () => {
           w.#question = true;
+          w.own(() => {
+            setAsked(w, false);
+          });
         },
         usesIndependentStack: () => w.usesIndependentStack(),
         isGroupDetached: () => w.isGroupDetached(),
@@ -1323,7 +1329,7 @@ export class Window extends WindowBody {
         at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       }
     }
-    openMenu({ x: at.x, y: at.y, items: menu }, environment);
+    openMenu({ x: at.x, y: at.y, items: menu, opener: this }, environment);
     return this;
   }
 
@@ -1413,8 +1419,8 @@ export class Window extends WindowBody {
     if (focusId !== null && isEditingChord(sample) && this.#editingKeysClaimed(focusId))
       return null;
     // A chord that names the Shift a press has beats one that leaves it
-    // out (a printable key matches with or without Shift): ⇧⌘Z is Redo's,
-    // never Undo's ⌘Z, even while there is nothing to redo.
+    // out (a sign matches with or without Shift): ⇧⌘] is Bring to Front's,
+    // never Bring Forward's ⌘], even while there is nothing to bring.
     // A submenu's children run by their keys too (Tile ▸ Left), so the key
     // a palette row or menu row shows always works.
     const keyed: Command[] = [];
@@ -2257,9 +2263,25 @@ export class Window extends WindowBody {
    * on the caller's window when reachable, else a screen modal; on mobile, a
    * screen modal.
    */
-  async showDialog(
+  showDialog(
     arg: JsonValue = null,
     owner: Window | null = null,
+    environment?: UiEnvironment,
+    drawing?: DrawingThread,
+    program?: ProgramContext,
+    signal?: AbortSignal,
+  ): Promise<JsonValue> {
+    const answer = this.#showDialog(arg, owner, environment, drawing, program, signal);
+    noteQuestion(owner, answer, {
+      signal: windowLifetime(this) ?? signal,
+      isOver: () => this.#lifetimeEnded,
+    });
+    return answer;
+  }
+
+  async #showDialog(
+    arg: JsonValue,
+    owner: Window | null,
     environment?: UiEnvironment,
     drawing?: DrawingThread,
     program?: ProgramContext,
@@ -3495,7 +3517,14 @@ export class Window extends WindowBody {
   setGeometry(geometry: WindowGeometry): this {
     // A frame size replaces an exact content size (#placeToolbarSlot).
     if (geometry.width !== undefined || geometry.height !== undefined) this.#exactBody = false;
-    return this.#setFrameGeometry(geometry);
+    // Only a question about permission lies where those do.
+    const { zIndex } = geometry;
+    if (zIndex != null && this.#question) setAsked(this, zIndex >= Z_LAYERS.asked);
+    return this.#setFrameGeometry(
+      zIndex != null && zIndex > PROGRAM_Z_MAX && !this.#question
+        ? { ...geometry, zIndex: PROGRAM_Z_MAX }
+        : geometry,
+    );
   }
 
   #setFrameGeometry(geometry: WindowFrameGeometry): this {

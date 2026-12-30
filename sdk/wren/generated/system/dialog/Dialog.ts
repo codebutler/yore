@@ -25,6 +25,7 @@ export const Dialog = defineService("Dialog", {
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
               defaultButton: t.optional(t.enum(["ok", "cancel"])),
+              destructive: t.optional(t.bool),
             },
             "MessageDialogOptions",
           ),
@@ -46,6 +47,7 @@ export const Dialog = defineService("Dialog", {
               okLabel: t.optional(t.string),
               cancelLabel: t.optional(t.string),
               defaultButton: t.optional(t.enum(["ok", "cancel"])),
+              destructive: t.optional(t.bool),
             },
             "MessageDialogOptions",
           ),
@@ -54,7 +56,7 @@ export const Dialog = defineService("Dialog", {
       t.bool,
       "Asks message with OK and Cancel: true for OK, false otherwise.",
       {
-        docs: '```wren\nimport "system/dialog" for Dialog\nif (Dialog.confirm("Delete the draft?")) System.print("gone")\n```',
+        docs: '```wren\nimport "system/dialog" for Dialog\nif (Dialog.confirm("Delete the draft?", {"okLabel": "Delete", "destructive": true})) System.print("gone")\n```',
       },
     ),
     show: method(
@@ -65,7 +67,9 @@ export const Dialog = defineService("Dialog", {
             {
               title: t.optional(t.string),
               buttons: t.optional(t.list(t.string)),
+              destructive: t.optional(t.list(t.string)),
               icon: t.optional(t.enum(["info", "warning", "error", "question"])),
+              over: t.optional(t.bool),
               modal: t.optional(t.bool),
               agree: t.optional(t.list(t.string)),
             },
@@ -113,6 +117,8 @@ export const Dialog = defineService("Dialog", {
             {
               title: t.optional(t.string),
               message: t.optional(t.string),
+              oneLine: t.optional(t.bool),
+              opensInactive: t.optional(t.bool),
               cancelLabel: t.optional(t.string),
             },
             "ProgressDialogOptions",
@@ -123,7 +129,7 @@ export const Dialog = defineService("Dialog", {
       t.handle(ProgressDialog),
       'Opens a "please wait" window with a progress bar, which stays until closed.',
       {
-        docs: 'It does not block the desktop. The Cancel button (or the window\'s close\nbox) calls onCancel once and closes the window; `close()` is the\nsuccess path and does not call it.\n\n```wren\nimport "system/dialog" for Dialog\nvar p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }\np.setProgress(0.5)\np.close()\n```',
+        docs: 'It does not block the desktop. The Cancel button (or Escape, or the close\nbox) calls onCancel once and closes the window; `close()` is the\nsuccess path and does not call it.\n\n```wren\nimport "system/dialog" for Dialog\nvar p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }\np.setProgress(0.5)\np.close()\n```',
       },
     ),
     prompt: method(
@@ -297,7 +303,9 @@ export const Dialog = defineService("Dialog", {
                   ),
                 ),
               ),
+              over: t.optional(t.bool),
               cancel: t.optional(t.bool),
+              destructive: t.optional(t.bool),
               growBody: t.optional(t.bool),
               edgeToEdge: t.optional(t.bool),
               primaryEnabled: t.optional(t.bool),

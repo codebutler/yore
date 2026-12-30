@@ -8,6 +8,7 @@
  * YoreOS binds none: it keeps its own VFS. Asked for with nothing bound,
  * `realFileOperations()` throws "Real file operations are not bound".
  */
+import type { CopyWatch } from "./copy-steps.ts";
 
 /** What a real file or folder is. */
 export interface RealStat {
@@ -88,7 +89,7 @@ export interface RealFileAttributes {
 }
 
 /** How `RealFileOperations.move` moves. */
-export interface RealMoveOptions {
+export interface RealMoveOptions extends CopyWatch {
   /** Replace the item that has the new name. */
   readonly overwrite?: boolean;
   /** Where the new name is on another volume, copy the item there, and then
@@ -97,6 +98,13 @@ export interface RealMoveOptions {
   /** Asked there of the item that was copied, before anything is removed: when
    *  it is not the one meant, nothing has moved (`EBUSY`). */
   readonly isMeant?: (item: RealStat) => boolean;
+}
+
+/** New content that is a file already, on the same volume: it is cloned where the
+ *  volume can do that, and copied where not. */
+export interface RealFileSource {
+  readonly path: string;
+  readonly size: number;
 }
 
 /** What a write made, told of the file itself and not of what has its name by
@@ -193,7 +201,7 @@ export interface RealFileOperations {
    *  (`EBUSY`). A link is never the one. */
   write(
     path: string,
-    bytes: Uint8Array,
+    bytes: Uint8Array | RealFileSource,
     holds?: (stat: RealStat) => boolean,
     isMeant?: (item: RealStat | null) => boolean,
   ): Promise<RealWritten>;
@@ -201,6 +209,12 @@ export interface RealFileOperations {
   append(path: string, bytes: Uint8Array): Promise<RealStat>;
   /** Cuts the file to its first `length` bytes, in place; the same. */
   truncate?(path: string, length: number): Promise<RealStat>;
+  /** Writes over what the file has from `offset` on, in place, and past its end
+   *  makes it longer; what lies between is zeros. The same. */
+  writeAt?(path: string, offset: number, bytes: Uint8Array): Promise<RealStat>;
+  /** Resolves when what was written to the file in place is on the disk itself:
+   *  a computer that stops then has it. */
+  sync?(path: string): Promise<void>;
   mkdir(path: string, recursive: boolean): Promise<void>;
   /** Gives the item at `from` the name `to`, in one step. Another item that
    *  has that name is never replaced (`EEXIST`) unless `overwrite` says so; a
@@ -209,7 +223,7 @@ export interface RealFileOperations {
   /** Copies the item at `from`, a folder with all that is in it, to a new item
    *  at `to`: all of it, or nothing. A link is copied as a link: one that
    *  leads somewhere in the folder leads there in the copy. */
-  copy(from: string, to: string): Promise<RealCopies>;
+  copy(from: string, to: string, watch?: CopyWatch): Promise<RealCopies>;
   /** Removes a file, a folder whose listing is empty, or a link (never what
    *  it leads to). */
   remove(path: string): Promise<void>;

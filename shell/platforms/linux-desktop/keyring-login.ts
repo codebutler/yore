@@ -1,17 +1,18 @@
 // What the desktop asks when a login leaves the login keyring locked: an
 // automatic login gives no password, and one that was changed since opens it
 // no more. Asked once, and not at all when the keyring holds nothing.
-import { changeKeyringPassword, reasonOf } from "../../../sdk/platform/native/linux/keyring.ts";
+import {
+  changeKeyringPassword,
+  reasonOf,
+  type PasswordChanger,
+} from "../../../sdk/platform/native/linux/keyring.ts";
 import type { KeyringGuard } from "../../../sdk/platform/native/linux/keyring-files.ts";
 import type { SecretCollection } from "../../../sdk/platform/secrets.ts";
 import type {
   SecretAnswer,
   SecretQuestion,
 } from "../../../sdk/platform/native/linux/secret-prompter.ts";
-import type {
-  PasswordTaker,
-  SecretService,
-} from "../../../sdk/platform/native/linux/secret-service.ts";
+import type { PasswordTaker } from "../../../sdk/platform/native/linux/secret-service.ts";
 
 export interface KeyringLogin {
   /** The keyring to ask about; null when there is none, or no more. */
@@ -24,7 +25,7 @@ export interface KeyringLogin {
   /** Whether the login gave a password, which did not open the keyring; null
    *  when that is not known. */
   readonly gavePassword: boolean | null;
-  readonly secrets: Pick<SecretService, "unlockWith" | "changeWith" | "lock">;
+  readonly secrets: PasswordChanger;
   readonly files: KeyringGuard;
   /** `whileLocked`: the question goes, unanswered, once the keyring is open. */
   readonly ask: (question: SecretQuestion, whileLocked: boolean) => Promise<SecretAnswer | null>;

@@ -4,9 +4,15 @@ import {
   EditorSelection,
   ChangeSet,
 } from "../../../vendor/editor-state/editor-state.mjs";
-import type { TransactionSpec } from "@codemirror/state";
+import type { Transaction, TransactionSpec } from "@codemirror/state";
 import { validEditingBidi, type EditingSelection } from "./editing-session-contract.ts";
 import { itemAt } from "../../std/array.ts";
+import {
+  LONG_LINE_UNITS,
+  LONG_LINES_LIMIT_UNITS,
+  longLineUnits,
+  mostLaidOut,
+} from "../../std/long-lines.ts";
 
 const selectionRange = (range: EditingSelection) => {
   if (!validEditingBidi(range.bidi)) throw new Error("Invalid editing bidi affinity");
@@ -49,7 +55,16 @@ interface HistoryStep {
 // payload budget is still applied but forms an undo barrier.
 const HISTORY_BYTES = 8 * 1024 * 1024;
 const HISTORY_STEPS = 256;
-const TYPING_GROUP_MS = 500;
+/** What follows a step of the same kind and name within this time is part of
+ *  it: what the user types, and one text after the other that the program shows
+ *  under a name it gave. */
+const GROUP_MS = { typing: 500, replacement: 10_000 };
+type Group = keyof typeof GROUP_MS;
+
+/** An edit the buffer did not make: it would leave lines too long to lay out. */
+export class LinesTooLong extends Error {
+  override readonly name = "LinesTooLong";
+}
 
 /** Shared text/selection transaction store. The vendor supplies persistent text
  * trees and change mapping only: no EditorView, DOM, CSS or host input policy.
@@ -68,6 +83,9 @@ export interface EditingBufferCarry {
 
 export class EditingBuffer {
   collaborative = false;
+  /** Whether an edit that leaves lines too long to lay out throws
+   *  `LinesTooLong`, with nothing changed. */
+  limitLines = false;
   onChange: ((edits: readonly { from: number; to: number; text: string }[]) => void) | null = null;
   onMap: ((map: (offset: number, association?: -1 | 1) => number) => void) | null = null;
   #state: EditorState;
@@ -77,7 +95,7 @@ export class EditingBuffer {
   #bytes = 0;
   #selections: SelectionHistory = { undo: [], redo: [] };
   #nextId = 0;
-  #groupTime: number | null = null;
+  #group: { readonly time: number; readonly of: Group } | null = null;
   #selectionGroup: { time: number; event: string } | null = null;
   readonly #now: () => number;
 
@@ -139,7 +157,7 @@ export class EditingBuffer {
   }
 
   breakGroup(): void {
-    this.#groupTime = null;
+    this.#group = null;
     this.#selectionGroup = null;
   }
 
@@ -217,7 +235,8 @@ export class EditingBuffer {
       ),
     }).state;
     if (!sameSelections(previous, this.#state.selection)) this.#recordSelection(previous, event);
-    this.#groupTime = null;
+    // (What the program shows does not depend on where the user is.)
+    if (this.#group?.of === "typing") this.#group = null;
   }
 
   #selectionBranch(direction: "undo" | "redo"): EditorSelection[] {
@@ -250,7 +269,7 @@ export class EditingBuffer {
     if (
       event &&
       group?.event === event &&
-      now - group.time < TYPING_GROUP_MS &&
+      now - group.time < GROUP_MS.typing &&
       last &&
       last.ranges.length === selection.ranges.length &&
       last.ranges.every((range, index) => range.empty === selection.ranges[index]?.empty)
@@ -305,7 +324,7 @@ export class EditingBuffer {
   }
 
   replace(text: string, label: string, typing = false): void {
-    this.#commit(this.#state.replaceSelection(text), label, typing);
+    this.#commit(this.#state.replaceSelection(text), label, typing ? "typing" : null);
   }
 
   replaceEach(text: (range: EditingSelection) => string, label: string): void {
@@ -318,7 +337,6 @@ export class EditingBuffer {
         };
       }),
       label,
-      false,
     );
   }
 
@@ -342,7 +360,6 @@ export class EditingBuffer {
         };
       }),
       label,
-      false,
     );
   }
 
@@ -350,6 +367,7 @@ export class EditingBuffer {
     edits: readonly { from: number; to: number; text: string }[],
     label: string,
     selection?: EditingSelection | { ranges: readonly EditingSelection[]; primary: number },
+    group: Group | null = null,
   ): void {
     const sorted = [...edits].sort((a, b) => a.from - b.from || a.to - b.to);
     let end = -1;
@@ -378,13 +396,30 @@ export class EditingBuffer {
           : {}),
       },
       label,
-      false,
+      group,
     );
   }
 
-  #commit(spec: TransactionSpec, label: string, typing: boolean): void {
+  #leavesLinesTooLong({ changes, newDoc }: Transaction): boolean {
+    if (changes.empty || mostLaidOut(newDoc.length) <= LONG_LINES_LIMIT_UNITS) return false;
+    // Typing in a large file of ordinary lines reads only the lines it changes.
+    const changed: { from: number; to: number }[] = [];
+    changes.iterChangedRanges((_from, _to, from, to) => changed.push({ from, to }));
+    const long = changed.some(({ from, to }) => {
+      const lines = newDoc.iterLines(newDoc.lineAt(from).number, newDoc.lineAt(to).number + 1);
+      for (const line of lines) if (mostLaidOut(line.length) >= LONG_LINE_UNITS) return true;
+      return false;
+    });
+    if (!long) return false;
+    const units = longLineUnits(newDoc.toString());
+    // One that already holds such lines can still be made shorter.
+    return units > LONG_LINES_LIMIT_UNITS && units > longLineUnits(this.document);
+  }
+
+  #commit(spec: TransactionSpec, label: string, group: Group | null = null): void {
     const previous = this.#state;
     const transaction = previous.update(spec);
+    if (this.limitLines && this.#leavesLinesTooLong(transaction)) throw new LinesTooLong();
     this.#state = transaction.state;
     if (!transaction.docChanged) {
       if (!sameSelections(previous.selection, this.#state.selection))
@@ -402,11 +437,11 @@ export class EditingBuffer {
     const now = this.#now();
     const last = this.#undo.at(-1);
     const join =
-      typing &&
-      this.#groupTime !== null &&
-      now - this.#groupTime <= TYPING_GROUP_MS &&
+      group !== null &&
+      this.#group?.of === group &&
+      now - this.#group.time <= GROUP_MS[group] &&
       last?.label === label &&
-      sameSelections(last.after, previous.selection);
+      (group === "replacement" || sameSelections(last.after, previous.selection));
     let forward = transaction.changes;
     let inverse = forward.invert(previous.doc);
     if (join) {
@@ -438,7 +473,7 @@ export class EditingBuffer {
     });
     this.#bytes += bytes;
     this.#trimHistory();
-    this.#groupTime = typing ? now : null;
+    this.#group = group && { time: now, of: group };
     this.#notify(transaction.changes);
   }
 
@@ -476,6 +511,6 @@ export class EditingBuffer {
       this.#trimHistory();
     }
     if (step) this.breakGroup();
-    else this.#groupTime = null;
+    else this.#group = null;
   }
 }

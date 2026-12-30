@@ -51,6 +51,7 @@ import {
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import { type DocumentCfg } from "../../sdk/system/documents.ts";
+import { saveForQuit } from "../../sdk/system/documents/model.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -203,6 +204,22 @@ export function create() {
     folderIcon: "px-card",
     draftBody,
     open: (p: string) => show(p),
+    save: (win) => {
+      const driver = getWindowInstance(win, slideWindowInstanceKey)?.driver;
+      driver?.endEditing();
+      return driver?.flushSave();
+    },
+    isSharing: (win) => {
+      const entry = getWindowInstance(win, slideWindowInstanceKey);
+      return !!entry?.shareMod?.isSharing(entry);
+    },
+    stopSharing: (win) => {
+      const entry = getWindowInstance(win, slideWindowInstanceKey);
+      if (!entry?.shareMod?.isSharing(entry)) return;
+      // The others get the edit that is still open, too.
+      entry.driver?.endEditing();
+      return entry.shareMod.stopSharing(entry);
+    },
   };
 
   // Sharing module is lazy — the network stack stays offline until Share.
@@ -539,18 +556,11 @@ export function create() {
     setWindowRevert(entry.win, {
       enabled: () => !entry.shareMod?.isSharing(entry) && isWritablePath(entry.path),
       flush: async () => {
+        // (Text still being typed on a card is the window's too.)
+        entry.driver?.endEditing();
         await entry.driver?.flushSave();
       },
-      apply: async () => {
-        const { readById } = await import("../../sdk/system/files.ts");
-        const { parseStack } = await import("./model.ts");
-        entry.driver?.abandonTextEdit();
-        const rec = await readById(entry.id).catch(() => null);
-        entry.stack = parseStack(rec?.body || "");
-        entry.driver?.loaded(rec);
-        entry.driver?.gotoCard(entry.stack.current);
-        entry.history?.sync();
-      },
+      apply: (options) => entry.driver?.revert(options),
     });
     entry.unfollow = followById(browserVfs, entry.id, {
       onPath: (newPath) => {
@@ -595,20 +605,15 @@ export function create() {
     let failed = false;
     let primary: unknown;
     try {
-      try {
-        const stopping = _share?.stopActive();
-        if (stopping) retirement.own(stopping);
-      } catch {
-        /* ignore */
-      }
-      for (const win of windows) {
-        const entry = getWindowInstance(win, slideWindowInstanceKey);
-        if (entry?.saveTimer) {
-          clearTimeout(entry.saveTimer);
-          entry.saveTimer = null;
+      const lastSaves = async () => {
+        try {
+          await saveForQuit(windows, slideDocumentCfg);
+        } finally {
+          await _share?.stopActive();
         }
-        ownScripts(entry);
-      }
+      };
+      retirement.own(lastSaves());
+      for (const win of windows) ownScripts(getWindowInstance(win, slideWindowInstanceKey));
       try {
         beforeCloseUnsub?.();
       } catch {

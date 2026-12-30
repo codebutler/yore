@@ -7,9 +7,14 @@ record CheckpointOptions {
   label as String or Null
 }
 
+record CopyOptions {
+  id as String or Null
+}
+
 record FileBase {
   modifiedAt as Num or Null
   size as Num or Null
+  generation as Num or Null
 }
 
 record FileRecord {
@@ -28,6 +33,7 @@ record FileRecord {
   file as String or Null
   mime as String or Null
   size as Num or Null
+  generation as Num or Null
   kind as String or Null
   origName as String or Null
   originalPath as String or Null
@@ -189,11 +195,22 @@ class Files {
   // and returns the copy.
   static copy(srcPath as String, dstPath as String) as FileEntry
 
+  // Copies the file or directory at srcPath to dstPath (across volumes too)
+  // and returns the copy.
+  static copy(srcPath as String, dstPath as String, opts as CopyOptions) as FileEntry
+
+  // Copies the file or directory at srcPath to dstPath (across volumes too)
+  // and returns the copy.
+  static copy(srcPath as String, dstPath as String, opts as CopyOptions, onProgress as Fn(CopyProgress)) as FileEntry
+
   // Moves the item at srcPath to dstPath within one volume; returns it.
   static move(srcPath as String, dstPath as String) as FileEntry
 
   // Moves the item at srcPath to dstPath within one volume; returns it.
   static move(srcPath as String, dstPath as String, opts as MoveOptions) as FileEntry
+
+  // Moves the item at srcPath to dstPath within one volume; returns it.
+  static move(srcPath as String, dstPath as String, opts as MoveOptions, onProgress as Fn(CopyProgress)) as FileEntry
 
   // The raw bytes of the file at path, as a String of bytes, however the file
   // stores them.
@@ -478,6 +495,9 @@ class FileEntry {
   // Its size in bytes.
   size as Num or Null
 
+  // Which of the files that had its place it is (see FileBase).
+  generation as Num or Null
+
   // An app entry's kind ("app", "wallpaper", "saver"), or null for imported
   // files without an application kind.
   kind as String or Null
@@ -515,8 +535,18 @@ class FileWriter {
   // Shrink the file to `size` bytes (0 ≤ size ≤ current).
   truncate(size as Num)
 
+  // Write bytes at `offset`, over what is there. Past the end the file grows,
+  // and what lies between is zeros. A file on another computer can only grow
+  // at its end.
+  writeAt(offset as Num, data as Bytes)
+
   // Persist buffered mutations, if any.
   flush()
+
+  // Wait until all that was written is on the disk itself, so that a power
+  // cut does not lose it. Fails when that cannot be done. It takes time: call
+  // it where the program must be certain, not after every write.
+  sync()
 
   // Finish the writer. Further write/truncate reject.
   close()
@@ -524,6 +554,15 @@ class FileWriter {
   // Abandon the writer without deleting the partial file — resume later with
   // `openWrite(path, { append: true })`. Same as close() for durability.
   abort()
+}
+
+// How far a copy is.
+class CopyProgress {
+  // The name of the file it is at.
+  name as String
+
+  // How many bytes are copied.
+  done as Num
 }
 
 // One saved version of a file: its number, when it was saved, and its size.
@@ -707,6 +746,9 @@ class StoredRecord {
 
   // Its size in bytes.
   size as Num or Null
+
+  // Which of the files that had its place it is (see FileBase).
+  generation as Num or Null
 
   // An app entry's kind ("app", "wallpaper", "saver"), or null for imported
   // files without an application kind.

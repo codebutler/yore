@@ -143,3 +143,75 @@ test("a newer delivery receipt suppresses an older delayed stat result", async (
   await Promise.all([first, second]);
   expect(changes).toEqual([{ id: "record", body: "current" }]);
 });
+
+/** A follower of the file "record", over a storage that says what `where` does. */
+function follower(where: () => Promise<string | null>) {
+  let listener: FollowListener | null = null;
+  const heard: string[] = [];
+  const vfs = {
+    watch(_prefix: string, next: FollowListener) {
+      listener = next;
+      return vfsWatch(() => {
+        listener = null;
+      });
+    },
+    pathFor: () => where(),
+  } as unknown as FollowVfs;
+  followById(vfs, "record", {
+    onPath: (path) => heard.push(String(path)),
+    onGone: () => heard.push("gone"),
+  });
+  const tell = async (event: Record<string, unknown>) => {
+    await listener?.({ id: "folder", ...event } as Parameters<FollowListener>[0]);
+  };
+  return { heard, tell };
+}
+
+test("a file is gone with its folder only when nothing has its id any more", async () => {
+  let answer: () => Promise<string | null> = () => Promise.resolve("/Home/record");
+  const { heard, tell } = follower(() => answer());
+  const removed = (path: string) => tell({ kind: "remove", path, untold: true });
+  // A look that fails says nothing.
+  answer = () => Promise.reject(new Error("offline"));
+  await removed("/Home");
+  expect(heard).toEqual([]);
+  // It left the folder just before.
+  answer = () => Promise.resolve("/Desk/record");
+  await removed("/Home");
+  // So what becomes of the old place is nothing to it, even where its id is
+  // unknown for a moment.
+  answer = () => Promise.resolve(null);
+  await removed("/Home");
+  await tell({ kind: "move", path: "/Home", from: "/Home", to: "/House" });
+  await removed("/Desk/rec");
+  expect(heard).toEqual([]);
+  // A move is told at both of its ends.
+  const move = { kind: "move", from: "/Desk", to: "/Table" };
+  await tell({ ...move, path: "/Desk" });
+  await tell({ ...move, path: "/Table" });
+  expect(heard).toEqual(["/Table/record"]);
+  await removed("/Table");
+  await removed("/Table");
+  expect(heard).toEqual(["/Table/record", "gone"]);
+});
+
+test("a folder that went closes nothing where the storage tells of each file itself", async () => {
+  // A disk that was pulled out: nobody finds its files, and they may be back.
+  let answer: string | null = "/Volumes/Stick/record";
+  const { heard, tell } = follower(() => Promise.resolve(answer));
+  await tell({ kind: "write", path: "/Home" });
+  answer = null;
+  await tell({ kind: "remove", path: "/Volumes/Stick" });
+  expect(heard).toEqual([]);
+  await tell({ id: "record", kind: "remove", path: "/Volumes/Stick/record" });
+  expect(heard).toEqual(["gone"]);
+});
+
+test("a folder that moves while its file is looked for is followed", async () => {
+  const looked = deferred<string | null>();
+  const { heard, tell } = follower(() => looked.promise);
+  const told = tell({ kind: "move", path: "/Desk", from: "/Desk", to: "/Table" });
+  looked.resolve("/Table/record");
+  await told;
+  expect(heard).toEqual(["/Table/record"]);
+});

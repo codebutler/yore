@@ -142,6 +142,39 @@ export async function captureLive(
   return vid;
 }
 
+/**
+ * Keep `content` as a version of a record that never held it: what the user
+ * gave up for what the record holds. The record's own state is as it was, and
+ * is no version by this. Returns the version's id, or null for a record that
+ * keeps no history.
+ */
+export async function keepAside(
+  store: LedgerStore,
+  content: LedgerRecord,
+  session: string | null,
+  now: number,
+): Promise<number | null> {
+  if (!versionable(content)) return null;
+  const vid = await store.addVersion({
+    recordId: content.id,
+    ts: now,
+    size: payloadSize(content),
+    snapshot: { ...content, modifiedAt: now },
+    session,
+    reason: "checkpoint",
+    label: null,
+  });
+  await pruneRecord(store, content.id, now);
+  return vid;
+}
+
+/** Lets a version that `keepAside` made go: the file, or a later one, holds what
+ *  it was kept for. One that the user has named since stays. */
+export async function dropAside(store: LedgerStore, recordId: string, vid: number): Promise<void> {
+  const row = await store.getVersion(vid);
+  if (row?.recordId === recordId && !row.label) await store.deleteVersion(vid);
+}
+
 // A kept state produced by an implicit session is that session's end state
 // until it writes again.
 async function noteImplicitEnd(store: LedgerStore, producerSid: string | null, vid: number) {
@@ -198,14 +231,24 @@ export async function recordWrite(
   store: LedgerStore,
   prior: LedgerRecord | null | undefined,
   next: LedgerRecord,
-  opts: { session: SessionRow; now: number; force?: boolean; reason?: CaptureReason },
+  opts: {
+    session: SessionRow;
+    now: number;
+    force?: boolean;
+    reason?: CaptureReason;
+    /** See `RecordVersionState.lastOwn`. */
+    own?: boolean;
+  },
 ): Promise<{ captured: number | null }> {
   const { session, now } = opts;
   const sid = session.sid;
+  const lastOwn = opts.own === true;
   if (!prior) {
     // A new file: nothing came before it, so this session produced it.
     const state = freshVersionState(next.id, now);
     state.lastSid = sid;
+    state.lastOwn = lastOwn;
+    if (!lastOwn) state.othersAt = next.modifiedAt || now;
     await store.putState(state);
     await store.putSession({ ...session, writes: session.writes + 1, lastWriteAt: now });
     return { captured: null };
@@ -244,6 +287,8 @@ export async function recordWrite(
       : session.openVid;
   state.rev += 1;
   state.lastSid = sid;
+  state.lastOwn = lastOwn;
+  if (!lastOwn) state.othersAt = next.modifiedAt || now;
   state.lastWriteAt = now;
   if (!cont) state.burstStart = now;
   await store.putState(state);

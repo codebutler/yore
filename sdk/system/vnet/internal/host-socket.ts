@@ -22,6 +22,8 @@ export function adaptByteStream(duplex: ByteDuplex, lastWritesMs = LAST_WRITES_M
   const writer = duplex.writable.getWriter();
   const reader = duplex.readable.getReader();
   let closed = false;
+  /** Nothing more is sent, and the other end may still have something to say. */
+  let done = false;
   /** The last bytes that are not with the stack yet, if any. */
   let sending: Promise<void> | null = null;
   let onData: HostSocket["onData"] = null;
@@ -76,7 +78,7 @@ export function adaptByteStream(duplex: ByteDuplex, lastWritesMs = LAST_WRITES_M
       if (ended) handler?.(ended.error);
     },
     send(bytes) {
-      if (closed) return;
+      if (closed || done) return;
       const sent = last
         .write(bytes)
         .catch(() => {})
@@ -84,6 +86,13 @@ export function adaptByteStream(duplex: ByteDuplex, lastWritesMs = LAST_WRITES_M
           if (sending === sent) sending = null;
         });
       sending = sent;
+    },
+    end(moved) {
+      if (closed || done) return;
+      done = true;
+      last.moved = moved ?? null;
+      // After all that was sent
+      writer.close().catch(() => {});
     },
     close() {
       if (closed) return;

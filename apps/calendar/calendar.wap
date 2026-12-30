@@ -4263,7 +4263,7 @@ windows:
           if (value == null) return
           var form = value.form
           if (value.recurring && form.occurrence != 0) {
-            var choice = Dialog.show("Delete only this event, or all its repeats?", {"title": "Delete Event", "buttons": ["Only This One", "All of Them", "Cancel"]})
+            var choice = Dialog.show("Delete only this event, or all its repeats?", {"title": "Delete Event", "buttons": ["Only This One", "All of Them", "Cancel"], "destructive": ["Only This One", "All of Them"]})
             if (choice != "Only This One" && choice != "All of Them") return
             if (done_ { Cal.book.remove(form.id, form.occurrence, choice == "All of Them") }) close()
             return

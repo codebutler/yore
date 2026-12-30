@@ -21,7 +21,7 @@ export const Length = defineValue("Length", {
     unit: t.string,
     value: t.optional(t.num),
     left: t.optional(t.value(self)),
-    operator: t.optional(t.enum(["add", "subtract"])),
+    operator: t.optional(t.enum(["add", "subtract", "min"])),
     right: t.optional(t.value(self)),
     name: t.optional(
       t.enum([
@@ -36,7 +36,7 @@ export const Length = defineValue("Length", {
     unit: 'The length\'s unit ("px", "em", "percent"…) or keyword ("auto", "fill").',
     value: "The number of units.",
     left: "A calculation's first length.",
-    operator: 'A calculation\'s "add" or "subtract".',
+    operator: 'A calculation\'s "add", "subtract", or "min" (the smaller of the two).',
     right: "A calculation's second length.",
     name: "The safe-area inset an environment length names.",
   },

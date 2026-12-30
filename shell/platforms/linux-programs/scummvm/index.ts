@@ -51,7 +51,7 @@ export function create(context: AppFactoryContext) {
     fixed: [{ id: LAUNCHER, name: "ScummVM Launcher", place: "", menu: false, values: {} }],
     async start(item, names) {
       const home = userFolder("home");
-      const { shown, besides } = await roomIn(home, libraryFolders());
+      const { shown, besides } = await roomIn(home, libraryFolders(), userFolder("pictures"));
       const elsewhere = async (place: string) => (await besides(place)) ?? [];
       const others = [shipped, ...shelf.items.get().flatMap(({ place }) => place || [])];
       if (item.place && !(await besides(item.place)))
@@ -108,12 +108,16 @@ export function create(context: AppFactoryContext) {
   const addFolder = async (folder: string, win: Window): Promise<string | null> => {
     await reading;
     if (!(await shelf.ready(win))) return null;
+    const { shown, besides } = await roomIn(
+      userFolder("home"),
+      libraryFolders(),
+      userFolder("pictures"),
+    );
+    const beside = await besides(folder);
+    if (!beside) throw new Error(`ScummVM can’t use “${folder}”. Choose another folder.`);
     const before = new Set(shelf.items.get().map(({ id }) => id));
     await runApart(
-      [
-        { from: folder, to: folder },
-        { from: kept, to: kept, writable: true },
-      ],
+      [...shown, ...beside, { from: kept, to: kept, writable: true }],
       ["scummvm", ...own, "--add", "--recursive", `--path=${folder}`],
     );
     await readAgain();

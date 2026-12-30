@@ -28,6 +28,7 @@ import { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { UiKeyboard } from "../../../platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../platform/ui-scheduler.ts";
+import { bindLifecycleHost } from "../../../platform/lifecycle.ts";
 import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import {
   Box,
@@ -57,7 +58,7 @@ import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
 import { hideSingleWindow, minimizeWindow, snapWindow, toggleMaximize } from "../../windows.ts";
 import { floatDockPanel } from "../toolkit-app.ts";
-import { alertDialog, promptDialog } from "../../dialog.ts";
+import { alertDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { setWindowCloseAction } from "./window-policy-state.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
 import { bindDesktopWindowSystem, createDesktopWindowSystem } from "./desktop-window-binding.ts";
@@ -2220,6 +2221,124 @@ test("what is typed before the OS hears that a popup closed goes to its window",
   }
 });
 
+test("what is typed while the key that closes a popup is handled goes to its window", async () => {
+  const escape = { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 };
+  const b = { 6: 98, 7: 5, 8: 0, 9: 0, 13: 0, 14: 0 };
+  // The B key; and text that has no key of its own, after Escape's release.
+  for (const [sent, text] of [
+    [
+      [
+        [7, escape],
+        [6, b],
+        [8, {}],
+        [7, b],
+      ],
+      "b",
+    ],
+    [
+      [
+        [7, escape],
+        [8, {}],
+      ],
+      "é",
+    ],
+  ] as const) {
+    const s = standalone();
+    try {
+      const field = new Input();
+      const { win, os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+      s.native.focus(os);
+      field.focus();
+      await s.settle();
+      win.openCommandPalette();
+      await s.settle();
+      const [palette] = popups(s, "menu");
+      if (!palette) throw new Error("no palette window");
+      // The palette is still open when these come, and the app reads them after
+      // it has closed.
+      let pressed = false;
+      s.environment.services.keyboard.push(
+        "typist",
+        (event) => {
+          if (event.key === "Escape" && !pressed) {
+            pressed = true;
+            for (const [kind, fields] of sent)
+              s.native.push(palette, kind, fields, kind === 8 ? text : "");
+          }
+          return false;
+        },
+        { tier: "first" },
+      );
+      s.native.push(palette, 6, escape);
+      await s.settle(300);
+      expect(pressed).toBe(true);
+      expect(palette.disposed).toBe(true);
+      expect(field.getValue()).toBe(text);
+    } finally {
+      s.dispose();
+    }
+  }
+});
+
+test("what is typed as a dialog closes goes to the window under it", async () => {
+  const escape = { 6: 27, 7: 41, 8: 0, 9: 0, 13: 0, 14: 0 };
+  const b = { 6: 98, 7: 5, 8: 0, 9: 0, 13: 0, 14: 0 };
+  type Sent = readonly (readonly [kind: number, fields: Record<number, number>, text?: string])[];
+  const typedB: Sent = [
+    [7, escape],
+    [6, b],
+    [8, {}, "b"],
+    [7, b],
+  ];
+  // While the dialog leaves; just before its window closes, after the app read
+  // what waited for it last; and text without a key, once Escape's release went
+  // with the window.
+  for (const [leaving, late, after, text] of [
+    [typedB, [], [], "b"],
+    [[], typedB, [], "b"],
+    [[], [], [[8, {}, "é"]], "é"],
+  ] as readonly (readonly [Sent, Sent, Sent, string])[]) {
+    let modal: FakeOsWindow | undefined;
+    const s = standalone({
+      wrapRender: (render) => ({
+        ...render,
+        release(win) {
+          if (modal && win.label() === "Modal")
+            for (const [kind, fields, typed] of late) s.native.push(modal, kind, fields, typed);
+          render.release(win);
+        },
+      }),
+    });
+    try {
+      const field = new Input();
+      const { os } = await placedAt(s, "Alpha", 600, 300, { body: field });
+      s.native.focus(os);
+      field.focus();
+      await s.settle();
+      const answered = alertDialog("Wait.", { title: "Modal" });
+      for (let i = 0; i < 6; i++) await s.settle(100);
+      modal = s.native.windows.find((each) => each.title === "Modal");
+      if (!modal) throw new Error("no modal window");
+      const win = s.host.windows().find((each) => each.label() === "Modal");
+      if (!win) throw new Error("no modal");
+      s.native.push(modal, 6, escape);
+      s.host.pump();
+      for (let i = 0; i < 200 && !s.system.isTransientLeaving(win); i++) await Promise.resolve();
+      expect(s.system.isTransientLeaving(win)).toBe(true);
+      for (const [kind, fields, typed] of leaving) s.native.push(modal, kind, fields, typed);
+      s.host.pump();
+      for (let i = 0; i < 8; i++) await s.settle(100);
+      await answered;
+      expect(modal.disposed).toBe(true);
+      for (const [kind, fields, typed] of after) s.native.push(os, kind, fields, typed);
+      await s.settle(100);
+      expect(field.getValue()).toBe(text);
+    } finally {
+      s.dispose();
+    }
+  }
+});
+
 test("suggestions for a field take the pointer and leave it the keyboard", async () => {
   const s = standalone();
   try {
@@ -2776,6 +2895,77 @@ test("a tool window outlives its owner's OS window instead of breaking the pump"
     expect(s.host.windows()).toEqual([float]);
   } finally {
     s.dispose();
+  }
+});
+
+test("no popup shows while a question about permission is asked, and it is back after", async () => {
+  const stopLifecycle = bindLifecycleHost({
+    onUnhandledRejection: () => () => {},
+    isPageHidden: () => false,
+    onPageHide: () => () => {},
+    onVisibilityChange: () => () => {},
+  });
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const open = (left: number) =>
+      openPopover(
+        {
+          anchor: { left, right: left + 40, top: 40, bottom: 50 },
+          content: new Text("Press Allow"),
+          band: "menu",
+        },
+        s.environment,
+      );
+    open(20);
+    await s.settle();
+    const [before] = popups(s, "menu");
+    if (!before) throw new Error("no popover window");
+    expect(before.onScreen).toBe(true);
+    const lifetime = new AbortController();
+    const inside = new Text("Allow Alpha to run?");
+    customDialog({
+      body: inside,
+      okLabel: "Allow",
+      agree: ["Allow"],
+      title: "Question",
+      parent: a,
+      signal: lifetime.signal,
+    });
+    for (let i = 0; i < 6; i++) await s.settle(100);
+    expect(before.onScreen).toBe(false);
+    open(80);
+    await s.settle();
+    expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([false, false]);
+    // One that the question opened itself shows. (The pointer is in the question:
+    // a popup is opened from the window whose input came last.)
+    const osQuestion = s.native.windows.find((each) => each.title === "Question");
+    if (!osQuestion) throw new Error("no window of the question");
+    s.native.push(osQuestion, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
+    const own = openPopover(
+      {
+        anchor: { left: 20, right: 60, top: 40, bottom: 50 },
+        content: new Text("Relay"),
+        band: "menu",
+        trigger: inside,
+      },
+      s.environment,
+    );
+    await s.settle();
+    expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([false, false, true]);
+    own.close();
+    for (let i = 0; i < 4; i++) await s.settle(100);
+    // Nothing waits to be drawn: the app sleeps while the question is open.
+    expect(s.render.wantsDraw()).toBe(false);
+    lifetime.abort();
+    for (let i = 0; i < 8; i++) await s.settle(100);
+    expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([true, true]);
+  } finally {
+    s.dispose();
+    stopLifecycle();
   }
 });
 

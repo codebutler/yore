@@ -419,10 +419,52 @@ test("remote documents establish a sanitized baseline without inheriting local u
   );
   expect(received.document.current.html).toBe("<p>xy</p>");
   expect(received.document.current.source).toBe("<P>xy<script>bad()</script></P>");
-  expect(received.state.selection).toEqual({ anchor: 3, focus: 1 });
+  // Its text is gone: the caret is at the end of what is there, inside the paragraph.
+  expect(received.state.selection).toEqual({ anchor: 2, focus: 1 });
   expect(received.document.undo).toEqual([]);
   expect(received.document.redo).toEqual([]);
   expect(apply(owner, { type: "undo" }).document.current).toBe(received.document.current);
+});
+
+test("what others change leaves the caret at its text and what is typed next in its format", () => {
+  const owner = new RichEditingSession("<p>One: mine</p><p>Two: </p>", options);
+  apply(owner, { type: "select", selection: { anchor: 9, focus: 9 } });
+  apply(owner, { type: "typing-font", mark: "bold", enabled: true });
+  const received = apply(owner, {
+    type: "receive-document",
+    source: "<p>Above</p><p>One: mine</p><p>Two: theirs</p>",
+  });
+  expect(received.state.selection).toEqual({ anchor: 15, focus: 15 });
+  expect(received.typingFont).toEqual({ bold: true });
+  const typed = owner.input({ type: "insert-text", text: "X" });
+  expect(typed.state.text).toBe("Above\nOne: mineX\nTwo: theirs\n");
+  const run = richFontRuns(typed.document.current.root).find(({ weight }) => weight === 700);
+  expect(run).toBeDefined();
+
+  // A selection stays on its words, in its direction.
+  apply(owner, { type: "select", selection: { anchor: 15, focus: 11 } });
+  const again = apply(owner, {
+    type: "receive-tree",
+    root: parseRichHtml("<p>One: mineX</p><p>Two: theirs</p>", options.policy).root,
+  });
+  expect(again.state.selection).toEqual({ anchor: 9, focus: 5 });
+});
+
+test("letters typed between the changes of others go on in one SPAN", () => {
+  const owner = new RichEditingSession("<p>One: </p><p>Two: </p>", options);
+  apply(owner, { type: "select", selection: { anchor: 5, focus: 5 } });
+  apply(owner, { type: "typing-font", mark: "bold", enabled: true });
+  for (const [index, letter] of "mine".split("").entries()) {
+    const { html } = apply(owner, { type: "insert-text", text: letter }).document.current;
+    apply(owner, {
+      type: "receive-document",
+      source: html.replace("Two: ", `Two: ${String(index)}`),
+    });
+  }
+  const { html } = owner.snapshot().document.current;
+  expect(html).toContain("mine</span></p>");
+  expect(html.split("<span")).toHaveLength(2);
+  expect(html).toContain("Two: 3210");
 });
 
 test("equivalent remote markup preserves source, exact selection and history", () => {
@@ -861,7 +903,7 @@ test("a Paste command with a range pastes exactly as the paste key does", () => 
   expect(elsewhere.document.current.html).toBe(paste(undefined, 0, 5).document.current.html);
 });
 
-test("typed letters go into the text the caret is in, one undo step each", () => {
+test("typed letters go into the text the caret is in", () => {
   const owner = new RichEditingSession("<p>ab<b>cd</b></p>", options);
   const paragraph = () =>
     requiredFixtureValue(owner.snapshot().document.current.root.childNodes[0], "paragraph");
@@ -875,7 +917,7 @@ test("typed letters go into the text the caret is in, one undo step each", () =>
   const typed = owner.snapshot().document;
   expect(typed.current.selection).toEqual({ anchor: end, focus: end });
   expect(typed.current.treeSelection).toEqual({ anchor: point, focus: point });
-  expect(typed.undo.map((entry) => entry.label)).toEqual(["Typing", "Typing", "Typing"]);
+  expect(typed.undo.map((entry) => entry.label)).toEqual(["Typing"]);
 
   // Between two looks the text before the caret takes the letter.
   apply(owner, { type: "select", selection: { anchor: end + 1, focus: end + 1 } });
@@ -883,7 +925,7 @@ test("typed letters go into the text the caret is in, one undo step each", () =>
   expect(texts()).toEqual(["ax👩🏽‍💻ybz", ["cd"]]);
   owner.input({ type: "undo" });
   owner.input({ type: "undo" });
-  expect(texts()).toEqual(["ax👩🏽‍💻b", ["cd"]]);
+  expect(texts()).toEqual(["ab", ["cd"]]);
   expect(owner.input({ type: "redo" }).document.current.html).toBe("<p>ax👩🏽‍💻yb<b>cd</b></p>");
 
   // Typing over a selection inside one text leaves one text.
@@ -891,6 +933,47 @@ test("typed letters go into the text the caret is in, one undo step each", () =>
   owner.input({ type: "insert-text", text: "-" });
   expect(texts()).toEqual(["ax-b", ["cd"]]);
   expect(owner.snapshot().state.selection).toEqual({ anchor: 3, focus: 3 });
+});
+
+test("letters typed in one go are one undo step", () => {
+  let now = 0;
+  const owner = new RichEditingSession("<p>ab</p>", options, () => now);
+  const type = (text: string, pause = 100) => {
+    now += pause;
+    return owner.input({ type: "insert-text", text }).document;
+  };
+  const html = () => owner.snapshot().document.current.html;
+  const steps = () => owner.snapshot().document.undo.map((entry) => entry.label);
+  apply(owner, { type: "select", selection: { anchor: 1, focus: 1 } });
+  // Slow typing is one go too: the pause counts from the letter before.
+  for (const letter of "hello") type(letter, 400);
+  apply(owner, { type: "read" });
+  type("!");
+  expect(steps()).toEqual(["Typing"]);
+
+  // A pause, another place and another kind of change each begin a new one.
+  type("x", 600);
+  expect(steps()).toHaveLength(2);
+  apply(owner, { type: "select", selection: { anchor: 0, focus: 0 } });
+  type("y");
+  expect(steps()).toHaveLength(3);
+  owner.input({ type: "delete", direction: -1 });
+  type("z");
+  type("w");
+  expect(steps()).toEqual(["Typing", "Typing", "Typing", "Delete", "Typing"]);
+  expect(html()).toBe("<p>zwahello!xb</p>");
+
+  owner.input({ type: "undo" });
+  expect(html()).toBe("<p>ahello!xb</p>");
+  // A letter after Undo is a step of its own.
+  type("v");
+  expect(steps()).toHaveLength(5);
+  for (let step = 0; step < 4; step++) owner.input({ type: "undo" });
+  expect(html()).toBe("<p>ahello!b</p>");
+  owner.input({ type: "undo" });
+  expect(owner.snapshot().document.current.source).toBe("<p>ab</p>");
+  expect(owner.snapshot().state.selection).toEqual({ anchor: 1, focus: 1 });
+  expect(owner.input({ type: "redo" }).document.current.html).toBe("<p>ahello!b</p>");
 });
 
 test("a composition inside a text marks its own letters, and leaves one text", () => {

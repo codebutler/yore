@@ -7,6 +7,7 @@
 import type * as Toolkit from "../../../gui/toolkit.ts";
 import type { Widget, Window } from "../../../gui/toolkit.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
+import { noteQuestion } from "../../../gui/internal/open-questions.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
@@ -14,6 +15,7 @@ import { isMobile } from "../../environment/internal/mobile.ts";
 import { whenReadable } from "./in-front.ts";
 import { markPermission } from "./permission-questions.ts";
 import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
+import { topSheet } from "../../windows/internal/window-presentation-state.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -68,6 +70,7 @@ export function openDialog({
   extraButtons,
   mode,
   parent,
+  over = false,
   owner,
   cancel: showCancel = true,
   growBody = false,
@@ -80,7 +83,9 @@ export function openDialog({
   agree = [],
   grants = agree.length > 0,
   takenAway,
-  defaultButton = "ok",
+  destructive = false,
+  defaultButton = destructive ? "cancel" : "ok",
+  defaultExtra,
 }: {
   title?: string;
   message?: string;
@@ -90,6 +95,8 @@ export function openDialog({
   extraButtons?: DialogExtraButton[];
   mode?: string;
   parent?: DialogParent;
+  /** On the sheet that is open there (see CustomDialogOptions). */
+  over?: boolean;
   owner?: DialogParent;
   cancel?: boolean;
   growBody?: boolean;
@@ -107,9 +114,13 @@ export function openDialog({
   /** Such a question is taken away by someone who does not sit here. Its
    *  `signal` closes it then: it has no answer. */
   takenAway?: (() => void) | undefined;
+  /** OK destroys something for good: Enter and the first focus are Cancel's. */
+  destructive?: boolean;
   /** The button Enter presses, which has the focus and looks chosen when the
    *  dialog opens. "none" for a question whose OK gives something away. */
   defaultButton?: "ok" | "cancel" | "none";
+  /** One of the extra buttons as that, by its label (with "none"). */
+  defaultExtra?: string | undefined;
 }) {
   const primaryControl = {
     setEnabled(_enabled: boolean) {},
@@ -133,7 +144,8 @@ export function openDialog({
     const okValue = mode === "confirm" || mode === "custom" ? true : undefined;
 
     const mobile = isMobile();
-    const parentWin = parent && sheetIsReachableOn(parent) ? parent : null;
+    const place = parent && over ? topSheet(parent) : parent;
+    const parentWin = place && sheetIsReachableOn(place) ? place : null;
     const resizable = mobile ? null : resize;
     const fullScreenDialog = mobile && (growBody || !!resize);
     const floating = !modal && !parentWin && !mobile;
@@ -221,10 +233,11 @@ export function openDialog({
           btnsBox.flexCol().items("stretch").padT(12).padX(16).padBSafeArea(12).gap(8);
           if (edgeToEdge) btnsBox.borderTop(accentColor(0.35));
         } else {
-          btnsBox.flexRow().justify("end");
+          // Where they do not fit on one line, they take another.
+          btnsBox.flexRow().justify("end").flexWrap("wrap");
           if (edgeToEdge) btnsBox.padX(12).padT(12).padB(12).borderTop(accentColor(0.35));
           if (mobile) {
-            btnsBox.flexWrap("wrap").padT(12).padX(16).padBSafeArea(12).gap(10);
+            btnsBox.padT(12).padX(16).padBSafeArea(12).gap(10);
           }
         }
 
@@ -255,7 +268,8 @@ export function openDialog({
 
         const extraPairs = extras.map((extra) => {
           const btn = new Button(extra.label)
-            .dialog({ mobile })
+            .dialog({ mobile, primary: extra.label === defaultExtra })
+            .defaultButton(extra.label === defaultExtra && !floating)
             .enabled(!agree.includes(extra.label));
           if (extra.tooltip) btn.tooltip(extra.tooltip);
           btn.onClick(() => {
@@ -391,6 +405,7 @@ export function openDialog({
     dismiss(): void;
     dialogWindow(): Window | null;
   };
+  if (modal || parent) noteQuestion(parent, promise, { signal });
   dialogPromise.primary = primaryControl;
   dialogPromise.dismiss = () => {
     dismiss();
@@ -438,10 +453,16 @@ export interface CustomDialogOptions {
   extraButtons?: DialogExtraButton[];
   /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** It lies on the sheet that is open on `parent`, instead of closing that
+   *  one and taking its place. */
+  over?: boolean;
   /** Ordinary floating owner; does not make this dialog a sheet. */
   owner?: DialogParent;
   /** Whether there is a Cancel button (default true). */
   cancel?: boolean;
+  /** Whether OK destroys something that cannot be brought back: Enter and the
+   *  first focus are then Cancel's. */
+  destructive?: boolean;
   /** Whether the body fills a resizable dialog. */
   growBody?: boolean;
   /** Let the body meet the dialog edges and separate its padded button row. */
@@ -546,8 +567,10 @@ export function customDialog({
   cancelLabel,
   extraButtons,
   parent = null,
+  over,
   owner,
   cancel,
+  destructive,
   growBody,
   edgeToEdge,
   primaryEnabled,
@@ -565,8 +588,10 @@ export function customDialog({
       cancelLabel,
       extraButtons,
       parent,
+      over,
       owner,
       cancel,
+      destructive,
       growBody,
       edgeToEdge,
       primaryEnabled,

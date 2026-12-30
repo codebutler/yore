@@ -10,7 +10,6 @@ import {
   fillBrushSurface,
   readBrushPixels,
   writeBrushPixels,
-  floodBrushSurface,
   encodeBrushSurface,
   decodeBrushImage,
 } from "../../apps/brush/strokes.ts";
@@ -44,7 +43,7 @@ nativeTest(
       padded.set(bytes, 5);
       expect(surface.getCanvas().writePixels(padded.subarray(5, 29), 3, 2, 0, 0)).toBe(true);
       expect(readBrushPixels(target).data).toEqual(bytes);
-      floodBrushSurface(target, 0, 0, "#ff0000");
+      applyStroke({ tool: "fill", color: "#ff0000", size: 1, point: { x: 0, y: 0 } }, target);
       expect(readBrushPixels(target).data.slice(0, 4)).toEqual(
         Uint8ClampedArray.of(255, 0, 0, 255),
       );

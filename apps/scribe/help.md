@@ -107,6 +107,8 @@ remembered; **Reset Layout** in the Panels or View menu restores the defaults.
 
 - Make a new script from the desktop **New** menu, or by launching Scribe from
   the Start menu. Scripts are saved as `.wren` files in your Documents folder.
+- When another program changes the file, Scribe shows it. If you have changes
+  that are not saved yet, Scribe asks whose version to keep.
 
 ## Drawing
 

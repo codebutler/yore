@@ -114,6 +114,7 @@ export function buildLeftoversPanel(window: Window): LeftoversPanel {
       parent: window,
       title: "Delete Files",
       okLabel: "Delete",
+      destructive: true,
     });
     if (sure) await change("Delete Files", () => deleteLeftovers(these));
   }

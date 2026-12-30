@@ -14,7 +14,7 @@
 //! can repaint only what changed (buffer age 1, `docs/skia-output-damage.md`).
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::mem::size_of;
 use std::os::fd::RawFd;
@@ -27,6 +27,9 @@ use crate::input::{
     yore_input_normalize_sdl_modifiers, yore_input_normalize_sdl_pinch, yore_input_sdl_key_location,
 };
 use crate::skia::bridge::*;
+use crate::skia::closed_popup;
+pub(super) use crate::skia::input_queue::Event;
+use crate::skia::input_queue::{InputQueue, MOST_EVENTS};
 use crate::skia::sdl::*;
 
 use super::accessibility::{Reader, Signal};
@@ -71,23 +74,7 @@ pub(super) fn now_ms() -> f64 {
     time.tv_sec as f64 * 1e3 + time.tv_nsec as f64 / 1e6
 }
 
-/// How many events wait to be read before some are dropped.
-const MOST_EVENTS: usize = 8192;
-
-/// One event as `ys_app_event` gives it (`abi.ts`).
-pub(super) struct Event {
-    pub values: [f64; 16],
-    pub text: Vec<u8>,
-}
-
 impl Event {
-    pub fn new() -> Self {
-        Self {
-            values: [0.0; 16],
-            text: Vec::new(),
-        }
-    }
-
     /// One file of the drop that this ends.
     fn file(&self, path: Vec<u8>) -> Self {
         let mut file = Self::new();
@@ -107,31 +94,6 @@ impl Event {
         held.values[0] = 43.0;
         held.values[12] = 0.0;
         held
-    }
-
-    /// Whether a full queue may do without it: it only begins something, or
-    /// the next of its kind says it anew. What ends something (a key or a
-    /// button let go, the focus lost), a close, a size and a frame that may be
-    /// drawn are said once, and always kept.
-    fn may_be_missed(&self) -> bool {
-        match self.values[0] as u32 {
-            // The pointer moves, presses or scrolls; text.
-            2 | 3 | 5 | 8 => true,
-            // A key held down says so again. Its press counts: Caps Lock would
-            // stay the wrong way round, and Ctrl+C become a "c".
-            6 => self.values[9] != 0.0,
-            // Text being composed, unless it is over.
-            9 => !self.text.is_empty(),
-            // A drag's place, a window's place.
-            14 | 28 => true,
-            // What a screen reader asks for.
-            17..=21 => true,
-            // A gamepad's button goes down.
-            24 => self.values[4] != 0.0,
-            // A finger comes down or moves.
-            39 => self.values[4] == 1.0 || self.values[4] == 2.0,
-            _ => false,
-        }
     }
 }
 
@@ -189,9 +151,7 @@ struct LinuxApp {
     gl: Cell<SDL_GLContext>,
     context: Cell<*mut c_void>,
     event_clock_offset: f64,
-    events: RefCell<VecDeque<Event>>,
-    /// That events were dropped has been said.
-    overflowed: Cell<bool>,
+    events: RefCell<InputQueue>,
     /// The files SDL names of the drop it is telling of.
     named: RefCell<Vec<Event>>,
     /// Drops whose files are not known yet, in the order they were made.
@@ -290,14 +250,7 @@ struct FrameCtx {
 impl LinuxApp {
     /// Never fails: whoever sends too much must not end the desktop.
     fn push_event(&self, event: Event) {
-        let mut events = self.events.borrow_mut();
-        if events.len() >= MOST_EVENTS && event.may_be_missed() {
-            if !self.overflowed.replace(true) {
-                eprintln!("[input] {MOST_EVENTS} events wait to be read: some are dropped");
-            }
-            return;
-        }
-        events.push_back(event);
+        self.events.borrow_mut().push(event);
     }
 
     fn display_geometry(&self) -> Option<(display::Geometry, u32)> {
@@ -1029,15 +982,21 @@ impl LinuxHost {
         if !window.is_null() {
             let id = unsafe { SDL_GetWindowID(window) };
             self.app.windows.borrow_mut().remove(&id);
-            let gone = f64::from(self.handle.get());
+            let gone = self.handle.get();
+            let heir = self
+                .popup
+                .then(|| self.parent.borrow().upgrade())
+                .flatten()
+                .filter(|parent| !parent.closed.get())
+                .map(|parent| parent.handle.get());
             self.app
                 .events
                 .borrow_mut()
-                .retain(|event| event.values[15] != gone);
+                .retain_mut(|event| closed_popup::stays(&mut event.values, gone, heir));
             self.app
                 .drops
                 .borrow_mut()
-                .retain(|drop| drop.end.values[15] != gone);
+                .retain(|drop| drop.end.values[15] != f64::from(gone));
             unsafe {
                 yore_wayland_drags_forget(wayland_surface(window));
                 SDL_SetWindowHitTest(window, None, ptr::null_mut());
@@ -1194,8 +1153,7 @@ fn make_app(fail_stage: c_int, system_requests: bool) -> Result<Rc<LinuxApp>, St
         gl: Cell::new(ptr::null_mut()),
         context: Cell::new(ptr::null_mut()),
         event_clock_offset: now_ms() - unsafe { SDL_GetTicksNS() } as f64 / 1e6,
-        events: RefCell::new(VecDeque::new()),
-        overflowed: Cell::new(false),
+        events: RefCell::new(InputQueue::default()),
         named: RefCell::default(),
         drops: RefCell::default(),
         dropped: Cell::default(),
@@ -2803,40 +2761,5 @@ mod tests {
         assert_eq!((held.values[2], held.values[15]), (40.0, 3.0));
         assert_eq!((end.values[0], end.values[5]), (16.0, 7.0));
         assert!(held.text.is_empty() && !held.may_be_missed());
-    }
-
-    #[test]
-    fn a_full_queue_misses_beginnings_and_no_ends() {
-        for (kind, state, text) in [
-            (2, 0.0, ""),
-            (3, 1.0, ""),
-            (8, 0.0, "a"),
-            (9, 0.0, "ka"),
-            (20, 0.0, ""),
-            (24, 1.0, ""),
-            (39, 2.0, ""),
-        ] {
-            assert!(event(kind, state, text).may_be_missed(), "{kind}");
-        }
-        for (kind, state) in [
-            (1, 0.0),
-            (4, 1.0),
-            (6, 0.0),
-            (7, 0.0),
-            (9, 0.0),
-            (10, 0.0),
-            (12, 0.0),
-            (16, 0.0),
-            (24, 0.0),
-            (37, 0.0),
-            (39, 3.0),
-            (39, 4.0),
-            (42, 0.0),
-        ] {
-            assert!(!event(kind, state, "").may_be_missed(), "{kind}");
-        }
-        let mut held = event(6, 0.0, "A");
-        held.values[9] = 1.0;
-        assert!(held.may_be_missed());
     }
 }

@@ -3,6 +3,7 @@ import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.t
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { windowSystem } from "../../../gui/internal/window-system.ts";
 import type { Window } from "../../../gui/toolkit.ts";
+import { announceInactiveWindow } from "../../../platform/inactive-windows.ts";
 import { documentWindowConfig } from "../../documents/internal/document-window-config.ts";
 import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../windows.ts";
 import { mountBuiltWindow } from "../mount.ts";
@@ -69,42 +70,46 @@ export function createMountedWindowHost(options: MountedWindowHostOptions = {}):
               ...(typeof frame.height === "number" ? { height: frame.height } : {}),
             }
           : { width: 600, height: 420 };
-      const pending = mountBuiltWindow(
-        {
-          app: isDialogFrame ? "dialog" : (owner?.app() ?? program?.app ?? defaultApp),
-          title: win.name(),
-          label: title,
-          ...sizing,
-          ...(isDialogFrame ? { dialog: frame.dialog } : {}),
-          ...(frame?.noResize ? { noResize: true } : {}),
-          ...(frame?.noClose ? { noClose: true } : {}),
-          ...(frame?.noActivate ? { noActivate: true } : {}),
-          ...(frame?.noTaskButton ? { noTaskButton: true } : {}),
-          ...(frame?.alwaysOnTop ? { alwaysOnTop: true } : {}),
-          ...(typeof frame?.minWidth === "number" ? { minWidth: frame.minWidth } : {}),
-          ...(typeof frame?.minHeight === "number" ? { minHeight: frame.minHeight } : {}),
-          // A dialog sheets onto its owner while the owner is reachable on the
-          // desktop; otherwise (minimized, hidden, another workspace, mobile,
-          // still opening, or gone) it is a modal on the desktop.
-          ...resolveDialogMountPresentation({ sheet, modal, owner }),
-          ...(position ? { position } : center ? { center: true } : {}),
-          ...(closeRequest
-            ? {
-                onClose: () => {
-                  closeRequest();
-                },
-              }
-            : {}),
-          ...documentWindowConfig(win),
-        },
-        win,
-      ).then(
+      const comesInactive = !sheet && !modal && frame?.opensInactive === true;
+      const mount = () =>
+        mountBuiltWindow(
+          {
+            app: isDialogFrame ? "dialog" : (owner?.app() ?? program?.app ?? defaultApp),
+            title: win.name(),
+            label: title,
+            ...sizing,
+            ...(isDialogFrame ? { dialog: frame.dialog } : {}),
+            ...(frame?.noResize ? { noResize: true } : {}),
+            ...(frame?.noClose ? { noClose: true } : {}),
+            ...(frame?.noActivate ? { noActivate: true } : {}),
+            ...(frame?.noTaskButton ? { noTaskButton: true } : {}),
+            ...(frame?.alwaysOnTop ? { alwaysOnTop: true } : {}),
+            ...(typeof frame?.minWidth === "number" ? { minWidth: frame.minWidth } : {}),
+            ...(typeof frame?.minHeight === "number" ? { minHeight: frame.minHeight } : {}),
+            // A dialog sheets onto its owner while the owner is reachable on the
+            // desktop; otherwise (minimized, hidden, another workspace, mobile,
+            // still opening, or gone) it is a modal on the desktop.
+            ...resolveDialogMountPresentation({ sheet, modal, owner }),
+            ...(position ? { position } : center ? { center: true } : {}),
+            ...(closeRequest
+              ? {
+                  onClose: () => {
+                    closeRequest();
+                  },
+                }
+              : {}),
+            ...documentWindowConfig(win),
+          },
+          win,
+        );
+      const announced = comesInactive ? announceInactiveWindow(win.label()) : null;
+      const pending = (announced ? announced.then(mount) : mount()).then(
         () => {
           // Its frame was made before it knew its title (and the title may
           // have changed while it was being mounted).
           if (win.lifecycle === "mounted") {
             win.title(win.getTitle());
-            if (!sheet && !modal && !frame?.noActivate) win.activate();
+            if (!sheet && !modal && !frame?.noActivate && !comesInactive) win.activate();
           }
         },
         (error: unknown) => {

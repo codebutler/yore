@@ -49,13 +49,17 @@ describe("argument completions in calls into bindings", () => {
     expect(labels(`${DIALOG}Dialog.show("Hi", {|})`)).toEqual([
       '"title"',
       '"buttons"',
+      '"destructive"',
       '"icon"',
+      '"over"',
       '"modal"',
       '"agree"',
     ]);
     expect(labels(`${DIALOG}Dialog.show("Hi", {"title": "T", "|"})`)).toEqual([
       "buttons",
+      "destructive",
       "icon",
+      "over",
       "modal",
       "agree",
     ]);
@@ -97,14 +101,18 @@ describe("argument completions in calls into bindings", () => {
   test("a map literal written across lines", () => {
     expect(labels(`${DIALOG}Dialog.show("Saved", {\n  "title": "Done",\n  "|"\n})`)).toEqual([
       "buttons",
+      "destructive",
       "icon",
+      "over",
       "modal",
       "agree",
     ]);
     // The caret at column 1 of a continuation line, and a brace on its own line.
     expect(labels(`${DIALOG}Dialog.show("Saved", {\n  "title": "Done",\n|\n})`)).toEqual([
       '"buttons"',
+      '"destructive"',
       '"icon"',
+      '"over"',
       '"modal"',
       '"agree"',
     ]);

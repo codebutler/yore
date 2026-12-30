@@ -1,5 +1,5 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { authorizeDocumentClose } from "./document-close-lifecycle.ts";
 
 function deferred() {
@@ -28,7 +28,8 @@ test("accepted document close awaits persistence after confirmation", async () =
       events.push("save-finished");
     },
   });
-  await Promise.resolve();
+  // (The question, then the save there is none of here, each a turn.)
+  for (let turn = 0; turn < 4; turn++) await Promise.resolve();
   expect(events).toEqual(["confirmed", "save-started"]);
   save.resolve();
   expect(await authorization).toBe(true);
@@ -61,7 +62,7 @@ test("cancel skips persistence and exact falsey save failures reject authorizati
       },
       // Retain the original failure value in this propagation/cleanup regression.
       // oxlint-disable-next-line typescript/prefer-promise-reject-errors
-      beforeClose: () => Promise.reject(undefined),
+      save: () => Promise.reject(undefined),
     });
   } catch (error) {
     failure = error;
@@ -89,4 +90,46 @@ test("retirement during confirmation prevents persistence", async () => {
   confirmation.resolve();
   expect(await authorization).toBe(false);
   expect(saves).toBe(0);
+});
+
+test("the last save must succeed before the app hears that its window closes", async () => {
+  const events: string[] = [];
+  const close = (edited: boolean) =>
+    authorizeDocumentClose({
+      draft: true,
+      edited,
+      confirmDelete: () => Promise.resolve(true),
+      save: () => {
+        events.push("save");
+        return Promise.reject(new Error("no space"));
+      },
+      beforeClose: ({ discards }) => {
+        events.push(discards ? "given up" : "saved");
+      },
+    });
+  // Nobody was asked, so nobody gave the edits up.
+  const failure = await close(false).catch((error: unknown) => error);
+  expect(failure).toMatchObject({ message: "no space" });
+  expect(events).toEqual(["save"]);
+  // The user chose to delete the draft.
+  expect(await close(true)).toBe(true);
+  expect(events).toEqual(["save", "save", "given up"]);
+});
+
+test("a teardown that fails does not hold a window whose document is saved", async () => {
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const failure = new Error("the session did not end");
+    const accepted = await authorizeDocumentClose({
+      draft: false,
+      edited: true,
+      confirmDelete: () => Promise.resolve(false),
+      save: () => Promise.resolve(),
+      beforeClose: () => Promise.reject(failure),
+    });
+    expect(accepted).toBe(true);
+    expect(logged.mock.calls.flat()).toContain(failure);
+  } finally {
+    logged.mockRestore();
+  }
 });

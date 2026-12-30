@@ -48,7 +48,8 @@
 // | sessions host service (engines, | web-engine: Linux only (WebKit). The  |
 // |   web content)                  |   runtime's own sessions say "… is    |
 // |                                 |   not available in a standalone app"  |
-// | bindMeshHost (a MeshView)       | mesh: Linux only                      |
+// | bindMeshHost (a MeshView)       | mesh (drawn in a worker; Bun builds   |
+// |                                 |   only)                               |
 // | bindQuickLaunch (the taskbar)   | quick-launch: Linux only, where the   |
 // |                                 |   desktop's pins are files it shares  |
 // | bindPortableLinkBase            | always bound by the session           |
@@ -238,8 +239,8 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // A MeshView's solids, drawn in a worker.
   {
     service: "sdk/gui/internal/mesh-host.ts",
-    binding: "shell/platforms/linux-app/services/mesh.ts",
-    linuxOnly: true,
+    binding: `${SERVICES}/mesh.ts`,
+    bunOnly: true,
   },
   // The user's web site and what else neighbors are served, by `yore-netd`.
   {
@@ -247,6 +248,15 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     binding: "shell/platforms/linux-app/services/sharing.ts",
     linuxOnly: true,
   },
+  // Long files, copied by the system (or their server) a piece at a time where
+  // it shows how far they are.
+  ...[`${SERVICES}/workers.ts`, "shell/platforms/linux-app/services/copy-range.ts"].map(
+    (binding): ServiceBinding => ({
+      service: "shell/file-manager/file-operations.ts",
+      binding,
+      linuxOnly: true,
+    }),
+  ),
   // The taskbar's pins, which the icon menu (Filer's) changes.
   {
     service: "shell/taskbar/quick-launch.ts",

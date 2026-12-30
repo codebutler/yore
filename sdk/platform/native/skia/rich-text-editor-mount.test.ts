@@ -219,10 +219,11 @@ nativeTest("RichTextEditor mounts on the Skia renderer through the shared owner"
     // The renderer-neutral tree and standalone HTML come from the admitted document.
     const tree = await editor.checkpointTree();
     const equivalentHistory = editor.history();
-    expect(await editor.receiveTree(tree)).toBe(source);
+    expect(await editor.receiveOver({ tree }, "<p>not this one</p>")).toBeNull();
+    expect(await editor.receiveOver({ tree }, source)).toBe(source);
     expect(editor.history()).toEqual(equivalentHistory);
-    const first = tree.childNodes[0];
-    const firstText = first.childNodes[0];
+    const first = requireFixture(tree.childNodes[0], "the first paragraph");
+    const firstText = requireFixture(first.childNodes[0], "its text");
     const split = {
       ...tree,
       childNodes: [
@@ -238,14 +239,17 @@ nativeTest("RichTextEditor mounts on the Skia renderer through the shared owner"
       ],
     };
     const selectionBeforeRevision = editor.selection();
-    expect(await editor.receiveTree(split, { adoptEquivalentStructure: true })).toBe(source);
+    expect(await editor.receiveOver({ tree: split, adoptEquivalentStructure: true }, source)).toBe(
+      source,
+    );
     expect(await editor.checkpointTree()).toEqual(split);
     expect(editor.selection()).toEqual(selectionBeforeRevision);
     expect(editor.history()?.undo).toEqual([]);
     expect(editor.history()?.redo).toEqual([]);
     editor.format("italic");
-    expect(await editor.checkpointHtml()).toContain("<i>He</i><i>llo</i>");
-    expect(await editor.receiveTree(tree)).toBe(source);
+    const edited = await editor.checkpointHtml();
+    expect(edited).toContain("<i>He</i><i>llo</i>");
+    expect(await editor.receiveOver({ tree }, edited)).toBe(source);
     expect(editor.history()?.undo).toEqual([]);
     expect(editor.history()?.redo).toEqual([]);
     const document = await editor.checkpointDocument();

@@ -32,6 +32,8 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
       rendering = false,
       disposed = false;
     let player: ReturnType<typeof host.createPlayer> | null = null;
+    // Why it can never play: its graph did not open, or its worker is gone. An
+    // output that cannot be had is no such failure: there may be one next time.
     let failure: { error: unknown } | null = null;
     let disposal: Promise<void> | null = null;
     let crashed = false;
@@ -74,8 +76,8 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
       current?.close();
     }
     function fail(error: unknown) {
-      failure = { error };
       if (crashed) {
+        failure = { error };
         for (const request of pending.values()) request.reject(error);
         pending.clear();
       }
@@ -95,7 +97,10 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
       fail(new Error("Invalid audio graph worker message"));
     };
     const ready = request<undefined>({ operation: "open", module, options, repository });
-    void ready.catch(fail);
+    void ready.catch((error: unknown) => {
+      failure = { error };
+      fail(error);
+    });
     pump = () => {
       if (disposed || !running || rendering || !player) return;
       try {

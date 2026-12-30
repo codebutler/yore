@@ -54,6 +54,9 @@ Each program runs in its own window with its own guest desktop. The first
 launch compiles the interpreter (a few seconds, done off-thread and cached for
 the session).
 
+What a program deletes goes to the Trash. When it copies or moves a file onto
+another with the Windows file commands, you are asked before that one is replaced.
+
 ## Window style
 
 By default each program wears its **own Win98 titlebar and frame** floating

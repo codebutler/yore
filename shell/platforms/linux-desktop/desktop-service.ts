@@ -39,6 +39,8 @@ export interface DesktopFocus {
   ): void;
   /** Until released, a window of process `pid` asks for a permission. */
   askingPermission(pid: number): () => void;
+  /** The next window of process `pid` leaves the keyboard where it is. */
+  opensInactive(pid: number, title: string): void;
   /** What was copied last is a secret, and leaves the clipboard after `ms`. */
   forgetCopied(ms: number): void;
   /** Asks what to run. */
@@ -159,6 +161,17 @@ export async function serveDesktop(
             asking.set(sender, mine);
             const pid = await senderPid(bus, sender);
             if (pid > 0 && asking.get(sender) === mine) mine.release = focus.askingPermission(pid);
+            return undefined;
+          },
+        },
+        // A program is about to open a window that comes by itself: it does not
+        // take the keyboard from the one the user is in.
+        OpenInactive: {
+          in: "s",
+          out: "",
+          async call([title], { sender }) {
+            const pid = await senderPid(bus, sender);
+            if (pid > 0) focus.opensInactive(pid, text(title));
             return undefined;
           },
         },

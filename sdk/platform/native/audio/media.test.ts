@@ -12,6 +12,7 @@ test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY)
       closed = 0;
     const driver: AudioDriver = {
       ensure() {},
+      renew() {},
       open: () => 1,
       format() {},
       put() {
@@ -157,6 +158,7 @@ test.skipIf(process.platform !== "darwin" || !process.env.YORE_SKIA_FFI_LIBRARY)
     const opened: number[] = [];
     const driver: AudioDriver = {
       ensure() {},
+      renew() {},
       open: (rate) => {
         opened.push(rate);
         return opened.length;

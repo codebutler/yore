@@ -8,6 +8,7 @@
 // gateway) is injected so the state machine is tested headless in service.test.ts.
 
 import type { HeldNotice } from "../../neighbors/internal/held-writes.ts";
+import { MOST_CONNECTIONS, MOST_FROM_ONE, QUIET_MS } from "./limits.ts";
 import { toNetBiosName } from "./netbios.ts";
 import { STYPE, type RpcServerInfo, type RpcShareInfo } from "./rpc.ts";
 import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
@@ -64,6 +65,8 @@ export interface SmbSharingState {
 }
 
 export interface SmbTcpConn {
+  /** The address it comes from, where that is known. */
+  readonly from?: string | undefined;
   onData(cb: (bytes: Uint8Array) => void): void;
   /** `taken` hears when all of it has gone out. */
   write(bytes: Uint8Array, taken?: () => void): void;
@@ -117,9 +120,25 @@ export interface SmbServiceDeps {
   readonly tell?: (notice: HeldNotice) => void;
   readonly onBrowserAnnouncement?: (ev: BrowserAnnouncementEvent) => void;
   readonly announceIntervalMs?: number;
+  /** Milliseconds that only go on (tests give their own). */
+  readonly clock?: () => number;
 }
 
 const DEFAULT_ANNOUNCE_MS = 45_000;
+
+interface Connection {
+  readonly info: SmbClientInfo;
+  readonly from: string | undefined;
+  /** When it last said something. */
+  heard: number;
+  /** Whether an answer is still going out to it. */
+  readonly isTaking: () => boolean;
+  /** Lets what is left go out, and closes it. */
+  readonly close: () => void;
+  /** Closes it, and is done with it now: a machine that is gone never says that
+   *  it closed its end. */
+  readonly drop: () => void;
+}
 
 export class SmbService {
   readonly #deps: SmbServiceDeps;
@@ -136,10 +155,9 @@ export class SmbService {
   #announceTimer: ReturnType<typeof setInterval> | null = null;
 
   #nextConnNum = 1;
-  readonly #activeConns = new Map<
-    string,
-    { readonly info: SmbClientInfo; readonly close: () => void }
-  >();
+  readonly #activeConns = new Map<string, Connection>();
+  /** The engine that is being asked whom to hang up on. */
+  #thinning: SmbEngineClient | null = null;
   #runningKey: string | null = null;
   #queue: Promise<void> = Promise.resolve();
   #unsubLan: (() => void) | null = null;
@@ -345,6 +363,7 @@ export class SmbService {
           console.warn("[smb]", m);
         },
         tell: this.#deps.tell,
+        makeRoom: () => this.#closeUnusedFiles(shareHost),
       });
       this.#shareHost = shareHost;
 
@@ -437,9 +456,91 @@ export class SmbService {
     }
   }
 
+  #now(): number {
+    return (this.#deps.clock ?? (() => performance.now()))();
+  }
+
+  /** The connections nobody would miss, the one quiet longest first: none that
+   *  is asking, being answered or writing a file. Null when the server stopped
+   *  meanwhile. */
+  async #unused(): Promise<Connection[] | null> {
+    const engine = this.#engine;
+    if (!engine) return null;
+    const asked = this.#now();
+    const answering = await engine.answering();
+    if (this.#engine !== engine) return null;
+    return [...this.#activeConns.values()]
+      .filter(
+        ({ info: { id }, heard, isTaking }) =>
+          // (What it said since is not in the answer.)
+          heard < asked &&
+          !answering.has(id) &&
+          !isTaking() &&
+          !this.#shareHost?.useOf(id).isWriting,
+      )
+      .sort((a, b) => a.heard - b.heard);
+  }
+
+  /** Those of whom there is one too many, the newest last, and among them those
+   *  whose machines have the most: one of these is to go. */
+  #tooMany(): { readonly all: Connection[]; readonly most: Connection[] } | null {
+    const all = [...this.#activeConns.values()];
+    const sizes = new Map<string | undefined, number>();
+    for (const { from } of all) sizes.set(from, (sizes.get(from) ?? 0) + 1);
+    const largest = Math.max(0, ...sizes.values());
+    const most = all.filter(({ from }) => sizes.get(from) === largest);
+    if (largest > MOST_FROM_ONE) {
+      const same = most.filter(({ from }) => from === most[0]?.from);
+      return { all: same, most: same };
+    }
+    return all.length > MOST_CONNECTIONS ? { all, most } : null;
+  }
+
+  /** Each connection may hold open files and unread messages: a machine gets no
+   *  more of them than on Linux (shell/platforms/linux-share/daemon.ts). A
+   *  machine that is switched off or put back to an earlier state never ends the
+   *  ones it had, so the one quiet longest gives way to a new one. */
+  async #thinOut(): Promise<void> {
+    const engine = this.#engine;
+    if (!engine || this.#thinning === engine) return;
+    this.#thinning = engine;
+    try {
+      while (this.#tooMany()) {
+        const unused = await this.#unused();
+        if (!unused) return;
+        for (let many = this.#tooMany(); many; many = this.#tooMany()) {
+          const { all, most } = many;
+          // All of them in use: then the new one has to go.
+          const one =
+            unused.find((each) => this.#activeConns.has(each.info.id) && most.includes(each)) ??
+            all.at(-1);
+          if (!one) return;
+          dbg(`hung up on ${one.from ?? "a machine"}: ${String(this.#activeConns.size)} in all`);
+          one.drop();
+        }
+      }
+    } finally {
+      if (this.#thinning === engine) this.#thinning = null;
+    }
+  }
+
+  /** Only so many files are open at once, and a machine that is gone never
+   *  closes its own: hangs up on the one quiet longest that has some. */
+  async #closeUnusedFiles(host: ShareHost): Promise<void> {
+    const before = this.#now() - QUIET_MS;
+    const one = (await this.#unused())?.find(
+      ({ info, heard }) => heard < before && host.useOf(info.id).isOpen,
+    );
+    if (!one) return;
+    dbg(`hung up on ${one.from ?? "a machine"}, whose open files are in the way`);
+    one.drop();
+    await host.closeConnection(one.info.id);
+  }
+
   #acceptConn(conn: SmbTcpConn, port: 445 | 139): void {
     const engine = this.#engine;
-    if (!engine) {
+    // (Beyond the limits only while the engine is asked who may go.)
+    if (!engine || this.#activeConns.size >= 2 * MOST_CONNECTIONS) {
       conn.close();
       return;
     }
@@ -457,7 +558,24 @@ export class SmbService {
       answers.finish();
       conn.close();
     };
-    this.#activeConns.set(connId, { info, close });
+    const over = () => {
+      answers.end();
+      if (!this.#activeConns.delete(connId)) return;
+      engine.closeConn(connId, true);
+      this.#emitClients();
+    };
+    const connection: Connection = {
+      info,
+      from: conn.from,
+      heard: this.#now(),
+      isTaking: () => answers.isWaiting,
+      close,
+      drop: () => {
+        close();
+        over();
+      },
+    };
+    this.#activeConns.set(connId, connection);
     this.#emitClients();
 
     engine.openConn(connId, port === 445, {
@@ -471,14 +589,11 @@ export class SmbService {
       onFatal: close,
     });
     conn.onData((bytes) => {
+      connection.heard = this.#now();
       engine.pushConnData(connId, bytes);
     });
-    conn.onClose(() => {
-      answers.end();
-      if (!this.#activeConns.delete(connId)) return;
-      engine.closeConn(connId, true);
-      this.#emitClients();
-    });
+    conn.onClose(over);
+    void this.#thinOut();
   }
 
   #buildBackend(shareHost: ShareHost, serverName: string, comment: string): SmbServerBackend {

@@ -68,6 +68,7 @@ export async function askDesktop(
     | "GroupWindow"
     | "KeepPrivate"
     | "Lock"
+    | "OpenInactive"
     | "PlaySaver"
     | "Restart"
     | "Run",

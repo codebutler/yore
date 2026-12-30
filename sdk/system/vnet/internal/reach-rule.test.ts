@@ -93,6 +93,7 @@ test("every connection this computer opens says for whom", () => {
     "sdk/net/socket.ts: host, port, openerFor(options.program",
     "sdk/net/socket.ts: host, port, openerFor(options.program",
     'sdk/net/ssh.ts: host, port, "terminal"',
+    'sdk/system/appletalk/internal/operations.ts: host, port, "desktop"',
     "sdk/system/kernel/internal/wasi/net-backend.ts: host, port, opener",
     'sdk/system/smb/internal/wiring.ts: host, port, "desktop"',
     'sdk/system/smb/internal/wiring.ts: host, port, "desktop"',

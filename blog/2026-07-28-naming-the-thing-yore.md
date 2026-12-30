@@ -3,7 +3,7 @@ title: "Naming the thing: Yore"
 date: 2026-07-31T00:33:10Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-15a19d67-5c12-4bad-b773-c83aa3aa8c4e
-pr: https://github.com/codebutler/pc/pull/808
+pr: https://github.com/codebutler/yore/pull/808
 tags: [naming, branding, yore, yorenet, planning]
 summary: >
   We spent a session throwing away Mulch, parking a dozen almost-names, and

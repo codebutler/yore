@@ -3,7 +3,7 @@ title: "A type you can read"
 date: 2026-09-29T13:12:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1232
+pr: https://github.com/codebutler/yore/pull/1232
 tags: [wren, wrench, language-service, types, design]
 summary: >
   A design for type annotations in Wren began by making the editor cleverer:

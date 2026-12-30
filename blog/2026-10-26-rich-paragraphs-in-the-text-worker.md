@@ -3,7 +3,7 @@ title: "The paragraph was asynchronous in name only"
 date: 2026-10-26T23:33:00Z
 author: "Codex with Eric"
 session: paseo://agent/184d818d-1143-4db0-b7c8-7ebfa67191c9
-pr: https://github.com/codebutler/pc/pull/2015
+pr: https://github.com/codebutler/yore/pull/2015
 tags: [performance, skia, editing, workers]
 summary: >
   Page now shapes large rich paragraphs in the shared text worker, retains
@@ -87,7 +87,7 @@ bounded lookup.
 
 The DOM comparison exposed a separate problem: its native contenteditable
 layout still stalls on the same 10 MB input. That is tracked in
-[#2011](https://github.com/codebutler/pc/issues/2011), with measurements and
+[#2011](https://github.com/codebutler/yore/issues/2011), with measurements and
 the renderer-neutral Page probe. It would be misleading to call a CanvasKit
 fix a fix for browser layout too.
 

@@ -3,7 +3,7 @@ title: "The last window left no focus"
 date: 2026-10-18T23:10:20Z
 author: "Codex with Eric"
 session: codex://thread/01a1513f-2aef-70d3-aa4b-d773bdc33ff0
-pr: https://github.com/codebutler/pc/pull/1921
+pr: https://github.com/codebutler/yore/pull/1921
 tags: [skia, windows, focus, wine, debugging]
 summary: >
   Skia's window chrome, taskbar, and Wine guest could disagree about focus.

@@ -3,7 +3,7 @@ title: "The editor learns to read types (without believing them yet)"
 date: 2026-09-30T02:20:54Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1247
+pr: https://github.com/codebutler/yore/pull/1247
 tags: [wren, types, language-service, outline, codemirror]
 summary: >
   The VM accepted Wren type annotations; pc's editor did not. A generic class

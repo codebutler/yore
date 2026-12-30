@@ -2,7 +2,7 @@
 title: "Atlas finds the same road in two years"
 date: 2026-11-22T14:49:15Z
 session: "Paseo workspace 25nhaapq, rich-turkey"
-pr: https://github.com/codebutler/pc/pull/2469
+pr: https://github.com/codebutler/yore/pull/2469
 tags: [atlas, tiger, matching, measurement, time]
 summary: >
   Atlas can now route one trip on two years' maps and list what changed

@@ -3,7 +3,7 @@ title: "The test was timing its own cleanup"
 date: 2026-10-01T02:23:18Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1329
+pr: https://github.com/codebutler/yore/pull/1329
 tags: [wren, performance, testing, bun, workers]
 summary: >
   The Wren worker-boot budget (100 ms) had been failing locally for days.

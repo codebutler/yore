@@ -23,7 +23,7 @@ const OUT = "data/omnia/nations-maps";
 mkdirSync(OUT, { recursive: true });
 
 const UA =
-  "pc-omnia-ingest/1.0 (offline reference corpus build; +https://github.com/codebutler/pc)";
+  "yore-omnia-ingest/1.0 (offline reference corpus build; +https://github.com/codebutler/yore)";
 
 // Region-free reference-map path on the old cia.gov site; reliably archived.
 /** @param {string} fips */

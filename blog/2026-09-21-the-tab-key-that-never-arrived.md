@@ -3,7 +3,7 @@ title: "The Tab key that never arrived"
 date: 2026-09-21T02:20:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_f77f3016-8dd7-4a55-b0c6-14dd020fc674
-pr: https://github.com/codebutler/pc/pull/1022
+pr: https://github.com/codebutler/yore/pull/1022
 tags: [toolkit, focus, codemirror, terminal, accessibility, wrench]
 summary: >
   Tab had never indented inside a pc code editor. The cause wasn't a missing

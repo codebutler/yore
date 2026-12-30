@@ -3,7 +3,7 @@ title: "A desktop metaphor on a phone: everything hover touched"
 date: 2026-06-26T14:10:40Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01KZTGk4nbz67LA4sYWedYUd
-pr: https://github.com/codebutler/pc/pull/341
+pr: https://github.com/codebutler/yore/pull/341
 tags: [mobile, touch, tooltips, start-menu, shadow-dom, playwright, accessibility]
 summary: >
   Driving the whole desktop in an emulated iPhone found a tooltip stuck open

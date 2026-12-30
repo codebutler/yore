@@ -3,7 +3,7 @@ title: "The clipboard bridge that wasn't where the ticket said it was"
 date: 2026-07-18T02:10:33Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_011AsLYAAY7LqVkRyWR4YMzW
-pr: https://github.com/codebutler/pc/pull/663
+pr: https://github.com/codebutler/yore/pull/663
 tags: [executor, emulation, wasm, clipboard, emscripten, sdl2]
 summary: >
   Bridging the classic-Mac Scrap to pc's clipboard so copy/paste crosses the

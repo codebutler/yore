@@ -3,7 +3,7 @@ title: "Each AIM login gets its own Buzz face"
 date: 2026-07-31
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-c63f3c8c-ad60-49bc-bf43-5a8b0097de5c
-pr: https://github.com/codebutler/pc/pull/822
+pr: https://github.com/codebutler/yore/pull/822
 tags: [buzz, irc, oscar, aim, identity, proxy]
 summary: >
   The IRC/OSCAR guest proxy used to speak as the host’s Buzz identity.

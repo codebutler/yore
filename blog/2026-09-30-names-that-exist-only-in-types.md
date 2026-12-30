@@ -3,7 +3,7 @@ title: "Names that exist only in types"
 date: 2026-09-30T19:46:59Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1283
+pr: https://github.com/codebutler/yore/pull/1283
 tags: [wren, types, language-service, editor]
 summary: >
   T5d's first half teaches the Wren editor the names that live only in

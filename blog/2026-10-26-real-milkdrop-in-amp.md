@@ -3,7 +3,7 @@ title: "Real MilkDrop in Amp, on three renderers"
 date: 2026-10-26T22:24:01Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/c99a45fc-4672-43bb-ab76-b016ba65a50e
-pr: https://github.com/codebutler/pc/pull/2008
+pr: https://github.com/codebutler/yore/pull/2008
 tags: [amp, milkdrop, projectm, wasm, webgl2, native, skia, workers, visualizer]
 summary: >
   Amp's visualizer gained a fourth mode: projectM, the open-source MilkDrop engine, as

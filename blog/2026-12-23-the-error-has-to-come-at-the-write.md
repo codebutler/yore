@@ -3,7 +3,7 @@ title: "The error has to come at the write"
 date: 2026-12-23T22:30:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/2994
+pr: https://github.com/codebutler/yore/pull/2994
 tags: [files, neighbors, smb, appletalk, linux]
 summary: >
   A PDF could not be sent to a neighbor, a full share could empty the file it

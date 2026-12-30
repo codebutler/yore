@@ -3,7 +3,7 @@ title: "Neighbors that need a knock"
 date: 2026-11-13T02:22:15Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, faded-emu"
-pr: https://github.com/codebutler/pc/pull/2422
+pr: https://github.com/codebutler/yore/pull/2422
 tags: [neighbors, filer, appletalk, vfs, sign-in, yorenet]
 summary: >
   Filer's Neighbors could only show computers that were always open. Before a

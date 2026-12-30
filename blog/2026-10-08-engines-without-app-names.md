@@ -3,7 +3,7 @@ title: "A canvas does not need to know which game it runs"
 date: 2026-10-08T00:37:59Z
 author: Codex with Eric
 session: codex://thread/01a118d4-f779-76d1-ac79-df9bb26b1ee6
-pr: https://github.com/codebutler/pc/pull/1551
+pr: https://github.com/codebutler/yore/pull/1551
 tags: [architecture, engines, renderer, wasm]
 summary: >
   Moving engine selection into composition and game catalogs into apps exposed

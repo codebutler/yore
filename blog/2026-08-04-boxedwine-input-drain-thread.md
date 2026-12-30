@@ -3,7 +3,7 @@ title: "The click that only landed if the app was already painting"
 date: 2026-08-04T17:40:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01HMRNV1w3p2sD2zzmtjjvRQ
-pr: https://github.com/codebutler/pc/pull/833
+pr: https://github.com/codebutler/yore/pull/833
 tags: [wine, boxedwine, rootless, input, pcwm, taskbar]
 summary: >
   mIRC booted under BoxedWine, painted perfectly, and ignored every click on

@@ -28,7 +28,7 @@ import type { Findings, Source } from "./types.ts";
 
 const HERE = dirname(new URL(import.meta.url).pathname);
 const POINTER_HOST = "https://pc-previews.eric-c6b.workers.dev/packages";
-const REPO = "codebutler/pc";
+const REPO = "codebutler/yore";
 const SPEC = "docs/superpowers/specs/2026-11-24-atlas-commercial-atlases.md";
 
 export type FeatureState = "yes" | "partial" | "no" | "na";

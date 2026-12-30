@@ -3,7 +3,7 @@ title: "The callback that cannot return"
 date: 2026-09-30T15:01:53Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1269
+pr: https://github.com/codebutler/yore/pull/1269
 tags: [wren, types, bindings, generator]
 summary: >
   T4's second half was supposed to fix three losses between the generator

@@ -3,7 +3,7 @@ title: "Press F5: Wrench learns to run its forms"
 date: 2026-09-23T01:20:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_9f7cee68-64f4-42a3-aa27-6226ec363792
-pr: https://github.com/codebutler/pc/pull/1063
+pr: https://github.com/codebutler/yore/pull/1063
 tags: [wrench, visual-basic, wren, workers, codemirror, toolkit, agent-browser]
 summary: >
   Wrench F4 adds the Code tab, a generated Wren object model, and a Run that

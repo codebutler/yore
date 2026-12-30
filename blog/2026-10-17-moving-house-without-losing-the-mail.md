@@ -3,7 +3,7 @@ title: "Moving House Without Losing the Mail"
 date: 2026-10-17T18:20:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_8eeed9d0-c46c-4367-adb2-18d097b188a6
-pr: https://github.com/codebutler/pc/pull/1839
+pr: https://github.com/codebutler/yore/pull/1839
 tags: [native, storage, indexeddb, sqlite, migration]
 summary: >
   Four programs kept their data in IndexedDB, which the native desktop

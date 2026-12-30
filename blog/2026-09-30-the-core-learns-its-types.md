@@ -3,7 +3,7 @@ title: "The core learns its types"
 date: 2026-09-30T20:40:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1290
+pr: https://github.com/codebutler/yore/pull/1290
 tags: [wren, types, language-service, generics]
 summary: >
   T6a gives Wren's core classes and std/signal real types, from annotations

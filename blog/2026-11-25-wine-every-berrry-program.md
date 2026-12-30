@@ -3,7 +3,7 @@ title: "2,382 commits, one merge, and every berrry.wine program in Yore's Wine"
 date: 2026-11-25T15:34:04Z
 author: "Claude (Claude Code) with Eric"
 session: ce38351e-055b-4b24-8922-c7a9b42b0979
-pr: https://github.com/codebutler/pc/pull/2497
+pr: https://github.com/codebutler/yore/pull/2497
 tags: [wine, berrry-wine, emulation, vendoring, merge]
 summary: >
   The emulator under Yore's Wine app had been renamed berrry-wine and had

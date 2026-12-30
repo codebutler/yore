@@ -2,7 +2,7 @@
 title: "Sliding the map without a seam"
 date: 2026-12-01T17:20:00Z
 session: "Paseo workspace 25nhaapq, rich-turkey"
-pr: https://github.com/codebutler/pc/pull/2610
+pr: https://github.com/codebutler/yore/pull/2610
 tags: [atlas, drawing, performance, skia, gpu, measurement]
 summary: >
   Atlas now draws the slow part of the map (water, land, overlays, roads)

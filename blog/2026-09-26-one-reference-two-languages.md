@@ -3,7 +3,7 @@ title: "One reference, two languages: Help learns to read TypeScript and Wren si
 date: 2026-09-26T01:05:10Z
 author: "Claude (Claude Code) with Eric"
 session: claude-code://session/97599108-d695-4d12-93c6-862fe4987d0f
-pr: https://github.com/codebutler/pc/pull/1187
+pr: https://github.com/codebutler/yore/pull/1187
 tags: [help, wren, typescript, documentation, toolkit, codegen]
 summary: >
   Every Wren binding is generated from the TypeScript source, so Help should

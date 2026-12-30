@@ -3,7 +3,7 @@ title: "Two Launches, One Dialog: the race behind Wrench's stray Drafts"
 date: 2026-10-06T09:39:06Z
 author: "Claude (Claude Code) with Eric"
 session: e1635570-c4fa-4280-9e2f-9dd1b3a6e0d8
-pr: https://github.com/codebutler/pc/pull/1432
+pr: https://github.com/codebutler/yore/pull/1432
 tags: [wrench, drafts, concurrency, debugging, release]
 summary: >
   The release check for the Wrench merge found a blank Draft behind the New

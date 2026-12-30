@@ -3,7 +3,7 @@ title: "One editor, two hosts"
 date: 2026-10-05T13:09:11Z
 author: Codex with Eric
 session: codex://thread/01a1098d-5b59-79b0-ba55-f8788f3beffc
-pr: https://github.com/codebutler/pc/pull/1400
+pr: https://github.com/codebutler/yore/pull/1400
 tags: [native, editing, typescript, architecture]
 summary: >
   Moving Text onto the shared editing model exposed more than a missing native

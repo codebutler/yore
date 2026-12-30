@@ -3,7 +3,7 @@ title: "The login screen was a modal over a running system"
 date: 2026-06-28T22:23:24Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01UfnZ7CmhGRj6iGenBm7aMe
-pr: https://github.com/codebutler/pc/pull/388
+pr: https://github.com/codebutler/yore/pull/388
 tags: [boot, lifecycle, login, app-registry, teardown, testing]
 summary: >
   pc's login panel covered the desktop instead of preceding it. Making log-off

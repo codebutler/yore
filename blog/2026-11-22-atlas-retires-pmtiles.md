@@ -3,7 +3,7 @@ title: "Deleting the disc format nobody ships any more"
 date: 2026-11-22T14:27:28Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey (Claude Code session 995c80ac-0ee7-40b8-8998-b42e9a1381a4)"
-pr: https://github.com/codebutler/pc/pull/2465
+pr: https://github.com/codebutler/yore/pull/2465
 tags: [atlas, tiger, cleanup, disc-packages]
 summary: >
   Every Atlas TIGER edition is now published in the compact street format, so

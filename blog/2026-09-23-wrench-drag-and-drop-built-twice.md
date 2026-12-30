@@ -3,7 +3,7 @@ title: "Drag and drop, built twice: Wrench trades VB6's DragMode for a drag that
 date: 2026-09-23T08:30:19Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_c65054ca-a022-45b2-b177-1502195780e6
-pr: https://github.com/codebutler/pc/pull/1086
+pr: https://github.com/codebutler/yore/pull/1086
 tags: [wrench, drag-and-drop, wren, runtime, toolkit, pointer-capture, filer]
 summary: >
   Wrench programs can now drag controls onto each other and take files

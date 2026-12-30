@@ -127,7 +127,7 @@ export function preparePromotion(next, previous, input) {
   if (next.image.sha256 !== request.imageSha256) throw new Error("Wrong candidate digest");
   if (
     typeof request.verificationUrl !== "string" ||
-    !/^https:\/\/github\.com\/codebutler\/(pc|firefox-wasm)\//.test(request.verificationUrl)
+    !/^https:\/\/github\.com\/codebutler\/(yore|pc|firefox-wasm)\//.test(request.verificationUrl)
   )
     throw new Error("Expected a validation report in a codebutler repository");
   return { ...next, validation: { url: request.verificationUrl, action: request.action } };

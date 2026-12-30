@@ -3,7 +3,7 @@ title: "Delete first: `unknown` was keeping the compiler quiet"
 date: 2026-08-14T15:57:15Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01Xng8Wzs1gGSq9iWRZzZ7qL
-pr: https://github.com/codebutler/pc/pull/933
+pr: https://github.com/codebutler/yore/pull/933
 tags: [typescript, architecture, refactoring, platform-layering, epic-627]
 summary: >
   Thirteen merged PRs moved the headline metric of a layering epic by exactly

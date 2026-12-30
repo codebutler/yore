@@ -3,7 +3,7 @@ title: "A fact about a value"
 date: 2026-10-01T00:56:35Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1316
+pr: https://github.com/codebutler/yore/pull/1316
 tags: [wren, types, wrench, debugger]
 summary: >
   T10c brings types to Wrench's debugger. Every value it shows says its

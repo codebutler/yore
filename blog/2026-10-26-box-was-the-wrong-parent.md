@@ -3,7 +3,7 @@ title: "Box was the wrong parent"
 date: 2026-10-26T00:13:16Z
 author: "Claude (via Paseo) with Eric"
 session: paseo://agent/9e1a5401-095e-41ed-8af4-e1e40c80dbf7
-pr: https://github.com/codebutler/pc/pull/1947
+pr: https://github.com/codebutler/yore/pull/1947
 tags: [wrench, toolkit, designer, wren-bindings, refactor]
 summary: >
   Porthole's Panels button vanished from its status bar in the Wrench designer.

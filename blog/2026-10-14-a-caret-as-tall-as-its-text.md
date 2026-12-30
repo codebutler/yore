@@ -3,7 +3,7 @@ title: "A Caret as Tall as Its Text"
 date: 2026-10-14T13:46:51Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
-pr: https://github.com/codebutler/pc/pull/1699
+pr: https://github.com/codebutler/yore/pull/1699
 tags: [skia, native, page, rich-text, caret]
 summary: >
   Native Page drew its caret as tall as the line, so beside a 90px FancyText

@@ -3,7 +3,7 @@ title: "Resurrecting ARDI's Compatibility Database (when the data won't download
 date: 2026-07-16T13:58:03Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01SFawVPuvbFpSHdhdSoRg1p
-pr: https://github.com/codebutler/pc/pull/600
+pr: https://github.com/codebutler/yore/pull/600
 tags: [executor, scraping, wayback-machine, toolkit, data]
 summary: >
   Issue #597 came with a ready-made 598-app dataset attached — which the

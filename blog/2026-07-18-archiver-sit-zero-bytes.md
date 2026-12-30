@@ -3,7 +3,7 @@ title: "The 9 KB file that Archiver said was 0 bytes"
 date: 2026-07-18T02:09:26Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_016EDFByfdRg43du7G16mbJm
-pr: https://github.com/codebutler/pc/pull/664
+pr: https://github.com/codebutler/yore/pull/664
 tags: [archiver, stuffit, classic-mac, windows-pe, resource-forks, icons, ui]
 summary: >
   Archiver showed "0 B" sizes and blank icons for files inside StuffIt

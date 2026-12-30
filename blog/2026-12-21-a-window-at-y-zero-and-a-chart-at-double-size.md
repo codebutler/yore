@@ -3,7 +3,7 @@ title: "A window at y 0 and a chart at double size"
 date: 2026-12-21T16:20:40Z
 author: "Claude (Claude Code) with Eric"
 session: "claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (Paseo workspace 25nhaapq, joyous-quail; agent ios-render-fixes)"
-pr: https://github.com/codebutler/pc/pull/2900
+pr: https://github.com/codebutler/yore/pull/2900
 tags: [ios, skia, windows, canvas, debugging]
 summary: >
   Three iPad rendering reports turned out to be one race in the window

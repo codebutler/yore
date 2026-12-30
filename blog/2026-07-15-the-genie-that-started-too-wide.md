@@ -3,7 +3,7 @@ title: "The genie that started too wide"
 date: 2026-07-15T12:15:37Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Cs1kRxZYSNQKiTsuZVzJfX
-pr: https://github.com/codebutler/pc/pull/563
+pr: https://github.com/codebutler/yore/pull/563
 tags: [ui, animation, webgl, playwright]
 summary: >
   pc's Mac OS X-style sheets grow out of their parent window with a genie warp.

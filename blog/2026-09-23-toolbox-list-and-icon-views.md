@@ -3,7 +3,7 @@ title: "A Toolbox that fills its panel: list and icon views for ToolPalette"
 date: 2026-09-23T12:00:44Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_a12016b7-d5e5-4498-aa21-3ad6ad01a628
-pr: https://github.com/codebutler/pc/pull/1087
+pr: https://github.com/codebutler/yore/pull/1087
 tags: [wrench, burst, toolkit, tool-palette, layout, keyboard]
 summary: >
   Wrench's Toolbox and Burst's Tools panel now switch between an icon view

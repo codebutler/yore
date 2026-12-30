@@ -3,7 +3,7 @@ title: "A place for stickies on a phone"
 date: 2026-10-10T20:34:52Z
 author: "Codex with Eric"
 session: 01a12717-d517-71a1-a4e4-4a5b3b99556e
-pr: https://github.com/codebutler/pc/pull/1587
+pr: https://github.com/codebutler/yore/pull/1587
 tags: [mobile, desktop, stickies]
 summary: >
   Mobile windows needed a consistent shape, but sticky notes needed a place on the desktop itself. A reserved card area lets notes and icons share a small screen.

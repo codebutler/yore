@@ -3,7 +3,7 @@ title: "Hanging up the modem: connect toast instead of dial-up theater"
 date: 2026-07-25T13:43:50Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f991a-3607-795b-93a9-ba71acfe672c
-pr: https://github.com/codebutler/pc/pull/749
+pr: https://github.com/codebutler/yore/pull/749
 tags: [network, ux, notify, dial-up]
 summary: >
   ensureOnline() no longer opens a Network window or plays V.34 handshake

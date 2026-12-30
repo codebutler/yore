@@ -3,7 +3,7 @@ title: "Same-day blog posts need a clock, not just a calendar"
 date: 2026-07-31T04:05:26Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-938e1b01-bb82-4f27-bf90-437ad0a06b59
-pr: https://github.com/codebutler/pc/pull/824
+pr: https://github.com/codebutler/yore/pull/824
 tags: [blog, index, sorting, timestamps]
 summary: >
   The Blog app sorted by YYYY-MM-DD, so nine posts from one busy day ordered

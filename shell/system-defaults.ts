@@ -157,7 +157,7 @@ const desktopItems = () => [
   {
     kind: "shortcut",
     name: "GitHub",
-    target: "https://github.com/codebutler/pc",
+    target: "https://github.com/codebutler/yore",
     icon: "px-github",
     ordinal: 7,
   },

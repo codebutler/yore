@@ -3,7 +3,7 @@ title: "The browser had video, but its sound stayed in a worker"
 date: 2026-10-21T21:27:39Z
 author: Codex with Eric
 session: codex://thread/01a151cb-5013-7021-afbb-2af3c54aa13e
-pr: https://github.com/codebutler/pc/pull/1927
+pr: https://github.com/codebutler/yore/pull/1927
 tags: [gecko, wasm, audio, browser, debugging]
 summary: >
   Surf's Gecko engine could paint and play video without making a sound, while

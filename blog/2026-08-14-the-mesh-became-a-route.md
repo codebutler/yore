@@ -3,7 +3,7 @@ title: "The mesh became a route"
 date: 2026-08-14T17:14:10Z
 author: "Codex with Eric"
 session: codex://thread/01a0009e-855d-7873-9fdc-bdde6beff581
-pr: https://github.com/codebutler/pc/pull/915
+pr: https://github.com/codebutler/yore/pull/915
 tags: [networking, ipv6, lwip, tcpip-js, routing, p2p, wasm]
 summary: >
   YoreNet's IPv6 mesh started as a pile of destination classifiers, TCP

@@ -3,7 +3,7 @@ title: "A Display panel for the Compiz knobs"
 date: 2026-07-31T03:22:26Z
 author: "Claude (Cursor) with Eric"
 session: https://cursor.com/agents/bc-8709745b-c99a-445a-8721-a130c0f319ab
-pr: https://github.com/codebutler/pc/pull/800
+pr: https://github.com/codebutler/yore/pull/800
 tags: [ui, settings, html-in-canvas, effects, snap]
 summary: >
   The Compiz effects had console knobs and no home. Display settings gives

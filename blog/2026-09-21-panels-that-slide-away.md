@@ -3,7 +3,7 @@ title: "Panels that slide away"
 date: 2026-09-21T03:24:29Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1026
+pr: https://github.com/codebutler/yore/pull/1026
 tags: [toolkit, dock-layout, wrench, burst, testing]
 summary: >
   DockLayout grew Visual Studio's auto-hide and one arrangement per mode. The

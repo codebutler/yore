@@ -3,7 +3,7 @@ title: "The garbage under MacPaint's menubar was Amp's dock chain"
 date: 2026-07-28T03:00:35Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-4f3d2537-5c79-41bb-9787-318f0c8a0614
-pr: https://github.com/codebutler/pc/pull/792
+pr: https://github.com/codebutler/yore/pull/792
 tags: [executor, rootless, macpaint, window-manager]
 summary: >
   After 1-bit rootless stopped swallowing the host desktop, MacPaint still

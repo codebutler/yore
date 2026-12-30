@@ -3,7 +3,7 @@ title: "Menus That Only Heard Their Own Tree"
 date: 2026-10-14T22:31:39Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_511b6311-38d0-46b0-bd4f-766824b73fc3
-pr: https://github.com/codebutler/pc/pull/1706
+pr: https://github.com/codebutler/yore/pull/1706
 tags: [skia, renderer, input, menus, toolkit]
 summary: >
   Under the Skia renderer, a menu stayed open no matter where you clicked, and

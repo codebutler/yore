@@ -3,7 +3,7 @@ title: "Calendar becomes a Wrench app, and learns who may share"
 date: 2026-12-22T15:00:11Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq"
-pr: https://github.com/codebutler/pc/pull/2950
+pr: https://github.com/codebutler/yore/pull/2950
 tags: [wrench, calendar, mail, wren, security, layout]
 summary: >
   Calendar was the last big native app tangled into Mail, YoreNet and the

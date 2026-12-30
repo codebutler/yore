@@ -253,6 +253,6 @@ Its [immutable pointer](./candidate-0d638b2.json) identifies the tested image:
 57 WebGL/browser/theme/upgrade checks, 33 picker/font checks, 30 YoreNet document
 checks, and an external HTTPS page through Surf's ordinary Connect flow.
 The complete IPv6 page was visually checked against the shipped image's blank
-result. [Promotion run 37404820184](https://github.com/codebutler/pc/actions/runs/37404820184)
+result. [Promotion run 37404820184](https://github.com/codebutler/yore/actions/runs/37404820184)
 published this verified image on 2026-10-06 UTC. A fresh profile installed its
 exact hash through the normal installer and rendered the literal-IPv6 page.

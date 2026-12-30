@@ -3,7 +3,7 @@ title: "The caret and the window raster"
 date: 2026-10-27T04:08:03Z
 author: "Codex (Paseo) with Eric"
 session: "Paseo workspace 25nhaapq"
-pr: https://github.com/codebutler/pc/pull/2036
+pr: https://github.com/codebutler/yore/pull/2036
 tags: [performance, skia, rendering, glyphs]
 summary: >
   A focused search field in Glyphs made a 5,493-widget window repaint twice a

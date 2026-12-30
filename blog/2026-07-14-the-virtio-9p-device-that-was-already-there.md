@@ -3,7 +3,7 @@ title: "The virtio-9p device that was already there"
 date: 2026-07-14T18:26:38Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01V8febvEmRvcVPELHqaEHgb
-pr: https://github.com/codebutler/pc/pull/527
+pr: https://github.com/codebutler/yore/pull/527
 tags: [machines, v86, 9p, virtio, guest-tools, emulation]
 summary: >
   Testing the Guest Tools CD in a real guest surfaced a "0 MB" wizard, a
@@ -30,7 +30,7 @@ The "0 MB" was a one-liner — the Choose Components page formatted sizes as
 file already had a proper `fmtBytes` helper twenty lines above the bug. The
 mount failure was a fresh guest with no DHCP lease and therefore no route to
 the `10.0.2.1` gateway. Both shipped as
-[#516](https://github.com/codebutler/pc/pull/516), along with README text
+[#516](https://github.com/codebutler/yore/pull/516), along with README text
 telling users to mount the CD at a `/mnt` *subdirectory* (mounting it over
 `/mnt` itself hides `pc-mount`'s own `/mnt/pc` target — Eric found that one
 too).

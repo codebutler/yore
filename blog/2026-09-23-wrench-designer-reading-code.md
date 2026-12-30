@@ -3,7 +3,7 @@ title: "Wrench stops pretending to be 1998: folding, hover docs and F12 replace 
 date: 2026-09-23T12:25:05Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_466ecdf9-2600-4791-9bd4-3599ccf69455
-pr: https://github.com/codebutler/pc/pull/1090
+pr: https://github.com/codebutler/yore/pull/1090
 tags: [wrench, codemirror, code-editor, folding, toolkit, debugger, modernization]
 summary: >
   M3a of Wrench's modernization deletes Procedure View, the Form Layout

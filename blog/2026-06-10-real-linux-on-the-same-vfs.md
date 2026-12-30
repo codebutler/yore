@@ -3,7 +3,7 @@ title: "Real Linux, same /Home: starting the kernel behind the same terminal"
 date: 2026-06-10T02:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01CouVJxZ7AyijnLKDuGu9FM
-pr: https://github.com/codebutler/pc/pull/93
+pr: https://github.com/codebutler/yore/pull/93
 tags: [linux, 9p, wasm, terminal, vfs, architecture, pr-stacking]
 summary: >
   Terminal V2 is an actual Linux kernel compiled to wasm, with pc's filesystem

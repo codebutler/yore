@@ -3,7 +3,7 @@ title: "The Wren VM was already testable"
 date: 2026-09-20T02:50:02Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_19063a79-6d03-4f44-8cd1-a0bdd14bac97
-pr: https://github.com/codebutler/pc/pull/1003
+pr: https://github.com/codebutler/yore/pull/1003
 tags: [wren, wasm, testing, bun, emscripten, wrench]
 summary: >
   Step W0 of the Wrench roadmap was "make the vendored Wren wasm run under bun

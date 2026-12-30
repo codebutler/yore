@@ -3,7 +3,7 @@ title: "The computer runs the game"
 date: 2026-12-24T00:20:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, emulators, dosbox, scummvm, executor, pumpkin, sandbox]
 summary: >
   On Linux, Yore's DOS, ScummVM, Mac and Palm apps give up their WebAssembly

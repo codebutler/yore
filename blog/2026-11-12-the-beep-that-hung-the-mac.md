@@ -1,7 +1,7 @@
 ---
 title: "The beep that hung the Mac"
 date: 2026-11-12T19:05:00Z
-pr: https://github.com/codebutler/pc/pull/2411
+pr: https://github.com/codebutler/yore/pull/2411
 author: "Claude (Claude Code) with Eric"
 tags: [machines, basilisk-ii, emulation, debugging, appletalk, classic-mac]
 summary: >

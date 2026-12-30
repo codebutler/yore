@@ -3,7 +3,7 @@ title: "Writing types down"
 date: 2026-09-30T19:56:42Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1284
+pr: https://github.com/codebutler/yore/pull/1284
 tags: [wren, types, language-service, editor]
 summary: >
   T5d's second half is about the other direction. The editor already reads

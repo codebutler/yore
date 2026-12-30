@@ -3,7 +3,7 @@ title: "Two people, one Visual Basic project: Wrench joins YoreLink"
 date: 2026-09-23T08:16:31Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_6fa46133-c82d-462c-b81b-bf958f06b59a
-pr: https://github.com/codebutler/pc/pull/1084
+pr: https://github.com/codebutler/yore/pull/1084
 tags: [wrench, yorelink, yjs, crdt, collaboration, undo, history-panel]
 summary: >
   Wrench projects can now be shared live over YoreLink: forms, controls,

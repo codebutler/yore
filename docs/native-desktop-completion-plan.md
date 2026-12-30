@@ -1,12 +1,12 @@
 # Native desktop completion plan
 
 **Issue:** #2706 (related: #2247, #2266, #2558, #2650)
-Status: remaining M4 (browser-to-native profile migration) and M12 (distributable signed/notarized release & hardware parity) work after [master epic #1264](https://github.com/codebutler/pc/issues/1264) closed is tracked in #2706.
+Status: remaining M4 (browser-to-native profile migration) and M12 (distributable signed/notarized release & hardware parity) work after [master epic #1264](https://github.com/codebutler/yore/issues/1264) closed is tracked in #2706.
 
 The original evidence and milestone inventory below started at the historical
 baseline. Architecture decisions in this update supersede its early host
 proposals; historical evidence is not a statement of today's remaining work.
-[PR #1221](https://github.com/codebutler/pc/pull/1221) delivers the shared desktop
+[PR #1221](https://github.com/codebutler/yore/pull/1221) delivers the shared desktop
 and native GPU foundation, not completion of this entire plan. Review/merge of
 that bounded PR and later application/OS parity are separate epic milestones.
 

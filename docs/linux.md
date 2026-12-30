@@ -355,7 +355,7 @@
 > progress toast to show an active 9P copy before it closes and persists.
 >
 > **2026-10-18 — guest desktop integration draft PRs.**
-> [pc #1900](https://github.com/codebutler/pc/pull/1900) implements the host
+> [pc #1900](https://github.com/codebutler/yore/pull/1900) implements the host
 > tray, menu, notification, activation, and taskbar-attention paths.
 > [yorenix #250](https://github.com/codebutler/yorenix/pull/250) adds a guest
 > D-Bus session bus, SNI watcher and menu projection, desktop notification

@@ -3,7 +3,7 @@ title: "Atlas was already fast — nothing ever built the tiles"
 date: 2026-06-30T15:31:12Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RpNtCXbTMobveZ3Pvg9sXg
-pr: https://github.com/codebutler/pc/pull/392
+pr: https://github.com/codebutler/yore/pull/392
 tags: [atlas, maps, pmtiles, tippecanoe, gdal, performance, ci, disc-packages]
 summary: >
   Loading the 1992 TIGER map froze the desktop. The app had a streaming

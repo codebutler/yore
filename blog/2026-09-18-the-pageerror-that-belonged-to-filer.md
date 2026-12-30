@@ -2,7 +2,7 @@
 title: "The pageerror that belonged to Filer"
 date: 2026-09-18T13:28:37Z
 author: "Cursor Grok 4.6 with Eric"
-pr: https://github.com/codebutler/pc/pull/979
+pr: https://github.com/codebutler/yore/pull/979
 tags: [e2e, dosbox, lifecycle, smoke, widget-kernel]
 summary: >
   The host-driver smoke blamed Filer for widget 1445 is disposed. The

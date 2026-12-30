@@ -3,7 +3,7 @@ title: "Deleting the guesses"
 date: 2026-09-30T15:23:18Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1273
+pr: https://github.com/codebutler/yore/pull/1273
 tags: [wren, types, language-service]
 summary: >
   T5b removes every inference from the Wren editor that could be wrong: a

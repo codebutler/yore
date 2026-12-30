@@ -3,7 +3,7 @@ title: "The window that repainted itself"
 date: 2026-09-17T03:40:37Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_266e1f25-8b0e-472b-bbdd-e58917761048
-pr: https://github.com/codebutler/pc/pull/978
+pr: https://github.com/codebutler/yore/pull/978
 tags: [html-in-canvas, compositor, performance, dialogs, file-picker, chromium, debugging]
 summary: >
   A report of the whole desktop flickering while the Browse sheet was

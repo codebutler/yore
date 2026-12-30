@@ -164,11 +164,11 @@ export interface LinuxOptions {
   initrd: ArrayBuffer | null;
   log: (text: string) => void;
   ninep_server?: NinePServer;
-  /** codebutler/pc#2562: dedicated 9P server for dev 16 ("linuxroot", RW cache=none). */
+  /** codebutler/yore#2562: dedicated 9P server for dev 16 ("linuxroot", RW cache=none). */
   ninep_root_server?: NinePServer;
   /** Optional explicit cid passed to ninep_root_server.handle() (defaults to 3). */
   ninep_root_cid?: number;
-  /** codebutler/pc#2562: dedicated 9P server for dev 17 ("nixstore", RO cache=loose). */
+  /** codebutler/yore#2562: dedicated 9P server for dev 17 ("nixstore", RO cache=loose). */
   ninep_nixstore_server?: NinePServer;
   /** Optional explicit cid passed to ninep_nixstore_server.handle() (defaults to 4). */
   ninep_nixstore_cid?: number;
@@ -216,7 +216,7 @@ export const linux = async ({
   // handle(frame, cid)); the per-connection cid keeps each mount's state
   // isolated. Absent → no virtio-9p host servicing.
   ninep_server,
-  // codebutler/pc#2562: dedicated 9P servers for linuxroot (dev 16, IRQ 32)
+  // codebutler/yore#2562: dedicated 9P servers for linuxroot (dev 16, IRQ 32)
   // and nixstore (dev 17, IRQ 33). May be direct MessagePort adapters or
   // NinePServer instances; fall back to ninep_server when omitted.
   ninep_root_server,
@@ -418,7 +418,7 @@ export const linux = async ({
     return hostNetDevice;
   };
 
-  // Issue #10 + codebutler/pc#2562: virtio-9p — MAIN-thread devices that
+  // Issue #10 + codebutler/yore#2562: virtio-9p — MAIN-thread devices that
   // service the 9P "requests" vqs. dev/cid MUST match kernel-worker's VW_DEV_9P
   // + kernel patches 0018 & 0031:
   //   4 = yoreroot  (IRQ 12, cid 1) -> ninep_server

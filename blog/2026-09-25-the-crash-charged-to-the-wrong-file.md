@@ -3,7 +3,7 @@ title: "The crash charged to the wrong file"
 date: 2026-09-25T21:21:12Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1171
+pr: https://github.com/codebutler/yore/pull/1171
 tags: [ci, bun, testing, gc, debugging]
 summary: >
   CI kept losing a Bun test worker to a SIGSEGV "while running

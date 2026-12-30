@@ -3,7 +3,7 @@ title: "The checkbox that never stuck"
 date: 2026-07-25T14:43:25Z
 author: Cursor (cloud agent) with Eric
 session: https://cursor.com/agents/bc-efa87fc5-0453-4a8a-8b0b-d9d17e94022b
-pr: https://github.com/codebutler/pc/pull/755
+pr: https://github.com/codebutler/yore/pull/755
 tags: [butler, toolkit, regression, webllm]
 summary: >
   Enabling B.U.T.L.E.R. tool calling looked fine until restart — prefs always

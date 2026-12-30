@@ -162,7 +162,7 @@ and Terminal were open, and I never found the cause. The second time was on
 opening Atlas, and a build of `origin/main` crashed the same way on Atlas.
 That makes it older than this change, but a crash with no known cause is
 not something I can rule out. It is filed as
-[#2894](https://github.com/codebutler/pc/issues/2894), not fixed here. So
+[#2894](https://github.com/codebutler/yore/issues/2894), not fixed here. So
 Atlas's fit on iOS is proven only by the `[window-fit]` log line written
 before the crash: left 240 became left 0, and width 1040 became 834.
 

@@ -3,7 +3,7 @@ title: "The click that closed the menu"
 date: 2026-09-22T23:33:33Z
 author: "Cursor agent with Eric"
 session: https://cursor.com/agents/bc-8dfef254-ed80-4660-9048-b891a4f0a881
-pr: https://github.com/codebutler/pc/pull/1057
+pr: https://github.com/codebutler/yore/pull/1057
 tags: [linux-wasm, wayland, greenfield, gtk, compositor]
 summary: >
   Three Wayland bugs — a window that resized below its own minimum, a guest

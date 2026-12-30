@@ -3,7 +3,7 @@ title: "Moving two thousand files so the tree could be the library"
 date: 2026-09-25T09:50:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1156
+pr: https://github.com/codebutler/yore/pull/1156
 tags: [refactor, codemod, typescript, wren, gates, architecture]
 summary: >
   Wren scripts import pc's services by path, so the TypeScript tree had to

@@ -3,7 +3,7 @@ title: "Versions that remember who: bursts, sessions, and a chunk store"
 date: 2026-09-25T21:22:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_5022a963-cccc-4af8-8832-7a5783054368
-pr: https://github.com/codebutler/pc/pull/1165
+pr: https://github.com/codebutler/yore/pull/1165
 tags: [vfs, version-history, indexeddb, fastcdc, workers, history-panel, wrench]
 summary: >
   Yore's file history kept a full copy of the file on every autosave, so an

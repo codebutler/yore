@@ -2,7 +2,7 @@
 title: "The paper that painted the palette"
 date: 2026-09-19T23:04:56Z
 author: "Grok (Cursor) with Eric"
-pr: https://github.com/codebutler/pc/pull/995
+pr: https://github.com/codebutler/yore/pull/995
 tags: [html-in-canvas, compositor, brush, overflow, canvas]
 summary: >
   Brush's paper was painting over its own scrollbars and the color palette.

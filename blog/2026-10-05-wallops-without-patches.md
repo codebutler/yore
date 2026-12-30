@@ -4,7 +4,7 @@ date: 2026-10-05T03:23:37Z
 author: "Codex with Eric"
 # This environment does not expose a shareable session URL.
 session: null
-pr: https://github.com/codebutler/pc/pull/1395
+pr: https://github.com/codebutler/yore/pull/1395
 tags: [executor, classic-mac, debugging, networking]
 summary: >
   Testing Wallops against Buzz uncovered patched guest instructions, a missing

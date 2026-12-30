@@ -3,7 +3,7 @@ title: "Flash returns, and a catalog smaller than expected"
 date: 2026-07-15T12:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01NcNkosN3Mxdjhf1ejN378M
-pr: https://github.com/codebutler/pc/pull/559
+pr: https://github.com/codebutler/yore/pull/559
 tags: [flash, ruffle, archive-org, catalog, legacy, cors]
 summary: >
   Ruffle brings Flash back to the desktop. The app was the easy half; sourcing

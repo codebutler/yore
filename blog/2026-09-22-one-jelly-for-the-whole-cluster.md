@@ -3,7 +3,7 @@ title: "One jelly for the whole cluster"
 date: 2026-09-22T14:36:29Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_41a25d94-9146-4bfe-848e-3f2e46bec974
-pr: https://github.com/codebutler/pc/pull/1033
+pr: https://github.com/codebutler/yore/pull/1033
 tags: [window-effects, wobbly, compositor, webgl, amp, window-manager]
 summary: >
   With wobbly windows on, dragging Amp jiggled only the main window while its

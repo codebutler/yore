@@ -1,6 +1,6 @@
 # Zenrin street maps of Japan
 
-[Issue #2533](https://github.com/codebutler/pc/issues/2533) follows the Fujitsu OEM and six PSP releases in the [Japan catalogue](japan.md). **No public Atlas edition for any of the seven releases.** We can read named points, walk tile directories and decompress map archives. A street edition still needs validated road shapes, street names attached to the correct shapes, and redistribution permission. The earlier GSI Japan 2000 edition supplies an independent control for the OEM discs.
+[Issue #2533](https://github.com/codebutler/yore/issues/2533) follows the Fujitsu OEM and six PSP releases in the [Japan catalogue](japan.md). **No public Atlas edition for any of the seven releases.** We can read named points, walk tile directories and decompress map archives. A street edition still needs validated road shapes, street names attached to the correct shapes, and redistribution permission. The earlier GSI Japan 2000 edition supplies an independent control for the OEM discs.
 
 ## Releases and build decisions
 

@@ -2,7 +2,7 @@
 title: "One drawing model, and the WebGL context that wasn't there"
 date: 2026-10-01T10:36:22Z
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1351
+pr: https://github.com/codebutler/yore/pull/1351
 tags: [g5, canvas, canvaskit, workers, webgl, wrench]
 summary: >
   Six PRs moved every remaining Canvas.scene caller onto the one drawing

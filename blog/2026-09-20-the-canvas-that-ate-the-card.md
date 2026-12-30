@@ -3,7 +3,7 @@ title: "The canvas that ate the card"
 date: 2026-09-21T03:15:35Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_e1cd62f1-05bc-43c3-96c7-bfc31d114f1b
-pr: https://github.com/codebutler/pc/pull/1025
+pr: https://github.com/codebutler/yore/pull/1025
 tags: [compositor, html-in-canvas, chromium, canvas, slide, debugging]
 summary: >
   Under the html-in-canvas compositor, a Slide card with one text object and two

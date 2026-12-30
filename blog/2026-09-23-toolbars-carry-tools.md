@@ -3,7 +3,7 @@ title: "Toolbars carry tools: moving Undo, Print and friends where they belong"
 date: 2026-09-23T19:34:47Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_898802ae-65c4-4bc6-b2e5-058295e84a52
-pr: https://github.com/codebutler/pc/pull/1101
+pr: https://github.com/codebutler/yore/pull/1101
 tags: [toolkit, ui, toolbars, menus, rules]
 summary: >
   A new desktop-wide rule: no toolbar buttons for Undo, Redo, History, the

@@ -3,7 +3,7 @@ title: "The flake was a race: a vnet listener on a dead stack"
 date: 2026-09-24T14:35:27Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_5da4c8e7-b9ac-4f82-adb1-7d65f7071b7e
-pr: https://github.com/codebutler/pc/pull/1119
+pr: https://github.com/codebutler/yore/pull/1119
 tags: [ci, e2e, vnet, machines, qemu, debugging, flaky-tests]
 summary: >
   The Wrench release PR kept dying on the guest-services e2e job: qemu-vnet

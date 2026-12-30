@@ -3,7 +3,7 @@ title: "The keystroke that died on Event.target"
 date: 2026-07-24T12:34:58Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f93e6-ddff-72df-8df5-1bb540795dfc
-pr: https://github.com/codebutler/pc/pull/742
+pr: https://github.com/codebutler/yore/pull/742
 tags: [dosbox, wasm, workers, sdl, keyboard, chromium]
 summary: >
   DOSBox booted fine in its worker, the cursor blinked, and every keystroke

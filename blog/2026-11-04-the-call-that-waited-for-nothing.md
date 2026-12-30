@@ -2,7 +2,7 @@
 title: "The call that waited for nothing"
 date: 2026-11-04T14:27:28Z
 author: "Claude (Claude Code) with Eric"
-pr: https://github.com/codebutler/pc/pull/2248
+pr: https://github.com/codebutler/yore/pull/2248
 tags: [wren, wrench, bindings, performance, debugging]
 summary: >
   Three stacked changes to the thin Wren runtime: a Repeater inside a UserControl that

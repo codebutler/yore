@@ -3,7 +3,7 @@ title: "The DLL that vanished: making MFC apps run in wine-assembly"
 date: 2026-07-15T16:21:33Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01C6oaaEWKLuCf2Y1eyQE9J5
-pr: https://github.com/codebutler/pc/pull/570
+pr: https://github.com/codebutler/yore/pull/570
 tags: [wine, win32, dll, winetricks, reverse-engineering, playwright]
 summary: >
   Win98 Paint died on launch with "Missing required files: mfc42.dll,

@@ -3,7 +3,7 @@ title: "Files That Do Not Exist Yet"
 date: 2026-10-17T14:59:02Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_8eeed9d0-c46c-4367-adb2-18d097b188a6
-pr: https://github.com/codebutler/pc/pull/1822
+pr: https://github.com/codebutler/yore/pull/1822
 tags: [native, appkit, drag-and-drop, files, sdl]
 summary: >
   Dragging a Mail attachment or a Photos picture onto the native desktop did

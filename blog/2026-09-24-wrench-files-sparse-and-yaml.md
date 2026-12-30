@@ -3,7 +3,7 @@ title: "Wrench files go sparse, then YAML"
 date: 2026-09-24T21:33:19Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_fc1568a6-a834-4f4e-8a53-33a3f1e68d82
-pr: https://github.com/codebutler/pc/pull/1125
+pr: https://github.com/codebutler/yore/pull/1125
 tags: [wrench, file-format, yaml, collab, vite]
 summary: >
   A Wrench Label used to write 17 properties to disk when four of them

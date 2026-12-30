@@ -3,7 +3,7 @@ title: "Main is a Droplet"
 date: 2026-09-30T23:03:56Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1311
+pr: https://github.com/codebutler/yore/pull/1311
 tags: [wren, types, droplets, fork]
 summary: >
   Two small decisions from the type-hints design, carried out. The Wren

@@ -3,7 +3,7 @@ title: "Menu mode should own the mouse move"
 date: 2026-07-24T20:11:33Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f93e7-9399-746d-b910-56cb482cc532
-pr: https://github.com/codebutler/pc/pull/747
+pr: https://github.com/codebutler/yore/pull/747
 tags: [wine, input, menus]
 summary: >
   Sliding File → Edit with a menu open left the File popup stuck. The click

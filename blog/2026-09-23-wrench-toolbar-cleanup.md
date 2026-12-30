@@ -3,7 +3,7 @@ title: "Fifty-seven buttons: cleaning up Wrench's toolbars"
 date: 2026-09-23T20:06:50Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_a728005c-3638-4f4c-a87f-88ee820bbb8a
-pr: https://github.com/codebutler/pc/pull/1104
+pr: https://github.com/codebutler/yore/pull/1104
 tags: [wrench, toolkit, toolbars, menus, keyboard, debugging]
 summary: >
   Wrench's designer showed 57 toolbar buttons, and the main row ran off the

@@ -23,7 +23,7 @@ export async function bootNixSystem(opts: {
   initramfs?: ArrayBuffer | Blob; // bytes-mode: initramfs.cpio.gz bytes
   squashfs?: ArrayBuffer | (() => Promise<ArrayBuffer>); // optional in bytes-mode; omitted = no squashfs (preseeded state disk or 9P root)
   stateDisk?: { image: ArrayBuffer | SharedArrayBuffer | Uint8Array; onDirty?: () => void }; // #177: RW /dev/vdb; >64 MiB must be a full SharedArrayBuffer
-  /** codebutler/pc#2562: 9P2000.L guest root (`linuxroot` + `nixstore`) boot config. */
+  /** codebutler/yore#2562: 9P2000.L guest root (`linuxroot` + `nixstore`) boot config. */
   ninepRoot?: NinePRootBootOptions;
   nixCacheBaseUrl?: string; // bytes-mode: the lazy nix-cache base URL
   onModuleCached?: () => void;

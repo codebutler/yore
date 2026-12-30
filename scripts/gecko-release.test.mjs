@@ -123,7 +123,7 @@ function promotion() {
     action: "promote",
     imageSha256: next.image.sha256,
     expectedCurrentSha256: previous.image.sha256,
-    verificationUrl: "https://github.com/codebutler/pc/pull/123",
+    verificationUrl: "https://github.com/codebutler/yore/pull/123",
   };
   return { previous, next, request };
 }

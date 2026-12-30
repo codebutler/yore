@@ -3,7 +3,7 @@ title: "One rename, many histories: Find All References and Rename Symbol for Wr
 date: 2026-09-24T02:37:14Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_26d8e90a-6f50-409c-9a66-4f094e3c5f2f
-pr: https://github.com/codebutler/pc/pull/1113
+pr: https://github.com/codebutler/yore/pull/1113
 tags: [wren, wrench, scribe, slide, language-service, undo, refactoring]
 summary: >
   The first slice of LSP parity for pc's Wren editors: a project-wide symbol

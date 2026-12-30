@@ -3,7 +3,7 @@ title: "Double-click to run: teaching Executor to boot straight into a Mac app"
 date: 2026-07-17T13:06:08Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_014qeCcoUUGTVbqStiPxgRgX
-pr: https://github.com/codebutler/pc/pull/652
+pr: https://github.com/codebutler/yore/pull/652
 tags: [executor, classic-mac, emulation, vfs, wasm]
 summary: >
   The classic-mac VFS plugin taught pc to move a Mac app into the Mac when you

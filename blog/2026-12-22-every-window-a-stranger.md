@@ -3,7 +3,7 @@ title: "Every window a stranger"
 date: 2026-12-22T09:24:49Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/2949
+pr: https://github.com/codebutler/yore/pull/2949
 tags: [linux, wayland, skia, smithay, desktop]
 summary: >
   Yore became a real Linux desktop: a Wayland compositor whose own apps are

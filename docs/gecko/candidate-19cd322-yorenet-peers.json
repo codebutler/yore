@@ -1305,8 +1305,8 @@
     "probeSha256": "9858a9060be367a79bdcc6fef6d91acaa2d194064852d67f631dd7770f5fa6b4"
   },
   "promotion": {
-    "workflow": "https://github.com/codebutler/pc/actions/runs/37354706224",
-    "verification": "https://github.com/codebutler/pc/pull/1412",
+    "workflow": "https://github.com/codebutler/yore/actions/runs/37354706224",
+    "verification": "https://github.com/codebutler/yore/pull/1412",
     "live": {
       "version": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b",
       "image": {
@@ -1315,7 +1315,7 @@
         "sha256": "0cea93bc6d024b6bb5e732dd2b16cd55fa579567a38d72cf426822cff086e02b"
       },
       "validation": {
-        "url": "https://github.com/codebutler/pc/pull/1412",
+        "url": "https://github.com/codebutler/yore/pull/1412",
         "action": "promote"
       }
     },

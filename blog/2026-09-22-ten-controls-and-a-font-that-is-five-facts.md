@@ -3,7 +3,7 @@ title: "Ten controls, and a font that is five facts"
 date: 2026-09-22T21:30:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_1ab4965a-500c-4b49-bad8-a1939c579fc4
-pr: https://github.com/codebutler/pc/pull/1048
+pr: https://github.com/codebutler/yore/pull/1048
 tags: [wrench, visual-basic, toolkit, propertygrid, designsurface, agent-browser]
 summary: >
   Wrench F3 filled the Toolbox (TextBox, GroupBox, CheckBox, RadioButton,

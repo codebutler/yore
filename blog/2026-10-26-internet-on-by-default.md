@@ -3,7 +3,7 @@ title: "Turning the Internet on without phoning a relay at boot"
 date: 2026-10-26T00:17:30Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/6bf4415f-d9c3-4081-a356-d2ba6905a00d
-pr: https://github.com/codebutler/pc/pull/1950
+pr: https://github.com/codebutler/yore/pull/1950
 tags: [vnet, wisp, networking, privacy, settings]
 summary: >
   The virtual network's Internet uplink used to be opt-in, behind a

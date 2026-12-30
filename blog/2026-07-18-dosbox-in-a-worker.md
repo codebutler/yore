@@ -3,7 +3,7 @@ title: "Five ways the main thread lied: putting DOSBox in a worker"
 date: 2026-07-18T20:54:12Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01NEuxSCXGHrwKebdXr2ACbU
-pr: https://github.com/codebutler/pc/pull/696
+pr: https://github.com/codebutler/yore/pull/696
 tags: [dosbox, wasm, workers, sync-vfs, emscripten, sdl, asyncify, atomics]
 summary: >
   DOSBox was the last of four emulators still running on the browser main thread,

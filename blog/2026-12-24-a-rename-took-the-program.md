@@ -3,7 +3,7 @@ title: "A rename took the program"
 date: 2026-12-24T09:49:25Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3088
+pr: https://github.com/codebutler/yore/pull/3088
 tags: [executor, files, storage, reliability]
 summary: >
   A Mac program that renamed a file could empty its resource fork, and with a

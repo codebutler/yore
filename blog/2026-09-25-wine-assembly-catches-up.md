@@ -3,7 +3,7 @@ title: "Catching Wine up with upstream: a merge that dropped the patches it clai
 date: 2026-09-25T14:28:37Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_013tn6DLjMJYcURNuHr9gygj
-pr: https://github.com/codebutler/pc/pull/1167
+pr: https://github.com/codebutler/yore/pull/1167
 tags: [wine, wasm, win32, emulation, networking, vendoring]
 summary: >
   Re-vendoring wine-assembly onto six weeks of upstream meant a new compiler,

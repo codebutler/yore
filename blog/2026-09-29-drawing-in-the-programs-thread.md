@@ -3,7 +3,7 @@ title: "Drawing in the program's own thread"
 date: 2026-09-29T12:20:06Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1231
+pr: https://github.com/codebutler/yore/pull/1231
 tags: [wren, wrench, drawing, canvaskit, workers, performance]
 summary: >
   Wrench programs used to draw by building a scene description and mailing it

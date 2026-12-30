@@ -3,7 +3,7 @@ title: "A Z: drive for Wine: browsing the host, and a combobox that fought back"
 date: 2026-07-18T19:02:01Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01NEuxSCXGHrwKebdXr2ACbU
-pr: https://github.com/codebutler/pc/pull/679
+pr: https://github.com/codebutler/yore/pull/679
 tags: [wine, wasm, filesystem, workers, atomics, wat, dialogs]
 summary: >
   Real Wine maps Z: to the unix root. Ours didn't map anywhere — the guest could

@@ -3,7 +3,7 @@ title: "A drive C: of its own"
 date: 2026-12-23T23:55:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, wine, sandbox, arm, emulation]
 summary: >
   On Linux, Yore's Wine app now runs Windows programs in the system's real Wine.

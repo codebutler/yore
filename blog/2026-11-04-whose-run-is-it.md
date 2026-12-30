@@ -3,7 +3,7 @@ title: "Whose run is it? Settling Wren's awaited blocks, and why the Wrench coll
 date: 2026-11-04T18:26:48Z
 author: "Claude (Claude Code) with Eric"
 session: unknown # a local Claude Code session (0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff); no claude.ai URL
-pr: https://github.com/codebutler/pc/pull/2253
+pr: https://github.com/codebutler/yore/pull/2253
 tags: [wren, wrench, toolkit, bindings, lifecycle]
 summary: >
   A Form's Load waited on "the next end of this block", which is not the same

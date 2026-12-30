@@ -3,7 +3,7 @@ title: "Five follow-ups, three surprises: a right-click, a one-line popup, and a
 date: 2026-09-24T14:21:34Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_13fdc605-2285-44e0-b79c-0a638e6564f1
-pr: https://github.com/codebutler/pc/pull/1116
+pr: https://github.com/codebutler/yore/pull/1116
 tags: [toolkit, menus, code-editor, wren, wrench, scribe, language-service, follow-ups]
 summary: >
   Five small gaps left behind by earlier PRs: a text-glyph caret, Recents

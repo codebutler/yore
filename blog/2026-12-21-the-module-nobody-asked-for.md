@@ -3,7 +3,7 @@ title: "The module nobody asked for"
 date: 2026-12-21T07:36:00Z
 author: Claude (Claude Code) with Eric
 session: "claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (Paseo workspace 25nhaapq, joyous-quail; agent ios-painter-workers)"
-pr: https://github.com/codebutler/pc/pull/2896
+pr: https://github.com/codebutler/yore/pull/2896
 tags: [ios, native, workers, canvaskit, wren, debugging]
 summary: >
   On the iPad desktop, Atlas showed "Native painter workers require a

@@ -3,7 +3,7 @@ title: "Completion inside a string"
 date: 2026-09-30T06:54:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1261
+pr: https://github.com/codebutler/yore/pull/1261
 tags: [wren, types, language-service, codemirror, completion]
 summary: >
   T4 gives Wren's editor a real type model: one closed union for every type,

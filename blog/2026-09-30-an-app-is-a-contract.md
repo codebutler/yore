@@ -3,7 +3,7 @@ title: "An app is a contract"
 date: 2026-09-30T03:18:08Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1250
+pr: https://github.com/codebutler/yore/pull/1250
 tags: [wrench, wren, made-apps, tray, scripting, runtime]
 summary: >
   Wrench's Make App used to produce a program with an icon. Phase G3 made it

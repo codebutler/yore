@@ -3,7 +3,7 @@ title: "Slow CI wasn't typecheck — it was the sm queue"
 date: 2026-08-13T10:05:31Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019ffa8f-91e9-70be-ba7b-b2fde8414584
-pr: https://github.com/codebutler/pc/pull/900
+pr: https://github.com/codebutler/yore/pull/900
 tags: [ci, performance, namespace, typecheck]
 summary: >
   typecheck and bun test looked "slow" in CI wall clock, but the work itself was

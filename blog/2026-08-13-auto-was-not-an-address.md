@@ -3,7 +3,7 @@ title: "“auto” is not an IPv6 address"
 date: 2026-08-13T21:13:15Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-051d5cc1-697d-4aae-ab15-6a88c4395cd0
-pr: https://github.com/codebutler/pc/pull/914
+pr: https://github.com/codebutler/yore/pull/914
 tags: [networking, ipv6, vnet, settings, yore6]
 summary: >
   TCP/IP still showed the sentinel "auto" for a key-derived LAN address, plus

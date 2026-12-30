@@ -3,7 +3,7 @@ title: "The import line is the reference"
 date: 2026-09-30T13:43:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1262
+pr: https://github.com/codebutler/yore/pull/1262
 tags: [wrench, wren, libraries, language-service, scripting, add-ins]
 summary: >
   Visual Basic had a References dialog and an Add-In Manager. Wrench has
@@ -32,8 +32,8 @@ the library. The run, Make App, the editor and later the Toolbox all read the
 import lines as they are now, and there is no second list to drift out of
 date. An add-in is any program that tells Wrench what to do through the
 system's ordinary scripting verbs. It shipped in three PRs:
-[#1255](https://github.com/codebutler/pc/pull/1255),
-[#1256](https://github.com/codebutler/pc/pull/1256) and this one.
+[#1255](https://github.com/codebutler/yore/pull/1255),
+[#1256](https://github.com/codebutler/yore/pull/1256) and this one.
 
 ## A hook nobody had used
 

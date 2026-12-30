@@ -3,7 +3,7 @@ title: "Help's sidebar docks, and a switch that waits for its page"
 date: 2026-11-04T13:26:54Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq"
-pr: https://github.com/codebutler/pc/pull/2244
+pr: https://github.com/codebutler/yore/pull/2244
 tags: [help, toolkit, dock-layout, toolbar]
 summary: >
   Help's Contents / Index / Search sidebar became dockable panels without

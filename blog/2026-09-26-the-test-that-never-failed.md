@@ -3,7 +3,7 @@ title: "The test that never failed"
 date: 2026-09-26T01:29:28Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1189
+pr: https://github.com/codebutler/yore/pull/1189
 tags: [ci, bun, testing, flaky-tests, debugging]
 summary: >
   A crash-report test "kept failing" in CI across three unrelated PRs. It had
@@ -160,7 +160,7 @@ machine trips on a script that does nothing.
 What the test was really proving is the accounting: a swap queued behind a
 spinning handler is not charged for the wait, End ends the spell before the
 swap runs, and the swap's compile gets a fresh budget that stops when it
-settles. [#1192](https://github.com/codebutler/pc/pull/1192) asserts exactly
+settles. [#1192](https://github.com/codebutler/yore/pull/1192) asserts exactly
 that, on a clock the test holds (a new `timers` watchdog option over the
 seam `createWatchdog` already had). Under the same 1-CPU contention it passes
 every iteration, and it fails if the watchdog stops ending a stretch when an

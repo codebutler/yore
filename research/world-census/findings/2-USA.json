@@ -1162,7 +1162,7 @@
       "licence": null,
       "evidence": [
         {
-          "url": "https://github.com/codebutler/pc/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/us.md",
+          "url": "https://github.com/codebutler/yore/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/us.md",
           "note": "catalogue row: not found"
         }
       ],
@@ -1594,7 +1594,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
             "note": "ruling 1: rows, business, residential and malformed counts"
           },
           {
@@ -1602,7 +1602,7 @@
             "note": "IA item: PhoneDisc Business September 1995 (Database America)"
           },
           {
-            "url": "https://github.com/codebutler/pc/releases/tag/disc-atlas-businesses",
+            "url": "https://github.com/codebutler/yore/releases/tag/disc-atlas-businesses",
             "note": "build metadata: 1995 placement counts"
           }
         ],
@@ -1671,7 +1671,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
             "note": "ruling 1: counts and format"
           },
           {
@@ -1745,11 +1745,11 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
             "note": "ruling 1"
           },
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "the .DBS format, how far it got"
           },
           {
@@ -1814,7 +1814,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
             "note": "rulings 1 and 2: one 1998 source per state"
           }
         ]
@@ -1885,11 +1885,11 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "the ABI engine and its certainty checks"
           },
           {
-            "url": "https://github.com/codebutler/pc/blob/main/blog/2026-11-22-atlas-yellow-pages-engine.md",
+            "url": "https://github.com/codebutler/yore/blob/main/blog/2026-11-22-atlas-yellow-pages-engine.md",
             "note": "blog: the yellow pages engine"
           },
           {
@@ -1964,7 +1964,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "format and checks against PhoneDisc 1998 and Select Phone 2000"
           },
           {
@@ -2038,11 +2038,11 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
             "note": "rulings 1 and 5: counts and the precision codes"
           },
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "Select Phone 2000 ISO: not decoded"
           }
         ]
@@ -2113,11 +2113,11 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "third round: decoded"
           },
           {
-            "url": "https://github.com/codebutler/pc/blob/main/blog/2026-11-22-atlas-yellow-pages-engine.md",
+            "url": "https://github.com/codebutler/yore/blob/main/blog/2026-11-22-atlas-yellow-pages-engine.md",
             "note": "blog"
           }
         ],
@@ -2174,7 +2174,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "second round: text decoded, not shipped"
           }
         ],
@@ -2239,7 +2239,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "fourth round"
           }
         ],
@@ -2294,7 +2294,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "Sources not decoded"
           }
         ]
@@ -2347,7 +2347,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "Sources not decoded"
           }
         ],
@@ -2402,7 +2402,7 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "Out of scope"
           }
         ]
@@ -2458,11 +2458,11 @@
         },
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-businesses-design.md",
             "note": "ruling 10: headings"
           },
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "AY32738B against YP9706"
           }
         ]

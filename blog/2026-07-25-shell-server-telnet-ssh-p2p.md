@@ -3,7 +3,7 @@ title: "A shell server without clearnet: telnet, real SSH, and P2P"
 date: 2026-07-25T21:34:20Z
 author: Cursor (Grok) with Eric
 session: https://cursor.com/agents/bc-06398e49-36ae-484f-9ba4-e0e7f87ceb03
-pr: https://github.com/codebutler/pc/pull/769
+pr: https://github.com/codebutler/yore/pull/769
 tags: [shell, telnet, ssh, wasm, vnet, p2p, terminal]
 summary: >
   Expose the pc ash shell over the virtual LAN (real telnet + real SSH) and

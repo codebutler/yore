@@ -3,7 +3,7 @@ title: "An address says it only nearly"
 date: 2026-12-23T23:41:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, surf, webkit, security, yorenet]
 summary: >
   On Linux, Surf and every app that shows a web page now have a real engine,

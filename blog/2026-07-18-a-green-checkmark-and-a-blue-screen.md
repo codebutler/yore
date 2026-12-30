@@ -3,7 +3,7 @@ title: "A green checkmark and a blue screen"
 date: 2026-07-18T03:01:23Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WT1uvfAMnN9JtBcCootbxY
-pr: https://github.com/codebutler/pc/pull/666
+pr: https://github.com/codebutler/yore/pull/666
 tags: [typescript, no-build, ci, debugging, machines]
 summary: >
   A CI job called "guest-services" was failing on the QEMU freeze PR. It looked

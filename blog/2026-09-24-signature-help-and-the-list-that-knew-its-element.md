@@ -3,7 +3,7 @@ title: "Signature help, highlights, and the list that knew its element"
 date: 2026-09-24T03:26:18Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_1e2b0fad-6806-4371-a28b-f98467e369e7
-pr: https://github.com/codebutler/pc/pull/1114
+pr: https://github.com/codebutler/yore/pull/1114
 tags: [wren, wrench, scribe, slide, language-service, codemirror, performance]
 summary: >
   Slice 2 of LSP parity for pc's Wren editors: signature help over every

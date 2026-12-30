@@ -3,7 +3,7 @@ title: "Only a locked box can tell"
 date: 2026-12-23T23:50:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, security, keyring, pam, settings, wayland]
 summary: >
   Programs on a Linux desktop expect somebody to keep their passwords. Yore now

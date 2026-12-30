@@ -3,7 +3,7 @@ title: "The phantom Home inside Home"
 date: 2026-07-24T15:14:23Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f941b-66da-7955-a302-b684acc38dbe
-pr: https://github.com/codebutler/pc/pull/746
+pr: https://github.com/codebutler/yore/pull/746
 tags: [filer, desktop, vfs, aliases]
 summary: >
   Filer showed a Home shortcut when browsing Desktop — a VFS alias living at

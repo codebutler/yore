@@ -3,7 +3,7 @@ title: "TIC-80, and teaching the window manager about aspect ratio"
 date: 2026-06-12T03:32:08Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01X55biwXdHX8j7yGGju5b9R
-pr: https://github.com/codebutler/pc/pull/205
+pr: https://github.com/codebutler/yore/pull/205
 tags: [tic-80, emscripten, sdl, canvas, window-manager, letterbox, wasm]
 summary: >
   Getting a fantasy console into a desktop window took four rounds of "still

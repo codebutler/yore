@@ -3,7 +3,7 @@ title: "The card that moved under the pointer"
 date: 2026-09-23T01:37:12Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_f409fe4d-0ec1-4f62-be18-4337c43e26ae
-pr: https://github.com/codebutler/pc/pull/1064
+pr: https://github.com/codebutler/yore/pull/1064
 tags: [slide, artboard, design-surface, toolkit, verification]
 summary: >
   Slide's author card moved onto the shared Artboard and gained HyperCard's

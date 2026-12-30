@@ -3,7 +3,7 @@ title: "A black box that freezes: giving QEMU guests a debug console before chas
 date: 2026-07-16T13:58:45Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WT1uvfAMnN9JtBcCootbxY
-pr: https://github.com/codebutler/pc/pull/578
+pr: https://github.com/codebutler/yore/pull/578
 tags: [machines, qemu, wasm, debugging, emulation, toolkit]
 summary: >
   Windows 2000 froze mid-boot in the QEMU-wasm backend with a half-drawn

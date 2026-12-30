@@ -3,7 +3,7 @@ title: "A map with known keys"
 date: 2026-09-30T22:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1301
+pr: https://github.com/codebutler/yore/pull/1301
 tags: [wren, types, language-service, records]
 summary: >
   T9a makes Wren's `record` do something. A record describes a Map with

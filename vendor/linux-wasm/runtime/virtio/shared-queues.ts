@@ -20,7 +20,7 @@ import type { VringLayout } from "./vring.ts";
 const SLOT_WORDS = 9;
 // Device-index capacity of the cross-worker table. Must cover every VW_DEV_*
 // the transport registers: WL=0, BLK_STATE=1, NET=2, BLK=3, 9P_ROOT=4,
-// 9P_NIXCACHE=5, SND=6, VSOCK=7, CONSOLE_BASE=8..15, and the codebutler/pc#2562
+// 9P_NIXCACHE=5, SND=6, VSOCK=7, CONSOLE_BASE=8..15, and the codebutler/yore#2562
 // 9P root channels 9P_LINUXROOT=16 / 9P_NIXSTORE=17. 32 covers indices 0..31.
 export const MAX_VIRTIO_DEVS = 32;
 const MAX_DEVS = MAX_VIRTIO_DEVS;

@@ -1375,7 +1375,7 @@ Within each adjacent pair, candidate minus ordinary click → update was
 **−0.14 / +25.86 ms p50 / p95** for SAB and **−0.40 / +47.64 ms** for the
 dedicated port (nearest-rank quantiles). The dedicated port's flush → receipt
 p95 was **worse**, 59.21 ms against 44.91 ms. The reproducible prototype is
-commit [`3ba10373f`](https://github.com/codebutler/pc/commit/3ba10373f)
+commit [`3ba10373f`](https://github.com/codebutler/yore/commit/3ba10373f)
 on `experiment/app-worker-transport-prototypes`; it is deliberately separate
 from the production path.
 
@@ -1435,7 +1435,7 @@ For #2046 we opened a worker Glyphs window and an otherwise identical
 main-thread Glyphs control on the **same visible Skia desktop**, then sent
 100 adjacent worker/main tile-click pairs in ABBA order on each GL backend.
 The control is preserved in
-[`fa1ec552c`](https://github.com/codebutler/pc/commit/fa1ec552c)
+[`fa1ec552c`](https://github.com/codebutler/yore/commit/fa1ec552c)
 (`experiment/worker-window-2046-paired`). Four 25-pair batches per backend
 started with `uptime` load below 10 (SwiftShader: 6.03, 6.36, 6.60, 6.48;
 Metal: 5.09, 5.07, 5.56, 4.92; after-lookup SwiftShader: 3.64, 4.49,
@@ -1512,10 +1512,10 @@ included 25-pair batch. No click missed its selected update.
 
 | Actual integration checkpoint | Included loads | Worker p50 / p95 | Main control p50 / p95 | Paired added p50 / p95 | 200-click wall | Main long tasks / longest | Worst heartbeat gap |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [`565d44f77`](https://github.com/codebutler/pc/commit/565d44f77), before #2025/#2036 | 6.62, 7.12, 8.47, 9.24 | 130.38 / 182.42 ms | 61.90 / 72.83 ms | +70.49 / +115.63 ms | 48.07 s | 547 / 250 ms | 441.4 ms |
-| [`ce2afdc48`](https://github.com/codebutler/pc/commit/ce2afdc48), after #2025/#2036 | 9.26, 8.47, 8.94, 8.51 | 113.22 / 124.12 ms | 53.87 / 57.69 ms | +57.86 / +72.14 ms | 42.77 s | 559 / 226 ms | 375.9 ms |
-| [`3996a5433`](https://github.com/codebutler/pc/commit/3996a5433), final #2044 head, after #2045/#2033/#2028/#2041 | 3.35, 3.64, 3.85, 3.22 | 108.38 / 116.81 ms | 48.73 / 53.24 ms | +60.24 / +67.96 ms | 40.71 s | 513 / 204 ms | 480.9 ms |
-| [`67039bc7f`](https://github.com/codebutler/pc/commit/67039bc7f), main after #2044/#2029, before #2047 | 7.69, 7.34, 8.52, 8.32 | 111.90 / 121.84 ms | 53.10 / 56.63 ms | +59.17 / +69.13 ms | 41.75 s | 534 / 204 ms | 401.5 ms |
+| [`565d44f77`](https://github.com/codebutler/yore/commit/565d44f77), before #2025/#2036 | 6.62, 7.12, 8.47, 9.24 | 130.38 / 182.42 ms | 61.90 / 72.83 ms | +70.49 / +115.63 ms | 48.07 s | 547 / 250 ms | 441.4 ms |
+| [`ce2afdc48`](https://github.com/codebutler/yore/commit/ce2afdc48), after #2025/#2036 | 9.26, 8.47, 8.94, 8.51 | 113.22 / 124.12 ms | 53.87 / 57.69 ms | +57.86 / +72.14 ms | 42.77 s | 559 / 226 ms | 375.9 ms |
+| [`3996a5433`](https://github.com/codebutler/yore/commit/3996a5433), final #2044 head, after #2045/#2033/#2028/#2041 | 3.35, 3.64, 3.85, 3.22 | 108.38 / 116.81 ms | 48.73 / 53.24 ms | +60.24 / +67.96 ms | 40.71 s | 513 / 204 ms | 480.9 ms |
+| [`67039bc7f`](https://github.com/codebutler/yore/commit/67039bc7f), main after #2044/#2029, before #2047 | 7.69, 7.34, 8.52, 8.32 | 111.90 / 121.84 ms | 53.10 / 56.63 ms | +59.17 / +69.13 ms | 41.75 s | 534 / 204 ms | 401.5 ms |
 
 The dual-window gap was already +70.49 ms **before** the suspected merges;
 later checkpoints were near +60 ms. The difference between checkpoints is
@@ -1530,7 +1530,7 @@ and 5.23; their p95s were 124.13 and 68.30 ms, so this one sequential pair
 does not establish a comparable p95. Another main run begun above load 10 was
 excluded.
 
-On current main [`4acb55695`](https://github.com/codebutler/pc/commit/4acb55695),
+On current main [`4acb55695`](https://github.com/codebutler/yore/commit/4acb55695),
 the same 100-click single-window probe measured worker **61.75 / 65.92 ms**
 and main **51.43 / 53.70 ms** at p50 / p95 (independent differences
 **+10.32 / +12.22 ms**). The runs began at loads 3.86 and 6.74, respectively,
@@ -1547,7 +1547,7 @@ precisely.
 To test whether the worker reply could overtake a Skia frame, a prototype
 posted interactive events immediately and deferred a frame for 5 ms when
 any worker presentation hold was live. The prototype is
-[`6b7b27b62`](https://github.com/codebutler/pc/commit/6b7b27b62) on
+[`6b7b27b62`](https://github.com/codebutler/yore/commit/6b7b27b62) on
 `experiment/worker-window-frame-yield`; it is **not** production policy.
 The same dual-window probe ran 100 pairs per backend. Baseline and candidate
 ran in separate browser sessions, and the candidate had worker tracing enabled
@@ -1578,7 +1578,7 @@ worker against the same Tips view on main. Each comparison used **100 adjacent
 ABBA-ordered pairs** in four 25-pair batches per renderer, visible Chrome 155,
 10 cores, dpr 1, exact display/tip-content setters, and no missed clicks.
 The temporary main-control aliases and both probe scripts are preserved at
-[`24795e75d`](https://github.com/codebutler/pc/commit/24795e75d) on
+[`24795e75d`](https://github.com/codebutler/yore/commit/24795e75d) on
 `experiment/app-worker-wren-tips-controls`. Every included batch started
 with `uptime` load below 10.
 
@@ -1674,7 +1674,7 @@ worker paint its replicated window after layout and patch batches, transfer an
 `ImageBitmap`, and made main composite that bitmap in place of its normal
 window paint. A temporary main Glyphs alias supplied a same-page control.
 The prototype is preserved as
-[`6301fff60`](https://github.com/codebutler/pc/commit/6301fff60) on
+[`6301fff60`](https://github.com/codebutler/yore/commit/6301fff60) on
 `experiment/worker-window-picture-2046`; it is not production code. Its worker
 SVG path rasterizer covers the visible Glyphs icons, but not every SVG feature
 or every `SkiaPainter` resource. The picture
@@ -1721,7 +1721,7 @@ visible icon masks were drawn and paint took 22–26 ms. The masks themselves
 cost about 1.2 ms per paint (roughly 5% of that time, including probe
 overhead). The exact one-tile change is smaller than this frame-wide work.
 
-A diagnostic branch, [`5192a706b`](https://github.com/codebutler/pc/commit/5192a706b)
+A diagnostic branch, [`5192a706b`](https://github.com/codebutler/yore/commit/5192a706b)
 on `experiment/worker-window-damage-probe`, preserved the same-page Glyphs
 main control, added source/mask probes, and tried disjoint damage regions with
 a four-region cap. In a steady single window, the changed tile and nearby
@@ -1812,7 +1812,7 @@ per tile, while keeping tint out of the cache key.
 Compare cached vector draws against atlas quads for 16–32 px icons before
 choosing the crossover. Keep DOM's stable CSS mask URL and browser cache;
 do not create per-tile data URLs. The source-cache work is tracked in
-[#2051](https://github.com/codebutler/pc/issues/2051).
+[#2051](https://github.com/codebutler/yore/issues/2051).
 
 The next experiment separated active-window chrome from the content picture
 and used #1974's changed-node delta; its results follow. Keep Glyphs worker
@@ -1887,7 +1887,7 @@ clock, and the main task timeline. It does not request layout. The first
 synthetic click activates the window without changing selection and is
 excluded from each cold latency percentile.
 The temporary main-window alias and passive probe are preserved at
-[`921d52bee`](https://github.com/codebutler/pc/commit/921d52bee) on
+[`921d52bee`](https://github.com/codebutler/yore/commit/921d52bee) on
 `experiment/glyphs-passive-cold-probe`.
 
 On current main, the first 50 worker clicks had flush→receipt **1.56 / 2.81
@@ -1944,7 +1944,7 @@ separate visible tiles in a 35-node 320×260 window and the 5,493-node
 only**; it is a diagnostic cost comparison, not a click-latency percentile.
 One-minute host load was 6.52 before and 5.80 after the run. The phase
 recorder, small-window fixture, A/B script and raw samples are preserved at
-[`158170f9a`](https://github.com/codebutler/pc/commit/158170f9a) on
+[`158170f9a`](https://github.com/codebutler/yore/commit/158170f9a) on
 `experiment/skia-frame-phase-2046`.
 
 | Window | Separate rects | Full record | 24 separate traversals | Coalesced to 8 | Coalesced to 4 |

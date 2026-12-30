@@ -3,7 +3,7 @@ title: "The e2e guest filter matched every file"
 date: 2026-08-13T10:40:13Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019ffa8f-91e9-70be-ba7b-b2fde8414584
-pr: https://github.com/codebutler/pc/pull/902
+pr: https://github.com/codebutler/yore/pull/902
 tags: [ci, e2e, paths-filter, regression]
 summary: >
   guest-services was running on every PR — including blog-only and docs-only

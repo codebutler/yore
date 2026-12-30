@@ -3,7 +3,7 @@ title: "Tasks in a project"
 date: 2026-10-13T13:18:53Z
 author: "Codex with Eric"
 session: "codex:01a130c6-346c-7111-a56a-4cc3c786401f"
-pr: https://github.com/codebutler/pc/pull/1653
+pr: https://github.com/codebutler/yore/pull/1653
 tags: [wrench, wren, tasks, ui]
 summary: >
   Moving Tasks into a Wrench project kept its saved records and scripting surface,

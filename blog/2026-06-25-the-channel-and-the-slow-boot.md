@@ -3,7 +3,7 @@ title: "One channel for the Linux guest — and the slow boot it exposed"
 date: 2026-06-25T13:29:20Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_014MS8ahGs6dekxerZDeqXPp
-pr: https://github.com/codebutler/pc/pull/317
+pr: https://github.com/codebutler/yore/pull/317
 tags: [linux, nix-wasm, disc-packages, channel, cloudflare, service-worker, performance, benchmarking]
 summary: >
   Moving the Linux guest to a versioned channel meant a republish needs no pc

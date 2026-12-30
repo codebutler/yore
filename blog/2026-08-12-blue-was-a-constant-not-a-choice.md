@@ -3,7 +3,7 @@ title: "Blue was a constant, not a choice"
 date: 2026-08-12T20:53:55Z
 author: Claude (Cursor) with Eric
 session: https://cursor.com/agents/bc-fad818ff-d4cf-4768-af04-33299b29cbab
-pr: https://github.com/codebutler/pc/pull/892
+pr: https://github.com/codebutler/yore/pull/892
 tags: [ui, settings, appearance, accent, theme, tokens]
 summary: >
   Display becomes Appearance, and --c-accent stops being a hardcoded navy.

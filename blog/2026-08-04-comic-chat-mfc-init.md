@@ -3,7 +3,7 @@ title: "Comic Chat, act two: eight MFC asserts and the wall named OLE"
 date: 2026-08-04T06:46:27Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01JAFYrKfLtzGtmJ5rVnkHor
-pr: https://github.com/codebutler/pc/pull/830
+pr: https://github.com/codebutler/yore/pull/830
 tags: [wine, win32, mfc, ole, reverse-engineering, wasm]
 summary: >
   The second attempt at Microsoft Comic Chat under Wine Assembly — fixing the

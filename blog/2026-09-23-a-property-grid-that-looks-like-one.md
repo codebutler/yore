@@ -3,7 +3,7 @@ title: "A property grid that looks like one"
 date: 2026-09-23T01:37:47Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_cd459c75-dcea-4485-b1bc-bf5052cb9704
-pr: https://github.com/codebutler/pc/pull/1065
+pr: https://github.com/codebutler/yore/pull/1065
 tags: [toolkit, property-grid, wrench, burst, artboard, dock-layout, keyboard, agent-browser]
 summary: >
   The shared PropertyGrid becomes a real Visual Studio-style property grid for

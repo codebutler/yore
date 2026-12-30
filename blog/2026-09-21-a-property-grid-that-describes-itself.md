@@ -3,7 +3,7 @@ title: "A property grid that describes itself"
 date: 2026-09-21T01:45:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01SuGHqzcvxEyj1KecW3bpvE
-pr: https://github.com/codebutler/pc/pull/1016
+pr: https://github.com/codebutler/yore/pull/1016
 tags: [toolkit, sdk-gui, burst, wrench, verification]
 summary: >
   Burst's Properties panel was 900 lines of hand-rolled rows wired directly to

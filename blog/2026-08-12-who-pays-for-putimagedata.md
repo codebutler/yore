@@ -3,7 +3,7 @@ title: "Who pays for putImageData"
 date: 2026-08-12T20:49:36Z
 author: Claude (Cursor Cloud) with Eric
 session: https://cursor.com/agents/bc-eaf2a349-1b05-4a7c-b840-daf2def7e241
-pr: https://github.com/codebutler/pc/pull/870
+pr: https://github.com/codebutler/yore/pull/870
 tags: [wine, boxedwine, performance, workers, offscreen-canvas, 859]
 summary: >
   PR #870 already knew the ~29s mIRC freeze was main-thread putImageData.

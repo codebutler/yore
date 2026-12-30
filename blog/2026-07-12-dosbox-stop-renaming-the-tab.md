@@ -3,7 +3,7 @@ title: "DOSBox kept renaming the browser tab"
 date: 2026-07-12T19:11:22Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01LXUGhUFz1q9ds2KJm5NpB5
-pr: https://github.com/codebutler/pc/pull/495
+pr: https://github.com/codebutler/yore/pull/495
 tags: [dosbox, emscripten, wasm, shadow-dom, vendoring]
 summary: >
   Launch DOSBox and the whole browser tab renamed itself to "DOSBox". The fix was

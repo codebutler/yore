@@ -3,7 +3,7 @@ title: "Adopting an engine change across two repositories"
 date: 2026-06-26T02:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Tq1FvapEoRGKVWESZxAz2k
-pr: https://github.com/codebutler/pc/pull/325
+pr: https://github.com/codebutler/yore/pull/325
 tags: [nix-wasm, linux, abi, virtio, vendoring, ci, cross-repo]
 summary: >
   Two engine changes merged in nix-wasm and had to be adopted in pc — a

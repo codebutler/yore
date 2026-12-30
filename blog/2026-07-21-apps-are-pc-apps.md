@@ -3,7 +3,7 @@ title: "The socket that isn't the guest's: making Wine and Executor pc apps"
 date: 2026-07-21T14:06:19Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01GSdJmYPTgEdviPgVxTQnX6
-pr: https://github.com/codebutler/pc/pull/703
+pr: https://github.com/codebutler/yore/pull/703
 tags: [networking, wisp, wine, executor, lwip, architecture]
 summary: >
   A "how would we give Executor networking?" investigation turned into a

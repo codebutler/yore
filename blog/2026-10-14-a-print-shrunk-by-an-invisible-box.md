@@ -3,7 +3,7 @@ title: "A Print Shrunk by an Invisible Box"
 date: 2026-10-14T13:33:21Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
-pr: https://github.com/codebutler/pc/pull/1696
+pr: https://github.com/codebutler/yore/pull/1696
 tags: [print, browser, page, rich-text, debugging]
 summary: >
   Browser Page printed everything at 0.933 times its size. The culprit was a

@@ -3,7 +3,7 @@ title: "A taskbar on every edge, and the icons that had to move"
 date: 2026-06-21T19:54:18Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01XiEPzDkmBj2yja47J52nWe
-pr: https://github.com/codebutler/pc/pull/260
+pr: https://github.com/codebutler/yore/pull/260
 tags: [taskbar, desktop, layout, windows-xp, ui]
 summary: >
   Dragging the taskbar to the top or sides is a small, very XP feature. It also

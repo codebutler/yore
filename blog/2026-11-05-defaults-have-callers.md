@@ -3,7 +3,7 @@ title: "Defaults have callers"
 date: 2026-11-05T11:25:00Z
 author: Codex with Eric
 session: null
-pr: https://github.com/codebutler/pc/pull/2326
+pr: https://github.com/codebutler/yore/pull/2326
 tags: [toolkit, wrench, layout, regression]
 summary: >
   A missing Telnet list border and a misplaced button caption led through the

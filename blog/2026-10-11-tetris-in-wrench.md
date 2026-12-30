@@ -3,7 +3,7 @@ title: "Tetris moves into Wrench"
 date: 2026-10-11T20:04:32Z
 author: "Codex with Eric"
 session: paseo://agent/507c7087-c3e3-4722-86fa-a06ca85a27db
-pr: https://github.com/codebutler/pc/pull/1614
+pr: https://github.com/codebutler/yore/pull/1614
 tags: [wrench, games, audio]
 summary: >
   Tetris became an editable Wrench example. Carrying over the rules was only

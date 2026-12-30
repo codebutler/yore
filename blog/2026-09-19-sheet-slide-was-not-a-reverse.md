@@ -3,7 +3,7 @@ title: "Playing a sheet backwards is not the same ease twice"
 date: 2026-09-19T23:00:09Z
 author: "Grok (Cursor) with Eric"
 session: https://cursor.com/agents
-pr: https://github.com/codebutler/pc/pull/994
+pr: https://github.com/codebutler/yore/pull/994
 tags: [ui, animation, sheets, genie]
 summary: >
   Run → Browse opens a file-picker sheet with a genie warp while the dialog

@@ -25,7 +25,7 @@ The pilot is available through the [Guadalajara package channel](https://pc-prev
 
 The 2 December 2026 topographic catalog, a second query for “serie II” and independent queries for each edition year give the same 2,315 eligible product records. F13D74 and F13D75 each have two 1994 UPCs, leaving 2,313 distinct sheet keys. Six of those keys name two map frames. Five of the component frames also occur under single-frame keys, giving 2,314 distinct printed frame IDs. Counts on the edition cards use complete catalog sheet keys. The broader search contains 4,544 series II products at this scale through 2007. The 2,229 print or raster records name 2,175 distinct printed frames. Twenty-two of those frame IDs have no corresponding eligible vector product. Examples include Isla Clarión (E11B77), Puerto Cortés (G12C77) and Bachíniva (H13C53). The earlier survey reported 2,328 without a UPC list. The survey’s 13-record difference cannot be assigned to individual products from its published count. The 22 print-only frames are measured separately. Eligibility increases from 110 distinct sheets in 1995 to 2,313 in 2007.
 
-The [release ledger and full frame set](https://github.com/codebutler/pc/issues/2522#issuecomment-7350762725) track public-media verification separately from catalog deployment. To reproduce the print/vector comparison:
+The [release ledger and full frame set](https://github.com/codebutler/yore/issues/2522#issuecomment-7350762725) track public-media verification separately from catalog deployment. To reproduce the print/vector comparison:
 
 ```sh
 python3 scripts/atlas/inegi/products.py list --query 'serie II' series-search.json

@@ -3,7 +3,7 @@ title: "Guests curl Surf over a synthetic IPv6"
 date: 2026-07-25T15:42:30Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-2f1ad8f8-7b52-47ed-94ff-421befcbf1c1
-pr: https://github.com/codebutler/pc/pull/748
+pr: https://github.com/codebutler/yore/pull/748
 tags: [networking, ipv6, vnet, p2p, surf, net-web]
 summary: >
   Stock IPv6 guests reach key-addressed peer Surf sites through a dumb

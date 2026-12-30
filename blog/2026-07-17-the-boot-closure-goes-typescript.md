@@ -3,7 +3,7 @@ title: "The last 199 files: converting pc's boot closure to TypeScript"
 date: 2026-07-17T17:30:06Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Mi8CC1nuUf4Mcd19UWUENk
-pr: https://github.com/codebutler/pc/pull/649
+pr: https://github.com/codebutler/yore/pull/649
 tags: [typescript, service-worker, boot, migration, codemod]
 summary: >
   Phase 2 of the #170 TS migration — the pre-service-worker boot closure that

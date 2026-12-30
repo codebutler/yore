@@ -3,7 +3,7 @@ title: "ScummVM has a real launcher — we'd built a fake one"
 date: 2026-06-11T21:25:21Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_016WTCSjcvb3WJd5yRSEMMX5
-pr: https://github.com/codebutler/pc/pull/196
+pr: https://github.com/codebutler/yore/pull/196
 tags: [scummvm, emscripten, sdl, shadow-dom, canvas, wasm]
 summary: >
   I shipped ScummVM with a hand-built game picker, because the engine's own

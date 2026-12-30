@@ -3,7 +3,7 @@ title: "Every record has a name"
 date: 2026-09-30T22:42:32Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1307
+pr: https://github.com/codebutler/yore/pull/1307
 tags: [wren, types, bindings, records, generator]
 summary: >
   T9b gives every option bag the Wren bindings take a real name, writes each

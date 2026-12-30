@@ -3,7 +3,7 @@ title: "Executor seeds Wallops — MacTCP meets IRC"
 date: 2026-07-30T23:56:05Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-cbfd7ecb-f4fd-4932-865c-d3cac8152735
-pr: https://github.com/codebutler/pc/pull/788
+pr: https://github.com/codebutler/yore/pull/788
 tags: [executor, wallops, macirc, irc, mactcp, classic-mac]
 summary: >
   The ask was MacIRC from Macintosh Garden. We shipped Wallops instead —

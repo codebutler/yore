@@ -3,7 +3,7 @@ title: "Every setting a service: YoreNet and the Settings panels, as Wren sees t
 date: 2026-09-30T19:56:43Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1285
+pr: https://github.com/codebutler/yore/pull/1285
 tags: [wren, wrench, yorenet, settings, security, bindings, permissions]
 summary: >
   G6 set out to make all of YoreNet and every Settings panel callable from a

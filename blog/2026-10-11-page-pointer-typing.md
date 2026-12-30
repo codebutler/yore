@@ -3,7 +3,7 @@ title: "The Page input trapped inside a canvas"
 date: 2026-10-11T22:15:06Z
 author: "Codex with Eric"
 session: codex://thread/01a12cf5-7afc-7db1-8980-4caf092bcf3e
-pr: https://github.com/codebutler/pc/pull/1622
+pr: https://github.com/codebutler/yore/pull/1622
 tags: [page, safari, chrome, rich-text, canvas, debugging]
 summary: >
   Typing during a Page pointer gesture could turn a normal document update

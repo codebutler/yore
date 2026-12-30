@@ -3,7 +3,7 @@ title: "BoxedWine looked alive — until you clicked"
 date: 2026-07-31T03:38:43Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-5aa64be8-f6ea-4ada-b6f1-fcd777a18e7f
-pr: https://github.com/codebutler/pc/pull/814
+pr: https://github.com/codebutler/yore/pull/814
 tags: [wine, boxedwine, rootless, input, pcwm]
 summary: >
   PuTTY under BoxedWine painted and blinked a caret but ignored every click

@@ -15,6 +15,7 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: |
+          set +e
           cat /proc/sys/kernel/core_pattern; ulimit -c
           crash() { for s in SEGV TERM; do a=$(date +%s%N); CI=1 bun -e "process.kill(process.pid,'SIG$s');await Bun.sleep(100000)" >/dev/null 2>&1; echo "$1 $s exit $? $(( ($(date +%s%N)-a)/1000000 ))ms"; done; }
           T=shell/platforms/linux-netd/picture-maker.test.ts

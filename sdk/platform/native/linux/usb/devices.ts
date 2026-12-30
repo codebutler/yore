@@ -35,7 +35,7 @@ const said = (folder: string, name: string): string => {
 };
 const entries = (folder: string): string[] => {
   try {
-    return readdirSync(folder);
+    return readdirSync(folder).sort();
   } catch {
     return [];
   }

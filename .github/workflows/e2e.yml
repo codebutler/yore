@@ -5,8 +5,8 @@ name: E2E
 # Worker/R2 dependency, so green here never depends on production hosting.
 #
 # Runs once a night from nightly.yml (`workflow_call`), if main changed, and on
-# demand. Not on each merge: 24 of those a day each booted emulators and
-# browsers on the one shared runner host.
+# demand. Not on each merge: there can be 24 of those a day, and each run boots
+# emulators and browsers.
 #   gh workflow run e2e.yml --ref <branch>
 # Every run runs every scenario.
 
@@ -27,7 +27,7 @@ jobs:
   # Run the committed Wrench samples in a fresh DOM browser profile. The
   # script gathers section failures so a stale sample does not hide later ones.
   wrench-samples:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: ubuntu-24.04-arm
     # Above the two scripts' own 12-minute bounds, which report what ran;
     # this limit cancels the job and loses their output.
     timeout-minutes: 28
@@ -63,7 +63,7 @@ jobs:
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against
   # the committed fixtures (test-fixtures/sample-disc.iso, atlas-1992-ct-street.iso).
   atlas:
-    runs-on: [self-hosted, linux, ARM64, lima] # Playwright + disc install, isolated pool
+    runs-on: ubuntu-24.04-arm # Playwright + disc install
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4.2.2
@@ -100,7 +100,7 @@ jobs:
   # Two browser contexts that share files over real WebRTC, signalled by a
   # loopback relay: one shows small pictures of the other's files.
   neighbors:
-    runs-on: [self-hosted, linux, ARM64, lima] # one browser, two pages
+    runs-on: ubuntu-24.04-arm # one browser, two pages
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4.2.2
@@ -144,7 +144,7 @@ jobs:
   # broken. Traps (emscripten-slot exclusivity, package hosts, heavy emulators)
   # are documented in the script's header.
   host-drivers:
-    runs-on: [self-hosted, linux, ARM64, lima] # 37 app boots across several browser contexts
+    runs-on: ubuntu-24.04-arm # 37 app boots across several browser contexts
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4.2.2
@@ -175,13 +175,12 @@ jobs:
   # (the tap-pool lwIP regression is unit-guarded; this catches integration
   # breakage).
   guest-services:
-    runs-on: [self-hosted, linux, ARM64, lima] # v86 emulator + Playwright, isolated pool
+    runs-on: ubuntu-24.04-arm # v86 emulator + Playwright
     # ~3 min of real work (the suite runs its scenarios concurrently); the
     # generous cap only has to cover a cold image cache + a serial retry pass.
-    # 25, not 15: this runner shares a host with local agent sessions, and under
-    # that load the first parallel pass times guests out at boot. On #1237 and
-    # #1251 the serial retries were passing when a 15-minute cap cancelled the
-    # job, so the check read as failed without any scenario having failed.
+    # 25, not 15: on #1237 and #1251 the serial retries were passing when a
+    # 15-minute cap cancelled the job, so the check read as failed without any
+    # scenario having failed.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4.2.2
@@ -266,8 +265,8 @@ jobs:
       # screenshots, so they run concurrently instead; run-parallel.mjs buffers
       # each job's output and repeats any failure at the end. Ordered
       # longest-first so the pool packs well. Keep the whole set in ONE step: a
-      # matrix of runner jobs would pay the namespace-profile-md queue wait
-      # (40s–3min, see .claude/rules/ci-workflows.md) per scenario.
+      # matrix of runner jobs would repeat the checkout and browser
+      # install per scenario.
       #
       # What each scenario covers:
       #   guest-services     v86 Buildroot: vnet TCP + /Ctl + 9P from the guest
@@ -285,7 +284,7 @@ jobs:
       # run-parallel budgets memory as well as cores: each scenario's measured
       # peak is in scripts/e2e/memory-estimates.mjs, and a
       # job starts only while the running ones fit in the container's
-      # memory.max (4500 MiB here). The summary prints each job's peak.
+      # memory.max, when there is one (a GitHub-hosted runner is a VM: none). The summary prints each job's peak.
       - name: Machines/vnet e2e suite (parallel)
         env:
           SHOT_DIR: shots
@@ -316,7 +315,7 @@ jobs:
   # mingw (no PE binary in the repo) and needs no network: it covers the
   # resolver/format/option half of winsock, which is where the gaps were.
   wine-ws2:
-    runs-on: [self-hosted, linux, ARM64, lima] # Playwright + the WAT compile
+    runs-on: ubuntu-24.04-arm # Playwright + the WAT compile
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4.2.2

@@ -12,7 +12,7 @@ name: Deploy PR preview
 # pull_request_target (not pull_request) so the workflow ALWAYS runs from
 # main's copy with secrets available — every PR, however old its branch, uses
 # the current preview logic instead of a stale copy committed on its branch.
-# SECURITY: Both jobs run on a self-hosted runner with R2 write secrets and
+# SECURITY: Both jobs run with R2 write secrets and
 # pull-requests: write, so both gate on `head.repo.full_name == github.repository`
 # to prevent fork PRs from running or publishing previews.
 #
@@ -51,7 +51,7 @@ jobs:
     if: >-
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: ubuntu-24.04-arm
     steps:
       - name: Check provisioning
         id: cfg
@@ -96,7 +96,7 @@ jobs:
       (github.event.action != 'labeled' || github.event.label.name == 'preview') &&
       (!github.event.pull_request.draft ||
       contains(github.event.pull_request.labels.*.name, 'preview'))
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: ubuntu-24.04-arm
     steps:
       - name: Check provisioning
         id: cfg

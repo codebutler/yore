@@ -147,7 +147,7 @@ test("a draft gets a preview only with the `preview` label, and fork PRs never r
   );
 });
 
-test("busybox-rebuild never runs fork PRs on the self-hosted runner", () => {
+test("busybox-rebuild never runs fork PRs", () => {
   const busybox = parse("busybox-rebuild.yml");
   expect(busybox.jobs.rebuild?.if).toBe(
     "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository",

@@ -17,8 +17,7 @@ concurrency:
 
 jobs:
   headless:
-    # A build past 15 minutes belongs to the heavy pool (.claude/rules/ci-workflows.md).
-    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4.2.2

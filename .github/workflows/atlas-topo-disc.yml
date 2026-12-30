@@ -33,7 +33,7 @@ concurrency: atlas-topo-disc
 
 jobs:
   rebuild:
-    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 360
     permissions:
       contents: read

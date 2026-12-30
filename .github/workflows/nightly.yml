@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   plan:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     outputs:
       run: ${{ steps.plan.outputs.run }}
@@ -56,27 +56,25 @@ jobs:
     if: needs.plan.outputs.run == 'true'
     uses: ./.github/workflows/ci.yml
 
-  # After the unit tests, not beside them: they share one host.
   e2e:
-    needs: [plan, ci]
-    if: ${{ !cancelled() && needs.plan.outputs.run == 'true' }}
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
     uses: ./.github/workflows/e2e.yml
 
-  # On the heavy runner, and after the rest: they share one host.
   debian:
-    needs: [plan, e2e]
-    if: ${{ !cancelled() && needs.plan.outputs.debian == 'true' }}
+    needs: plan
+    if: needs.plan.outputs.debian == 'true'
     uses: ./.github/workflows/linux-debian-e2e.yml
 
   persistence:
-    needs: [plan, e2e]
-    if: ${{ !cancelled() && needs.plan.outputs.persistence == 'true' }}
+    needs: plan
+    if: needs.plan.outputs.persistence == 'true'
     uses: ./.github/workflows/linux-persistence-e2e.yml
 
   report:
     needs: [plan, ci, e2e, debian, persistence]
     if: ${{ !cancelled() && needs.plan.outputs.run == 'true' && github.ref == 'refs/heads/main' }}
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions:
       contents: read

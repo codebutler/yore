@@ -19,7 +19,7 @@ concurrency:
 jobs:
   deploy:
     if: vars.YORE_DISABLE_GITHUB_PAGES != 'true'
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: JamesIves/github-pages-deploy-action@v4

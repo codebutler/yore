@@ -24,8 +24,7 @@
 #
 # Small: a national build is ~18 s, ~1.7 GB peak RSS and ~17.8 MB on disc
 # (measured locally, 2026-11-20). The fetch dominates (archive.org requests
-# are paced 5 s apart). It still runs on the heavy pool so it never holds a
-# PR-check slot.
+# are paced 5 s apart).
 #
 # Secrets are needed only with publish=true: R2_ACCESS_KEY_ID and
 # R2_SECRET_ACCESS_KEY (the R2 S3 keys rclone uses) and CLOUDFLARE_ACCOUNT_ID.
@@ -47,7 +46,7 @@ concurrency: atlas-history-disc
 
 jobs:
   rebuild:
-    runs-on: [self-hosted, linux, ARM64, lima, heavy] # the separate heavy pool, never a CI slot
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4.2.2

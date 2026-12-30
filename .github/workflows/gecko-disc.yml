@@ -19,7 +19,7 @@ concurrency: gecko-candidate
 
 jobs:
   package:
-    runs-on: [self-hosted, linux, ARM64, lima, heavy] # long job: the separate heavy pool, never a CI slot
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     permissions:
       contents: read

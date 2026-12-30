@@ -18,10 +18,9 @@
 #      and flip pc-packages/atlas-<year>/latest.json.
 # Publishing is OFF by default: a dispatch builds and reports sizes only.
 #
-# On the heavy pool, like every disc workflow, in a concurrency group of its
-# own (cancel-in-progress false): it queues behind a running vintage build
+# In a concurrency group of its own (cancel-in-progress false): it queues behind a running vintage build
 # and never cancels one. A national build takes a few minutes and about
-# 3 GB of memory on a Mac (unmeasured in the container).
+# 3 GB of memory on a Mac (unmeasured on the runner).
 #
 # Secrets are needed only with publish=true: R2_ACCESS_KEY_ID,
 # R2_SECRET_ACCESS_KEY and CLOUDFLARE_ACCOUNT_ID (rclone's R2 S3 keys).
@@ -48,7 +47,7 @@ concurrency:
 
 jobs:
   rebuild:
-    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     strategy:
       fail-fast: false

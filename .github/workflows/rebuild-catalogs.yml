@@ -71,7 +71,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.head_commit.message != 'chore: regenerate blog feed and help index'
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: ubuntu-24.04-arm
     steps:
       # Fail fast if the deploy-key secret is missing: checkout treats an
       # empty ssh-key as absent and silently falls back to token auth, so the

@@ -2,7 +2,7 @@
 
 ## What runs when (2026-12-24)
 
-One shared Mac runs every job, so CI does less, less often. In one day 117 PR
+CI does less, less often: in one day 117 PR
 pushes and 24 merges had each started everything; 36 of main's last 62 full
 runs were cancelled by the next merge.
 
@@ -11,23 +11,22 @@ runs were cancelled by the next merge.
 | Push to a **draft** PR | nothing (a preview, with the label `preview`) |
 | Push to a **ready** PR, or making one ready | `ci.yml` with a selection of the unit tests; the preview |
 | Merge to `main` | catalogs, bindings and preview base where their paths changed; both deployments. **No tests, no E2E** |
-| Night, 09:07 UTC, if main changed since the last green night | `nightly.yml`: all of `ci.yml`, then every `e2e.yml` scenario, then `linux-debian-e2e.yml` and `linux-persistence-e2e.yml`, each only if something it covers changed (`GUEST_PATHS` in `scripts/nightly.mjs`) |
+| Night, 09:07 UTC, if main changed since the last green night | `nightly.yml`: all of `ci.yml`, every `e2e.yml` scenario, and `linux-debian-e2e.yml` and `linux-persistence-e2e.yml`, each only if something it covers changed (`GUEST_PATHS` in `scripts/nightly.mjs`) |
 | `gh workflow run nightly.yml\|ci.yml\|e2e.yml --ref <ref>` | that one, in full |
 
-- **Keep a PR a draft until it should be checked.** A push to a ready PR costs
-  the whole queue its run.
+- **Keep a PR a draft until it should be checked.**
 - **A skipped job must not carry the required check's name.** GitHub reports a
   job skipped by `if:` as a SUCCESS, so a draft's or fork PR's skipped
   `check (checks, xs)` would satisfy the ruleset: with auto-merge on, the PR
   would merge unchecked as soon as it was made ready. `ci.yml` names the skipped
   job `checks not run`; `scripts/workflows.test.mjs` holds it to that. The same
   goes for a required check behind `needs:` or a path filter.
-- **Self-hosted PR workflows only run for same-repo PRs.** `ci.yml`,
-  `pr-preview.yml`, and `busybox-rebuild.yml` run on the self-hosted Lima
-  runner, so all three gate on
+- **PR workflows only run for same-repo PRs.** `ci.yml`,
+  `pr-preview.yml`, and `busybox-rebuild.yml` all gate on
   `github.event.pull_request.head.repo.full_name == github.repository` (checked
-  by `scripts/workflows.test.mjs`). Fork PRs never execute on the self-hosted
-  runner.
+  by `scripts/workflows.test.mjs`). The first two run PR code or
+  hold R2 secrets under `pull_request_target`, so a hosted runner does not make
+  the guard optional.
 - **A red night** opens or rewrites one issue ("The nightly run is red",
   `scripts/nightly.mjs`) with the failing jobs and test files and the commits
   since the last green night. A green night closes it. Two green PRs that break
@@ -80,104 +79,37 @@ Put `setup-node` right after `checkout`, before `setup-bun`. Pin the **major**
 jump to 24 and re-break, while still taking 22.x security patches. Bump the major
 deliberately when a tool requires it.
 
-## Every workflow runs on a `namespace-profile-*` runner (t-shirt sized)
+## Every workflow runs on `ubuntu-24.04-arm`
 
-pc has no GitHub-hosted runners — `runs-on: ubuntu-latest` does NOT resolve and
-the job **fails at startup** (~4s, no steps run, logs 404). Every pc workflow
-MUST target a Namespace profile (also where the v20.20.2 ambient node above
-comes from). (Cost of learning this the slow way: the first
-`sync-linux-engine.yml` dispatch died at startup on `ubuntu-latest`.)
+GitHub's hosted runners are free for a public repository, so since 2026-12-30
+every job says `runs-on: ubuntu-24.04-arm`: a fresh VM per job, 4 vCPUs, 16 GB,
+Ubuntu 24.04 (noble) on ARM64. The self-hosted runners before it (Namespace,
+then a Lima VM on one shared Mac) are not used any more; ARM and 24.04 were
+kept so that nothing built or tested here changed platform.
 
-**Namespace concurrency is PER-PROFILE**, and the per-profile cap is not easily
-raised — so a single shared profile serializes everything through one small
-pool. That is exactly what stuck PRs in the queue for HOURS: CI, e2e, preview
-deploys, and 40-minute disc builds all contended for the one `default` pool, so
-a long build or a burst of previews starved trivial PR gates (13–30s of real
-work sat QUEUED 14+ min). The fix is **more pools, one per workload size** — a
-t-shirt menu of profiles so different work lands in different pools and the
-long-hold heavy jobs can never block the PR path:
+- **Never add a self-hosted runner back while the repository is public.** Its
+  machine would outlive the job that ran on it.
+- **A job may run 6 hours at most** (`timeout-minutes: 360`), and GitHub
+  guarantees 14 GB of free disk. The slowest job measured on the old runner was
+  one Atlas year, 157 minutes.
+- **Jobs do not share a host**, so do not serialize them to protect one.
+  Separate jobs do each pay for a checkout and an install: keep quick gates in
+  one job (`checks`).
+- Larger runners (`ubuntu-*-cores`) are billed even for a public repository.
 
-| Profile | Shape (vCPU/GB) | Used by |
-|---|---|---|
-| `namespace-profile-xxs` | 1 / 2  | no current CI job |
-| `namespace-profile-xs` | 2 / 4  | e2e `changes` gate; rebuild-catalogs.yml |
-| `namespace-profile-sm` | 4 / 8  | previews/deploys only (pr-preview, deploy, deploy-preview-worker, preview-base-sync, sync-linux-engine) |
-| `namespace-profile-md` | 8 / 16 | e2e.yml's atlas + guest-services (Playwright / v86 emulator) |
-| `namespace-profile-lg` | 16 / 32 | disc builds (omnia, atlas-*) + busybox-rebuild (CPU-heavy compiles) |
+The `xs` in `check (checks, xs)` is only a name. The Default Rules ruleset
+requires it by that name: rename the job and every open PR waits forever until
+the ruleset is edited to match (GitHub Settings → Rules, by hand).
 
-(`namespace-profile-xl` — 32 / 64 — exists as headroom for a future very heavy
-build; nothing routes to it yet.)
-
-**The lima pool has two kinds of runner (2026-11-18).** The `gha` VM
-(8 CPUs, 14 GiB) runs `/usr/local/bin/gha-scheduler`, configured in
-`/etc/gha-runners/env`: at most `MAX_RUNNERS=2` **general** runners and, in a
-separate pool, at most `MAX_HEAVY=1` **heavy** runner. A job whose `runs-on`
-includes `heavy` gets only a heavy runner, so a multi-hour disc build or
-crawl never holds a slot the PR checks need. (A general job may still take an
-idle heavy runner.) Before this, `MAX_RUNNERS=1` let one Omnia rebuild queue
-every PR's checks for hours. **Any job that can run longer than ~15 minutes
-goes on `[self-hosted, linux, ARM64, lima, heavy]`**: today the disc
-workflows (`omnia-disc`, `atlas-*-disc`, `gecko-disc`,
-`machines-tools-discs`, `mirror-winxp-disc`, `publish-staged-disc`) and
-`busybox-rebuild`. Each
-runner container keeps `RUNNER_MEMORY=4500m`, so three at once fit in the
-VM. (The heavy runner's container has 8 GB since 2026-11-20, as stated
-when the Atlas shapefile workflow was written; check
-`/etc/gha-runners/env` in the VM for the current value.) The scheduler's source of record is that file in the VM (a copy sits
-at `/opt/gha-runners/build/gha-scheduler.py`); it is not in this repo.
-
-**Correction (measured 2026-09-24, #1098):** `ci.yml`'s check job now runs
-on the self-hosted lima pool (`runs-on: [self-hosted, linux, ARM64,
-lima]`), not Namespace. The `xs` in `check (checks, xs)` is only a name.
-They share the lima VM's CPUs with the e2e emulator jobs, so a unit test's
-wall time there can be several times its time on an idle 2-CPU box. Size
-test timeouts for that (see the Wren tests' comments). `bun run test`
-(`scripts/test.mjs`) uses two file workers to match the 2-vCPU runner and a
-15-second default test timeout; explicit per-test limits still apply. It
-reruns, once and serially, the files of tests that
-failed ONLY by Bun's `^ this test timed out after Nms.`, and annotates each
-retry; an assertion failure is never retried, however slow.
-
-The `checks` jobs across PRs and the night use a job-level concurrency group
-with `queue: max`. This runs one at a time on the shared Lima host without
-canceling other PRs waiting for a check. Format runs first in the same job,
-and the policy gates before the compilers in `typecheck.mjs`, sharing checkout and dependency install with the other gates. Workflow-level
-per-PR concurrency continues to cancel superseded commits. Lint runs in parts,
-one after another (`scripts/lint.mjs`): the whole tree at once needs 4.4 GB, and
-the container's 4500 MiB killed it.
-
-**Queue depth on a shared profile matters more than any individual job's
-runtime.** `lint`/`typecheck`/`test` used to be three separate matrix jobs all
-targeting `xs`; each finishes in under a minute of real work, but every
-concurrently-running PR contributes 3 more queued runner *requests* to that
-one pool. Under a burst of parallel pushes this measured as 5-6+ minute queue
-waits for jobs that ran in 20-40s once they got a runner — the bottleneck was
-request count against the pool's concurrency cap, not job cost. Fixed by
-merging them into ONE `checks` job. Lint/typecheck/test still run if another
-gate fails, while a *cancelled* run (e.g. superseded by a
-rapid second push) tears down instead of burning more runner time. Using
-`always()` would keep running through a cancellation, which is exactly the
-concurrent-push case this change targets — same total
-`xs` work, one queued request instead of three. Prefer this shape for any new xs/xxs-pool
-gate: minimize the *number* of jobs hitting a shared pool per push, not just
-their individual size. The GitHub check name changed from three contexts
-(`check (lint, xs)` / `check (typecheck, sm)` / `check (test, sm)`) to one
-(`check (checks, xs)`) — the Default Rules ruleset's required-checks list had
-to be updated by hand to match (this is a real gotcha: renaming/merging a
-required check silently parks every open PR on "expected — waiting" until the
-ruleset is edited in lockstep — there is no tool-based way to update it from
-here, it's a manual GitHub Settings → Rules edit).
-
-ci.yml sizes each job by its `runs-on: namespace-profile-<size>`. Rules of
-thumb for a NEW workflow: pick the SMALLEST profile that fits (most jobs are
-`xs`/`sm`); put anything CPU-heavy or long-running (>~5 min) on `md`/`lg` so it
-stays off the PR-path pools; never route a heavy/long job to `xs`/`sm` (it
-would hold a PR-path slot for minutes); and don't split cheap, fast gates into
-separate jobs on a shared pool just for parallelism — each extra job is an
-extra queue ticket other PRs' pushes have to wait behind. The profiles are
-defined on the Namespace side (Profiles page); the label must match a profile
-name exactly, or jobs queue forever waiting for a runner that never
-provisions.
+`bun run test` (`scripts/test.mjs`) uses two file workers and a 15-second
+default test timeout; explicit per-test limits still apply. It reruns, once and
+serially, the files of tests that failed ONLY by Bun's `^ this test timed out
+after Nms.`, and annotates each retry; an assertion failure is never retried,
+however slow. Format runs first in the `checks` job, and the policy gates before
+the compilers in `typecheck.mjs`. Lint runs in parts, one after another
+(`scripts/lint.mjs`): the whole tree at once needs 4.4 GB. Lint, typecheck and
+test still run if another gate fails, and use `!cancelled()`, not `always()`, so
+a superseded run stops at once.
 
 ## When you do NOT need it
 

@@ -412,7 +412,7 @@ export function noteUdpOpener(port: number, opener: Opener): void {
  * runs it shows every packet to it before the stack gets the packet, and closes
  * it when nothing more comes in there.
  */
-export function openWayIn(opener: "guest" | "neighbor"): Arrivals & { close(): void } {
+export function openWayIn(opener: "guest" | "neighbor" | "tailnet"): Arrivals & { close(): void } {
   const arrivals = new Arrivals((protocol, port, from) => {
     if (!(protocol === "tcp" ? services : udpServices).has(port)) return false;
     // Nobody else has an address of this computer's.
@@ -485,6 +485,11 @@ export function answersOnTcp(port: number, opener: Opener): boolean {
 /** Whether other computers on YoreNet may reach this port. */
 export function neighborsMayReach(protocol: "tcp" | "udp", port: number): boolean {
   return answers((protocol === "tcp" ? services : udpServices).get(port)?.service, "neighbor");
+}
+
+/** Whether other computers on the Tailscale tailnet may reach this port. */
+export function tailnetMayReach(protocol: "tcp" | "udp", port: number): boolean {
+  return answers((protocol === "tcp" ? services : udpServices).get(port)?.service, "tailnet");
 }
 
 /** Iterate a ReadableStream without depending on browser async-iterator support. */

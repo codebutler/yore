@@ -32,12 +32,14 @@ export type Opener =
   /** Any other Wren program. */
   | "program"
   /** Another computer on YoreNet. */
-  | "neighbor";
+  | "neighbor"
+  /** Another computer on the Tailscale tailnet. */
+  | "tailnet";
 
 const ANSWERS = {
   // The published site; the web proxy decides what a neighbor sees of it.
-  http: ["guest", "terminal", "browser", "neighbor"],
-  https: ["guest", "terminal", "browser", "neighbor"],
+  http: ["guest", "terminal", "browser", "neighbor", "tailnet"],
+  https: ["guest", "terminal", "browser", "neighbor", "tailnet"],
   // Chat as the user (Buzz's bridges): Wallops, mIRC and AIM come in here.
   irc: ["guest", "terminal", "emulated"],
   oscar: ["guest", "terminal", "emulated"],

@@ -3,6 +3,7 @@
 // and forwards enable/disable/setConfig/applyWanPrefs RPCs to main.
 
 import type { VnetConfig } from "./config.ts";
+import type { TailscaleConnectOptions } from "./tailscale/tun.ts";
 import type { WanPrefs } from "../wan/config.ts";
 
 export interface VnetWorkerTransport {
@@ -13,6 +14,10 @@ export interface VnetWorkerTransport {
   enable(opts?: { persist?: boolean }): Promise<void>;
   disable(opts?: { persist?: boolean }): Promise<void>;
   applyWanPrefs(prefs: WanPrefs): Promise<string | null>;
+  connectTailscale(opts?: TailscaleConnectOptions): Promise<string | null>;
+  loginTailscaleWithAuthKey(authKey: string): Promise<string | null>;
+  disconnectTailscale(): Promise<void>;
+  logoutTailscale(): Promise<void>;
 }
 
 let transport: VnetWorkerTransport | null = null;

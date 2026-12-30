@@ -12,7 +12,21 @@ import {
   isEnabled,
   getStatus,
   applyWanPrefs,
+  connectTailscale,
+  loginTailscaleWithAuthKey,
+  disconnectTailscale,
+  logoutTailscale,
+  getTailscaleStatus,
 } from "../../sdk/system/vnet.ts";
+import {
+  defaultTailscaleStatus,
+  loadTailscalePrefs,
+  normalizeTailscaleHostname,
+  type TailscaleConnectOptions,
+  type TailscalePeer,
+  type TailscalePrefs,
+  type TailscaleStatus,
+} from "../../sdk/system/vnet/tailscale.ts";
 import {
   validateConfig,
   parseCidr,
@@ -176,7 +190,86 @@ export async function saveWan(prefs: WanPrefs): Promise<string | null> {
   return applyWanPrefs(prefs);
 }
 
-export { isEnabled, getStatus };
+export {
+  isEnabled,
+  getStatus,
+  connectTailscale,
+  loginTailscaleWithAuthKey,
+  disconnectTailscale,
+  logoutTailscale,
+  getTailscaleStatus,
+  defaultTailscaleStatus,
+  normalizeTailscaleHostname,
+  type TailscaleConnectOptions,
+  type TailscalePeer,
+  type TailscalePrefs,
+  type TailscaleStatus,
+};
+
+export function loadTailscale(): TailscalePrefs {
+  return loadTailscalePrefs();
+}
+
+export interface TailscaleSummary {
+  readonly text: string;
+  readonly tone: "ok" | "warn" | "busy" | "off";
+}
+
+/** Plain-English status line + indicator tone for the Tailscale tab. */
+export function tailscaleStatusSummary(
+  ts: TailscaleStatus | null | undefined,
+  vnetEnabled: boolean,
+): TailscaleSummary {
+  if (!vnetEnabled) return { text: "The virtual network is off.", tone: "off" };
+  if (!ts || ts.phase === "off") return { text: "Off", tone: "off" };
+  if (ts.phase === "error")
+    return { text: ts.error || "Could not connect to Tailscale.", tone: "warn" };
+  if (ts.phase === "loading" || ts.phase === "starting") {
+    return { text: "Connecting to Tailscale…", tone: "busy" };
+  }
+  if (ts.phase === "needs-login") {
+    return {
+      text: ts.authUrl ? "Sign in to finish connecting." : "Waiting for sign-in link…",
+      tone: "busy",
+    };
+  }
+  if (ts.phase === "running") {
+    const net = ts.tailnetName ? ` to ${ts.tailnetName}` : "";
+    const count = ts.peers.length;
+    const suffix = count === 1 ? "1 device" : `${String(count)} devices`;
+    return { text: `Connected${net} — ${suffix}.`, tone: "ok" };
+  }
+  return { text: "Disconnected", tone: "off" };
+}
+
+export interface TailscalePeerRow {
+  readonly id: string;
+  readonly name: string;
+  readonly ip: string;
+  readonly os: string;
+  readonly online: boolean;
+}
+
+/** Sort tailnet peers with online devices first, then by short name. */
+export function buildTailscalePeerRows(peers: readonly TailscalePeer[]): TailscalePeerRow[] {
+  return [...peers]
+    .map((peer) => {
+      const shortName = peer.hostName || peer.name.split(".")[0] || peer.id;
+      const ipv4 = peer.addresses.find((a) => !a.includes(":"));
+      const ipv6 = peer.addresses.find((a) => a.includes(":"));
+      return {
+        id: peer.id,
+        name: shortName,
+        ip: ipv4 ?? ipv6 ?? "—",
+        os: peer.os || "—",
+        online: peer.online,
+      };
+    })
+    .sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+}
 
 // ── the service list ────────────────────────────────────────────────────────
 //

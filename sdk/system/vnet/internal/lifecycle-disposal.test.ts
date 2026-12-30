@@ -54,6 +54,24 @@ mock.module(root + "sdk/system/vnet/internal/tap-pool.ts", () => ({ makeSlot: ()
 mock.module(root + "sdk/system/vnet/internal/yorenet-tun.ts", () => ({
   attachYoreNetTun: () => ({ close: () => calls.push("tun") }),
 }));
+mock.module(root + "sdk/system/vnet/internal/tailscale/tun.ts", () => ({
+  createTailscaleController: () => ({
+    status: () => ({
+      enabled: false, phase: "off", backendState: "NoState", hostname: "yore",
+      tailnetName: null, magicDNSSuffix: null, magicDNSEnabled: false,
+      ipv4: null, ipv6: null, dnsName: null, authUrl: null, error: null,
+      peers: [], routes: [],
+    }),
+    connect: () => {},
+    loginWithAuthKey: () => {},
+    disconnect: () => {},
+    logout: () => {},
+    resolveDns: () => null,
+    isMagicDnsName: () => false,
+    isOwnTailscaleAddress: () => false,
+    dispose: () => calls.push("tailscale"),
+  }),
+}));
 mock.module(root + "sdk/system/neighbors/internal/overlay.ts", () => ({
   clearOverlayFlowState: () => calls.push("overlay"),
 }));
@@ -117,7 +135,7 @@ await assert.rejects(vnet.disable({ persist: false }), error => {
   assert.deepEqual(error.errors.map(e => e.message), ["route failed", "route failed", "route failed", "services failed"]);
   return true;
 });
-assert.deepEqual(calls, ["tun", "overlay", "route", "route", "route", "services", "stack"]);
+assert.deepEqual(calls, ["tun", "tailscale", "overlay", "route", "route", "route", "services", "stack"]);
 assert.equal(disposed, 3);
 assert.equal(vnet.isEnabled(), false);
 assert.equal(prefs.get("yore.vnet.enabled"), "1");

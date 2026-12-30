@@ -1,5 +1,5 @@
 /** Stable L3 names with numeric indexes valid only for one stack lifetime. */
-export type HostScopeName = "lan" | "yorenet" | "wan";
+export type HostScopeName = "lan" | "yorenet" | "tailscale" | "wan";
 
 export interface HostScope {
   readonly name: HostScopeName;

@@ -236,6 +236,34 @@ function createWorkerDesktopServices(): DesktopBootService {
               state: { config: vnet.getConfig(), status: cloneableVnetStatus(vnet.getStatus()) },
             };
           },
+          "vnet.connectTailscale": async (opts) => {
+            const vnet = await ensureVnet();
+            const error = await vnet.connectTailscale(
+              opts as Parameters<typeof vnet.connectTailscale>[0],
+            );
+            return {
+              error,
+              state: { config: vnet.getConfig(), status: cloneableVnetStatus(vnet.getStatus()) },
+            };
+          },
+          "vnet.loginTailscaleWithAuthKey": async (authKey) => {
+            const vnet = await ensureVnet();
+            const error = await vnet.loginTailscaleWithAuthKey(authKey as string);
+            return {
+              error,
+              state: { config: vnet.getConfig(), status: cloneableVnetStatus(vnet.getStatus()) },
+            };
+          },
+          "vnet.disconnectTailscale": async () => {
+            const vnet = await ensureVnet();
+            await vnet.disconnectTailscale();
+            return { config: vnet.getConfig(), status: cloneableVnetStatus(vnet.getStatus()) };
+          },
+          "vnet.logoutTailscale": async () => {
+            const vnet = await ensureVnet();
+            await vnet.logoutTailscale();
+            return { config: vnet.getConfig(), status: cloneableVnetStatus(vnet.getStatus()) };
+          },
           "appletalk.confirmWritesStop": async (action) => {
             const { confirmMacWritesStop } = await import("../sdk/system/appletalk.ts");
             return confirmMacWritesStop(action as string);

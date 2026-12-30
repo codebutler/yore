@@ -315,3 +315,9 @@ before changing it. Regenerate vendored output using its documented procedure.
 - **Trystero:** see [source notes](vendor/trystero/SOURCE.md) and
   [bundled licenses](vendor/trystero/LICENSE).
 - **Clipart:** see [credits](img/clipart/CREDITS.md).
+
+## License
+
+Yore is released under the [MIT License](LICENSE). Third-party engines,
+libraries, fonts, and artwork remain under their respective licenses as noted
+above.

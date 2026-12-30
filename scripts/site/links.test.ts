@@ -24,7 +24,14 @@ test("pages, files, anchors and other sites resolve", () => {
 test("a missing page, anchor or base path is reported", () => {
   expect(
     check(
-      '<a href="/yore/nope/"></a><a href="/yore/docs/#nope"></a><a href="#here"></a><img src="/assets/site.css">',
+      '<a href="/yore/nope/"></a><a href="/yore/docs/#nope"></a><a href="#here"></a>' +
+        '<img src="/assets/site.css"><source srcset="/yore/assets/missing.png">',
     ),
-  ).toEqual(["/yore/nope/", "/yore/docs/#nope", "#here", "/assets/site.css"]);
+  ).toEqual([
+    "/yore/nope/",
+    "/yore/docs/#nope",
+    "#here",
+    "/assets/site.css",
+    "/yore/assets/missing.png",
+  ]);
 });

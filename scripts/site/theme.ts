@@ -18,7 +18,6 @@ const ICONS = [
   "file-text",
   "github",
   "home",
-  "moon",
   "notebook",
   "rss-square",
   "search",

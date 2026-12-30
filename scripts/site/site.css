@@ -403,6 +403,7 @@ pre i { font-style: normal; color: var(--dim); }
 
 footer { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 10px 20px; border-top: 1px solid var(--line); background: var(--window); }
 footer a { color: inherit; }
+footer .by { margin-left: auto; }
 
 /* ── Smaller screens ───────────────────────────────────────────────── */
 @media (max-width: 1279px) {

@@ -16,6 +16,7 @@
      range loads. -->
 <meta name="referrer" content="no-referrer">
 <title>Yore</title>
+<meta name="description" content="Yore is a desktop environment that runs in a web browser, on macOS, and on Linux, with its own window manager, filesystem, peer-to-peer network, and classic OS integrations.">
 <!-- First script: the boot bootstrap (issue #625). Registers sw.js — the
      on-the-fly TypeScript transpiler, which ALSO stamps the COOP/COEP
      isolation headers GitHub Pages can't send (subsuming the old
@@ -50,6 +51,9 @@
   </div>
 </div>
 <script src="sdk/platform/renderer/dom/boot-document.js"></script>
+<noscript>
+  <p>Yore runs in the browser with JavaScript enabled. Read the <a href="https://docs.yore.computer/">documentation and development blog</a> or view the <a href="https://github.com/codebutler/yore">source code on GitHub</a>.</p>
+</noscript>
 <!-- shell/main.ts is imported by boot.js once the page is SW-controlled — a
      static module tag here would fetch raw TypeScript on the first visit. -->
 </body>

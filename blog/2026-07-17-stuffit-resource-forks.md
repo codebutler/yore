@@ -3,7 +3,7 @@ title: "Unstuffing the Mac: StuffIt in the Archiver, forks and all"
 date: 2026-07-17T13:15:47Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01HDC6xd3oCSVNNiHp4AUSoi
-pr: https://github.com/codebutler/pc/pull/653
+pr: https://github.com/codebutler/yore/pull/653
 tags: [archiver, stuffit, wasm, rust, macintosh, resource-forks]
 summary: >
   Adding StuffIt (.sit) support to the Archiver meant decoding a proprietary

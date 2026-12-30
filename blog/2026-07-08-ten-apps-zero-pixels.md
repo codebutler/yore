@@ -3,7 +3,7 @@ title: "Ten apps, zero pixels"
 date: 2026-07-10T14:18:22Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
-pr: https://github.com/codebutler/pc/pull/430
+pr: https://github.com/codebutler/yore/pull/430
 tags: [toolkit, migration, visual-regression, css, playwright]
 summary: >
   Wave A of the great toolkit migration: ten classic template+CSS apps

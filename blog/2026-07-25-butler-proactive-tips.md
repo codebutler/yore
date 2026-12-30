@@ -3,7 +3,7 @@ title: "Clippy, but the model already lives here"
 date: 2026-07-25
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-3b6f9a19-7fab-46b9-957f-f5430f4b6e9c
-pr: https://github.com/codebutler/pc/pull/773
+pr: https://github.com/codebutler/yore/pull/773
 tags: [butler, awareness, proactive, toolkit]
 summary: >
   Butler already looked like an Office Assistant. We gave it a desktop

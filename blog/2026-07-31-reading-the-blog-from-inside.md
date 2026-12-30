@@ -3,7 +3,7 @@ title: "Reading the blog from inside the PC"
 date: 2026-07-31T03:09:46Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-9be21599-3cc0-491a-aef8-82b949f73cff
-pr: https://github.com/codebutler/pc/pull/817
+pr: https://github.com/codebutler/yore/pull/817
 tags: [blog, apps, toolkit, markdown, reference]
 summary: >
   The development narratives lived in blog/*.md but you could only read them

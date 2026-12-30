@@ -3,7 +3,7 @@ title: "Win key for the guest, not the host"
 date: 2026-07-25T20:33:10Z
 author: "Cursor with Eric"
 session: https://cursor.com/agents/bc-cca3a6b6-e8e6-416c-b98f-de399f0d1f4b
-pr: https://github.com/codebutler/pc/pull/762
+pr: https://github.com/codebutler/yore/pull/762
 tags: [machines, input, meta-tracker, start-menu, pointer-lock]
 summary: >
   A short Meta tap while a Machines guest owned the keyboard opened the guest

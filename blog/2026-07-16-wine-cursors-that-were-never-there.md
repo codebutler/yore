@@ -3,7 +3,7 @@ title: "The cursor that was never there: wiring Wine's WM_SETCURSOR to the deskt
 date: 2026-07-16T20:56:52Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_016dLywPJNS3fesdTS4hUcUG
-pr: https://github.com/codebutler/pc/pull/TBD
+pr: https://github.com/codebutler/yore/pull/TBD
 tags: [wine, cursors, win32, workers, offscreen-canvas]
 summary: >
   Hovering a Win98 window's resize border in the Wine app never changed the

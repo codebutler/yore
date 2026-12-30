@@ -44,15 +44,22 @@ describe("ci.yml", () => {
   });
 
   // GitHub counts a job skipped by `if:` as a success. Under the required name
-  // that success would let auto-merge land a PR the moment it is made ready.
-  test("a job skipped for a draft or a closed PR never carries the required check's name", () => {
+  // that success would let auto-merge land a PR the moment it is made ready, or
+  // pass checks on an untrusted fork PR without running anything.
+  test("a job skipped for a draft, closed, or fork PR never carries the required check's name", () => {
     const checks = parse("ci.yml").jobs.checks;
     const required = "'check (checks, xs)'";
     expect(checks?.name).toBe(
-      "${{ (github.event.action == 'closed' || github.event.pull_request.draft) && " +
+      "${{ (github.event.action == 'closed' || github.event.pull_request.draft || " +
+        "(github.event_name == 'pull_request_target' && " +
+        "github.event.pull_request.head.repo.full_name != github.repository)) && " +
         `'checks not run' || ${required} }}`,
     );
-    expect(checks?.if).toBe("github.event.action != 'closed' && !github.event.pull_request.draft");
+    expect(checks?.if).toBe(
+      "github.event.action != 'closed' && !github.event.pull_request.draft && " +
+        "(github.event_name != 'pull_request_target' || " +
+        "github.event.pull_request.head.repo.full_name == github.repository)",
+    );
   });
 
   test("ci.yml fetches PR changed files safely and passes CI_CHANGED_FILES_PATH to test", () => {
@@ -126,13 +133,25 @@ describe("nightly.yml", () => {
   });
 });
 
-test("a draft gets a preview only with the `preview` label", () => {
+test("a draft gets a preview only with the `preview` label, and fork PRs never run", () => {
   const preview = parse("pr-preview.yml");
   const { types } = z.object({ types: z.array(z.string()) }).parse(preview.on.pull_request_target);
   for (const type of ["ready_for_review", "labeled", "closed"]) expect(types).toContain(type);
+  expect(preview.jobs.deploy?.if).toContain(
+    "github.event.pull_request.head.repo.full_name == github.repository",
+  );
   expect(preview.jobs.deploy?.if).toContain("!github.event.pull_request.draft");
   expect(preview.jobs.deploy?.if).toContain("labels.*.name, 'preview')");
-  expect(preview.jobs.teardown?.if).toBe("github.event.action == 'closed'");
+  expect(preview.jobs.teardown?.if).toBe(
+    "github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository",
+  );
+});
+
+test("busybox-rebuild never runs fork PRs on the self-hosted runner", () => {
+  const busybox = parse("busybox-rebuild.yml");
+  expect(busybox.jobs.rebuild?.if).toBe(
+    "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository",
+  );
 });
 
 // Its commit must be skipped by message, or a rebuild would start another one.

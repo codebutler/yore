@@ -3,7 +3,7 @@ title: "The one-pixel line under a tab"
 date: 2026-09-24T16:30:17Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_b6de54d2-8ff6-4395-8e01-1f8fd9daa7c1
-pr: https://github.com/codebutler/pc/pull/1122
+pr: https://github.com/codebutler/yore/pull/1122
 tags: [toolkit, tabs, renderer, skia, wrench, accessibility]
 summary: >
   Wrench's New Project dialog had tabs floating over a separate box. The

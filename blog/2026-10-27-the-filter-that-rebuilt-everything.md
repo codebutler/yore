@@ -3,7 +3,7 @@ title: "The filter that rebuilt everything"
 date: 2026-10-27T02:11:15Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/c457f2bd-90f6-43e6-bdb2-7fe2f220e058
-pr: https://github.com/codebutler/pc/pull/2021
+pr: https://github.com/codebutler/yore/pull/2021
 tags: [performance, skia, layout, yoga]
 summary: >
   Typing one letter into Glyphs' search froze the desktop for a second. The

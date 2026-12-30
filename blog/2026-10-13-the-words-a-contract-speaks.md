@@ -3,7 +3,7 @@ title: "The Words a Contract Speaks"
 date: 2026-10-13T21:36:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_4dc19829-bbf7-444d-96e5-34786d93c1f2
-pr: https://github.com/codebutler/pc/pull/1663
+pr: https://github.com/codebutler/yore/pull/1663
 tags: [renderer-boundary, refactor, skia, input, wren]
 summary: >
   The last slice of the renderer-boundary epic: take the browser's words out

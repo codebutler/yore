@@ -3,7 +3,7 @@ title: "`pcctl open calc`: deleting bespoke transports until the guest can talk 
 date: 2026-06-26T18:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01198REu23XfVMMkinb5EKop
-pr: https://github.com/codebutler/pc/pull/338
+pr: https://github.com/codebutler/yore/pull/338
 tags: [linux, nix-wasm, virtio, vsock, 9p, binary-cache, architecture, playwright]
 summary: >
   The wasm guest had grown a private transport for everything. The epic was to

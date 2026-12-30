@@ -3,7 +3,7 @@ title: "The guard that ate Step Into"
 date: 2026-09-24T16:26:02Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_bbdac217-14cc-4794-b5a2-413c5f9bfb58
-pr: https://github.com/codebutler/pc/pull/1120
+pr: https://github.com/codebutler/yore/pull/1120
 tags: [wrench, wren, debugger, wasm, debugging]
 summary: >
   Pressing F8 in Wrench with no program running should start the program

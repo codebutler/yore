@@ -3,7 +3,7 @@ title: "Wire Lobby's chat that floated like a chip"
 date: 2026-07-24T12:35:05Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f93e7-c973-7de9-85f5-2b5d0040d64a
-pr: https://github.com/codebutler/pc/pull/740
+pr: https://github.com/codebutler/yore/pull/740
 tags: [wire, toolkit, layout, flexbox]
 summary: >
   Wire's Lobby tab laid out the transcript and member list as tiny

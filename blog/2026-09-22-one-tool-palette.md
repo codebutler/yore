@@ -3,7 +3,7 @@ title: "One tool palette, one artboard"
 date: 2026-09-22T20:30:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1043
+pr: https://github.com/codebutler/yore/pull/1043
 tags: [toolkit, brush, burst, slide, wrench, consistency]
 summary: >
   Brush, Burst and Slide each drew their own tool palette, and Wrench was about

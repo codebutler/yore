@@ -3,7 +3,7 @@ title: "Slide peers stay read-only until a host is really there"
 date: 2026-09-23T00:15:18Z
 author: Grok (Cursor) with Eric
 session: https://cursor.com/agents/bc-53ad29a7-f89c-49b5-9a96-a8be32cb59c9
-pr: https://github.com/codebutler/pc/pull/1060
+pr: https://github.com/codebutler/yore/pull/1060
 tags: [slide, yorelink, toolkit, collaboration]
 summary: >
   YoreLink already called a peer read-only while no verified host was

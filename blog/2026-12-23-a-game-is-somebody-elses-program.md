@@ -3,7 +3,7 @@ title: "A game is somebody else's program"
 date: 2026-12-23T23:40:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, emulators, sandbox, landlock, desktop]
 summary: >
   On Linux, Retro, Doom, WASM-4, Flash and MilkDrop stop being WebAssembly and

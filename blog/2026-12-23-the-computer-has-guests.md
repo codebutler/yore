@@ -3,7 +3,7 @@ title: "The computer has guests"
 date: 2026-12-23T23:24:14Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, yorenet, security, systemd, sharing]
 summary: >
   In the browser, a Yore desktop shares files, a web site and a shell with its

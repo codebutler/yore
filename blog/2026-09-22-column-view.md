@@ -3,7 +3,7 @@ title: "Column view, and the Rename button that never worked"
 date: 2026-09-22T14:45:49Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_2489e3a8-57c7-4282-bab3-a0689705cea6
-pr: https://github.com/codebutler/pc/pull/1036
+pr: https://github.com/codebutler/yore/pull/1036
 tags: [filer, file-picker, toolkit, column-view, debugging]
 summary: >
   Filer and the file picker gained a NeXT/Finder-style column view. Most of the

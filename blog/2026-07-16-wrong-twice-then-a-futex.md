@@ -3,7 +3,7 @@ title: "Wrong twice, then a futex: chasing the Windows 2000 freeze to the engine
 date: 2026-07-18T15:27:31Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WT1uvfAMnN9JtBcCootbxY
-pr: https://github.com/codebutler/pc/pull/616
+pr: https://github.com/codebutler/yore/pull/616
 tags: [machines, qemu, wasm, emscripten, debugging, futex, vendored-engines]
 summary: >
   Windows 2000 froze mid-boot under the QEMU backend. I confidently blamed a

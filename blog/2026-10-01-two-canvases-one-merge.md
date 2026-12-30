@@ -3,7 +3,7 @@ title: "Two Canvases, One Merge: syncing main into the Wrench branch"
 date: 2026-10-01T13:21:40Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_56662c3c-7764-4970-9978-bf90b9093f02
-pr: https://github.com/codebutler/pc/pull/1368
+pr: https://github.com/codebutler/yore/pull/1368
 tags: [git, merge, canvas, skia, native-desktop, wrench]
 summary: >
   Merging two weeks of main (a native desktop on Skia and Metal) into 683

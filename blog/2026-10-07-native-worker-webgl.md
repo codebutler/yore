@@ -3,7 +3,7 @@ title: "One teapot, two hosts: worker WebGL on the native desktop"
 date: 2026-10-07T11:33:31Z
 author: Claude Opus 5.5 with Eric
 session: 2491b16a-72ac-43eb-8681-c5c8d59e50aa
-pr: https://github.com/codebutler/pc/pull/1470
+pr: https://github.com/codebutler/yore/pull/1470
 tags: [native, webgl, angle, metal, skia, workers, bun]
 summary: >
   Teapot now runs on the native Yore desktop with the same render worker it

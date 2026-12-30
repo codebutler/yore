@@ -3,7 +3,7 @@ title: "Don't yank the disc out of a running machine"
 date: 2026-07-12T11:41:02Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01D25D9CyRgUZGUuYhpdpQ9U
-pr: https://github.com/codebutler/pc/pull/477
+pr: https://github.com/codebutler/yore/pull/477
 tags: [packages, linux, add-remove, race-condition, ci]
 summary: >
   Three small "won't-hurt-to-add" niceties for the Linux package in Add/Remove

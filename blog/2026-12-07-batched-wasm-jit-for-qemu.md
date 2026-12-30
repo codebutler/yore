@@ -10,7 +10,7 @@ summary: >
   than 2x across all three vendored architectures.
 ---
 
-Earlier work on [issue #2556](https://github.com/codebutler/pc/issues/2556) closed out the snapshot-clock check and fixed post-restore `getrandom()` stalls with RDRAND ([Waiting for one byte after restoring a machine](./2026-11-30-one-byte-after-restore.md)). It also proved that lowering the stock compiler's warm-up threshold from 1500 to 128 on its own made QEMU *slower* — compiling one WebAssembly module per translation block is too expensive to run eagerly.
+Earlier work on [issue #2556](https://github.com/codebutler/yore/issues/2556) closed out the snapshot-clock check and fixed post-restore `getrandom()` stalls with RDRAND ([Waiting for one byte after restoring a machine](./2026-11-30-one-byte-after-restore.md)). It also proved that lowering the stock compiler's warm-up threshold from 1500 to 128 on its own made QEMU *slower* — compiling one WebAssembly module per translation block is too expensive to run eagerly.
 
 What actually moved the needle in trynix's patches on the same `ktock/qemu-wasm` fork (QEMU 8.2) was rethinking the whole `tcg/wasm32` execution pipeline: packing up to 64 warm blocks into a single WebAssembly module, moving guest registers out of instance globals into function locals, chaining blocks with `return_call_indirect` and guarded in-batch `return_call`, inlining 64-bit multiplies, and caching `goto_ptr` lookups in generated code.
 

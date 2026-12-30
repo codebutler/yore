@@ -1,6 +1,6 @@
 # Desktop CSS belongs to the DOM renderer
 
-Epic [#1264](https://github.com/codebutler/pc/issues/1264), CSS-containment work.
+Epic [#1264](https://github.com/codebutler/yore/issues/1264), CSS-containment work.
 
 **Scope correction:** `sdk/platform/vendors/` is deferred at the user's direction and requires separate handling. Its 21 relocated adapter/test files are restored to their original paths, with CSS/DOM and behavior preserved. Only import references to the retained DOM moves change. The third-party `vendor/` tree is unchanged. This PR does not claim the full CSS-containment milestone complete while that integration work remains.
 

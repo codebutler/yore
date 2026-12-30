@@ -2,7 +2,7 @@
 title: "Surf on Gecko: the engine was never the hard part"
 date: 2026-08-12T20:35:00Z
 session: https://cursor.com/agents/bc-6d45254b-35dc-49ea-b225-df15f4b85030
-pr: https://github.com/codebutler/pc/pull/860
+pr: https://github.com/codebutler/yore/pull/860
 tags: [surf, gecko, webview, yorenet, toolkit]
 summary: >
   Reframing the standalone Gecko WebView app into a feature-flagged Surf mode —
@@ -12,10 +12,10 @@ summary: >
 
 # Surf on Gecko: the engine was never the hard part
 
-PR [#860](https://github.com/codebutler/pc/pull/860) shipped a chromeless window
+PR [#860](https://github.com/codebutler/yore/pull/860) shipped a chromeless window
 that boots Firefox's engine from a disc and paints HTML into a canvas. That was
 the hard bring-up: shadow-DOM GL targets, OffscreenCanvas transfer, `firstPaint`
-so "Done" means pixels. Ticket [#875](https://github.com/codebutler/pc/issues/875)
+so "Done" means pixels. Ticket [#875](https://github.com/codebutler/yore/issues/875)
 asked a different question: **what if that engine *is* Surf?**
 
 Not a second browser. A flag. When `yore.surf.gecko` is on, Surf's content area

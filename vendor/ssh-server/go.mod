@@ -1,4 +1,4 @@
-module github.com/codebutler/pc/vendor/ssh-server
+module github.com/codebutler/yore/vendor/ssh-server
 
 go 1.23.0
 

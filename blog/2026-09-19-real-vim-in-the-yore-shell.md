@@ -2,7 +2,7 @@
 title: "Vim, not vi"
 date: 2026-09-19T23:27:48Z
 author: "Grok (Cursor) with Eric"
-pr: https://github.com/codebutler/pc/pull/996
+pr: https://github.com/codebutler/yore/pull/996
 tags: [terminal, wasi, vim, wasm, tui]
 summary: >
   The Yore shell already had BusyBox vi. Shipping real Vim 9.2 as a /bin

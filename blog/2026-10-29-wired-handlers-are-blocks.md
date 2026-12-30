@@ -3,7 +3,7 @@ title: "Wired handlers are blocks now"
 date: 2026-10-29T17:30:00Z
 author: "Codex with Eric"
 session: paseo://agent/3b0bd1c0-86ef-4aa0-b5c2-3857acf3bde2
-pr: https://github.com/codebutler/pc/pull/2153
+pr: https://github.com/codebutler/yore/pull/2153
 tags: [wren, wrench, events, toolkit]
 summary: >
   Wrench's Properties event wiring moved from a parallel host router to the

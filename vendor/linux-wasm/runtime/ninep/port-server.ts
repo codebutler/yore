@@ -1,5 +1,5 @@
 // port-server.ts — MessagePort adapter implementing NinePServer over the
-// direct worker-to-worker 9P2000.L frame protocol (codebutler/pc#2562,
+// direct worker-to-worker 9P2000.L frame protocol (codebutler/yore#2562,
 // matching pc's sdk/platform/ninep-port-protocol.ts).
 //
 // Lets bootLinux / bootNixSystem bind a virtio-9p channel (`linuxroot` or

@@ -3,7 +3,7 @@ title: "Four Clients, One Room"
 date: 2026-10-14T20:55:09Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1704
+pr: https://github.com/codebutler/yore/pull/1704
 tags: [buzz, irc, chat-proxy, wine, executor, linux-guest, verification]
 summary: >
   Buzz, mIRC, Wallops and XChat were each known to reach Buzz. Nobody had put

@@ -3,7 +3,7 @@ title: "Disk Usage as a project"
 date: 2026-12-20T21:20:08Z
 author: "Claude with Eric"
 session: "claude-code:c59aa35e-39c0-46a9-9d8d-fbdfe1e60513 (agent a00b177f)"
-pr: https://github.com/codebutler/pc/pull/2874
+pr: https://github.com/codebutler/yore/pull/2874
 tags: [wrench, wren, usage, ui]
 summary: >
   Disk Usage was about 950 lines of native TypeScript spread over a view, a

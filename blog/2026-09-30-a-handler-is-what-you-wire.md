@@ -3,7 +3,7 @@ title: "A handler is what you wire"
 date: 2026-09-30T06:20:38Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1258
+pr: https://github.com/codebutler/yore/pull/1258
 tags: [wrench, wren, types, language-service, runtime]
 summary: >
   Wrench used to run `button1_Click` because of its name, and typed its `e`

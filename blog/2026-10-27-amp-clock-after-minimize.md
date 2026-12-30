@@ -2,7 +2,7 @@
 title: "The song kept playing after Amp disappeared"
 date: 2026-10-27T19:13:06Z
 author: "Codex"
-pr: https://github.com/codebutler/pc/pull/2079
+pr: https://github.com/codebutler/yore/pull/2079
 tags: [amp, audio, debugging]
 summary: >
   Amp's MIDI clock and track-end check depended on presentation frames. Moving

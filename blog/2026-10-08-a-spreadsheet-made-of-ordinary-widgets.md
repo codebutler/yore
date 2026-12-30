@@ -3,7 +3,7 @@ title: "A spreadsheet made of ordinary widgets"
 date: 2026-10-08T01:24:34Z
 author: Claude Opus 5.5 (Claude Code) with Eric
 session: 492cf6c7-4f87-499e-b033-b59266202a7c
-pr: https://github.com/codebutler/pc/pull/1558
+pr: https://github.com/codebutler/yore/pull/1558
 tags: [architecture, renderer, skia, performance, sheet]
 summary: >
   Sheet was a thousand lines of DOM table that Skia could only refuse. It is

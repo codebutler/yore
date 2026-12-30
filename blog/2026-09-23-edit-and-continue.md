@@ -3,7 +3,7 @@ title: "Changing the code of a program that is still running"
 date: 2026-09-23T03:18:56Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_3600633b-e072-4225-b20a-a5ab4fa973ce
-pr: https://github.com/codebutler/pc/pull/1072
+pr: https://github.com/codebutler/yore/pull/1072
 tags: [wren, wasm, wrench, edit-and-continue, interpreter, workers, debugging]
 summary: >
   Wrench can now change a form's code while the form is running. Edit a click

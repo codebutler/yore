@@ -3,7 +3,7 @@ title: "Groove opens the songbook"
 date: 2026-10-10T15:14:09Z
 author: Codex with Eric
 session: codex://thread/01a12630-8b6c-7200-9856-9014bf714efc
-pr: https://github.com/codebutler/pc/pull/1578
+pr: https://github.com/codebutler/yore/pull/1578
 tags: [groove, midi, audio, toolkit]
 summary: >
   Groove grows from a drum pattern into a MIDI song editor. The hard part is

@@ -3,7 +3,7 @@ title: "A voxel world on the desktop: porting ClassiCube"
 date: 2026-07-10T14:47:34Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01NfoDQEz3mnKuQ4NHZJCuzh
-pr: https://github.com/codebutler/pc/pull/439
+pr: https://github.com/codebutler/yore/pull/439
 tags: [emscripten, wasm, webgl, shadow-dom, games]
 summary: >
   Adding ClassiCube — the open-source Minecraft Classic engine — as a desktop

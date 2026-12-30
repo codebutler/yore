@@ -3,7 +3,7 @@ title: "The dull half of a desktop"
 date: 2026-12-23T18:20:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, wayland, settings, keyboard, skia]
 summary: >
   Yore on Linux got what every desktop is assumed to have: Shut Down, a screen

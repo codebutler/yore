@@ -3,7 +3,7 @@ title: "The last native control"
 date: 2026-09-21T02:23:33Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1021
+pr: https://github.com/codebutler/yore/pull/1021
 tags: [toolkit, color, widgets, undo, wrench]
 summary: >
   `<input type="color">` had been on CLAUDE.md's "Known gaps" list for years.

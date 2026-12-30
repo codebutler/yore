@@ -3,7 +3,7 @@ title: "The Persistent Disk That Forgot Reloads"
 date: 2026-07-27T00:13:22Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-46ac9c8a-c99c-4366-b191-cd5129047d2e
-pr: https://github.com/codebutler/pc/pull/779
+pr: https://github.com/codebutler/yore/pull/779
 tags: [machines, vfs, storage, persistence]
 summary: >
   Machines' new CBHD overlays only flushed on Power Off. Reloading pc

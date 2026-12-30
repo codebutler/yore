@@ -14,10 +14,10 @@ to rename. Under CPU contention it took more than six seconds. The TypeScript
 rename itself was a small part of that work. The codemod assembled the fixture
 by overlaying it onto every GUI source file on disk.
 
-[The issue](https://github.com/codebutler/pc/issues/2552) also listed a Wren
+[The issue](https://github.com/codebutler/yore/issues/2552) also listed a Wren
 design-preview timeout. That was already fixed in
-[#2505](https://github.com/codebutler/pc/pull/2505), which landed before
-[#2504](https://github.com/codebutler/pc/pull/2504). A worker running a hot
+[#2505](https://github.com/codebutler/yore/pull/2505), which landed before
+[#2504](https://github.com/codebutler/yore/pull/2504). A worker running a hot
 WebAssembly loop could take seconds to exit after `terminate()`. The fix signals
 the interpreter's watchdog as part of disposal, so the loop can return and the
 worker can exit. The preview test still checks the wall-clock deadline, the error

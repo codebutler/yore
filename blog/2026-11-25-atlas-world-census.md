@@ -3,7 +3,7 @@ title: "A census of every country's maps, 1980–2007, and the ten agents who sh
 date: 2026-11-25T03:40:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_995c80ac-0ee7-40b8-8998-b42e9a1381a4
-pr: https://github.com/codebutler/pc/pull/2489
+pr: https://github.com/codebutler/yore/pull/2489
 tags: [atlas, research, agents, maps, methodology]
 summary: >
   Atlas wants period street maps outside the US, so we ran a census: every

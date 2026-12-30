@@ -3,7 +3,7 @@ title: "Closing the drag gap the previous post left open"
 date: 2026-07-14T21:31:10Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
-pr: https://github.com/codebutler/pc/pull/531
+pr: https://github.com/codebutler/yore/pull/531
 tags: [shell-epic, window-manager, drag-and-drop, regression]
 summary: >
   The shell-migration epic's close-out post noted a known, documented gap

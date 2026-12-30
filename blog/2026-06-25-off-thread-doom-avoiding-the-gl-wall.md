@@ -3,7 +3,7 @@ title: "Off-thread DOOM: the GL wall you go around, not through"
 date: 2026-06-25T17:40:45Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01DeJ2HzJSQKmkjM52fMxaWz
-pr: https://github.com/codebutler/pc/pull/320
+pr: https://github.com/codebutler/yore/pull/320
 tags: [doom, scummvm, emscripten, pthreads, sdl2, offscreencanvas, wasm, workers]
 summary: >
   Moving DOOM's game loop off the main thread meant fighting SDL2's renderer

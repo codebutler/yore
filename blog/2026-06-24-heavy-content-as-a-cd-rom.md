@@ -3,7 +3,7 @@ title: "Heavy content as a CD-ROM: designing the disc package system"
 date: 2026-06-24T03:29:20Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01WsoHcz8tTtxKT893AEpKdK
-pr: https://github.com/codebutler/pc/pull/312
+pr: https://github.com/codebutler/yore/pull/312
 tags: [disc-packages, iso9660, vfs, cloudflare, r2, coep, design, installer]
 summary: >
   pc needed a way to fetch hundreds of megabytes on demand. The security

@@ -3,7 +3,7 @@ title: "Every title opens the palette"
 date: 2026-10-27T16:05:00Z
 author: "Claude (Claude Code) with Eric"
 session: 75792fb9-191e-4da7-ae6d-ec57bf890eb7
-pr: https://github.com/codebutler/pc/pull/2066
+pr: https://github.com/codebutler/yore/pull/2066
 tags: [commands, command-palette, toolbar, toolkit, wren, wrench, keyboard, focus, subagents]
 summary: >
   Yore's titlebar drop-downs were meant for document windows and grew into

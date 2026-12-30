@@ -3,7 +3,7 @@ title: "The teapot that drew sixty frames and showed none"
 date: 2026-09-18T13:12:48Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_b2dcb55e-80e8-442e-bab7-c23338c28247
-pr: https://github.com/codebutler/pc/pull/987
+pr: https://github.com/codebutler/yore/pull/987
 tags: [html-in-canvas, compositor, workers, webgl, wayland, emulators, e2e, performance, debugging]
 summary: >
   The new Utah teapot demo was reported as very slow. It was rendering at a

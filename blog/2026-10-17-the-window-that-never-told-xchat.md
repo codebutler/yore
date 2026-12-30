@@ -3,7 +3,7 @@ title: "The Window That Never Told XChat"
 date: 2026-10-17T17:24:02Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1836
+pr: https://github.com/codebutler/yore/pull/1836
 tags: [linux-guest, wayland, xchat, compositor, window-manager, verification]
 summary: >
   A demo video of four IRC clients came out with XChat stretched and blocky.

@@ -100,7 +100,7 @@ the menu simply appears at 500 ms.
 On this branch, holding the bare desktop still opened nothing on iOS, and
 that was not the gesture's fault. The desktop's background menu was raised
 by a `contextmenu` input that only the browser host emitted. That gap became
-[its own issue](https://github.com/codebutler/pc/issues/2909). A parallel
+[its own issue](https://github.com/codebutler/yore/issues/2909). A parallel
 change then moved the rule into the shared desktop input router: a
 secondary press on the bare desktop raises the menu on every host. The long
 press feeds that rule with no code of its own.
@@ -151,7 +151,7 @@ screensaver or a black screen:
 On a device with no controller — the ordinary iPad — the idle desktop
 drops to about a quarter of its CPU and a fifth of its wakeups. With a
 controller connected, the shared 8 ms gamepad poll dominates either way.
-That poll gets [an issue of its own](https://github.com/codebutler/pc/issues/2903)
+That poll gets [an issue of its own](https://github.com/codebutler/yore/issues/2903)
 rather than a hidden hint. Switching gamepads off would make the number
 look good by deleting a feature.
 
@@ -176,7 +176,7 @@ about 200 wheel steps decaying smoothly from 25 pt to under 6 pt.
 ![The same page three seconds after the finger lifted, scrolled well past where the finger stopped](assets/ios-touch-and-an-idle-loop/fling-after.png)
 
 The slow repaint itself is someone else's bug, and it has
-[an issue](https://github.com/codebutler/pc/issues/2905).
+[an issue](https://github.com/codebutler/yore/issues/2905).
 
 ## What else the device showed
 

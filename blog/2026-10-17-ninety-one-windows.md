@@ -3,7 +3,7 @@ title: "Ninety-One Windows"
 date: 2026-10-17T17:05:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_8eeed9d0-c46c-4367-adb2-18d097b188a6
-pr: https://github.com/codebutler/pc/pull/1833
+pr: https://github.com/codebutler/yore/pull/1833
 tags: [native, skia, catalog, testing, renderer-boundary]
 summary: >
   The native desktop could launch any app, but nobody knew which apps

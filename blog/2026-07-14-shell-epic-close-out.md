@@ -3,7 +3,7 @@ title: "The last cb-window: closing out the shell-migration epic"
 date: 2026-07-14T21:13:25Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
-pr: https://github.com/codebutler/pc/pull/528
+pr: https://github.com/codebutler/yore/pull/528
 tags: [shell-epic, custom-elements, window-manager, cleanup]
 summary: >
   Deleted the <cb-window> custom element for good — the last file the

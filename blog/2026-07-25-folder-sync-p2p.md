@@ -3,7 +3,7 @@ title: "Dropbox-style folder sync, without Dropbox"
 date: 2026-07-30T23:28:01Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-6ecc2781-7060-4aef-83a7-dd3010c3f41a
-pr: https://github.com/codebutler/pc/pull/772
+pr: https://github.com/codebutler/yore/pull/772
 tags: [p2p, vfs, sync, trystero, filer]
 summary: >
   A new folder-sync service keeps invite-linked folders identical across peers

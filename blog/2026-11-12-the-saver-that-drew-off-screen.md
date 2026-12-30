@@ -3,7 +3,7 @@ title: "The screensaver that was drawing, just not where you could see it"
 date: 2026-11-12T14:45:07Z
 author: Claude with Eric
 session: "Paseo workspace 25nhaapq, solid-koala"
-pr: https://github.com/codebutler/pc/pull/2405
+pr: https://github.com/codebutler/yore/pull/2405
 tags: [screensaver, layout, canvas, hidpi, bisect]
 summary: >
   Every screensaver and painter wallpaper went black on Retina screens. The

@@ -3,7 +3,7 @@ title: "Two Shifts in SkParagraph"
 date: 2026-10-14T13:22:53Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
-pr: https://github.com/codebutler/pc/pull/1695
+pr: https://github.com/codebutler/yore/pull/1695
 tags: [skia, canvaskit, native, text, page]
 summary: >
   Native Page drew every line 0.21px right of Chromium, and a line with a

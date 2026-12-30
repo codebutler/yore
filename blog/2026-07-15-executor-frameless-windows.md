@@ -3,7 +3,7 @@ title: "Rootless Mac: giving every Executor window a real window"
 date: 2026-07-15T16:31:44Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01TByLA8aCSqVDzxCPEgYjyV
-pr: https://github.com/codebutler/pc/pull/561
+pr: https://github.com/codebutler/yore/pull/561
 tags: [executor, rootless, quickdraw, wasm, window-manager, classic-mac]
 summary: >
   Executor's classic Mac windows escape their 640×480 box and become real pc

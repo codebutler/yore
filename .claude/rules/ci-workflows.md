@@ -17,11 +17,17 @@ runs were cancelled by the next merge.
 - **Keep a PR a draft until it should be checked.** A push to a ready PR costs
   the whole queue its run.
 - **A skipped job must not carry the required check's name.** GitHub reports a
-  job skipped by `if:` as a SUCCESS, so a draft's skipped `check (checks, xs)`
-  would satisfy the ruleset: with auto-merge on, the PR would merge unchecked
-  as soon as it was made ready. `ci.yml` names the skipped job `checks not
-  run`; `scripts/workflows.test.mjs` holds it to that. The same goes for a
-  required check behind `needs:` or a path filter.
+  job skipped by `if:` as a SUCCESS, so a draft's or fork PR's skipped
+  `check (checks, xs)` would satisfy the ruleset: with auto-merge on, the PR
+  would merge unchecked as soon as it was made ready. `ci.yml` names the skipped
+  job `checks not run`; `scripts/workflows.test.mjs` holds it to that. The same
+  goes for a required check behind `needs:` or a path filter.
+- **Self-hosted PR workflows only run for same-repo PRs.** `ci.yml`,
+  `pr-preview.yml`, and `busybox-rebuild.yml` run on the self-hosted Lima
+  runner, so all three gate on
+  `github.event.pull_request.head.repo.full_name == github.repository` (checked
+  by `scripts/workflows.test.mjs`). Fork PRs never execute on the self-hosted
+  runner.
 - **A red night** opens or rewrites one issue ("The nightly run is red",
   `scripts/nightly.mjs`) with the failing jobs and test files and the commits
   since the last green night. A green night closes it. Two green PRs that break

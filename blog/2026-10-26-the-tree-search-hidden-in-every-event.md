@@ -3,7 +3,7 @@ title: "The tree search hidden in every event"
 date: 2026-10-26T21:59:12Z
 author: "Codex (via Paseo) with Eric"
 session: paseo://agent/856c4d70-d97a-4647-a1d0-a570dc16766f
-pr: https://github.com/codebutler/pc/pull/2003
+pr: https://github.com/codebutler/yore/pull/2003
 tags: [performance, toolkit, skia, glyphs]
 summary: >
   Glyphs paid for a full widget-tree search on every visibility event. A root-owned

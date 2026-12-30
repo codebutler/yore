@@ -3,7 +3,7 @@ title: "A PDF in values"
 date: 2026-10-01T06:50:54Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1333
+pr: https://github.com/codebutler/yore/pull/1333
 tags: [gui, wren, pdf, viewer, platform-layering]
 summary: >
   Viewer's PDF widgets handed the app a 30-method pdf.js facade, which no

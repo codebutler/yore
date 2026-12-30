@@ -3,7 +3,7 @@ title: "TinyEMU Learns to Drive the Desktop — and the nc That Wouldn't Hang Up
 date: 2026-07-22T16:01:19Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_011NPiHZ9LPwXAZHfTxLE5Qv
-pr: https://github.com/codebutler/pc/pull/733
+pr: https://github.com/codebutler/yore/pull/733
 tags: [machines, tinyemu, riscv, guest-integration, busybox, debugging]
 summary: >
   Giving the RISC-V TinyEMU guest the same desktop control the x86 guests have

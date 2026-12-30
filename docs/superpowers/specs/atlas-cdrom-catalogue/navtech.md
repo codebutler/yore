@@ -1,6 +1,6 @@
 # NAVTECH North America 2002-1 and DaimlerChrysler Navigation 2003
 
-Rank 15 groups the DVDs by supplier and vintage. Each has a different physical database and a separate edition decision. Both Internet Archive originals were read locally. The inventory gives every ISO file path, start sector (2,048 bytes), byte length and SHA-256. The UDF file listings from 7-Zip agree with the ISO directories on all 60 case-folded paths and byte lengths. [File inventory](navtech-inventory.tsv) · [Investigation #2538](https://github.com/codebutler/pc/issues/2538)
+Rank 15 groups the DVDs by supplier and vintage. Each has a different physical database and a separate edition decision. Both Internet Archive originals were read locally. The inventory gives every ISO file path, start sector (2,048 bytes), byte length and SHA-256. The UDF file listings from 7-Zip agree with the ISO directories on all 60 case-folded paths and byte lengths. [File inventory](navtech-inventory.tsv) · [Investigation #2538](https://github.com/codebutler/yore/issues/2538)
 
 | Original image | Volume | Bytes | Local SHA-256 |
 | --- | --- | ---: | --- |

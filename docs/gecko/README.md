@@ -67,7 +67,7 @@ returns the target libc's errno values across the socket bridge. Master
 [build 38790638332](https://github.com/codebutler/firefox-wasm/actions/runs/38790638332)
 is preserved as release
 [`surf-gecko-candidate-4b7af3b`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-4b7af3b)
-and packaged by [run 38941648080](https://github.com/codebutler/pc/actions/runs/38941648080)
+and packaged by [run 38941648080](https://github.com/codebutler/yore/actions/runs/38941648080)
 as [candidate `4b7af3b`](./candidate-4b7af3b.json):
 `a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d`
 (70,582,272 bytes, optimized). Puter remains pinned to `f08e4aa`.
@@ -95,9 +95,9 @@ A desktop browsing its own site (single-browser IPv6 probe) stalls on some
 subresources with either image: 5 of 30 connections for the candidate and 7 of
 35 for the live image received the response head and nothing after it. The
 defect reproduces with raw `hostConnect` and no Gecko:
-[#1799](https://github.com/codebutler/pc/issues/1799). Leaving the
+[#1799](https://github.com/codebutler/yore/issues/1799). Leaving the
 connection-refused page also stalls with both images:
-[#1800](https://github.com/codebutler/pc/issues/1800). The later fix makes
+[#1800](https://github.com/codebutler/yore/issues/1800). The later fix makes
 `hostConnect` refuse an unbound port on this desktop's gateway immediately;
 the error page and the following navigation now each settle in about a second.
 
@@ -164,10 +164,10 @@ The candidate disc is
 (70,582,272 bytes), wrapper `dd9faf40ca228b2c8bb13cc8a9250cf881e51283`
 ([build 41352255424](https://github.com/codebutler/firefox-wasm/actions/runs/41352255424),
 release [`surf-gecko-candidate-dd9faf4`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-dd9faf4),
-[packaging run 41362913476](https://github.com/codebutler/pc/actions/runs/41362913476)).
+[packaging run 41362913476](https://github.com/codebutler/yore/actions/runs/41362913476)).
 It supersedes `10cbd74a` (wrapper `765a993`, 0015–0019), which was validated
 but never promoted.
-[Validation](https://github.com/codebutler/pc/issues/1930#issuecomment-6566285142):
+[Validation](https://github.com/codebutler/yore/issues/1930#issuecomment-6566285142):
 - JIT on: 0/24 app-thread and 0/24 worker deaths on YouTube home → watch → home.
   All 24 reached every title, and 515 host-stack suspensions were all survived.
 - JIT off: 0/24, all titles reached.
@@ -241,10 +241,10 @@ The candidate disc is
 (70,516,736 bytes), wrapper `765a99367e05bc55002aeadee6023a5d623c8c2c`
 ([build 41194481832](https://github.com/codebutler/firefox-wasm/actions/runs/41194481832),
 release [`surf-gecko-candidate-765a993`](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-765a993),
-[packaging run 41203269340](https://github.com/codebutler/pc/actions/runs/41203269340)).
+[packaging run 41203269340](https://github.com/codebutler/yore/actions/runs/41203269340)).
 It supersedes `dcea9656` (wrapper `da86cfc`, 0015–0018) and `3638db83`
 (wrapper `7e89da6`, 0015–0017), neither of which was promoted.
-[Validation](https://github.com/codebutler/pc/issues/1930#issuecomment-6543982821):
+[Validation](https://github.com/codebutler/yore/issues/1930#issuecomment-6543982821):
 - JIT on: 0/12 app-thread deaths. All 12 loads reached the watch title, and
   39 headroom reports in 11 loads were all survived.
 - JIT off: 0/5.
@@ -314,7 +314,7 @@ both arms, so a TypeError would have been counted. 144 connections to video-CDN
 hosts (`rrN---sn-….googlevideo.com`) failed to resolve and 185 opened. The
 failed names tried also return NXDOMAIN from public resolvers.
 
-[Promotion run 40239312347](https://github.com/codebutler/pc/actions/runs/40239312347)
+[Promotion run 40239312347](https://github.com/codebutler/yore/actions/runs/40239312347)
 published the theme-assets candidate on 2026-10-25 UTC. The live ISO is
 `56cd12395585e589567bc12386f0222c27917ec8e68951768c19d43cedea2be1`
 (70,582,272 bytes), with wrapper `d3420929988e9e2a2e9de820199286323e40a915`
@@ -327,14 +327,14 @@ omits `data:` keep the scrollbar arrows, select arrow and checkbox marks (see
 [Native scrollbars](#native-scrollbars)). The scrollbar probe
 [passed 20/20](./candidate-d342092-scrollbars.json) under `img-src 'self'`, and
 news.ycombinator.com showed its arrows on the Skia renderer
-([validation](https://github.com/codebutler/pc/pull/1944#issuecomment-6404110188)).
+([validation](https://github.com/codebutler/yore/pull/1944#issuecomment-6404110188)).
 After promotion, a fresh client resolved the live channel to this hash. The
 previous image stays available for rollback at
 `history/a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d.json`.
 
 The paragraphs below describe earlier live images and are kept as history.
 
-[Promotion run 38950426077](https://github.com/codebutler/pc/actions/runs/38950426077)
+[Promotion run 38950426077](https://github.com/codebutler/yore/actions/runs/38950426077)
 published the [scoped IPv6 candidate](#scoped-ipv6-candidate-4b7af3b) on
 2026-10-16 UTC. The live ISO is
 `a0e404c566b4aa1b1e260c9b22acec1bdced3f0c8dbc3aeaaacc29f5f65e6a4d`
@@ -347,7 +347,7 @@ and both retained the exact promoted hash. The previous image stays available
 for rollback at
 `history/a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21.json`.
 
-[Promotion run 37516602117](https://github.com/codebutler/pc/actions/runs/37516602117)
+[Promotion run 37516602117](https://github.com/codebutler/yore/actions/runs/37516602117)
 published the combined native-save and YoreUI scrollbar disc on 2026-10-06 UTC.
 The live ISO is
 `3e3a598aa56403bd06a343a845aaf3e8d9999f0a186ec74de9f8e8446b5315ed`
@@ -378,9 +378,9 @@ live pointer byte for byte.
 
 The previous redraw image remains available for rollback at
 `history/36fb928b440e960a1d79faa65c6a9cc59edf6210e60383b173dc3a4cc43158d6.json`.
-Its [historical release evidence](https://github.com/codebutler/pc/pull/1450)
+Its [historical release evidence](https://github.com/codebutler/yore/pull/1450)
 and [pointer](./candidate-dbc43e5.json) remain available.
-The [picker/font release](https://github.com/codebutler/pc/pull/1419) and
+The [picker/font release](https://github.com/codebutler/yore/pull/1419) and
 [installer report](./candidate-616ead7-installers.json) retain their historical
 results, including the separate discovery and startup investigations.
 
@@ -440,7 +440,7 @@ content-driven navigation and independent window lifetimes. The first candidate
 of the completed `.part` file; it is superseded by `ab76c84`.
 
 The approved [prerelease](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-ab76c84)
-and [immutable packaging run](https://github.com/codebutler/pc/actions/runs/37509468125)
+and [immutable packaging run](https://github.com/codebutler/yore/actions/runs/37509468125)
 produce [candidate `ab76c84`](candidate-ab76c84.json),
 `ab3b34c1d5388d689a9efcea051d7fd6742e2948781dc20b11f02d80a8b84914`
 (70,451,200 bytes). The downloaded release archive matches the tested archive
@@ -537,7 +537,7 @@ mapping. The first candidate, `c1ce7fa`, is rejected: it corrected WasmFS but
 still failed at NSPR's IPv6-to-IPv4 emulation layer.
 
 The corrected [optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37397727673)
-and [packaging run](https://github.com/codebutler/pc/actions/runs/37403656314)
+and [packaging run](https://github.com/codebutler/yore/actions/runs/37403656314)
 produce [candidate `0d638b2`](./candidate-0d638b2.json),
 `374b5b554b6e3dc1f438d059d7ca8f4772469dc20d378574efcacd7d54827cce`
 (70,516,736 bytes). Puter remains pinned to `f08e4aa`.
@@ -645,7 +645,7 @@ checks: every sampled region has zero pixel differences, notifications continue
 through present 799, and no resize occurs. The
 [direct-presentation control](./candidate-dbc43e5-direct.json) passes all 11 checks
 with zero pixel differences. These runs install the exact public disc from
-[packaging run 37468178565](https://github.com/codebutler/pc/actions/runs/37468178565),
+[packaging run 37468178565](https://github.com/codebutler/yore/actions/runs/37468178565),
 whose download and packaged binary hashes were independently verified. The
 initial local ISO had a different container hash but identical full provenance
 and engine-file hashes; the published image was tested separately.
@@ -728,7 +728,7 @@ retention while keeping the Object methods required by the pthread loader.
 
 Final source `7f6cd97` has a successful
 [optimized build](https://github.com/codebutler/firefox-wasm/actions/runs/37452169520)
-and [packaging run](https://github.com/codebutler/pc/actions/runs/37455415812).
+and [packaging run](https://github.com/codebutler/yore/actions/runs/37455415812).
 The [published candidate](./candidate-7f6cd97.json) is
 `ef5535814ba1d250d9474b0d80635b971d07774b8f15c553005086b8b3446788`
 (70,516,736 bytes). It passes all
@@ -786,7 +786,7 @@ correct actor URL, a scriptable response string, and Noto COLRv1 vector emoji.
 They also select Gecko's native color-picker component and register the app
 shell in windowless mode so the startup service and upload-history lookup work.
 The [replacement build](https://github.com/codebutler/firefox-wasm/actions/runs/37375596679)
-and [immutable packaging](https://github.com/codebutler/pc/actions/runs/37378675982)
+and [immutable packaging](https://github.com/codebutler/yore/actions/runs/37378675982)
 succeeded. The unmodified optimized image passed the runtime checks above and
 is now live; the runtime-correction PR is merged.
 
@@ -812,7 +812,7 @@ the input unchanged. Native save-picker mode is not implemented.
 The [folder candidate](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-6326689)
 uses wrapper commit `63266891a3366079ad4ba76b2151665d63ccad99` from
 [build 38687311744](https://github.com/codebutler/firefox-wasm/actions/runs/38687311744).
-The [immutable packaging run](https://github.com/codebutler/pc/actions/runs/38689113247)
+The [immutable packaging run](https://github.com/codebutler/yore/actions/runs/38689113247)
 published its exact ISO at 74,514,432 bytes with SHA-256
 `27cbb1aac50cd387ce22ebf7e04b9331e36f34956c3b266670a8af7ed5f17861`.
 The pinned agent-browser [published-image report](candidate-27cbb1a-directory.json)
@@ -834,7 +834,7 @@ streams them.
 The [streaming wrapper build](https://github.com/codebutler/firefox-wasm/actions/runs/38692213324)
 uses commit `f68ec26c5974d1043f3e1e8aad54382dfd6817d1`, preserved by
 [fork PR #12](https://github.com/codebutler/firefox-wasm/pull/12). The
-[immutable packaging run](https://github.com/codebutler/pc/actions/runs/38694546713)
+[immutable packaging run](https://github.com/codebutler/yore/actions/runs/38694546713)
 published its [candidate pointer](candidate-a00c548.json) and 74,514,432-byte
 ISO with SHA-256 `a00c548b030ec62748ef7e1480339859e9f7654c85583056c16e0c9a1183fb21`.
 The downloaded Linux artifact and public pointer passed provenance and integrity
@@ -921,7 +921,7 @@ unchanged. See the downstream source repository's `patches/README.md` for the
 conflict resolutions.
 
 The refresh is merged in
-[pc #1398](https://github.com/codebutler/pc/pull/1398) and
+[pc #1398](https://github.com/codebutler/yore/pull/1398) and
 [firefox-wasm #1](https://github.com/codebutler/firefox-wasm/pull/1).
 The previous dropdown artifact remains the before/upgrade reference for the
 Puter and theme candidate below.
@@ -976,7 +976,7 @@ blank in both the reference and candidate builds.
 ## Puter and theme candidate verification
 
 [Optimized build 37324148222](https://github.com/codebutler/firefox-wasm/actions/runs/37324148222)
-and [packaging run 37327711100](https://github.com/codebutler/pc/actions/runs/37327711100)
+and [packaging run 37327711100](https://github.com/codebutler/yore/actions/runs/37327711100)
 succeeded. The [candidate release](https://github.com/codebutler/firefox-wasm/releases/tag/surf-gecko-candidate-19cd322)
 and [pointer](candidate-19cd322.json) identify wrapper
 `19cd3225dc31a3b12178ab05ddfb39b477d24d1a` and Puter engine
@@ -1008,7 +1008,7 @@ popup-font selector and assertion change. Example.com and the official WebGL
 at 1,448/1,420 and 7,567/7,531 pixels respectively within the 21,000-pixel demo
 canvas regions. Before/after controls, popup fonts and author styling, WebGL
 colors, and animated demo screenshots were visually reviewed. Screenshot
-links are attached to [pc #1401](https://github.com/codebutler/pc/pull/1401).
+links are attached to [pc #1401](https://github.com/codebutler/yore/pull/1401).
 
 This candidate is verified for review. The live disc-8 channel has not been
 promoted. Existing missing non-Latin glyphs and date/picker UI limitations
@@ -1174,7 +1174,7 @@ while loading, and ownership when a newer actor opens a menu.
 
 [Optimized build 37308272142](https://github.com/codebutler/firefox-wasm/actions/runs/37308272142)
 succeeded at wrapper `453416e089de1448d00d159917689d0f4c47084f`.
-[Packaging run 37311142054](https://github.com/codebutler/pc/actions/runs/37311142054)
+[Packaging run 37311142054](https://github.com/codebutler/yore/actions/runs/37311142054)
 verified and published the immutable candidate. The
 [candidate pointer](candidate-453416e.json) records its provenance. The ISO is
 48,300,032 bytes, SHA256 `3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d`.
@@ -1356,7 +1356,7 @@ It is the exact archive from successful
 [build 37308272142](https://github.com/codebutler/firefox-wasm/actions/runs/37308272142),
 SHA256 `ad50c55426f2793abf7963cc24d45c39539bc5f86fe730180b81581d293bf670`.
 The non-versioned candidate tag does not trigger a rolling release.
-[Packaging run 37311142054](https://github.com/codebutler/pc/actions/runs/37311142054)
+[Packaging run 37311142054](https://github.com/codebutler/yore/actions/runs/37311142054)
 verified and published the immutable disc. Its
 [published pointer](https://pc-previews.eric-c6b.workers.dev/packages/gecko/candidates/3f25a5aa22b65b0564096299cf6696377548b616f4d71c76e83cd5d66eac988d.json)
 can be passed to the promotion workflow after review. The public ISO was
@@ -1386,7 +1386,7 @@ the packager preserves a separate metadata file when present but does not
 require one.
 These tests do not substitute for candidate runtime validation.
 
-The pc integration is in [PR #1398](https://github.com/codebutler/pc/pull/1398).
+The pc integration is in [PR #1398](https://github.com/codebutler/yore/pull/1398).
 After merging main, lint, formatting, and typecheck pass. The configured
 CI command, `bun run test`, passes 6,506 tests with 30 skips across 738 files.
 Plain `bun test` shares module mocks and global state across files

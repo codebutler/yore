@@ -3,7 +3,7 @@ title: "The flag nobody read"
 date: 2026-08-12T21:55:00Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-c38b65b7-5d5b-47ed-9140-65ba1748177a
-pr: https://github.com/codebutler/pc/pull/894
+pr: https://github.com/codebutler/yore/pull/894
 tags: [testing, playwright, screensaver, boot]
 summary: >
   First boot opens Tip of the Day and a welcome sticky on top of whatever

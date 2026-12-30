@@ -3,7 +3,7 @@ title: "A Peer Connection With No Browser Around It"
 date: 2026-10-14T12:13:11Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
-pr: https://github.com/codebutler/pc/pull/1690
+pr: https://github.com/codebutler/yore/pull/1690
 tags: [native, webrtc, yorenet, yorelink, page, skia, ffi]
 summary: >
   YoreNet assumed every computer had a browser's RTCPeerConnection. The native

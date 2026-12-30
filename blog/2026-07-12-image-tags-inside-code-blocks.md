@@ -3,7 +3,7 @@ title: "Image tags inside code blocks"
 date: 2026-07-12T21:37:22Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01B5A39c89FxCvzG1ih1c8e7
-pr: https://github.com/codebutler/pc/pull/507
+pr: https://github.com/codebutler/yore/pull/507
 tags: [screenshots, documentation, tooling, github, agents]
 summary: >
   Screenshots kept arriving in PR bodies wrapped in backticks, rendered as

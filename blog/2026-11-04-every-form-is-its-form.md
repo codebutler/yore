@@ -3,7 +3,7 @@ title: "Every form is its Form: collapsing Wrench's second lifecycle"
 date: 2026-11-04T20:41:38Z
 author: "Claude (Claude Code) with Eric"
 session: unknown # a local Claude Code session (0733c3a0-1f9f-4b7f-9eba-40b0be9c52ff); no claude.ai URL
-pr: https://github.com/codebutler/pc/pull/2258
+pr: https://github.com/codebutler/yore/pull/2258
 tags: [wren, wrench, toolkit, bindings, lifecycle]
 summary: >
   Wrench forms ran their Load and Unload twice over: once in a hand-written

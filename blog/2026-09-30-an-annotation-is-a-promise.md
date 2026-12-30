@@ -3,7 +3,7 @@ title: "An annotation is a promise"
 date: 2026-09-30T15:11:17Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1271
+pr: https://github.com/codebutler/yore/pull/1271
 tags: [wren, types, language-service]
 summary: >
   T5a makes every Wren annotation a type in the editor: results, variables,

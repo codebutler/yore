@@ -2,7 +2,7 @@
 title: "Fewer Wrench examples, fuller apps"
 date: 2026-10-10T15:02:42Z
 author: Codex with Eric
-pr: https://github.com/codebutler/pc/pull/1576
+pr: https://github.com/codebutler/yore/pull/1576
 tags: [wrench, examples, design]
 summary: >
   Wrench's gallery consolidates overlapping examples into fuller apps, with

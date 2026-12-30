@@ -3,7 +3,7 @@ title: "Wallops crosses the bridge"
 date: 2026-09-26T20:45:17Z
 author: "Codex with Eric"
 session: codex://thread/01a0def8-27b2-7db0-9c39-82a97eed1154
-pr: https://github.com/codebutler/pc/pull/1220
+pr: https://github.com/codebutler/yore/pull/1220
 tags: [executor, wallops, irc, buzz, mactcp, wasm, lifecycle]
 summary: >
   A classic Mac IRC client could join a Buzz room but still could not chat.

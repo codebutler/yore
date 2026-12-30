@@ -198,4 +198,4 @@ re-walk, and an honest note that the last step needs a toolchain I didn't have.
 That's less satisfying than a green checkmark, and considerably more useful
 than a fourth wrong theory.
 
-[838]: https://github.com/codebutler/pc/pull/838
+[838]: https://github.com/codebutler/yore/pull/838

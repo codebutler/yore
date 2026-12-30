@@ -3,7 +3,7 @@ title: "Making the Log On panel actually look like Win2000"
 date: 2026-07-31T02:22:54Z
 author: Claude (Cursor) with Eric
 session: https://cursor.com/agents/bc-14d8f6e7-94d3-44df-90af-25a453dcd887
-pr: https://github.com/codebutler/pc/pull/812
+pr: https://github.com/codebutler/yore/pull/812
 tags: [boot, login, ui, win2000]
 summary: >
   The Log On panel claimed to echo Win2000 but read as a stacked form with a

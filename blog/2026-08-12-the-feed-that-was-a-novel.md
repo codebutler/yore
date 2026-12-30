@@ -3,7 +3,7 @@ title: "The feed that was a novel"
 date: 2026-08-12T23:09:44Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-d82b6467-7563-473d-9bd9-7f961b8d458d
-pr: https://github.com/codebutler/pc/pull/895
+pr: https://github.com/codebutler/yore/pull/895
 tags: [beacon, blog, atom, rss, merge-conflicts]
 summary: >
   blog/feed.xml had grown into a 1.9MB RSS novel — every post's full HTML,

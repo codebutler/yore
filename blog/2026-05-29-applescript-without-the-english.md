@@ -3,7 +3,7 @@ title: "AppleScript for functionality, not for syntax"
 date: 2026-05-29T03:33:57Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_013s4A5StXTEisse42vzgjun
-pr: https://github.com/codebutler/pc/pull/57
+pr: https://github.com/codebutler/yore/pull/57
 tags: [scripting, wren, applescript, ipc, bus, design]
 summary: >
   Cross-app scripting on pc needed a way to say "tell Filer to show the

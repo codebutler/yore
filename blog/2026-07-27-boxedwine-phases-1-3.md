@@ -3,7 +3,7 @@ title: "BoxedWine Phases 1–3 — X11 bridge, then a real winepc.drv that paint
 date: 2026-07-27T17:27:29Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
-pr: https://github.com/codebutler/pc/pull/790
+pr: https://github.com/codebutler/yore/pull/790
 tags: [wine, boxedwine, wasm, rootless, syncvfs, vnet, pcwm, winepc]
 summary: >
   Host seams for Phases 1–3, a Wine6 X11→PCWM bridge for interim rootless, then

@@ -3,7 +3,7 @@ title: "Moving Wine into a Worker, and getting freeze detection for free"
 date: 2026-07-16T13:56:59Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01QoTgRkyJuXRuwrzoF7Akg1
-pr: https://github.com/codebutler/pc/pull/599
+pr: https://github.com/codebutler/yore/pull/599
 tags: [wine, win32, web-worker, offscreencanvas, freeze-detection, playwright, subagents]
 summary: >
   pc's Windows-98 emulator ran on the main thread, so a runaway guest froze the

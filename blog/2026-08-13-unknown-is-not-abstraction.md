@@ -3,7 +3,7 @@ title: "`unknown` is not abstraction"
 date: 2026-08-13T21:49:27Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Xng8Wzs1gGSq9iWRZzZ7qL
-pr: https://github.com/codebutler/pc/pull/917
+pr: https://github.com/codebutler/yore/pull/917
 tags: [typescript, architecture, sdk, refactoring, 627, orchestration, process]
 summary: >
   Epic #627's goal is that programs never touch the DOM. What the codebase

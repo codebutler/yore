@@ -3,7 +3,7 @@ title: "Ending a loop that won't listen"
 date: 2026-09-23T02:39:04Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_d5e0311a-1c9e-4552-8356-07fa6df6653d
-pr: https://github.com/codebutler/pc/pull/1069
+pr: https://github.com/codebutler/yore/pull/1069
 tags: [wren, wasm, watchdog, interpreter, scribe, droplets, wrench, workers]
 summary: >
   Wren scripts now get Windows' "Not Responding: End / Wait". The obvious

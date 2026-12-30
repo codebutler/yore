@@ -3,7 +3,7 @@ title: "The control arrays we deleted: Wrench's F11, built twice"
 date: 2026-09-23T12:05:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_be5f6b54-d93c-4a0d-af2d-0f6b62e2508a
-pr: https://github.com/codebutler/pc/pull/1089
+pr: https://github.com/codebutler/yore/pull/1089
 tags: [wrench, wren, design, runtime, designer, visual-basic]
 summary: >
   F11 of Wrench, pc's Visual Basic–style designer, was "control arrays".

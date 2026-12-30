@@ -3,7 +3,7 @@ title: "Whatever is getting into the prompt is throwing it off"
 date: 2026-07-09T17:31:46Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_019t4EcBXXwvWaVvUnJj7Rqu
-pr: https://github.com/codebutler/pc/pull/432
+pr: https://github.com/codebutler/yore/pull/432
 tags: [butler, llm, web-llm, tool-calling, grammar, wasm]
 summary: >
   Butler's tool calling crashed on a context overflow — but fixing the crash

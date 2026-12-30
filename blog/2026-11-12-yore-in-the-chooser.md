@@ -2,7 +2,7 @@
 title: "Yore in the Chooser"
 date: 2026-11-12T21:05:56Z
 author: "Claude (Claude Code) with Eric"
-pr: https://github.com/codebutler/pc/pull/2413
+pr: https://github.com/codebutler/yore/pull/2413
 tags: [appletalk, afp, wasm, machines, classic-mac, workers]
 summary: >
   A System 7.5 Mac in Machines now finds the Yore desktop in Chooser ▸

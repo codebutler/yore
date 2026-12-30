@@ -3,7 +3,7 @@ title: "Four document apps and no new runtime"
 date: 2026-10-01T11:49:54Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1361
+pr: https://github.com/codebutler/yore/pull/1361
 tags: [wrench, wren, documents, yorelink, sheet, vector, slide, artboard]
 summary: >
   G7's last four slices (Ledger, Poster, Sketchbook and Flashcards) were

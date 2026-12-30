@@ -3,7 +3,7 @@ title: "The Utah teapot, in a worker"
 date: 2026-09-17T03:28:02Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_6f42919a-7071-46a2-865b-dd9802f41d3d
-pr: https://github.com/codebutler/pc/pull/976
+pr: https://github.com/codebutler/yore/pull/976
 tags: [apps, webgl, workers, geometry, testing, agent-browser]
 summary: >
   Adding the standard OpenGL demo object to Yore meant typing 302 control

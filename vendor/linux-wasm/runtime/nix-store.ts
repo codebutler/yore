@@ -228,7 +228,7 @@ function insertEntryTree(tree: MemVfs, entryName: string, data: NixPackageFiles 
 
 /**
  * Create a read-only 9P VFS rooted directly at `/nix/store` (the `nixstore`
- * mount target for codebutler/pc#2562) with on-demand lazy materialization and
+ * mount target for codebutler/yore#2562) with on-demand lazy materialization and
  * concurrent-lookup coalescing.
  */
 export function createLazyNixStore(opts: LazyNixStoreOptions = {}): LazyNixStoreVfs {

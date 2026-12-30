@@ -3,7 +3,7 @@ title: "Search the blog like you mean it"
 date: 2026-07-31T03:45:37Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-1dc5242c-14c5-4473-abb1-a9bd041116aa
-pr: https://github.com/codebutler/pc/pull/820
+pr: https://github.com/codebutler/yore/pull/820
 tags: [blog, search, apps, index, fts]
 summary: >
   The new Blog app could filter by title and tags, but not by what the posts

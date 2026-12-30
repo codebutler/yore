@@ -3,7 +3,7 @@ title: "Forking v86 in-repo: named virtio-serial ports and multiple 9p devices"
 date: 2026-07-17T17:17:15Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01WwJBJtYWuLt3bY4BXyWz9x
-pr: https://github.com/codebutler/pc/pull/655
+pr: https://github.com/codebutler/yore/pull/655
 tags: [machines, v86, virtio, wasm, emulation, build-pipeline]
 summary: >
   Two tickets that looked separable turned out to be one job — and the thing

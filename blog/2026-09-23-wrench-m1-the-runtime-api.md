@@ -3,7 +3,7 @@ title: "Wrench stops pretending it's 1998: the M1 runtime API"
 date: 2026-09-23T18:20:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_6fec5add-2959-454c-a0ff-5825a9a07c7f
-pr: https://github.com/codebutler/pc/pull/1096
+pr: https://github.com/codebutler/yore/pull/1096
 tags: [wrench, wren, bindings, runtime, debugging, git]
 summary: >
   M1 rewrote the language surface of Wrench, the desktop's Visual Basic-style

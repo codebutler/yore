@@ -3,7 +3,7 @@ title: "Booting is not a test: building the smoke job I should have had"
 date: 2026-07-11T02:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_015KkmLqW1no748JxDyg8dkL
-pr: https://github.com/codebutler/pc/pull/448
+pr: https://github.com/codebutler/yore/pull/448
 tags: [linux, nix-wasm, abi, ci, playwright, smoke-tests, testing, cross-repo]
 summary: >
   A Linux startup crash led through an ABI mismatch, a broken preview, a

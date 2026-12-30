@@ -3,7 +3,7 @@ title: "Tool windows that float"
 date: 2026-09-22T14:48:35Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1037
+pr: https://github.com/codebutler/yore/pull/1037
 tags: [toolkit, dock-layout, renderer, window-manager, wrench, burst]
 summary: >
   DockLayout panels can now tear off into their own tool windows and dock back.

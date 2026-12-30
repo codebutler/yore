@@ -3,7 +3,7 @@ title: "A launch that fails says so"
 date: 2026-12-21T03:28:13Z
 author: "Claude with Eric"
 session: "claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (agent ad1386b67c4570c45)"
-pr: https://github.com/codebutler/pc/pull/2886
+pr: https://github.com/codebutler/yore/pull/2886
 tags: [apps, launch, errors, workers, dialogs]
 summary: >
   Choosing an app from the Start menu used to do nothing at all when the app

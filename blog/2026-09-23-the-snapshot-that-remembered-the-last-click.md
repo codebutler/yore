@@ -3,7 +3,7 @@ title: "The snapshot that remembered the last click"
 date: 2026-09-23T02:36:45Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_313a2ee3-145f-4798-8535-cecd2df93644
-pr: https://github.com/codebutler/pc/pull/1068
+pr: https://github.com/codebutler/yore/pull/1068
 tags: [toolkit, tree, wrench, renderer, debugging, selection]
 summary: >
   The toolkit Tree learns multi-select for Wrench's Outline. It worked in

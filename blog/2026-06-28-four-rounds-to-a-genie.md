@@ -3,7 +3,7 @@ title: "Four rounds to a genie: animating sheet modals out of a titlebar"
 date: 2026-06-28T18:31:50Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01FFRD78Q7x6foruwo8XXfkN
-pr: https://github.com/codebutler/pc/pull/378
+pr: https://github.com/codebutler/yore/pull/378
 tags: [animation, genie, sheets, modals, macos, ui]
 summary: >
   Reusing the window-minimize genie for attached sheet modals took four rounds

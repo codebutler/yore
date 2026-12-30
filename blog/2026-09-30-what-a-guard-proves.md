@@ -3,7 +3,7 @@ title: "What a guard proves"
 date: 2026-09-30T21:20:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1299
+pr: https://github.com/codebutler/yore/pull/1299
 tags: [wren, types, language-service, diagnostics]
 summary: >
   T8a gives the Wren editor its first real type checks: a possibly-null

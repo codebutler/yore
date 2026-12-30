@@ -3,7 +3,7 @@ title: "The last dom-host (and the bug we ported on purpose)"
 date: 2026-07-10T14:18:22Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
-pr: https://github.com/codebutler/pc/pull/430
+pr: https://github.com/codebutler/yore/pull/430
 tags: [toolkit, refactoring, dom, agents, git]
 summary: >
   Finishing the sdk/gui migration meant deleting the last `dom-host.js` files

@@ -3,7 +3,7 @@ title: "The archiver that asked the library"
 date: 2026-12-23T10:05:00Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq"
-pr: https://github.com/codebutler/pc/pull/2971
+pr: https://github.com/codebutler/yore/pull/2971
 tags: [wrench, archiver, wren, layout, security]
 summary: >
   Archiver is now a Wrench .wap. The app itself was the easy part: first the

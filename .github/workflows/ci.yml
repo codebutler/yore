@@ -21,12 +21,12 @@ name: CI
 # access to trigger, and gets the same read-only token as every other run.
 #
 # SECURITY: pull_request_target runs the workflow definition from the BASE
-# branch, but the checkout below pulls the PR HEAD, so PR code executes with the
-# base repo's token. That is safe here ONLY because pc is private and
-# single-repo (PRs come from in-repo claude/** branches, never untrusted forks),
-# permissions are contents:read and pull-requests:read, and no secrets are referenced.
-# Do NOT add a secret to this job without revisiting this — it would become a
-# classic "pwn request".
+# branch, but the checkout below pulls the PR HEAD, so PR code executes on the
+# self-hosted runner with the base repo's token. Guard the job so ONLY in-repo
+# PRs (head.repo.full_name == github.repository) ever run; fork PRs are skipped
+# under the non-required job name ('checks not run') before a runner is
+# requested. Permissions stay contents:read and pull-requests:read, and no
+# secrets are referenced. Do NOT drop the same-repo guard or add secrets.
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed]
@@ -56,9 +56,14 @@ jobs:
     # auto-merge on would merge unchecked the moment it was marked ready, before
     # the ready_for_review run had registered its own check.
     name: >-
-      ${{ (github.event.action == 'closed' || github.event.pull_request.draft) &&
+      ${{ (github.event.action == 'closed' || github.event.pull_request.draft ||
+      (github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name != github.repository)) &&
       'checks not run' || 'check (checks, xs)' }}
-    if: github.event.action != 'closed' && !github.event.pull_request.draft
+    if: >-
+      github.event.action != 'closed' && !github.event.pull_request.draft &&
+      (github.event_name != 'pull_request_target' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: [self-hosted, linux, ARM64, lima]
     # Several of these jobs running at once share the Lima host's CPUs. Under
     # that load typecheck and tests balloon from minutes to 15+ minutes and

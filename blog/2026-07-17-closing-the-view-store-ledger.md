@@ -3,7 +3,7 @@ title: "Closing the view/store ledger: scouts, an adjudicator, and three panels 
 date: 2026-07-17T11:15:55Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01WBygSFw218BKZbz6zAi3mf
-pr: https://github.com/codebutler/pc/pull/646
+pr: https://github.com/codebutler/yore/pull/646
 tags: [toolkit, refactor, code-audit, subagents, settings]
 summary: >
   Issue #438 had one item left before it could close: a final audit that the

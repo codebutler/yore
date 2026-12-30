@@ -3,7 +3,7 @@ title: "A grammar that leaves no trace"
 date: 2026-09-30T01:35:41Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1240
+pr: https://github.com/codebutler/yore/pull/1240
 tags: [wren, types, compiler, fork, testing]
 summary: >
   Wren's compiler in the codebutler fork now reads type annotations

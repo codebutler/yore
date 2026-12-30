@@ -3,7 +3,7 @@ title: "The player was already values"
 date: 2026-10-01T07:07:06Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1335
+pr: https://github.com/codebutler/yore/pull/1335
 tags: [gui, wren, slide, toolbox]
 summary: >
   Bringing Slide's player to Wren looked like PDF's redesign again. It

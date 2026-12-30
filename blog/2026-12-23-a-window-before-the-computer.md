@@ -3,7 +3,7 @@ title: "A window before the computer"
 date: 2026-12-23T21:00:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, plymouth, boot, desktop]
 summary: >
   Yore on Linux gets a start-up picture that is already the login screen, rolled

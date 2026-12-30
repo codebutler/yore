@@ -3,7 +3,7 @@ title: "One boot, two hosts"
 date: 2026-10-08T01:10:23Z
 author: "Claude (Claude Code) with Eric"
 session: claude-code://session/bbcc7ab5-10df-4d5c-bf8f-bdb6fcea7eb7
-pr: https://github.com/codebutler/pc/pull/1554
+pr: https://github.com/codebutler/yore/pull/1554
 tags: [architecture, native, boot, skia, renderer-boundary]
 summary: >
   The browser and the native desktop booted through two hand-written

@@ -3,7 +3,7 @@ title: "The Drag Only One Renderer Knew"
 date: 2026-10-15T03:38:30Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3cb55a5b-e273-4b19-9e79-7ba50a55f67e
-pr: https://github.com/codebutler/pc/pull/1732
+pr: https://github.com/codebutler/yore/pull/1732
 tags: [renderer, skia, input, architecture, debugging]
 summary: >
   On the Skia renderer you couldn't rubber-band select icons on the desktop.

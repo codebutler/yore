@@ -3,7 +3,7 @@ title: "grep, sed and awk: porting BusyBox to a sysroot that's missing five head
 date: 2026-06-09T22:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_018X8h15tfPez5bRNufSffMU
-pr: https://github.com/codebutler/pc/pull/95
+pr: https://github.com/codebutler/yore/pull/95
 tags: [terminal, wasi, busybox, wasm, coreutils, porting]
 summary: >
   The Terminal had 74 coreutils applets and no grep. Adding the missing tools

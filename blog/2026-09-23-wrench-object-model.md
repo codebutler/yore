@@ -3,7 +3,7 @@ title: "A run that looked alive and heard nothing: Wrench's object model grows u
 date: 2026-09-23T02:40:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_88eeb02b-3be1-446c-abbd-5e3412e6d6bb
-pr: https://github.com/codebutler/pc/pull/1070
+pr: https://github.com/codebutler/yore/pull/1070
 tags: [wrench, visual-basic, wren, toolkit, dock-layout, codemirror, agent-browser]
 summary: >
   Wrench F5: events with arguments, a Timer, access keys, Default and Cancel

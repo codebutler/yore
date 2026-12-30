@@ -3,7 +3,7 @@ title: "A network with sixteen places"
 date: 2026-12-24T09:00:34Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3083
+pr: https://github.com/codebutler/yore/pull/3083
 tags: [networking, tcp, lwip, wasm, testing]
 summary: >
   Sixteen connections that nobody answered were enough for Yore's network to

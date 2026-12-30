@@ -3,7 +3,7 @@ title: "Seven gaps before the games: building what a Wrench Tetris would need, a
 date: 2026-10-06T10:04:31Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1443
+pr: https://github.com/codebutler/yore/pull/1443
 tags: [wrench, wren, games, input, audio, testing]
 summary: >
   Fourteen TypeScript games are going to be rewritten as Wrench projects. Before

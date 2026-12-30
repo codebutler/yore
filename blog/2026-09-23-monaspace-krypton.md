@@ -3,7 +3,7 @@ title: "The monospace font that was secretly VT323"
 date: 2026-09-23T20:08:55Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_4b74e4fd-1fde-4ba9-a645-6ab501cc1c72
-pr: https://github.com/codebutler/pc/pull/1103
+pr: https://github.com/codebutler/yore/pull/1103
 tags: [fonts, typography, toolkit, terminal, canvaskit, vendoring]
 summary: >
   Monaspace Krypton is now the desktop's one monospace face: code editors,

@@ -2,7 +2,7 @@
 title: "Running Palm OS inside Yore with PumpkinOS and WebAssembly"
 date: 2026-12-06T15:33:01Z
 author: "Antigravity with Eric"
-pr: https://github.com/codebutler/pc/pull/2692
+pr: https://github.com/codebutler/yore/pull/2692
 tags: [pumpkinos, palmos, wasm, emscripten, 68k, emulation, vfs]
 summary: >
   Bringing PumpkinOS and its built-in Motorola 68k emulator into Yore inside an

@@ -110,7 +110,7 @@
 // side without the other breaks fork+exec, so the coordinated engine/image
 // rollout requires an exact-match bump.
 //
-// 15 (codebutler/pc#2562: 9P-backed Linux guest root): the virtio_wasm device
+// 15 (codebutler/yore#2562: 9P-backed Linux guest root): the virtio_wasm device
 // table grew two dedicated virtio-9p channels at host indices 16
 // (VW_DEV_9P_LINUXROOT, tag "linuxroot", IRQ 32) and 17 (VW_DEV_9P_NIXSTORE,
 // tag "nixstore", IRQ 33), SharedQueues expanded MAX_DEVS 16 -> 32, and

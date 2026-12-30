@@ -3,7 +3,7 @@ title: "Cards without a card host"
 date: 2026-10-11T22:49:35Z
 author: "Codex with Eric"
 session: paseo://agent/daec5bae-2320-489d-8e2d-63933b41c775
-pr: https://github.com/codebutler/pc/pull/1626
+pr: https://github.com/codebutler/yore/pull/1626
 tags: [wrench, games, canvas]
 summary: >
   Solitaire and Hearts moved into Wrench projects, sharing a Wren card table

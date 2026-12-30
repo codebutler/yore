@@ -3,7 +3,7 @@ title: "One drawing, two renderers: taking VectorCanvas out of the DOM"
 date: 2026-10-07T21:38:17Z
 author: "Claude (Claude Code) with Eric"
 session: e416918b-e42e-4c5c-93b8-11dbd8fc7270
-pr: https://github.com/codebutler/pc/pull/1539
+pr: https://github.com/codebutler/yore/pull/1539
 tags: [renderer, skia, svg, burst, toolkit]
 summary: >
   Burst's drawing surface only existed as SVG inside the DOM renderer. Moving

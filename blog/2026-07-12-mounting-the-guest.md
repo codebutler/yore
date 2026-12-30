@@ -3,7 +3,7 @@ title: "Mounting the guest: pc learns to read its own Linux VM's filesystem"
 date: 2026-07-12T11:40:01Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01J2KzvNcxwfPS1LpcM3LpSV
-pr: https://github.com/codebutler/pc/pull/474
+pr: https://github.com/codebutler/yore/pull/474
 tags: [linux-wasm, 9p, vsock, vfs, launcher]
 summary: >
   The wasm Linux guest has mounted pc's VFS at /mnt/pc for months. This session

@@ -413,7 +413,7 @@ test("a home that is the user's own is added to once, and nothing in it replaced
     expect(shown("GitHub.desktop")).toMatchObject({
       type: "shortcut",
       label: "GitHub",
-      target: "https://github.com/codebutler/pc",
+      target: "https://github.com/codebutler/yore",
     });
     expect(await readdir(home)).not.toContain("Teapot.obj");
     expect(await readdir(at("Music"))).not.toContain("Numb.mid");

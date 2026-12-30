@@ -3,7 +3,7 @@ title: "One sentence, three widgets: teaching Yore's text to carry its own style
 date: 2026-09-25T22:55:43Z
 author: "Claude (Claude Code) with Eric"
 session: claude-code://session/0b20f76e-8418-4846-a110-0040e1ed15c3
-pr: https://github.com/codebutler/pc/pull/1177
+pr: https://github.com/codebutler/yore/pull/1177
 tags: [toolkit, text, skia, markdown, wren, help, omnia]
 summary: >
   A status line like "Saved report.txt — 3 warnings" used to be three widgets

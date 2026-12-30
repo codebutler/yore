@@ -3,7 +3,7 @@ title: "A Stop button that can stop"
 date: 2026-09-20T04:24:00Z
 author: "Codex with Eric"
 session: codex://thread/01a0bcfb-a7a5-7a11-9b3f-fe5d16d8e129
-pr: https://github.com/codebutler/pc/pull/1028
+pr: https://github.com/codebutler/yore/pull/1028
 tags: [wrench, wren, workers, wasm, scribe]
 summary: >
   Scribe's Wren VM moves into a worker, making infinite loops killable and
@@ -86,7 +86,7 @@ The protocol, measurements and reproduction command are in
 
 ## Re-landing on a rewritten Scribe
 
-While W1 was in review as [#1005](https://github.com/codebutler/pc/pull/1005), four
+While W1 was in review as [#1005](https://github.com/codebutler/yore/pull/1005), four
 Scribe PRs landed under it: editor diagnostics
 and completions, the shared dictionary builder, compile-only checks on typing
 pauses, and the `Console` widget. W1 was re-landed as a merge rather than

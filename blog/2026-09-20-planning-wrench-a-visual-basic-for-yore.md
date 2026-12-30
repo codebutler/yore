@@ -3,7 +3,7 @@ title: "Planning Wrench: three wrong answers about where the code lives"
 date: 2026-09-20T01:55:49Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1000
+pr: https://github.com/codebutler/yore/pull/1000
 tags: [planning, toolkit, wren, docking, visual-basic]
 summary: >
   A planning session for a Visual Basic–style form designer on Yore. The plan

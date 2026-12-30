@@ -3,7 +3,7 @@ title: "The mouse that outlived its thread: an Executor File ▸ Quit crash"
 date: 2026-07-17T10:39:49Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01PM8Hep1cnbipWFKMZ5G5N6
-pr: https://github.com/codebutler/pc/pull/636
+pr: https://github.com/codebutler/yore/pull/636
 tags: [executor, emscripten, wasm, pthreads, sdl, debugging]
 summary: >
   Quitting Executor's Browser with File ▸ Quit blew up the whole desktop with a

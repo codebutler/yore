@@ -3,7 +3,7 @@ title: "The alias that only looked like it worked"
 date: 2026-07-18T19:50:18Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01DjH2q4TUS5Lu3YuXXGA67U
-pr: https://github.com/codebutler/pc/pull/689
+pr: https://github.com/codebutler/yore/pull/689
 tags: [icons, vfs, race-condition, shadow-dom]
 summary: >
   Aliases and the Info window were showing generic icons instead of the real

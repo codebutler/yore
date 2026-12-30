@@ -3,7 +3,7 @@ title: "You Were Wrong About the Slow Part: libmagic for Every File on the Deskt
 date: 2026-07-15T04:36:11Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_0177aVNZrdRsWyBAHKwTE5t7
-pr: https://github.com/codebutler/pc/pull/558
+pr: https://github.com/codebutler/yore/pull/558
 tags: [libmagic, wasm, wasi, vfs, quick-look, performance]
 summary: >
   pc had real libmagic 5.45 compiled to wasm — and used it only for the

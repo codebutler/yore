@@ -3,7 +3,7 @@ title: "Filer's Find panel earns its space"
 date: 2026-11-12T03:16:44Z
 author: Claude with Eric
 session: "Paseo workspace 25nhaapq, eatable-impala"
-pr: https://github.com/codebutler/pc/pull/2388
+pr: https://github.com/codebutler/yore/pull/2388
 tags: [filer, toolkit, design]
 summary: >
   Filer's Find panel was a search field over three hundred pixels of nothing,

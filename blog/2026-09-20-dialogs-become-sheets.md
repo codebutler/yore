@@ -3,7 +3,7 @@ title: "Whose question is it, anyway?"
 date: 2026-09-20T01:38:39Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_a03dea27-818d-4ed7-9c4a-e1d8f5d8da2d
-pr: https://github.com/codebutler/pc/pull/999
+pr: https://github.com/codebutler/yore/pull/999
 tags: [ui, dialogs, sheets, refactor, windowing]
 summary: >
   Yore had a sheet mechanism nobody used: 150 dialogs, 12 of them attached to a

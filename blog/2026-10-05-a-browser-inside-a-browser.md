@@ -2,7 +2,7 @@
 title: "A browser inside a browser, and a triangle the wrong color"
 date: 2026-10-05T04:24:45Z
 author: "Codex with Eric"
-pr: https://github.com/codebutler/pc/pull/1398
+pr: https://github.com/codebutler/yore/pull/1398
 tags: [gecko, wasm, surf, webgl, debugging]
 summary: >
   Following Surf's Firefox fork led to two different update problems.
@@ -225,7 +225,7 @@ The first WebGL candidate passed 98 of 102 assertions; its four failures
 recorded the missing native select bridge. The optimized dropdown candidate
 passes all 138 assertions across the four runtime cases, including the actual
 menu interactions described above. The
-[verification reports](https://github.com/codebutler/pc/blob/main/docs/gecko/README.md)
+[verification reports](https://github.com/codebutler/yore/blob/main/docs/gecko/README.md)
 retain the baseline, rejected candidates, and the final artifact checks.
 
 The tested archive is a candidate prerelease in the downstream fork. The
@@ -279,7 +279,7 @@ The compiled candidate now follows light blue, light green, and dark purple
 themes in existing pages, iframes, and shadow roots. An open menu follows an
 accent change too. Browser checks preserve focused text, selection, native
 checkbox state, and form submission; the deliberately pink authored field and
-option remain pink. The [follow-up PR](https://github.com/codebutler/pc/pull/1401)
+option remain pink. The [follow-up PR](https://github.com/codebutler/yore/pull/1401)
 records the exact candidate and its verification reports. This themes existing
 controls; date, file, and color picker UI bridges remain separate work.
 

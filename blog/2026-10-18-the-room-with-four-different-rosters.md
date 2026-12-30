@@ -3,7 +3,7 @@ title: "The Room with Four Different Rosters"
 date: 2026-10-18T20:33:39Z
 author: "Codex with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1915
+pr: https://github.com/codebutler/yore/pull/1915
 tags: [buzz, irc, xchat, mirc, wallops, presence]
 summary: >
   Four chat programs shared one room and every message arrived, but their

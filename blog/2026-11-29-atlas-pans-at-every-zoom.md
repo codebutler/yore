@@ -2,7 +2,7 @@
 title: "Panning a whole country's streets"
 date: 2026-11-29T19:44:04Z
 session: "Paseo workspace 25nhaapq, rich-turkey"
-pr: https://github.com/codebutler/pc/pull/2563
+pr: https://github.com/codebutler/yore/pull/2563
 tags: [atlas, tiger, performance, worker, skia, measurement]
 summary: >
   Panning Atlas on a national TIGER year was smooth at the extremes and

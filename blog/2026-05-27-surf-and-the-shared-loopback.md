@@ -3,7 +3,7 @@ title: "Surf goes closed-loop, and three apps stop faking self-delivery"
 date: 2026-05-27T19:19:19Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01GxEc3HydLLiSS55Nj8LMjs
-pr: https://github.com/codebutler/pc/pull/39
+pr: https://github.com/codebutler/yore/pull/39
 tags: [surf, net-web, p2p, trystero, wren, loopback, mail, buddies, architecture]
 summary: >
   Rebuilding Surf as an in-world browser meant every pc could serve a website

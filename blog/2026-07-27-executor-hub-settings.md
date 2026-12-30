@@ -3,7 +3,7 @@ title: "Executor Settings: the CLI shortlist, in a tab"
 date: 2026-07-27T11:04:09Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-2615b868-0c3b-466c-9f7d-d916baf4dd0d
-pr: https://github.com/codebutler/pc/pull/787
+pr: https://github.com/codebutler/yore/pull/787
 tags: [executor, settings, wasm, classic-mac]
 summary: >
   The Executor hub grew a Settings tab for the useful upstream CLI knobs —

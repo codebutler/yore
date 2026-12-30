@@ -3,7 +3,7 @@ title: "Apps in their own workers on the iOS desktop"
 date: 2026-12-21T03:21:53Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, joyous-quail (Claude Code session 7793b172)"
-pr: https://github.com/codebutler/pc/pull/2895
+pr: https://github.com/codebutler/yore/pull/2895
 tags: [ios, bun, aot, workers, standalone]
 summary: >
   An AOT executable runs no code from disk, so every app that runs its program

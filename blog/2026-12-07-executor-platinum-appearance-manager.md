@@ -16,7 +16,7 @@ Earlier work had laid the M0/M1 foundation for native Mac OS 8/9 Platinum chrome
 It was opt-in in Executor's Settings tab while `DEFAULT_PREFS.appearance` stayed on
 System 7 `"mac"`.
 
-Issue [#2707](https://github.com/codebutler/pc/issues/2707) covered the rest of the road:
+Issue [#2707](https://github.com/codebutler/yore/issues/2707) covered the rest of the road:
 M2 (WDEF 65 dialogs and the remaining SDK 1.0.4 `DrawTheme*`/`SetTheme*`/`GetTheme*` APIs),
 M3 (the full CDEF 2–31 control zoo), and M4 (all 21 Platinum color schemes, 18 highlight
 colors, WDEF 63/66/67, 1-bit degradation, a visual diff harness, and flipping the default

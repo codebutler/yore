@@ -3,7 +3,7 @@ title: "The Stop button that installed everything"
 date: 2026-12-23T16:30:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, pacman, security, polkit, gnupg, packaging]
 summary: >
   Software Update for Yore on Arch Linux: a window over pacman, a small service

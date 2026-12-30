@@ -3,7 +3,7 @@ title: "Weave becomes Spin"
 date: 2026-09-20T00:23:13Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_71ba9134-d621-4b5b-95b1-ab7edb64d155
-pr: https://github.com/codebutler/pc/pull/998
+pr: https://github.com/codebutler/yore/pull/998
 tags: [naming, spin, icons, pixel-art, rename]
 summary: >
   Figma shipped a product called Weave, so Yore's site editor needed a new name.

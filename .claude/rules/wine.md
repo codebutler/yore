@@ -38,7 +38,7 @@ else in this area, and both were learned the expensive way (PR #802):
   upstream berrry-wine, so it must read as a standalone emulator. Say "a
   host" or "an embedder" where pc is the one meant. Before every push to the
   fork, grep the diff and the new commit messages:
-  `git log --format=%B <old>..HEAD; git diff <old> | grep -i -E "\byore|\bpc's|\bin pc\b|codebutler/pc"`.
+  `git log --format=%B <old>..HEAD; git diff <old> | grep -i -E "\byore|\bpc's|\bin pc\b|codebutler/(pc|yore)"`.
 - **The fork is where emulator fixes belong — never a pc-local Wine patch
   stack.** The fork owns the whole `ws2_32` surface and carries connections
   as vln/1 frames on a virtual LAN wire; its optional uplink

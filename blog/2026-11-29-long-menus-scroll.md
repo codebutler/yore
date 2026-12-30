@@ -3,7 +3,7 @@ title: "The menu that ran off the screen"
 date: 2026-11-29T18:40:00Z
 author: "Claude (Claude Code) with Eric"
 session: 995c80ac-0ee7-40b8-8998-b42e9a1381a4
-pr: https://github.com/codebutler/pc/pull/2561
+pr: https://github.com/codebutler/yore/pull/2561
 tags: [toolkit, menus, popover, skia, placement]
 summary: >
   Atlas's Map drop-down lists sixty-odd maps, and at 1280×720 it ran off the

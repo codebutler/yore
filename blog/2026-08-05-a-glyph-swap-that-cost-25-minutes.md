@@ -3,7 +3,7 @@ title: "A glyph swap that cost 25 minutes of CI"
 date: 2026-08-05T05:30:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_019oVfR69RmkKxz1H5jvkBKR
-pr: https://github.com/codebutler/pc/pull/844
+pr: https://github.com/codebutler/yore/pull/844
 tags: [refactoring, ci, architecture, yorenet]
 summary: >
   Splitting YoreNet's tray icon and Status window out of the peer-to-peer

@@ -3,7 +3,7 @@ title: "The film is not the desktop's to open"
 date: 2026-12-23T22:55:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, video, ffmpeg, security, skia]
 summary: >
   Yore's own player shows pictures on Linux, in time with the sound, and Quick

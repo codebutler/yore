@@ -3,7 +3,7 @@ title: "Surf on IPv4, with a directory when Host is just an IP"
 date: 2026-07-25T22:05:22Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-406dd65e-1072-4e10-9543-8bab15dd1c25
-pr: https://github.com/codebutler/pc/pull/766
+pr: https://github.com/codebutler/yore/pull/766
 tags: [networking, ipv4, vnet, surf, net-web, dns]
 summary: >
   Gateway :80 now listens on IPv4 too; unknown or IP Host headers get a

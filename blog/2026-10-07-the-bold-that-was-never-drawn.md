@@ -3,7 +3,7 @@ title: "The bold that was never drawn"
 date: 2026-10-07T11:03:21Z
 author: Claude Opus 5.5 (Claude Code) with Eric
 session: 1df67841-237c-43b0-a5ff-a643958736d8
-pr: https://github.com/codebutler/pc/pull/1482
+pr: https://github.com/codebutler/yore/pull/1482
 tags: [native, editing, skia, typography, testing]
 summary: >
   Picking up native rich text mid-flight: a line breaker that split words CSS

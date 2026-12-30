@@ -3,7 +3,7 @@ title: "The Font Collection Nobody Kept"
 date: 2026-10-16T21:44:03Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_8eeed9d0-c46c-4367-adb2-18d097b188a6
-pr: https://github.com/codebutler/pc/pull/1808
+pr: https://github.com/codebutler/yore/pull/1808
 tags: [skia, canvaskit, performance, text, native, vendoring]
 summary: >
   Issue #1557 blamed per-node style work for slow Skia frames. A headless

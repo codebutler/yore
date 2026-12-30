@@ -3,7 +3,7 @@ title: "A Desktop With No Window"
 date: 2026-10-17T18:59:26Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1841
+pr: https://github.com/codebutler/yore/pull/1841
 tags: [native, skia, headless, video, buzz, irc, recording]
 summary: >
   To film four IRC clients on the native Skia desktop, the desktop learned to

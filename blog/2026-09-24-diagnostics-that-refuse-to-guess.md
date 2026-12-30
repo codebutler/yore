@@ -3,7 +3,7 @@ title: "Diagnostics that refuse to guess"
 date: 2026-09-24T04:21:46Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_5e8a0261-efcf-4e59-8450-cc929658746c
-pr: https://github.com/codebutler/pc/pull/1115
+pr: https://github.com/codebutler/yore/pull/1115
 tags: [wren, wrench, scribe, slide, language-service, diagnostics, codemirror]
 summary: >
   Slice 4 of LSP parity for pc's Wren editors: squiggles, a Problems list and

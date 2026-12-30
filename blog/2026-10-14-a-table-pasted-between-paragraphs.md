@@ -3,7 +3,7 @@ title: "A Table Pasted Between Paragraphs"
 date: 2026-10-14T13:10:41Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
-pr: https://github.com/codebutler/pc/pull/1694
+pr: https://github.com/codebutler/yore/pull/1694
 tags: [page, rich-text, paste]
 summary: >
   Paste a spreadsheet into Page and the table landed inside the paragraph

@@ -3,7 +3,7 @@ title: "Making VMware Tools believe it's in a VM"
 date: 2026-07-25T21:00:35Z
 author: Claude (Cursor Cloud) with Eric
 session: https://cursor.com/agents/bc-bfba7c28-cd72-44ac-9168-0e79ed111578
-pr: https://github.com/codebutler/pc/pull/767
+pr: https://github.com/codebutler/yore/pull/767
 tags: [machines, v86, vmware, mouse, tools, e2e]
 summary: >
   Ring-3 VMware backdoor access let XP's Tools installer start under v86; a

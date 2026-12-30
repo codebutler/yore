@@ -3,7 +3,7 @@ title: "Accent is a name, not a hex"
 date: 2026-09-25T10:15:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_276f8c5b-9bde-4669-86d9-8d8c3755efa4
-pr: https://github.com/codebutler/pc/pull/1158
+pr: https://github.com/codebutler/yore/pull/1158
 tags: [toolkit, color, theming, renderer, wren, wrench, bindings]
 summary: >
   The colour picker's Theme row stored the hex the accent painted at the

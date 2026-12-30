@@ -26,11 +26,11 @@ classes (`Mail`, `Finder`, `Calc`…) from the dictionary at VM boot.
 9. [Window proxies](#9-window-proxies)
 10. [Lifecycle & cleanup](#10-lifecycle--cleanup)
 11. [Error handling](#11-error-handling)
-12. [Scribe "Dictionary" tab](#12-script-editor-dictionary-tab)
+12. [Scribe "Dictionary" tab](#12-scribe-dictionary-tab)
 13. [Demo scripts](#13-demo-scripts)
 14. [Build order](#14-build-order)
 15. [Testing strategy](#15-testing-strategy)
-16. [Open questions](#16-open-questions)
+16. [Decisions](#16-decisions)
 17. [Deferred / future](#17-deferred--future)
 
 ---

@@ -122,5 +122,5 @@ The before/after, with the menu finally dropping:
 
 <table>
 <tr><th>Before</th><th>After</th></tr>
-<tr><td><img src="https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/e190a49a33e55e5d3b78330a11ab485d.png" alt="Text window with the Draft title clicked and no menu appearing"></td><td><img src="https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/1c9753005f8e4bf61312c616e7055e52.png" alt="Text window with the document menu open under the Draft title"></td></tr>
+<tr><td><img src="./assets/2026-07-17-the-titlebar-menu-that-thought-it-was-a-drag/before.png" alt="Text window with the Draft title clicked and no menu appearing"></td><td><img src="./assets/2026-07-17-the-titlebar-menu-that-thought-it-was-a-drag/after.png" alt="Text window with the document menu open under the Draft title"></td></tr>
 </table>

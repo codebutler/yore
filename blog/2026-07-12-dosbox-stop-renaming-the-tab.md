@@ -127,7 +127,7 @@ Headless Playwright, boot DOSBox from the Start menu, poll `document.title`:
 | **Before** | `"PC"` → **`"DOSBox"`** | `"DOSBox"` |
 | **After** | **`"PC"`** (untouched) | `"DOSBox"` |
 
-![DOSBox booted to a C:\> prompt inside a pc window titled "DOSBOX", with the surrounding desktop chrome intact.](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/a2802ea8c29163c0c0ee38bcd06c8ec4.png)
+![DOSBox booted to a C:\> prompt inside a pc window titled "DOSBOX", with the surrounding desktop chrome intact.](./assets/2026-07-12-dosbox-stop-renaming-the-tab/dosbox-prompt.png)
 
 ## Lessons
 

@@ -291,6 +291,9 @@ Pinned to Node 22:
   has none and builds at the row's `dpMeters`.
 
 No pin needed (no ambient-node step):
+- `deploy-site.yml` (bun + GitHub's Pages actions: builds the documentation and
+  blog site, `bun scripts/site/build.ts`, and deploys it). It runs on
+  `ubuntu-latest`: the repository is public, so GitHub-hosted runners start.
 - `linux-desktop.yml` (bun + Docker: builds and runs the Linux desktop with no
   screen, `scripts/native/linux/check-desktop.sh`). Manual only, on the heavy
   pool. It needs Docker on the runner, which nothing else

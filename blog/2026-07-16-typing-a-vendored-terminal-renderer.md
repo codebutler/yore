@@ -115,7 +115,7 @@ silently break the timing. Headless Chromium with
 synthetic camera; clicking NO BG in the filter menu and waiting a few seconds
 for the model to actually finish loading produced this:
 
-![Cam's statusbar reading "NO BG · 807×429 · 19fps" over a chroma-green composited frame](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/c998e997fb79f5c213055e9f3cfc7b76.png)
+![Cam's statusbar reading "NO BG · 807×429 · 19fps" over a chroma-green composited frame](./assets/2026-07-16-typing-a-vendored-terminal-renderer/cam-statusbar.png)
 
 That status line only appears once `seg.getMask()` returns non-null, which
 only happens after the real MediaPipe WASM has loaded, initialized, and run at
@@ -131,13 +131,13 @@ a second tab actually spawns through `renderer-xterm.ts` instead of
 `renderer-ghostty.ts`, and both tabs ran `echo` round-trips through BusyBox
 ash cleanly:
 
-![Terminal tab 2, running xterm.js, echoing "xterm-works" back from the shell](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/c5cefbe96b302d517c29e3030e4769c4.png)
+![Terminal tab 2, running xterm.js, echoing "xterm-works" back from the shell](./assets/2026-07-16-typing-a-vendored-terminal-renderer/terminal-xterm.png)
 
 The asciimation autoplayed through several frames of the *Star Wars* ASCII
 crawl, and Amp's sequencer — once fed a real MIDI file from `/Home/Music` —
 rendered its per-track colored note grid exactly as before:
 
-![Amp's Sequencer window showing colored per-track note rows for a loaded MIDI file](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/0e96142fc748d4a474aaad805e127627.png)
+![Amp's Sequencer window showing colored per-track note rows for a loaded MIDI file](./assets/2026-07-16-typing-a-vendored-terminal-renderer/amp-sequencer.png)
 
 ## What I didn't chase
 

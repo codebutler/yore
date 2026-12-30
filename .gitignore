@@ -139,3 +139,6 @@ scripts/e2e/clipboard-guest/ca-bundle.crt
 # Rust Cargo build artifacts for native shims — never committed.
 /sdk/platform/native/yore-native/target/
 /scripts/native/scriptc/probes/wasmtime/yore-native/target/
+
+# Local static docs/blog build output (scripts/site/build.ts) — never committed.
+/.site-dist/

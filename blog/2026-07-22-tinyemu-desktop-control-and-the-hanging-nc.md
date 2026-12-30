@@ -116,7 +116,7 @@ OK: browser→guest clipboard over TCP /Ctl → guest read back "tclip-in-xhgah4
 
 ![The TinyEMU riscv64 console after the /Ctl e2e — the guest ran clipset, open,
 and clipget against the desktop over plain TCP with no
-vsock](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/4c03f085d10055215837ff96845734cd.png)
+vsock](./assets/2026-07-22-tinyemu-desktop-control-and-the-hanging-nc/tinyemu.png)
 
 ## Lessons
 

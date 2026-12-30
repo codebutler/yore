@@ -89,7 +89,8 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .children([
       new Text("ScummVM")
         .style("inline")
-        .workbenchFont()
+        .headingFont()
+        .weight("bold")
         .size(40)
         .letterSpacing(0.14)
         .foreground(hex("#e8a33d"))
@@ -113,7 +114,8 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .child(
       new Text("ScummVM")
         .style("inline")
-        .workbenchFont()
+        .headingFont()
+        .weight("bold")
         .size(40)
         .letterSpacing(0.14)
         .foreground(hex("#e8a33d"))
@@ -136,7 +138,8 @@ export function createScummvmDriver(container: Box, window: Window): ScummvmDriv
     .children([
       new Text("ScummVM")
         .style("inline")
-        .workbenchFont()
+        .headingFont()
+        .weight("bold")
         .size(40)
         .letterSpacing(0.14)
         .foreground(hex("#e8a33d"))

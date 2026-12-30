@@ -5,7 +5,7 @@
 // the widgets draws the document.
 //
 // The look is a closed value (`DocumentLook`). The default is the desktop's
-// document look (Help): Cairo prose, Workbench headings in the accent,
+// document look (Help): Cairo prose, Chakra Petch headings in the accent,
 // a comfortable measure. A reader passes its own metrics.
 //
 // Links inside the text bubble to `onLink`; without a handler a link opens
@@ -131,7 +131,7 @@ export const DOCUMENT_LOOK: DocumentLook = {
   measure: null,
   padX: 40,
   padY: 32,
-  headingFont: "workbench",
+  headingFont: "heading",
   headingColor: Color.accent,
   headingSizes: [...HEADING_SIZES],
   headingTracking: 0.04,

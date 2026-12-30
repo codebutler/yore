@@ -37,7 +37,7 @@ test("each Skia root's layout and painting is charged to that root, not its neig
   const text = new SkiaText(kit, {
     ui: face,
     prose: face,
-    workbench: face,
+    heading: face,
     mono: face,
     code: face,
   });

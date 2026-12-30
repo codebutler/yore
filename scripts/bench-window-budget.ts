@@ -39,7 +39,7 @@ const surface = requiredFixtureValue(
   kit.MakeSurface(1280, 800),
   "Expected fixture value: kit.MakeSurface(1280, 800)",
 );
-const text = new SkiaText(kit, { ui: face, prose: face, workbench: face, mono: face, code: face });
+const text = new SkiaText(kit, { ui: face, prose: face, heading: face, mono: face, code: face });
 const renderer = new SkiaWidgetRenderer();
 const target = {
   kit,

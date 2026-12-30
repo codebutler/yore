@@ -17,7 +17,7 @@ const ROLES: Readonly<Record<FontFamily, true>> = {
   "classic-mono": true,
   serif: true,
   display: true,
-  workbench: true,
+  heading: true,
   technical: true,
   chat: true,
   handwriting: true,

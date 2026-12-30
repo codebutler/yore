@@ -2779,9 +2779,9 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "display" } });
   }
 
-  /** Sets the text in the Workbench face. */
-  workbenchFont(): this {
-    return this.paint({ typography: { ...this.state.paint.typography, family: "workbench" } });
+  /** Sets the text in the heading face (Chakra Petch). */
+  headingFont(): this {
+    return this.paint({ typography: { ...this.state.paint.typography, family: "heading" } });
   }
 
   /** Sets the text in the technical face. */

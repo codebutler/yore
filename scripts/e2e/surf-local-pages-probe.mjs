@@ -383,7 +383,7 @@ try {
       "Welcome",
       ["VT323", "Instrument Serif"],
     ],
-    ["a local note", `file://${DOCUMENTS}/note.md`, "A local note", ["Cairo", "Workbench"]],
+    ["a local note", `file://${DOCUMENTS}/note.md`, "A local note", ["Cairo", "Chakra Petch"]],
   ])
     await step(`${String(name)} shows in Yore's fonts`, async () => {
       open(String(url));

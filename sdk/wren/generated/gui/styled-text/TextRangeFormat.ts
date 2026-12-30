@@ -30,7 +30,7 @@ export const TextRangeFormat = defineValue("TextRangeFormat", {
         "classic-mono",
         "serif",
         "display",
-        "workbench",
+        "heading",
         "technical",
         "chat",
         "handwriting",

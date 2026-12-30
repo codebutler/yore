@@ -9,18 +9,9 @@ import { rangeCss } from "./dom-styled-text.ts";
 
 test("faces with no bold cut are faux bold; faces with one are not", () => {
   // The default mono and code faces, Spleen and Departure, are both pixel faces.
-  for (const role of [
-    undefined,
-    "ui",
-    "display",
-    "workbench",
-    "technical",
-    "serif",
-    "mono",
-    "code",
-  ])
+  for (const role of [undefined, "ui", "display", "technical", "serif", "mono", "code"])
     expect([role, fauxBold(role)]).toEqual([role, true]);
-  for (const role of ["chat", "prose", "handwriting", "classic-mono"])
+  for (const role of ["heading", "chat", "prose", "handwriting", "classic-mono"])
     expect([role, fauxBold(role)]).toEqual([role, false]);
   expect([isBoldWeight("bold"), isBoldWeight(600), isBoldWeight(700)]).toEqual([true, true, true]);
   expect([isBoldWeight("medium"), isBoldWeight(500), isBoldWeight(undefined)]).toEqual([

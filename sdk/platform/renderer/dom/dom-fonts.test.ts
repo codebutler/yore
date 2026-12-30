@@ -23,7 +23,7 @@ test("every text face's DOM stack puts Yoremoji's emoji right after the face", (
   expect(domFontFamily("chat")).toBe("'Cairo','Yoremoji','Monaspace Krypton',sans-serif");
   expect(domFontFamily("prose")).toBe("'Cairo','Yoremoji',sans-serif");
   expect(domFontFamily("serif")).toBe("'Instrument Serif','Yoremoji',serif");
-  expect(domFontFamily("workbench")).toBe("'Workbench','Yoremoji',monospace");
+  expect(domFontFamily("heading")).toBe("'Chakra Petch','Yoremoji',sans-serif");
   // A terminal's cell grid has no room for one.
   expect(domFontFamily("mono")).not.toContain("Yoremoji");
 });

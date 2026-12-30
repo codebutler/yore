@@ -1709,7 +1709,7 @@ new Text(markdown("**Saved** `x`"))                    // explicit; strings are 
 ```
 
 - **Bold in a face with no bold cut is faux bold.** VT323 (the UI face),
-  Bitcount, Workbench, Share Tech Mono and Instrument Serif have no bold
+  Bitcount, Share Tech Mono and Instrument Serif have no bold
   face, and the browser's and Skia's synthesized bold is sub-pixel at pixel
   sizes. Both renderers draw their bold as the bitmap-era doubled glyph (one
   pixel right, in the text's colour): `FAUX_BOLD_ROLES` in

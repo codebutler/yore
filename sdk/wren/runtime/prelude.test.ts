@@ -447,7 +447,7 @@ d.line("x")
 Printer.print(d)`;
     expect(await run.vm.interpret(doc)).toBe(2);
     expect(run.vm.errors().map((e) => e.message)).toContain(
-      'Font: "Arial" is not a face; the faces are "", "display", "code", "classic-mono", "serif", "workbench", "technical", "chat", "handwriting".',
+      'Font: "Arial" is not a face; the faces are "", "display", "code", "classic-mono", "serif", "heading", "technical", "chat", "handwriting".',
     );
     expect(run.printed).toEqual([]);
     await run.vm.dispose();

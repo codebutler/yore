@@ -11,7 +11,7 @@ export const FONT_FAMILIES: readonly { readonly value: string; readonly label: s
   { value: "code", label: "System monospace" },
   { value: "classic-mono", label: "Courier" },
   { value: "serif", label: "Instrument Serif" },
-  { value: "workbench", label: "Workbench" },
+  { value: "heading", label: "Chakra Petch" },
   { value: "technical", label: "Share Tech Mono" },
   { value: "chat", label: "Cairo" },
   { value: "handwriting", label: "Comic Neue" },

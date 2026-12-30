@@ -14,7 +14,7 @@ export const Font = defineValue("Font", {
   module: "std/font",
   wire: "std/font.Font",
   description: "A font as one immutable value: face, size in pixels, and three styles.",
-  docs: 'Immutable, so `x.font.withBold(true)` can never be mistaken for changing\nx\'s font in place: assign the copy back. `name` is one of the desktop\'s\nfaces: "" (the default), "display", "code", "classic-mono", "serif",\n"workbench", "technical", "chat" or "handwriting"; any other face is an\nerror. The size is kept between 6 and 96 pixels.\n\n```wren\nimport "std/font" for Font\nvar f = Font.new("serif", 18)\nf = f.withBold(true).withSize(24)\nSystem.print(f) //> serif 24px bold\n```',
+  docs: 'Immutable, so `x.font.withBold(true)` can never be mistaken for changing\nx\'s font in place: assign the copy back. `name` is one of the desktop\'s\nfaces: "" (the default), "display", "code", "classic-mono", "serif",\n"heading", "technical", "chat" or "handwriting"; any other face is an\nerror. The size is kept between 6 and 96 pixels.\n\n```wren\nimport "std/font" for Font\nvar f = Font.new("serif", 18)\nf = f.withBold(true).withSize(24)\nSystem.print(f) //> serif 24px bold\n```',
   thread: "vm",
   fields: { name: t.string, size: t.num, bold: t.bool, italic: t.bool, underline: t.bool },
   fieldDocs: {

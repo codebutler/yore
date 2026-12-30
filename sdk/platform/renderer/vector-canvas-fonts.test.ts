@@ -15,5 +15,7 @@ test("a CSS family list draws in the first bundled face the host has", () => {
   expect(vectorFontRole("'Comic Neue', cursive", has("ui"))).toBe("ui");
   expect(vectorFontRole("'Comic Neue', cursive", has("ui", "handwriting"))).toBe("handwriting");
   expect(vectorFontRole("'Instrument Serif'", has("ui", "serif"))).toBe("serif");
-  expect(vectorFontRole("Workbench, monospace", has("ui", "mono", "workbench"))).toBe("workbench");
+  expect(vectorFontRole("'Chakra Petch', sans-serif", has("ui", "mono", "heading"))).toBe(
+    "heading",
+  );
 });

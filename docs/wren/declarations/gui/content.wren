@@ -60,7 +60,7 @@ record ConsolePrompt {
 }
 
 record DocumentLookOverrides {
-  font as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null
+  font as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "heading" or "technical" or "chat" or "handwriting" or "prose" or Null
   size as Num or Null
   lineHeight as "normal" or Num or Null
   textLineHeight as Num or Null
@@ -70,7 +70,7 @@ record DocumentLookOverrides {
   measure as Length or Null
   padX as Num or Null
   padY as Num or Null
-  headingFont as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null
+  headingFont as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "heading" or "technical" or "chat" or "handwriting" or "prose" or Null
   headingColor as Color or Null
   headingSizes as List(of Num) or Null
   headingTracking as Num or Null

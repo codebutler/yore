@@ -21,7 +21,7 @@ this document does not claim to reconstruct those exact historical responses.
 | Colour emoji, second in every text stack and the code stack (not mono, technical or classic-mono) | `Yoremoji.ttf` | Yoremoji, Version 1.000 | Project artwork, see below |
 | Handwriting bold | `gf-07.woff2` | Comic Neue Bold, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
 | Serif (latin, latin-ext) | `gf-15.woff2`, `gf-14.woff2` | Instrument Serif, Version 1.000 | `licenses/Instrument-Serif-OFL.txt` |
-| Workbench (latin) | `gf-25.woff2` | Workbench, Version 2.001 | `licenses/Workbench-OFL.txt` |
+| Heading (latin, regular and bold) | `ChakraPetch-Regular.woff2`, `ChakraPetch-Bold.woff2` | Chakra Petch, Version 1.000 | `licenses/Chakra-Petch-OFL.txt` |
 | Chat and prose (latin, latin-ext, arabic; variable `wght`) | `gf-05.woff2`, `gf-04.woff2`, `gf-03.woff2` | Cairo, Version 3.130 | `licenses/Cairo-OFL.txt` |
 | Document families on a host without system fonts (Times New Roman, Arial, Courier New) | `Liberation{Serif,Sans,Mono}-{Regular,Bold,Italic,BoldItalic}.ttf` | Liberation Serif/Sans/Mono, Version 2.1.5 (Windows-1252 subsets) | `licenses/Liberation-OFL.txt` |
 
@@ -201,12 +201,11 @@ made of faces the DOM already serves from `fonts.css`:
 
 - `serif` — Instrument Serif's latin (`gf-15`) and latin-ext (`gf-14`)
   subsets, as the DOM's `'Instrument Serif',serif`.
-- `workbench` — Workbench's latin subset (`gf-25`), as the DOM's
-  `'Workbench',monospace`. Its math and symbols subsets (`gf-23`, `gf-24`)
-  carry almost nothing inside their own unicode-ranges — the symbols subset
-  nothing, the math subset only U+2074 (⁴); the rest is Latin the latin
-  subset already has — so the Skia stack leaves them out, and a superscript
-  four in Workbench falls back to the symbol faces.
+- `heading` — Chakra Petch's latin regular (`ChakraPetch-Regular.woff2`) and
+  bold (`ChakraPetch-Bold.woff2`) subsets, as the DOM's
+  `'Chakra Petch',sans-serif`. Because Chakra Petch ships a real bold cut
+  beside the regular file under one family, bold headings use the real cut
+  rather than faux bold.
 - `chat` and `prose` — Cairo's latin (`gf-05`), latin-ext (`gf-04`) and
   arabic (`gf-03`) subsets. Cairo is variable (`wght`), the one file serving
   the DOM's 400, 500 and 600, so the paragraph's `wght` variation picks the
@@ -224,7 +223,7 @@ subsets come from the original CSS import (issue #72); their response URLs
 were not recorded. `core-renderer-metadata.json` records their hashes and
 name records, read from the checked-in bytes. Their complete OFL notices
 were retrieved on 2026-10-14 from google/fonts `main`:
-`ofl/instrumentserif/OFL.txt`, `ofl/workbench/OFL.txt` and `ofl/cairo/OFL.txt`.
+`ofl/instrumentserif/OFL.txt`, `ofl/chakrapetch/OFL.txt` and `ofl/cairo/OFL.txt`.
 
 ## Document families (Liberation)
 

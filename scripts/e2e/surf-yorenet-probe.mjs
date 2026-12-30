@@ -295,7 +295,7 @@ try {
     await nav("/");
     await until(() =>
       doc(
-        `Array.from(document.fonts).some(f=>f.family.includes('Cairo')&&f.status==='loaded') && Array.from(document.fonts).some(f=>f.family.includes('Workbench')&&f.status==='loaded')`,
+        `Array.from(document.fonts).some(f=>f.family.includes('Cairo')&&f.status==='loaded') && Array.from(document.fonts).some(f=>f.family.includes('Chakra Petch')&&f.status==='loaded')`,
       ),
     );
     report.samples[`${engine}-starter`] = sampleSchema.parse(doc(inspect));
@@ -427,7 +427,7 @@ try {
     );
     check(
       `${String(mode)}: document fonts`,
-      sample.h1.font === "Workbench, monospace" &&
+      sample.h1.font === '"Chakra Petch", sans-serif' &&
         sample.body.font === "Cairo, sans-serif" &&
         sample.input.font === "VT323, sans-serif",
       sample,
@@ -445,7 +445,7 @@ try {
   );
   await until(() =>
     doc(
-      `Array.from(document.fonts).some(f=>f.family.includes('Cairo')&&f.status==='loaded') && Array.from(document.fonts).some(f=>f.family.includes('Workbench')&&f.status==='loaded')`,
+      `Array.from(document.fonts).some(f=>f.family.includes('Cairo')&&f.status==='loaded') && Array.from(document.fonts).some(f=>f.family.includes('Chakra Petch')&&f.status==='loaded')`,
     ),
   );
   check("local Markdown uses bundled fonts", true);

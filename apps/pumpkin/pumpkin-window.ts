@@ -85,7 +85,8 @@ export function createPumpkinDriver(
   const brandTitle = () =>
     new Text("PumpkinOS")
       .style("inline")
-      .workbenchFont()
+      .headingFont()
+      .weight("bold")
       .size(38)
       .letterSpacing(0.12)
       .foreground(hex("#e8832a"))

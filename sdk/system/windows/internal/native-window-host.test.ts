@@ -2939,7 +2939,12 @@ test("no popup shows while a question about permission is asked, and it is back 
     open(80);
     await s.settle();
     expect(popups(s, "menu").map((each) => each.onScreen)).toEqual([false, false]);
-    // One that the question opened itself shows.
+    // One that the question opened itself shows. (The pointer is in the question:
+    // a popup is opened from the window whose input came last.)
+    const osQuestion = s.native.windows.find((each) => each.title === "Question");
+    if (!osQuestion) throw new Error("no window of the question");
+    s.native.push(osQuestion, 2, { 2: 20, 3: 40, 8: 0 });
+    await s.settle();
     const own = openPopover(
       {
         anchor: { left: 20, right: 60, top: 40, bottom: 50 },

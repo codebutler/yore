@@ -136,7 +136,8 @@ const isUnfinished = ({ name, stat }: Item) =>
 async function partsIn(folder: string, name: string): Promise<string[]> {
   // The file itself before what is kept of it in a folder, whatever order the
   // disk lists them in: in the Trash the first of a name keeps it.
-  const [parts, within]: string[][] = [[], []];
+  const parts: string[] = [];
+  const within: string[] = [];
   for (const item of await itemsIn(folder)) {
     if (item.stat.kind === "file") {
       if (!isUnfinished(item)) parts.push(item.name);

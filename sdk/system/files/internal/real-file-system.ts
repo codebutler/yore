@@ -1153,7 +1153,9 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
    *  that nobody opened. */
   async function leadsAsBefore(id: string, path: string, stat: RealStat): Promise<boolean> {
     const before = openedBy.get(id);
-    if (before?.path !== path) return false;
+    // (One that a link opened is known by the place the link led to, once it
+    // was found there.)
+    if (!before || (before.path !== path && before.place !== path)) return false;
     if (stat.link?.broken || (await ops.placeOf(path)) !== before.place) return false;
     // (It may have led somewhere else as it was looked at.)
     return isAt(before.place, stat);

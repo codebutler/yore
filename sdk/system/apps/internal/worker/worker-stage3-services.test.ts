@@ -1290,6 +1290,14 @@ test("a menu whose app stops answering gives the keyboard back", async () => {
 
 test("what is typed next is held only for who typed in the menu, and until a dialog opens", async () => {
   const { desktop, chosen, end, menuGone, openMenu, hang } = await menuApp(1_000);
+  // (The recording host lays nothing out: a menu is told its size, or it never
+  // gets its place, and hears no press outside it.)
+  const command = desktop.renderer.command.bind(desktop.renderer);
+  const rect = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+  desktop.renderer.command = (tree, request) =>
+    request.type === "measure" || request.type === "measure-layout"
+      ? { type: "rect", rect }
+      : command(tree, request);
   try {
     // A press outside: the user has left the menu that does not answer.
     await openMenu();

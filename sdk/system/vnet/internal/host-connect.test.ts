@@ -429,7 +429,7 @@ test(
       onConnection(conn) {
         acceptedAddresses.push(conn.local?.address ?? "");
         void readHttpRequest(conn.readable)
-          .then(() => writeHttpResponse(conn.writable, { status: 200, body }))
+          .then(() => writeHttpResponse(conn, { status: 200, body }))
           .catch(() => {});
       },
     });

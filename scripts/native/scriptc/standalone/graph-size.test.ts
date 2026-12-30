@@ -94,8 +94,7 @@ test("standalone Glyphs ships without the desktop", async () => {
 // still passing): a file's versions, file servers, video, pointer lock and
 // the settings two desktops share. The bound moved to 950. Counted at 951 on
 // 2026-12-25 by the check of the joined Linux branches (the leak test still
-// passing): saves that ask whose version stays, and what a question lies
-// over. The bound moved to 1,000.
+// passing; what grew was not looked up). The bound moved to 1,000.
 test("standalone Glyphs carries fewer than 1,000 files", async () => {
   const { files } = await appGraph("glyphs", { bun: true });
   expect(files.length).toBeLessThan(1000);

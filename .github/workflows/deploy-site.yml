@@ -25,7 +25,15 @@ on:
       - "shell/app-table.ts"
       - "shell/bundled-wap-catalog.ts"
       - "vendor/wren-docs/**"
+      # The site's fonts, colours and icons are the desktop's own.
+      - "fonts/gf-04.woff2"
+      - "fonts/gf-05.woff2"
       - "fonts/gf-22.woff2"
+      - "fonts/gf-25.woff2"
+      - "fonts/Spleen-8x16.woff2"
+      - "img/icons/**"
+      - "sdk/platform/icon-assets.ts"
+      - "sdk/platform/theme-palette.ts"
       - "scripts/site/**"
       - ".github/workflows/deploy-site.yml"
   workflow_dispatch:

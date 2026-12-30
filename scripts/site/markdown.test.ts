@@ -28,20 +28,18 @@ describe("heading ids", () => {
 });
 
 describe("pages", () => {
-  test("the first H1 is the title, H2s hang in the margin", () => {
+  test("the first H1 is the title, headings link to themselves", () => {
     const page = renderPage("# Calc\n\nAdds.\n\n## Keys\n\nMany.\n\n### Inner\n\nMore.", {
       rewriteUrl: same,
     });
     expect(page.title).toBe("Calc");
     expect(page.html).not.toContain("<h1");
-    expect(page.html).toContain(
-      '<div class="side"><h2 id="keys"><a href="#keys">Keys</a></h2></div>',
-    );
-    expect(page.html).toContain('<h3 id="inner">Inner</h3>');
+    expect(page.html).toContain('<h2 id="keys"><a href="#keys">Keys</a></h2>');
+    expect(page.html).toContain('<h3 id="inner"><a href="#inner">Inner</a></h3>');
     expect(page.marks).toEqual([{ id: "keys", label: "Keys", level: 2 }]);
   });
 
-  test("API members hang too, and the table that repeats them goes", () => {
+  test("API members are marks too, and the table that repeats them goes", () => {
     const page = renderPage(
       "# Files\n\n## Methods\n\n| Member | Summary |\n| --- | --- |\n| [read](#read) | Reads. |\n\n" +
         "### read\n\n```text\nread(path: string): string\n```\n\nReads.",

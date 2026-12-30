@@ -2,7 +2,7 @@
 // writing it: content that no longer fits the site fails here.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -12,11 +12,12 @@ import {
   renderSite,
   sitemapEntries,
 } from "./build.ts";
-import { treeJson } from "./columns.ts";
 import { forTheWeb, loadSiteContent, type SiteContent } from "./content.ts";
 import { brokenLinks } from "./links.ts";
-import { notFoundPage, searchJson, type PageContext } from "./pages.ts";
-import { createSite } from "./site.ts";
+import { indexJson, notFoundPage, postsJson, searchJson, type PageContext } from "./pages.ts";
+import { createSite, WELCOME } from "./site.ts";
+import { themeCss } from "./theme.ts";
+import { treeJson } from "./tree.ts";
 
 const REPO = resolve(import.meta.dir, "../..");
 /** The CI runner shares its processors with other jobs. */
@@ -30,7 +31,6 @@ beforeAll(async () => {
 const contextFor = (baseUrl: string): PageContext => ({
   site: createSite(content, baseUrl),
   version: "test",
-  thumbnails: new Set([content.posts[0]?.meta.slug ?? ""]),
 });
 
 /** What the build writes beside the pages. */
@@ -111,7 +111,9 @@ describe.each([
   test("addresses the page script reads carry the base path", () => {
     expect(page("/")).toContain(`data-base="${base}"`);
     const addresses = [
-      ...searchJson(ctx.site).map((row) => row[3]),
+      ...searchJson(ctx.site).map((row) => row[2]),
+      ...indexJson(ctx.site).pages.map((address) => address.replace(/#.*/, "")),
+      ...postsJson(ctx.site).map((row) => row[2]),
       ...Object.values(treeJson(ctx.site)).flatMap((rows) => rows.map((row) => row.u)),
     ];
     expect(
@@ -119,9 +121,30 @@ describe.each([
     ).toEqual([]);
   });
 
-  test("the sitemap lists every page, posts with their day", () => {
+  test("Help's tree is open at the page, and Welcome shows every section", () => {
+    const open = (html: string): string[] =>
+      [...html.matchAll(/data-branch="([^"]+)" aria-expanded="true"/g)].map((m) => m[1] ?? "");
+    const calc = page("/docs/apps/calc/");
+    expect(open(calc)).toHaveLength(2);
+    expect(calc).toMatch(/<a [^>]*aria-current="page"[^>]*><span>Calc<\/span>/);
+    expect(open(page(WELCOME.path))).toHaveLength(
+      content.helpOutline.nodes.filter((node) => node.children?.length).length,
+    );
+  });
+
+  test("every name in Help's Index leads to a page", () => {
+    const { names, pages: addresses } = indexJson(ctx.site);
+    expect(names.length).toBeGreaterThan(1000);
+    expect(names.filter(([, place]) => addresses[place] === undefined)).toEqual([]);
+  });
+
+  test("the sitemap lists every page a search engine may show, posts with their day", () => {
     const entries = sitemapEntries(ctx.site, pages.keys());
-    expect(entries).toHaveLength(pages.size);
+    const listed = new Set(entries.map((entry) => entry.path));
+    const hidden = [...pages].filter(([, html]) => html.includes('content="noindex"'));
+    expect(hidden.length).toBeGreaterThan(0);
+    expect(hidden.filter(([route]) => listed.has(route))).toEqual([]);
+    expect(entries).toHaveLength(pages.size - hidden.length);
     const [newest] = content.posts;
     expect(entries.find((e) => e.path === newest?.urlPath)?.lastmod).toBe(
       newest?.meta.date.slice(0, 10),
@@ -144,6 +167,16 @@ test("Help's text does not point at the desktop window around it", () => {
     );
   }
   expect(forTheWeb("Keep this. Pick a topic from the list on the left.")).toBe("Keep this.");
+});
+
+test("the stylesheet takes its colours and icons from the desktop", () => {
+  const css = themeCss(REPO);
+  expect(css).toContain("--accent: light-dark(rgb(");
+  expect(css).toContain('--i-notebook: url("data:image/svg+xml,');
+  const own = readFileSync(join(import.meta.dir, "site.css"), "utf8");
+  const defined = new Set([...`${css}${own}`.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  const used = [...own.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]);
+  expect(used.filter((name) => !defined.has(name))).toEqual([]);
 });
 
 test("the page script builds to one plain script", async () => {

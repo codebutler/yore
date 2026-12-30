@@ -29,17 +29,18 @@ import {
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { treeJson } from "./columns.ts";
-import { BLOG_LEGACY_SCREENSHOTS, loadSiteContent, type BlogPostPage } from "./content.ts";
+import { BLOG_LEGACY_SCREENSHOTS, loadSiteContent } from "./content.ts";
 import { atomFeed, robotsTxt, sitemapXml, type SitemapEntry } from "./feeds.ts";
 import { brokenLinks } from "./links.ts";
 import {
   blogIndexPage,
   docsPage,
   homePage,
+  indexJson,
   monthPage,
   notFoundPage,
   postPage,
+  postsJson,
   searchJson,
   topicPage,
   topicsPage,
@@ -47,6 +48,8 @@ import {
 } from "./pages.ts";
 import { blogMonthPath, pathToOutputFile } from "./routes.ts";
 import { createSite, dayOf, type Site } from "./site.ts";
+import { themeCss } from "./theme.ts";
+import { treeJson } from "./tree.ts";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const HERE = join(REPO_ROOT, "scripts/site");
@@ -92,15 +95,20 @@ export function renderSite(ctx: PageContext): Map<string, string> {
   for (const month of site.months.keys()) pages.set(blogMonthPath(month), monthPage(ctx, month));
   for (const topic of site.topics) pages.set(topic.path, topicPage(ctx, topic));
   for (const page of helpPages) pages.set(page.urlPath, docsPage(ctx, page));
-  posts.forEach((post, i) => {
-    pages.set(post.urlPath, postPage(ctx, post, posts[i + 1], posts[i - 1]));
-  });
+  for (const post of posts) pages.set(post.urlPath, postPage(ctx, post));
   return pages;
 }
 
+/** The pages for search engines: not the months and topics, which only list
+ *  posts. */
 export function sitemapEntries(site: Site, routes: Iterable<string>): SitemapEntry[] {
+  const lists = new Set([
+    ...site.topics.map((topic) => topic.path),
+    ...[...site.months.keys()].map(blogMonthPath),
+  ]);
   const days = new Map(site.content.posts.map((post) => [post.urlPath, dayOf(post)]));
-  return [...routes].map((path) => {
+  return [...routes].flatMap((path) => {
+    if (lists.has(path)) return [];
     const lastmod = days.get(path);
     return lastmod ? { path, lastmod } : { path };
   });
@@ -118,39 +126,6 @@ function clearOutput(outDir: string): void {
   rmSync(outDir, { recursive: true, force: true });
 }
 
-const THUMBNAIL_WIDTH = 320;
-
-/** Small pictures for the post lists; answers the slugs that have one. */
-async function writeThumbnails(
-  posts: readonly BlogPostPage[],
-  outDir: string,
-): Promise<Set<string>> {
-  // The same codecs on every system, so a build here and one in CI agree.
-  Bun.Image.backend = "bun";
-  mkdirSync(outDir, { recursive: true });
-  const done = new Set<string>();
-  const waiting = posts.filter((p) =>
-    /^(?:\.\/)?assets\/.*\.(?:png|jpe?g|webp)$/i.test(p.firstImage ?? ""),
-  );
-  const worker = async (): Promise<void> => {
-    for (let post = waiting.pop(); post; post = waiting.pop()) {
-      const source = join(REPO_ROOT, "blog", decodeURI(post.firstImage ?? ""));
-      if (!existsSync(source)) continue;
-      try {
-        await new Bun.Image(readFileSync(source))
-          .resize(THUMBNAIL_WIDTH, undefined, { fit: "inside", withoutEnlargement: true })
-          .webp({ quality: 80 })
-          .write(join(outDir, `${post.meta.slug}.webp`));
-        done.add(post.meta.slug);
-      } catch (error) {
-        console.warn(`No small picture for ${post.meta.slug}: ${String(error)}`);
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: 4 }, worker));
-  return done;
-}
-
 /** The page script: client.ts as one plain script. */
 export async function buildClientScript(): Promise<string> {
   const result = await Bun.build({
@@ -164,13 +139,18 @@ export async function buildClientScript(): Promise<string> {
   return output.text();
 }
 
-/** Fonts, each with its licence beside it. */
+/** The desktop's fonts the site uses, whole, each with its licence beside it
+ *  (fonts/CORE-RENDERER-SOURCE.md says where they come from). */
 const FONTS: readonly (readonly [from: string, to: string])[] = [
-  ["fonts/gf-22.woff2", "vt323.woff2"],
-  ["fonts/licenses/VT323-OFL.txt", "VT323-OFL.txt"],
-  ["scripts/site/fonts/slab-regular.woff2", "slab-regular.woff2"],
-  ["scripts/site/fonts/slab-bold.woff2", "slab-bold.woff2"],
-  ["fonts/licenses/Iosevka-OFL.txt", "Iosevka-OFL.txt"],
+  ["gf-25.woff2", "workbench.woff2"],
+  ["licenses/Workbench-OFL.txt", "Workbench-OFL.txt"],
+  ["gf-05.woff2", "cairo.woff2"],
+  ["gf-04.woff2", "cairo-ext.woff2"],
+  ["licenses/Cairo-OFL.txt", "Cairo-OFL.txt"],
+  ["gf-22.woff2", "vt323.woff2"],
+  ["licenses/VT323-OFL.txt", "VT323-OFL.txt"],
+  ["Spleen-8x16.woff2", "spleen.woff2"],
+  ["licenses/Spleen-BSD-2-Clause.txt", "Spleen-BSD-2-Clause.txt"],
 ];
 
 export async function buildSite(options: BuildOptions): Promise<{ pages: number; broken: number }> {
@@ -192,11 +172,11 @@ export async function buildSite(options: BuildOptions): Promise<{ pages: number;
   const site = createSite(await loadSiteContent(REPO_ROOT), baseUrl);
   const { posts } = site.content;
 
-  const css = readFileSync(join(HERE, "site.css"), "utf8");
+  const css = themeCss(REPO_ROOT) + readFileSync(join(HERE, "site.css"), "utf8");
   const script = await buildClientScript();
   write("assets/site.css", css);
   write("assets/site.js", script);
-  for (const [from, to] of FONTS) copy(from, `assets/fonts/${to}`);
+  for (const [from, to] of FONTS) copy(`fonts/${from}`, `assets/fonts/${to}`);
   copy("img/icons/yore/computer-favicon.svg", "assets/icon.svg");
   for (const [from, to] of BLOG_LEGACY_SCREENSHOTS) {
     if (existsSync(join(REPO_ROOT, from))) copy(from, to);
@@ -205,18 +185,18 @@ export async function buildSite(options: BuildOptions): Promise<{ pages: number;
   mkdirSync(join(outDir, "blog"), { recursive: true });
   if (options.symlinkAssets) symlinkSync(media, join(outDir, "blog/assets"));
   else cpSync(media, join(outDir, "blog/assets"), { recursive: true });
-  const thumbnails = await writeThumbnails(posts, join(outDir, "assets/thumbs"));
 
   const ctx: PageContext = {
     site,
     version: new Bun.CryptoHasher("sha256").update(css).update(script).digest("hex").slice(0, 8),
-    thumbnails,
   };
   const pages = renderSite(ctx);
   const notFound = notFoundPage(ctx);
   for (const [route, html] of pages) write(decodeURIComponent(pathToOutputFile(route)), html);
   write("404.html", notFound);
   write("search.json", JSON.stringify(searchJson(site)));
+  write("posts.json", JSON.stringify(postsJson(site)));
+  write("index.json", JSON.stringify(indexJson(site)));
   write("tree.json", JSON.stringify(treeJson(site)));
   write("blog/feed.xml", atomFeed(baseUrl, posts));
   write("sitemap.xml", sitemapXml(baseUrl, sitemapEntries(site, pages.keys())));

@@ -1,39 +1,29 @@
-// The site as the page builders see it: sections with their colours, the Help
-// outline as paths, and the blog by month and by topic. Every address it hands
-// out carries the base path.
+// The site as the page builders see it: the Help outline as paths, and the blog
+// by month and by topic. Every address it hands out carries the base path.
 
 import type { Outline, OutlineNode } from "../../apps/help/store.ts";
 import { formatBlogDate } from "../../sdk/lib/blog/posts.ts";
-import type { BlogPostPage, HelpDocPage, SiteContent } from "./content.ts";
+import type { BlogPostPage, SiteContent } from "./content.ts";
 import { groupBy } from "./html.ts";
 import { basePathOf, blogTagPath, helpValueToPath, toAbsoluteUrl, withBasePath } from "./routes.ts";
 
-/** The paper a section is printed on; `site.css` gives each its colours. */
-export type Stock = "grey" | "green" | "blue" | "yellow" | "manila" | "pink";
-
 export interface Section {
-  /** The outline's top-level id, or `blog`. */
+  /** The Help outline's top-level id, or `blog`. */
   readonly id: string;
   readonly label: string;
-  readonly stock: Stock;
   /** Its first page, as a route. */
   readonly path: string;
 }
 
-export const WELCOME: Section = {
-  id: "welcome",
-  label: "Welcome",
-  stock: "grey",
-  path: "/docs/",
-};
-export const BLOG: Section = { id: "blog", label: "Blog", stock: "pink", path: "/blog/" };
-export const SECTIONS: readonly Section[] = [
+export const WELCOME: Section = { id: "welcome", label: "Welcome", path: "/docs/" };
+export const BLOG: Section = { id: "blog", label: "Blog", path: "/blog/" };
+/** Help's top level, in its order. */
+export const HELP_SECTIONS: readonly Section[] = [
   WELCOME,
-  { id: "grp:apps", label: "Applications", stock: "green", path: "/docs/apps/" },
-  { id: "grp:wren", label: "Wren", stock: "blue", path: "/docs/wren/" },
-  { id: "grp:ref", label: "API Reference", stock: "yellow", path: "/docs/reference/" },
-  { id: "grp:dev", label: "Developer", stock: "manila", path: "/docs/guides/overview/" },
-  BLOG,
+  { id: "grp:apps", label: "Applications", path: "/docs/apps/" },
+  { id: "grp:wren", label: "Wren", path: "/docs/wren/" },
+  { id: "grp:ref", label: "API Reference", path: "/docs/reference/" },
+  { id: "grp:dev", label: "Developer", path: "/docs/guides/overview/" },
 ];
 
 export interface Topic {
@@ -109,17 +99,13 @@ export function lineage(outline: Outline, id: string): string[] {
 
 export function sectionOf(outline: Outline, id: string): Section {
   const [top] = lineage(outline, id);
-  return SECTIONS.find((s) => s.id === top) ?? WELCOME;
+  return HELP_SECTIONS.find((s) => s.id === top) ?? WELCOME;
 }
 
 /** A node's page. A group has none of its own and leads to its first. */
 export function nodePath(node: OutlineNode): string {
   const first = node.children?.[0];
   return first ? nodePath(first) : helpValueToPath(node.id);
-}
-
-export function pageSection(site: Site, page: HelpDocPage): Section {
-  return sectionOf(site.content.helpOutline, page.id);
 }
 
 // ── Dates ────────────────────────────────────────────────────────────
@@ -137,19 +123,7 @@ export function dayOf(post: BlogPostPage): string {
 export function monthOf(post: BlogPostPage): string {
   return dayOf(post).slice(0, 7);
 }
-/** `24` */
-export function dayNumber(day: string): string {
-  return String(Number(day.slice(8)));
-}
-/** `24 December` */
-export function dayLabel(day: string): string {
-  return `${dayNumber(day)} ${MONTHS[Number(day.slice(5, 7)) - 1] ?? ""}`;
-}
 /** `December 2026` */
 export function monthLabel(month: string): string {
   return `${MONTHS[Number(month.slice(5, 7)) - 1] ?? ""} ${month.slice(0, 4)}`;
-}
-/** `24 December 2026` */
-export function dateLabel(day: string): string {
-  return `${dayNumber(day)} ${monthLabel(day)}`;
 }

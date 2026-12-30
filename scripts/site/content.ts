@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  buildIndexEntries,
   buildOutline,
   DEV_DOCS,
   linkifyInlineCode,
@@ -20,6 +21,7 @@ import { createWrenCatalog } from "../../apps/help/wren-store.ts";
 import { readCatalog } from "../../apps/help/reference-catalog.ts";
 import {
   REFERENCE_OVERVIEW,
+  referenceIndexEntries,
   referenceLinkMap,
   referencePage,
   referenceSearchText,
@@ -62,6 +64,8 @@ export interface SiteContent {
   readonly posts: readonly BlogPostPage[];
   readonly helpOutline: Outline;
   readonly helpPages: readonly HelpDocPage[];
+  /** Help's Index: every page and API name, by label. */
+  readonly helpIndex: ReturnType<typeof buildIndexEntries>;
   readonly helpPageById: ReadonlyMap<string, HelpDocPage>;
   readonly knownBlogSlugs: ReadonlySet<string>;
   readonly knownDocPaths: ReadonlySet<string>;
@@ -302,6 +306,10 @@ export async function loadSiteContent(repoRoot: string): Promise<SiteContent> {
     posts,
     helpOutline,
     helpPages,
+    helpIndex: buildIndexEntries(helpOutline, [
+      ...wren.indexEntries(),
+      ...referenceIndexEntries(catalog),
+    ]),
     helpPageById,
     knownBlogSlugs,
     knownDocPaths,

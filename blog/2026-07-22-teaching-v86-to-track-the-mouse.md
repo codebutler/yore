@@ -131,7 +131,7 @@ worker → v86's device → the absolute queue → the guest reads it back at ~c
 ![The Buildroot console after the seamless-mouse e2e: VMMOUSE-ENABLED
 (version=6) and MOUSEABS-DONE, the guest having activated vmmouse from userspace
 and read its own absolute pointer position back through the VMware backdoor
-port](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/9fecd51d6db872bd4629cb963d22fae8.png)
+port](./assets/2026-07-22-teaching-v86-to-track-the-mouse/v86-mouse.png)
 
 ## Lessons
 

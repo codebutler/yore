@@ -173,9 +173,9 @@ the mouse over where the canvas was — `crash: false`, `execWindows: 0`,
 construction: its SDL canvas is detached, so DOM mouse events never reach SDL at
 all; input flows through the bridge ring.
 
-![Executor's Browser running in framed mode](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/e39e0880f0e143302ee5dc0cd43e7b8e.png)
+![Executor's Browser running in framed mode](./assets/2026-07-17-executor-file-quit-crash/executor-browser.png)
 
-![The desktop after File ▸ Quit — Executor gone, taskbar cleared, no BSOD](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/fa4a4aba6a8b6a41c17b35119d840238.png)
+![The desktop after File ▸ Quit — Executor gone, taskbar cleared, no BSOD](./assets/2026-07-17-executor-file-quit-crash/after-quit.png)
 
 ## Lessons
 

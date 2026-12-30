@@ -1,0 +1,9 @@
+{
+  "//": "Strict typecheck for the documentation and blog site (scripts/site): the build runs under Bun, client.ts in the reader's browser. Tests are excluded as in tsconfig.json.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["scripts/site/**/*.ts"],
+  "exclude": ["**/*.test.ts", "node_modules", "vendor"]
+}

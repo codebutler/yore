@@ -74,6 +74,8 @@ const heavy = [
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.audio.json"]),
   // The Atlas TIGER disc build (scripts/atlas/tiger) and the shared formats it imports.
   () => run("bun", ["--bun", "tsc", "-p", "tsconfig.atlas-tiger.json"]),
+  // The documentation and blog site (scripts/site): its build and its page script.
+  () => run("bun", ["--bun", "tsc", "-p", "tsconfig.site.json"]),
   // The macOS app platform root: product code under shell/ that needs node types.
   () => run("bun", ["--bun", "tsc", "-p", "scripts/native/scriptc/standalone/tsconfig.json"]),
 ];

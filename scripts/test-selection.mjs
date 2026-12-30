@@ -101,6 +101,16 @@ const CONTRACT_RULES = [
     targets: ["sdk/gui/setter-readers.test.ts"],
   },
   {
+    // The documentation and blog site renders these and follows every link.
+    // It reads blog/ too, but a post selects no tests: the nightly run checks it.
+    match: (f) =>
+      f === "README.md" ||
+      f.startsWith("docs/") ||
+      f.startsWith("vendor/wren-docs/") ||
+      /^apps\/[^/]+\/(help\.md|[^/]+\.wap)$/.test(f),
+    targets: ["scripts/site/build.test.ts"],
+  },
+  {
     match: (f) => f.startsWith("apps/") && f.endsWith(".wap"),
     targets: [
       "apps/wap-apps.test.ts",

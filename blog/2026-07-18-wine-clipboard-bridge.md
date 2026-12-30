@@ -13,7 +13,7 @@ summary: >
   times before I realized the guest doesn't believe in the shiftKey flag.
 ---
 
-The [Executor clipboard bridge](/blog/2026-07-18-executor-clipboard-bridge)
+The [Executor clipboard bridge](./2026-07-18-executor-clipboard-bridge.md)
 had just merged when the obvious follow-up landed: what about Wine?
 
 Same gap, as it turned out. pc's Wine app runs classic Win32 `.exe`s, and copy

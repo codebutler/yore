@@ -119,7 +119,7 @@ toolkit. 1603 tests green, the four gates green, and the context menu still
 edge-flips into the corner exactly where it always did — now placed through
 `viewport()` instead of a raw `window.innerWidth`.
 
-![](https://pub-a6b0cc090f6d4fccab5bd1f6ebfd59d8.r2.dev/f79815237f9d652a1852ef8e584b6ff4.png)
+![](./assets/2026-07-18-closing-the-gate/desktop.png)
 
 The transferable lesson is the one the last post set up and this one pays off:
 **the end of a migration is a proof, not a move.** The temptation is to keep

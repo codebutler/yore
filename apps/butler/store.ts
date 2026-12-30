@@ -146,7 +146,7 @@ export function createButlerStore(): ButlerStore {
   const inputReadOnly = computed(() => ready.get() && busy.get());
 
   let chat: Chat | null = null;
-  let spinnerTimer: number | null = null;
+  let spinnerTimer: ReturnType<typeof setInterval> | null = null;
 
   function stopSpinner(): void {
     if (spinnerTimer) {

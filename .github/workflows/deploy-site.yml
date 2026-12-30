@@ -1,0 +1,81 @@
+name: Deploy Docs & Blog to GitHub Pages
+
+# Builds the documentation and blog site (scripts/site/build.ts) and deploys it
+# with GitHub Pages' own actions: no gh-pages branch, no commits.
+#
+# In Settings > Pages, Source must be "GitHub Actions". Optional repository
+# variables:
+#   SITE_BASE_URL  the site's address, e.g. https://docs.yore.computer
+#                  (default: what GitHub Pages reports, such as
+#                  https://codebutler.github.io/yore)
+#   SITE_CNAME     custom domain written to CNAME, e.g. docs.yore.computer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "blog/**"
+      - "docs/**"
+      - "README.md"
+      - "apps/**/help.md"
+      - "apps/**/manifest.ts"
+      - "apps/**/*.wap"
+      - "apps/help/**"
+      - "sdk/lib/blog/**"
+      - "shell/app-table.ts"
+      - "shell/bundled-wap-catalog.ts"
+      - "vendor/wren-docs/**"
+      - "fonts/gf-22.woff2"
+      - "scripts/site/**"
+      - ".github/workflows/deploy-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-site
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # A manual run from another branch must not publish that branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Build static site
+        env:
+          SITE_BASE_URL: ${{ vars.SITE_BASE_URL || steps.pages.outputs.base_url }}
+          SITE_CNAME: ${{ vars.SITE_CNAME }}
+        run: |
+          args=(--out "$RUNNER_TEMP/site-dist" --base-url "$SITE_BASE_URL")
+          if [ -n "$SITE_CNAME" ]; then
+            args+=(--cname "$SITE_CNAME")
+          fi
+          bun scripts/site/build.ts "${args[@]}"
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site-dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

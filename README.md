@@ -6,13 +6,15 @@ Yore is a desktop environment with its own window manager, filesystem,
 peer-to-peer network, native apps, visual app builder, and integrations for
 running classic operating systems and software alongside modern tools.
 
-Try it at [yore.computer](https://yore.computer/). The browser version runs
-from a static site. macOS, Linux, and iOS hosts run the same shell, apps, and
-UI toolkit.
+Try it at [yore.computer](https://yore.computer/). Documentation and the
+development blog are published at [docs.yore.computer](https://docs.yore.computer/).
+The browser version runs from a static site. macOS, Linux, and iOS hosts run
+the same shell, apps, and UI toolkit.
 
 Built with multiple AI models and coding agents, including Claude Code and
-Codex, under human direction. The [development blog](blog/) documents the
-experiments, wrong turns, and fixes along the way.
+Codex, under human direction. The [development blog](https://docs.yore.computer/blog/)
+([source](blog/)) documents the experiments, wrong turns, and fixes along the
+way.
 
 ## Cross-platform UI library (YoreUI)
 
@@ -122,6 +124,9 @@ python3 dev-server.py 8000
 
 ## Documentation and license
 
+- [Documentation and development blog](https://docs.yore.computer/)
+  ([Help](https://docs.yore.computer/docs/) ·
+  [Blog](https://docs.yore.computer/blog/))
 - [Architecture, repo layout, and development checks](docs/architecture.md)
 - [Running natively (macOS and iOS)](docs/running-native.md) ·
   [Native desktop manual](docs/native-desktop-manual.md) ·

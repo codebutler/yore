@@ -150,8 +150,10 @@ ${page.body}
 `;
 }
 
+const AUTHOR_URL = "https://codebutler.com";
+
 const footer = (site: Site): string =>
-  `<footer><a href="${GITHUB_REPO_URL}">Source code</a><a href="${escapeHtml(site.href("/blog/feed.xml"))}">Atom feed</a><a href="${GITHUB_REPO_URL}/blob/main/LICENSE">MIT License</a></footer>`;
+  `<footer><a href="${GITHUB_REPO_URL}">Source code</a><a href="${escapeHtml(site.href("/blog/feed.xml"))}">Atom feed</a><a href="${GITHUB_REPO_URL}/blob/main/LICENSE">MIT License</a><a class="by" href="${AUTHOR_URL}">by codebutler</a></footer>`;
 
 function breadcrumbs(site: Site, crumbs: readonly Crumb[]): object {
   return {

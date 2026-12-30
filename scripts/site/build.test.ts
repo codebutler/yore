@@ -105,6 +105,7 @@ describe.each([
       `<source srcset="${base}/assets/hero-dark.png" media="(prefers-color-scheme: dark)">`,
     );
     expect(home).toContain(`<img src="${base}/assets/hero-light.png"`);
+    expect(home).toContain('<a class="by" href="https://codebutler.com">by codebutler</a>');
   });
 
   test("a post carries its date, pull request and breadcrumbs", () => {

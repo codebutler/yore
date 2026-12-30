@@ -62,8 +62,8 @@ export function domFontFamily(
       return `'Instrument Serif',${emoji},serif`;
     case "display":
       return `${coreFontStackNames("display")},monospace`;
-    case "workbench":
-      return `'Workbench',${emoji},monospace`;
+    case "heading":
+      return `'Chakra Petch',${emoji},sans-serif`;
     case "technical":
       return `${coreFontStackNames("technical")},monospace`;
     case "chat":

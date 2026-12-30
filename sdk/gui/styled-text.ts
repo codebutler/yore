@@ -66,7 +66,7 @@ export type RunFont =
   | "classic-mono"
   | "serif"
   | "display"
-  | "workbench"
+  | "heading"
   | "technical"
   | "chat"
   | "handwriting"

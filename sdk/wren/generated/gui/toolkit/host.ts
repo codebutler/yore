@@ -892,8 +892,8 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
       displayFont: (_a, _c) => {
         o.displayFont();
       },
-      workbenchFont: (_a, _c) => {
-        o.workbenchFont();
+      headingFont: (_a, _c) => {
+        o.headingFont();
       },
       technicalFont: (_a, _c) => {
         o.technicalFont();

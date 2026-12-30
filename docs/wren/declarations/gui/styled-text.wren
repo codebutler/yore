@@ -110,7 +110,7 @@ class Run {
   mono() as Run
 
   // A named typeface family.
-  font(family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose") as Run
+  font(family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "heading" or "technical" or "chat" or "handwriting" or "prose") as Run
 
   // How opaque the text is, 0 to 1.
   opacity(value as Num) as Run
@@ -211,7 +211,7 @@ class TextRangeFormat {
   scale as Num or Null
 
   // The range's typeface role.
-  family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "workbench" or "technical" or "chat" or "handwriting" or "prose" or Null
+  family as "ui" or "mono" or "code" or "classic-mono" or "serif" or "display" or "heading" or "technical" or "chat" or "handwriting" or "prose" or Null
 
   // How opaque the range is, 0 to 1.
   opacity as Num or Null

@@ -15,7 +15,7 @@ const NAMED_ROLES: Readonly<Record<string, FontRole>> = {
   "bitcount single ink": "display",
   cairo: "prose",
   "instrument serif": "serif",
-  workbench: "workbench",
+  "chakra petch": "heading",
   "comic neue": "handwriting",
 };
 

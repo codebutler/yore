@@ -122,7 +122,7 @@ const FACE_OF: Readonly<Record<string, BundledFontFace>> = {
   code: CORE_FONT_FACES.krypton,
   "classic-mono": CORE_FONT_FACES.krypton,
   serif: CORE_FONT_FACES.instrumentSerif,
-  workbench: CORE_FONT_FACES.workbench,
+  heading: CORE_FONT_FACES.heading,
   technical: CORE_FONT_FACES.technical,
   chat: CORE_FONT_FACES.cairo,
   handwriting: CORE_FONT_FACES.comicNeue,

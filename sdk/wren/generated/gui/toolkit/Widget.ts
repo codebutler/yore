@@ -2590,7 +2590,7 @@ export const Widget = defineClass("Widget", {
       fluent: true,
       nowait: true,
     }),
-    workbenchFont: method({}, t.void, "Sets the text in the Workbench face.", {
+    headingFont: method({}, t.void, "Sets the text in the heading face (Chakra Petch).", {
       fluent: true,
       nowait: true,
     }),

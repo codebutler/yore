@@ -142,8 +142,9 @@ export async function buildClientScript(): Promise<string> {
 /** The desktop's fonts the site uses, whole, each with its licence beside it
  *  (fonts/CORE-RENDERER-SOURCE.md says where they come from). */
 const FONTS: readonly (readonly [from: string, to: string])[] = [
-  ["gf-25.woff2", "workbench.woff2"],
-  ["licenses/Workbench-OFL.txt", "Workbench-OFL.txt"],
+  ["ChakraPetch-Regular.woff2", "chakra-petch.woff2"],
+  ["ChakraPetch-Bold.woff2", "chakra-petch-bold.woff2"],
+  ["licenses/Chakra-Petch-OFL.txt", "Chakra-Petch-OFL.txt"],
   ["gf-05.woff2", "cairo.woff2"],
   ["gf-04.woff2", "cairo-ext.woff2"],
   ["licenses/Cairo-OFL.txt", "Cairo-OFL.txt"],

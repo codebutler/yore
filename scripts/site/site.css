@@ -5,13 +5,20 @@
  * It is laid out as the desktop's own Help (contents tree, reading pane) and
  * Beacon (feeds, posts, reading pane), filling the browser window. The colours
  * and icons come from the desktop (theme.ts puts them above this text), and so
- * do the faces: Workbench for headings, Cairo for reading, VT323 for the
+ * do the faces: Chakra Petch for headings, Cairo for reading, VT323 for the
  * interface, Spleen for code. The page itself scrolls; the panes beside it
  * stay put. */
 
 @font-face {
-  font-family: "Workbench";
-  src: url("fonts/workbench.woff2") format("woff2");
+  font-family: "Chakra Petch";
+  src: url("fonts/chakra-petch.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("fonts/chakra-petch-bold.woff2") format("woff2");
+  font-weight: 700;
   font-display: swap;
 }
 @font-face {
@@ -41,7 +48,7 @@
 
 :root {
   color-scheme: light dark;
-  --display: "Workbench", "VT323", ui-monospace, monospace;
+  --display: "Chakra Petch", "VT323", sans-serif;
   --reading: "Cairo", system-ui, sans-serif;
   --ui: "VT323", ui-monospace, monospace;
   --mono: "Spleen", ui-monospace, monospace;
@@ -297,10 +304,9 @@ input::placeholder { color: var(--dim); opacity: 1; }
 .prose :is(h1, h2, h3, h4, h5, h6), .hero h1, .board h2, .panel h3 {
   margin: 0;
   font-family: var(--display);
-  font-weight: 400;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--accent);
-  text-shadow: 1px 0 currentColor;
   text-wrap: balance;
 }
 .prose h1 { font-size: 36px; line-height: 1.2; margin-bottom: 18px; }
@@ -377,7 +383,7 @@ pre i { font-style: normal; color: var(--dim); }
     light-dark(var(--button), var(--desktop));
   --grid: color-mix(in srgb, var(--accent) 8%, transparent);
 }
-.hero h1 { font-size: 92px; line-height: 1; text-shadow: 2px 0 currentColor; }
+.hero h1 { font-size: 88px; line-height: 1; }
 .hero p { margin: 18px 0 0; font-size: 18px; line-height: 1.5; }
 .hero figure { margin: 0; }
 .hero img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }

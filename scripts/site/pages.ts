@@ -106,7 +106,7 @@ function shell(ctx: PageContext, page: Shell): string {
     meta("twitter:card", "summary_large_image"),
     `<link rel="alternate" type="application/atom+xml" title="Yore blog" href="${asset("/blog/feed.xml")}">`,
     `<link rel="icon" href="${asset("/assets/icon.svg")}" type="image/svg+xml">`,
-    ...["vt323", "cairo", "workbench"].map(
+    ...["vt323", "cairo", "chakra-petch-bold"].map(
       (font) =>
         `<link rel="preload" href="${asset(`/assets/fonts/${font}.woff2`)}" as="font" type="font/woff2" crossorigin>`,
     ),

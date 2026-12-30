@@ -54,7 +54,7 @@ export const MARKDOWN_CSS = `
     background: var(--bg-window, #f2f6fa);
   }
   h1, h2, h3 {
-    font-family: 'Workbench', monospace;
+    font-family: 'Chakra Petch', sans-serif;
     color: rgb(var(--c-accent));
     margin: 0 0 16px;
     letter-spacing: 0.04em;
@@ -78,7 +78,7 @@ export const MARKDOWN_CSS = `
     font-size: 0.92em;
   }
   h4, h5, h6 {
-    font-family: 'Workbench', monospace;
+    font-family: 'Chakra Petch', sans-serif;
     color: rgb(var(--c-accent));
     margin: 0 0 12px;
     letter-spacing: 0.04em;

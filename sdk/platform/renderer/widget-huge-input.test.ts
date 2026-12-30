@@ -285,7 +285,7 @@ async function run(
         mono: ["gate"],
         code: ["gate"],
         prose: ["gate"],
-        workbench: ["gate"],
+        heading: ["gate"],
       },
       documentFamilies: { "Times New Roman": ["gate"], Arial: ["gate"] },
     },

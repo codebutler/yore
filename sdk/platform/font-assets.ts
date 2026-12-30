@@ -97,12 +97,13 @@ export const CORE_FONT_FACES = {
     path: "fonts/gf-14.woff2",
     probe: "ŁŹ",
   },
-  // Workbench's math and symbols subsets (gf-23, gf-24) carry no glyph
-  // inside their own unicode-ranges, so the DOM never draws from them.
-  workbench: {
-    id: "core-workbench",
-    family: "Workbench",
-    path: "fonts/gf-25.woff2",
+  // Chakra Petch ships both Regular (400) and Bold (700) cuts so headings use
+  // a real bold face on both renderers.
+  heading: {
+    id: "core-chakra-petch",
+    family: "Chakra Petch",
+    path: "fonts/ChakraPetch-Regular.woff2",
+    styles: ["fonts/ChakraPetch-Bold.woff2"],
     probe: "READY.",
   },
   // Cairo is a variable face (wght): one file serves the DOM's 400, 500 and
@@ -193,8 +194,8 @@ export const CORE_FONT_ASSETS = {
     CORE_FONT_FACES.krypton,
     CORE_FONT_FACES.symbols2,
   ],
-  workbench: [
-    CORE_FONT_FACES.workbench,
+  heading: [
+    CORE_FONT_FACES.heading,
     CORE_FONT_FACES.emoji,
     CORE_FONT_FACES.symbols,
     CORE_FONT_FACES.krypton,
@@ -448,18 +449,16 @@ export function singleFaceFontAssets<Family extends string>(
   return { faces, stacks };
 }
 
-/** Font roles whose faces have no bold cut (VT323, Bitcount, Workbench,
- *  Share Tech Mono, Instrument Serif; mono and code when the system
- *  monospace face is a pixel face, see `fauxBold`). Bold in them is FAUX BOLD: the glyph
- *  drawn again one pixel to the right, as bitmap-era UIs did it — a
- *  browser's or Skia's synthesized emboldening is sub-pixel at pixel-font
- *  sizes and barely shows. Both renderers draw it; the other roles (chat,
- *  prose, handwriting, classic-mono, and mono/code in an outline face) have
- *  real bold faces. */
+/** Font roles whose faces have no bold cut (VT323, Bitcount, Share Tech Mono,
+ *  Instrument Serif; mono and code when the system monospace face is a pixel
+ *  face, see `fauxBold`). Bold in them is FAUX BOLD: the glyph drawn again one
+ *  pixel to the right, as bitmap-era UIs did it — a browser's or Skia's
+ *  synthesized emboldening is sub-pixel at pixel-font sizes and barely shows.
+ *  Both renderers draw it; the other roles (heading, chat, prose, handwriting,
+ *  classic-mono, and mono/code in an outline face) have real bold faces. */
 export const FAUX_BOLD_ROLES: ReadonlySet<string> = new Set([
   "ui",
   "display",
-  "workbench",
   "technical",
   "serif",
 ]);

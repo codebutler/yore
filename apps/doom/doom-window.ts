@@ -157,7 +157,8 @@ export function createDoomDriver(
   const title = (): Text =>
     new Text("DOOM")
       .style("inline")
-      .workbenchFont()
+      .headingFont()
+      .weight("bold")
       .size(42)
       .letterSpacing(0.18)
       .foreground(hex("#d83b2c"))

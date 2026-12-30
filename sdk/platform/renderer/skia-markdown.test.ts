@@ -33,7 +33,7 @@ test("Markdown previews paint headings, prose, lists, code and tables with Skia"
   const text = new SkiaText(kit, {
     ui: face,
     prose: face,
-    workbench: face,
+    heading: face,
     mono: face,
     code: face,
   });

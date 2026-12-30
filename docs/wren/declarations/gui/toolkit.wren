@@ -2356,8 +2356,8 @@ class Widget is WidgetNode {
   // Sets the text in the display face (headlines).
   displayFont() as Widget
 
-  // Sets the text in the Workbench face.
-  workbenchFont() as Widget
+  // Sets the text in the heading face (Chakra Petch).
+  headingFont() as Widget
 
   // Sets the text in the technical face.
   technicalFont() as Widget

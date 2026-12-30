@@ -9,7 +9,7 @@
  * Immutable, so `x.font.withBold(true)` can never be mistaken for changing
  * x's font in place: assign the copy back. `name` is one of the desktop's
  * faces: "" (the default), "display", "code", "classic-mono", "serif",
- * "workbench", "technical", "chat" or "handwriting"; any other face is an
+ * "heading", "technical", "chat" or "handwriting"; any other face is an
  * error. The size is kept between 6 and 96 pixels.
  *
  * @example

@@ -70,7 +70,7 @@ export const Run = defineClass("Run", {
           "classic-mono",
           "serif",
           "display",
-          "workbench",
+          "heading",
           "technical",
           "chat",
           "handwriting",

@@ -50,8 +50,8 @@ Wrangler requires at least Node.js v22.0.0. You are using v20.20.2.
 ##[error]Process completed with exit code 1.
 ```
 
-Nothing in the repo changed — the Namespace runners' **ambient `node` is
-v20.20.2** (true of every profile), and a wrangler release bumped its floor to
+Nothing in the repo changed — the runners' **ambient `node` was
+v20.20.2**, and a wrangler release bumped its floor to
 **Node ≥22**. Any
 workflow that shells out to `node` / `npx` / `bunx <node-tool>` inherits that v20
 and breaks the moment the tool needs something newer. It bit the Worker deploy
@@ -138,7 +138,7 @@ Pinned to Node 22:
 - `atlas-terrain-disc.yml` — `bunx wrangler r2 object put` + a `node -e` pointer step
   (builds tippecanoe from source — not in apt; worldwide NE-10m terrain disc)
 - `atlas-nhpn-disc.yml` — `node -e` report, oracle-switch and pointer steps
-  (the NHPN gap years 1995, 1997, 1998, 2004; uploads via rclone; heavy pool,
+  (the NHPN gap years 1995, 1997, 1998, 2004; uploads via rclone;
   its own concurrency group `atlas-nhpn-disc` with `cancel-in-progress:
   false`, so it queues behind a vintage build and never cancels one). Manual
   only, `publish` default false; each member is fetched by its pinned HTTP
@@ -149,16 +149,14 @@ Pinned to Node 22:
   history disc's 12 sources with `scripts/atlas/history/fetch.mjs`, builds it
   with `build-history-disc.mjs --mirror`, uploads via rclone with
   `--no-check-dest`). Manual only (`workflow_dispatch`, input `publish`
-  default `false`), on the heavy pool, concurrency group
+  default `false`), concurrency group
   `atlas-history-disc` (not shared with `atlas-vintage-disc`)
 - `publish-staged-disc.yml` — `node -e` verify + pointer steps, and
   `node scripts/publish-staged.mjs` in manifest mode (publishes a disc built
   outside CI from a `disc-<pkg>` prerelease: `<pkg>.iso` + `<pkg>.iso.json`,
   or any files listed in `<pkg>.publish.json`, checked by length and sha256;
-  rclone to R2, the pointer last). Manual only, on the heavy pool (a 2 GB
-  package runs past 15 minutes)
-- `linux-debian-mirror.yml` — Node 22 before Bun setup. Manual only, on the
-  heavy pool, with its own `linux-debian-mirror` concurrency group and
+  rclone to R2, the pointer last). Manual only
+- `linux-debian-mirror.yml` — Node 22 before Bun setup. Manual only, with its own `linux-debian-mirror` concurrency group and
   `cancel-in-progress: false`. Verifies the selected unkernel release by
   kernel ABI, byte size and SHA-256, then reports image and metadata sizes.
   Only `publish=true` installs rclone and uploads to R2.
@@ -166,7 +164,7 @@ Pinned to Node 22:
   2021, the 2010 gazetteer, ETOPO1 and the National Register's pages with
   `scripts/atlas/places/fetch.mjs`, builds with `build-places-disc.mjs
   --mirror`, uploads via rclone with `--no-check-dest`). Manual only
-  (`workflow_dispatch`, input `publish` default `false`), on the heavy pool,
+  (`workflow_dispatch`, input `publish` default `false`),
   concurrency group `atlas-places-disc`
 - `machines-tools-discs.yml` — `node -e` version-resolve + pointer steps (mirrors
   virtio-win + spice-guest-tools into R2; uploads via rclone, not wrangler)
@@ -181,7 +179,7 @@ Pinned to Node 22:
   2005, 2006, the shapefile years 2007–2025, or `all` (all 26, one at a time:
   `max-parallel: 1`), and optional `years` (a JSON array of years such as
   `["1992","1999"]`) overrides `year` when non-empty. Runs on
-  `[self-hosted, linux, ARM64, lima, heavy]`.
+  `ubuntu-24.04-arm`.
   A step after
   `bun install` runs `scripts/atlas/tiger/vintage-params.ts` (tested), which
   writes the year's effective `source`, `ATLAS_POOL`, and `ATLAS_NET` to
@@ -196,8 +194,8 @@ Pinned to Node 22:
   fails after its retries comes from Census (a file then from the Wayback
   Machine), and after 3 such failures in a row the rest of the run reads
   Census (`<iso>.json`'s `sources` counts each file). 1999–2005 memory
-  in the 4,500 MiB container is unmeasured, and so is every shapefile year
-  but 2010 (3,942 MiB `anon` at pool 6); the heavy runner now has 8 GB.
+  is unmeasured, and so is every shapefile year but 2010 (3,942 MiB `anon` at
+  pool 6); the runner has 16 GB.
   The digest step also runs after a failed build that left its
   `<iso>.json`, so a disc over the CD (the build removes the ISO and exits
   1) is reported with its sizes.
@@ -224,12 +222,11 @@ Pinned to Node 22:
 
 No pin needed (no ambient-node step):
 - `linux-desktop.yml` (bun + Docker: builds and runs the Linux desktop with no
-  screen, `scripts/native/linux/check-desktop.sh`). Manual only, on the heavy
-  pool. It needs Docker on the runner, which nothing else
+  screen, `scripts/native/linux/check-desktop.sh`). Manual only.
+  It needs Docker on the runner, which nothing else
   here does; it has not run in CI yet.
   The pacman packages that are published are not built by any workflow, and no
-  runner may ever get their key: the Docker daemon is shared with jobs that run
-  pull request code (docs/linux-packages.md).
+  runner may ever get their key (docs/linux-packages.md).
 - `ci.yml` (one bun-only `checks` job: format+lint+typecheck+test;
   ready PRs on `pull_request_target`, nightly, `workflow_dispatch`),
   `nightly.yml` (`bun scripts/nightly.mjs`),
@@ -244,7 +241,7 @@ No pin needed (no ambient-node step):
 `ci.yml` also listens for `pull_request_target: closed` and
 `converted_to_draft`. Those events share the PR's workflow concurrency group
 and cancel its queued/running checks; the `checks` job skips them before
-acquiring a runner or entering `ci-checks-lima`. Do not give close events a separate concurrency group or move cancellation into a job
+acquiring a runner. Do not give close events a separate concurrency group or move cancellation into a job
 behind the same queue it is supposed to clear.
 
 On open PRs, `ci.yml` fetches the PR's changed file list (including
@@ -356,28 +353,23 @@ same `CATALOG_DEPLOY_KEY` deploy key, so the ruleset protecting each branch
 it pushes to needs the deploy-keys bypass (the Default Rules ruleset has it
 for `main`; add it to any ruleset covering `wrench-integration`).
 
-## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)
+## apt-package availability — don't assume; the runner is ARM64 Ubuntu 24.04 (noble)
 
-The Namespace runners are **Ubuntu 22.04 (jammy)** (every profile). Before adding
-a tool to an `apt-get install` line, confirm jammy actually ships it — a newer
+Before adding
+a tool to an `apt-get install` line, confirm noble ships it for arm64 — a newer
 local Ubuntu having the package proves nothing. **`tippecanoe` is NOT in apt at
 all** (no official deb/PPA; Mapbox/Felt ship it source-only), so `apt-get install
 tippecanoe` fails with `E: Unable to locate package tippecanoe`. `atlas-terrain-disc.yml`
 and `atlas-hydro-disc.yml` build it from source instead, at the `scripts/atlas/tippecanoe.ref`
 pin (`git clone felt/tippecanoe && make && make install`,
 deps `build-essential libsqlite3-dev zlib1g-dev`). Apt-shipped tools used elsewhere
-(`gdal-bin`, `xorriso`, `unzip`) are fine on jammy.
+(`gdal-bin`, `xorriso`, `unzip`) are fine.
 
-**The e2e runners are ARM64 Ubuntu 24.04 (noble)** — `runs-on: [self-hosted,
-linux, ARM64, lima]`, and the job log's apt sources read `ports.ubuntu.com …
-noble`. That is NOT the jammy image described above for the Namespace profiles;
-read the apt lines in a job's own log before assuming a release. So
-an x86-only package fails at `apt-get` before any scenario runs. `gcc-multilib`
+An x86-only package fails at `apt-get` before any scenario runs. `gcc-multilib`
 (`gcc -m32`) has no arm64 candidate; building the i686 guest clients there
 needs the cross toolchain: `gcc-i686-linux-gnu libc6-dev-i386-cross`, invoked as
 `i686-linux-gnu-gcc`. `e2e.yml` picks by `uname -m`. Test an ARM step before
-pushing with `docker run --platform linux/arm64 ubuntu:24.04` (match the release
-the job log shows) — that reproduces the runner's apt view.
+pushing with `docker run --platform linux/arm64 ubuntu:24.04` — that reproduces the runner's apt view.
 
 `ci.yml` runs on `pull_request_target`, so a PR executes the default branch's
 workflow file with the PR head's scripts. That is why every `bun test` in
@@ -405,8 +397,8 @@ serially once. Two rules came out of building it:
   oversubscription produces timeouts, not merely slower runs. Measured: 4-core
   box, 11 scenarios — 337s serial, 174s at `--jobs 2` (all pass), one hard
   timeout at `--jobs 4`.
-- **Keep it in ONE job, not a matrix.** A runner job per scenario would pay the
-  `namespace-profile-md` queue wait (40s–3min, measured) eleven times over.
+- **Keep it in ONE job, not a matrix.** A runner job per scenario would repeat the
+  checkout, install and browser download eleven times over.
 - **Every job is bounded** (`--job-timeout`, default 300s). The scripts await
   page work with no timeout of their own, so one wedged guest used to hold its
   slot until the workflow's 15-minute limit cancelled everything: no retry, no
@@ -414,8 +406,7 @@ serially once. Two rules came out of building it:
   runs to the wall that way). A job past the bound is killed with its process group and
   reported with what it printed. Don't raise the bound to make a slow job pass.
 - **Wait on the guest's own signal, never on a quiet screen or a timer.**
-  The runner shares a Mac with every local agent (host load average ~75
-  measured during #1132), so any fixed sleep or "screen stopped changing"
+  A runner can be much slower than your machine, so any fixed sleep or "screen stopped changing"
   probe eventually loses. A QEMU guest runs qemu-guest-agent: boot is done
   when it answers a resync, and commands go through guest-exec
   (qemu-audio.mjs, qemu-vnet.mjs). A console v86 guest has no agent: use
@@ -431,23 +422,12 @@ serially once. Two rules came out of building it:
   :80 listener on a dead stack (`sdk/system/vnet/internal/enable-reentry.test.ts`). To reproduce
   CI locally, run the suite in `docker run --platform linux/arm64 --cpus=3`
   on the Playwright noble image. A roomy local machine never hits it.
-- **The e2e runner shares a host, and each job gets 4500 MiB.** `runs-on:
-  [self-hosted, linux, ARM64, lima]` is a Docker container that
-  `gha-scheduler` starts per job inside the `gha` lima VM (8 CPUs, 14 GiB)
-  on the same 32 GB, 10-core Mac that runs Docker's VM and every local
-  agent's test runs. Each container is capped at `RUNNER_MEMORY=4500m` (a
-  memcg, no swap), with up to `MAX_RUNNERS=6` of them sharing the VM's CPUs
-  (`/etc/gha-runners/env` in the VM; that sizing is Eric's call). When the
-  host is busy (load average 30+, swap nearly full, measured during #1119),
-  CI's "parallel load" is really host contention. Don't run a local docker
-  replica while a CI e2e job is running; it skews both.
-- **Budget memory, not just cores.** A job past the container's cap is killed
-  by the memcg OOM killer; `sudo dmesg -T` in the VM (`limactl shell gha`)
-  names the victim. The GitHub runner gives step processes
+- **Budget memory, not just cores.** A job past the runner's memory (16 GB,
+  or a container's cap) is killed by the OOM killer. The GitHub runner gives step processes
   `oom_score_adj=500`, so after a renderer the next victim is often the
   step's own `bash`: exit 137, no retry, no summary (#1098). Four scenarios
-  at once needed ~6 GB. run-parallel now reads `memory.max` and starts a job
-  only while the running jobs' estimates fit (measured peaks, rounded up, in
+  at once needed ~6 GB. run-parallel reads `memory.max` when it is in a
+  container (a hosted runner is a VM and has none) and starts a job only while the running jobs' estimates fit (measured peaks, rounded up, in
   `scripts/e2e/memory-estimates.mjs` by label; 1000 MB when absent). On Linux it samples each job's
   process-tree RSS and prints the peak per job, warning when one outgrows
   its estimate. QEMU scenarios are ~2 GB each, v86 ~0.9, TinyEMU ~0.7.

@@ -517,7 +517,7 @@ builds read the mirror:
   the committed `measurements.json`, which needs the TIGER 1999 mirror for
   CT's and WY's ramps); a routable year is layered with every shared node a
   junction (`junctions: "noded"`). National discs are 13–15 MB.
-- **TIGER build memory (the lima runner's 4,500 MiB cap).** National
+- **TIGER build memory (measured against a 4,500 MiB cap; the hosted runner has 16 GB).** National
   **street** builds fit, every year measured: 2026-11-20 in `docker run
   --platform linux/arm64 --memory=4500m --memory-swap=4500m` (Debian trixie +
   Bun 1.4.2 + xorriso 1.5.6, `ATLAS_POOL` default 6, `--source uchicago`
@@ -566,9 +566,8 @@ builds read the mirror:
   the largest county's read as it is with three others beside it instead
   of five, against later years' larger counties and run-to-run variance.
   Pool 4 is not measured; the county pass may take up to half as long
-  again (96 min at 6), well inside the job's 720 min. The heavy runner's
-  container now has 8 GB (per the controller, 2026-11-20); the figures
-  above are against the old 4,500 MiB cap.
+  again (96 min at 6), inside the job's 360 min, GitHub's limit for a
+  hosted runner.
   **Draw-only national editions (1980, 1994, 1997 Streets, #2551):**
   measured 2026-12-07 in `docker run --platform linux/arm64 --memory=4500m
   --memory-swap=4500m` (`ubuntu:24.04` + Bun 1.4.2 + xorriso 1.5.6,
@@ -613,9 +612,7 @@ the one file marked `image`. Before anything is uploaded, every file is
 checked by length and sha256, and names, keys, versions and content types
 are checked against narrow patterns. A release asset must be under
 **2 GiB** (GitHub's limit), so a bigger file has to be split by its build. A
-release without a manifest keeps the single-ISO mode unchanged. Both modes
-run on the heavy runner, because a 2 GB package takes well past 15 minutes
-down and up.
+release without a manifest keeps the single-ISO mode unchanged.
 
 **Hosting is a separate step.** The preview Worker's `/packages` route
 answers a `Range` request with the whole object (200), and production

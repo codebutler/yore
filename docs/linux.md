@@ -1324,7 +1324,7 @@ mode switches, and finishes with Reset → reseed while shared home data remains
 ### Debian acceptance CI & production channel verification (#2617)
 
 The production-backed `.github/workflows/linux-debian-e2e.yml` release lane runs
-`scripts/e2e/linux-debian.mjs` on `[self-hosted, linux, ARM64, lima]` with
+`scripts/e2e/linux-debian.mjs` on `ubuntu-24.04-arm` with
 `bunx agent-browser` + SwiftShader against `python3 dev-server.py` and the live
 published Debian channel (`https://yore.computer`, with an optional
 `LINUX_DEBIAN_LOCAL_MIRROR=1` / `mirror_local` loopback HTTP range mirror via

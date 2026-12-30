@@ -11,8 +11,8 @@
 // run and a crash cannot hide one.
 //
 // A test that fails ONLY by running past its timeout is run again too. CI's
-// `check (checks, xs)` job runs on the self-hosted lima runners that share a
-// Mac with every local agent, and under that load tests time out that take a
+// `check (checks, xs)` job ran on self-hosted runners that shared a
+// Mac with every local agent, and under that load tests timed out that take a
 // fraction of their budget on an idle machine (#1180, #1182: the formatter
 // 40 s, Step Into, Minesweeper 12 s, the generator fixtures 5–7 s). Their
 // files are run again once with one isolated worker, and the run passes only

@@ -591,7 +591,7 @@ export function homePage(ctx: PageContext): string {
     );
   return shell(ctx, {
     path: "/",
-    title: "Yore documentation and blog",
+    title: "Yore Desktop Environment",
     description: HOME_DESCRIPTION,
     layout: "home",
     icon: "home",

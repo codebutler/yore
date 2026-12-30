@@ -151,6 +151,12 @@ jobs:
       - name: Install xorriso
         if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         run: command -v xorriso || { sudo apt-get update && sudo apt-get install -y xorriso; }
+      # The runner pipes core dumps to systemd-coredump, which ignores `ulimit -c 0`
+      # and holds a crashed Bun for 17 s; a test that crashes one on purpose then
+      # times out.
+      - name: Turn core dumps off
+        if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
+        run: sudo sysctl -w kernel.core_pattern=core
       - name: test # bun test (pure-logic unit tests; PRs scoped to affected tests)
         if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         env:

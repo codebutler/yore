@@ -1,0 +1,25 @@
+name: probe core dumps
+on:
+  push:
+    branches: [claude/gracious-rubin-5bvqy8]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: |
+          cat /proc/sys/kernel/core_pattern; ulimit -c
+          crash() { for s in SEGV TERM; do a=$(date +%s%N); CI=1 bun -e "process.kill(process.pid,'SIG$s');await Bun.sleep(100000)" >/dev/null 2>&1; echo "$1 $s exit $? $(( ($(date +%s%N)-a)/1000000 ))ms"; done; }
+          T=shell/platforms/linux-netd/picture-maker.test.ts
+          crash default; crash default
+          bun test --timeout=60000 $T || true
+          sudo sysctl -w kernel.core_pattern=core
+          crash plain; crash plain
+          bun test --timeout=60000 $T || true

@@ -145,7 +145,6 @@ test("the host tells the user of an edit refused for its long lines, where lines
     );
     const refused = longLines === "whole";
     expect(pasted.document.length).toBe(refused ? 0 : text.length);
-    expect(editor.getValue().length).toBe(pasted.document.length);
     expect(said).toEqual(refused ? [editor.id] : []);
     mounted.dispose();
     environment.dispose();

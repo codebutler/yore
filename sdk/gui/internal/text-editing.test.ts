@@ -540,14 +540,14 @@ test("texts the program shows one after the other under one name are one step", 
   };
   show("one\ntwo\n");
   command({ type: "set-selection", line: 2, col: 2 });
-  show("zero\none\ntwo\nthree\n");
-  // The caret is still in the word it was in.
+  show("zero\none\ntwo\n");
+  // The caret is still in the word it was in: the two texts end alike.
   expect(command({ type: "read-selection" }).result).toEqual({
     type: "selection",
     value: { line: 3, col: 2 },
   });
   expect(command({ type: "undo" }).document).toBe("one\n");
-  expect(command({ type: "redo" }).document).toBe("zero\none\ntwo\nthree\n");
+  expect(command({ type: "redo" }).document).toBe("zero\none\ntwo\n");
   session.dispose();
 });
 

@@ -182,6 +182,8 @@ test("oo7 is not started again while it has what it could not write in an earlie
   expect([it.mended, it.restarts, it.isLoaded]).toEqual([[WORK], 0, false]);
   // Once that is written, nothing keeps it from it.
   await Bun.sleep(5);
+  // (Each a new file, as a save leaves it: what was put back is its copy's file.)
+  for (const name of [LOGIN, WORK]) rmSync(join(folder, name));
   put(LOGIN, sampleKeyring("test", 1_760_000_000));
   put(WORK, new Uint8Array());
   const next = await comes(["login"]);

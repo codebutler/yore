@@ -57,7 +57,8 @@ export function named(
   error: unknown,
   ways: Iterable<readonly [way: string, folder: string]>,
 ): unknown {
-  if (!(error instanceof Error)) return error;
+  // (A signal's reason says nothing of a way, and its message cannot be written.)
+  if (!(error instanceof Error) || error instanceof DOMException) return error;
   const said = error as { message: string; path?: unknown; dest?: unknown };
   for (const [way, folder] of ways) {
     const every = new RegExp(`${way.replace(".", "\\.")}(?!\\d)`, "g");

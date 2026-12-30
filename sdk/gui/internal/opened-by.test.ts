@@ -12,6 +12,11 @@ let host: ReturnType<typeof recordingWindowEnvironment>;
 let question: Box;
 beforeEach(() => {
   host = recordingWindowEnvironment();
+  // (The recording host lays nothing out: a popover is told its size.)
+  const command = host.renderer.command.bind(host.renderer);
+  const rect = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+  host.renderer.command = (tree, request) =>
+    request.type === "measure" ? { type: "rect", rect } : command(tree, request);
   question = new Box();
 });
 afterEach(() => {

@@ -1,8 +1,16 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { Window } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { createPageDriver, type PageEntry } from "./driver.ts";
 import { buildPageView } from "./view.ts";
+import * as files from "../../sdk/system/files.ts";
+
+// (No other program writes the page's file: nothing is watched.)
+let watched: { mockRestore(): void } | undefined;
+beforeAll(() => {
+  watched = spyOn(files, "watch").mockReturnValue({ cancel() {} } as unknown as files.FileWatch);
+});
+afterAll(() => watched?.mockRestore());
 
 /** A page whose editor answers what it received with `answer`. */
 function page(isPeer: boolean, answer: () => string | null) {

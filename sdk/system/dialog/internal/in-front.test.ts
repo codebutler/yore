@@ -340,7 +340,17 @@ test("a question that opens later neither covers the first nor starts its wait a
   expect(await second).toBe("Allow");
 });
 
+/** The recording host lays nothing out: a popover that asks for its size is
+ *  told one from here on. */
+function sized(): void {
+  const command = host.renderer.command.bind(host.renderer);
+  const rect = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+  host.renderer.command = (tree, request) =>
+    request.type === "measure" ? { type: "rect", rect } : command(tree, request);
+}
+
 test("no popover lies over the question, opened before it or after, however high it asks to be", async () => {
+  sized();
   const over = () => [
     openPopover(
       {
@@ -419,6 +429,7 @@ test("what a question opened itself lies over it, for as long as it is the one a
     expect(layer(required(roots[before], "the open list"))).toBeGreaterThan(z(win));
 
     // A popover of its own, one of that popover's, and a program's.
+    sized();
     const hang = (content: Text, trigger?: Text) =>
       openPopover(
         { anchor: bounds, content, band: "menu", ...(trigger ? { trigger } : {}) },

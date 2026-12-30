@@ -101,6 +101,8 @@ function fixture(
     spyOn(files, "stat").mockResolvedValue(options.stat ?? file),
     spyOn(files, "readById").mockImplementation(() => options.read ?? Promise.resolve(file)),
     spyOn(files, "isWritablePath").mockReturnValue(true),
+    // (No other program writes the fixture's file: nothing is watched.)
+    spyOn(files, "watch").mockReturnValue({ cancel() {} } as unknown as files.FileWatch),
     spyOn(mounts, "getAllInstanceWindows").mockImplementation(() => (built ? [window] : [])),
     spyOn(toolkitWindows, "mountToolkitWindow").mockImplementation(mount),
     spyOn(window, "onUnload").mockImplementation((callback) => {

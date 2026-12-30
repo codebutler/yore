@@ -307,7 +307,7 @@ export function createYoreLink<TEntry extends object>({
       return;
     }
     const ending = session;
-    const isTold = ending?.isEnding ?? true;
+    const isTold = ending ? ending.isEnding === true : true;
     if (ending) ending.isEnding = true;
     await leaveSession();
     if (isTold) return;

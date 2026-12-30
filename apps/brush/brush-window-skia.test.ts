@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
-import { expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import * as dialogs from "../../sdk/system/dialog.ts";
 import * as documents from "../../sdk/system/documents.ts";
 import { canvasDrawing } from "../../sdk/gui/canvas-surface.ts";
@@ -27,7 +27,14 @@ import {
 } from "./brush-window.ts";
 import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
-import type { AppVfs } from "../../sdk/system/files.ts";
+import * as files from "../../sdk/system/files.ts";
+
+// (No other program writes a picture's file here: nothing is watched.)
+let watched: { mockRestore(): void } | undefined;
+beforeAll(() => {
+  watched = spyOn(files, "watch").mockReturnValue({ cancel() {} } as unknown as files.FileWatch);
+});
+afterAll(() => watched?.mockRestore());
 
 const kit = await init({
   locateFile: (name) => fileURLToPath(new URL(`../../vendor/canvaskit/${name}`, import.meta.url)),
@@ -156,7 +163,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
     readById: () => fixturePromise(() => ({ body: "", ...(fileBlob ? { blob: fileBlob } : {}) })),
     readBlob: () => fixturePromise(() => diskBytes),
     writeById: (id: string, record: object) => writeHandler(id, record),
-  } as AppVfs;
+  } as files.AppVfs;
   let scheduledSave: (() => void) | null = null;
   let captureFailure: { active: boolean; error: unknown } = { active: false, error: undefined };
   const driver = createBrushDriver(
@@ -544,7 +551,7 @@ test("the production Brush driver draws every tool on the CPU CanvasKit host", a
   }
   expect(newerFailure).toBeUndefined();
   // The user is told of the picture that could not be encoded too, last.
-  expect(told.mock.calls.slice(2).map(([, error]) => error)).toEqual([
+  expect(told.mock.calls.slice(4).map(([, error]) => error)).toEqual([
     olderWriteFailure,
     undefined,
   ]);
@@ -743,7 +750,7 @@ async function openedBrush(file: Blob | null) {
         done.push(`version ${id}: ${options.label ?? ""}`);
         return null;
       }),
-  } as unknown as AppVfs;
+  } as unknown as files.AppVfs;
   // Nothing is saved on a timer: each test saves when it says so.
   const driver = createBrushDriver(window.canvasHost, entry, vfs, {
     setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,

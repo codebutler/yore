@@ -74,7 +74,7 @@ export async function withShared(
   return [
     ...hidden,
     ...(real === null || isIn(real, home) ? [] : [real]),
-    ...(await Promise.all(listed.map(realPlace))),
+    ...(await Promise.all(listed.map((path) => realPlace(path)))),
   ];
 }
 

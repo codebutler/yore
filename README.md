@@ -36,9 +36,38 @@ The renderer and host layer (`sdk/platform/`) swap out per platform:
 - **iOS Simulator (experimental):** AOT-compiled Bun executable rendered with
   Skia, without WebViews.
 
-**Wrench** is a built-in visual app builder using the Wren scripting language,
-with a form designer, debugger, and live collaboration. Apps built in Wrench
-package as `.wap` files and run on the same YoreUI toolkit and renderers.
+## Wrench and type-safe Wren
+
+**Wrench** is a built-in visual app builder for Yore. It pairs a Visual
+Basic–style form designer and reactive bindings (`Signal`, `Store`, `Record`)
+with a live debugger, Test Explorer, and collaborative editing over YoreLink.
+Projects save as `.wrench` YAML and package as `.wap` apps that run on YoreUI
+across all platforms — including built-in apps like **Mail**, **Calendar**,
+**Tasks**, **Calc**, **Clock**, and **Tetris**.
+
+Yore includes a [fork of the Wren VM](https://github.com/codebutler/wren)
+compiled to WebAssembly that adds optional, erased type annotations written in
+words (`as`, `of`, `or`) for generics, unions, literal types, `Fn` blocks, and
+`record` shapes:
+
+```wren
+record Contact { name as String, phone as String or Null }
+
+class Directory(of T) {
+  _items as List(of T)
+  find(match as Fn(T) as Bool) as T or Null {
+    for (item in _items) if (match.call(item)) return item
+    return null
+  }
+}
+```
+
+A shared language service (`sdk/wren/language/`) powers completion, hover docs,
+refactoring, narrowing, and **Standard**/**Strict** checking across Wrench,
+**Scribe**, and **Slide**, backed by generated typed SDK bindings and optional
+runtime type checks while debugging in Wrench. See the
+[Wrench guide](apps/wrench/help.md) and
+[Wren type guide](docs/wren/guide/types.md).
 
 ## Legacy OS and app integrations
 
@@ -128,6 +157,8 @@ python3 dev-server.py 8000
   ([Help](https://docs.yore.computer/docs/) ·
   [Blog](https://docs.yore.computer/blog/))
 - [Architecture, repo layout, and development checks](docs/architecture.md)
+- [Wrench guide](apps/wrench/help.md) · [Wren overview](docs/wren/index.md) ·
+  [Type-safe Wren](docs/wren/guide/types.md)
 - [Running natively (macOS and iOS)](docs/running-native.md) ·
   [Native desktop manual](docs/native-desktop-manual.md) ·
   [Linux desktop](docs/linux-desktop.md)

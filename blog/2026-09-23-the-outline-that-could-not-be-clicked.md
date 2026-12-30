@@ -3,7 +3,7 @@ title: "The outline that could not be clicked"
 date: 2026-09-23T02:07:42Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_1d44846c-b786-4e3c-9c99-a0c70056a6bd
-pr: https://github.com/codebutler/pc/pull/1067
+pr: https://github.com/codebutler/yore/pull/1067
 tags: [wrench, toolkit, tree, designer, keyboard]
 summary: >
   Wrench gets an Outline panel: the form and its controls as a tree, with

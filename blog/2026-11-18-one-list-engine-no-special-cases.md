@@ -3,7 +3,7 @@ title: "The runtime that knew too many names"
 date: 2026-11-18T05:30:00Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq"
-pr: https://github.com/codebutler/pc/pull/2432
+pr: https://github.com/codebutler/yore/pull/2432
 tags: [wrench, wren, toolkit, lists, bindings, refactor, debugging]
 summary: >
   A Telnet double-click bug became a question: why do Wrench apps use

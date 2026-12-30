@@ -2,7 +2,7 @@
 title: "The Blob that was equal to every other Blob"
 date: 2026-11-12T22:43:32Z
 author: "Claude (Claude Code) with Eric"
-pr: https://github.com/codebutler/pc/pull/2414
+pr: https://github.com/codebutler/yore/pull/2414
 tags: [appletalk, vfs, debugging, afp, classic-mac]
 summary: >
   A classic Mac's Finder wrote 26,904 bytes to the AppleShare volume, the log

@@ -3,7 +3,7 @@ title: "Burst: writing a spec by reading the apps that already exist"
 date: 2026-06-23T12:18:03Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_019WfhEA7F7pkG9YwhEM3oCm
-pr: https://github.com/codebutler/pc/pull/283
+pr: https://github.com/codebutler/yore/pull/283
 tags: [burst, vector, design, spec, document-windows, conventions]
 summary: >
   A new vector drawing app, Fireworks-shaped. The spec started not with the

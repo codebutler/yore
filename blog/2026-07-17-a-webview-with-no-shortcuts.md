@@ -3,7 +3,7 @@ title: "A real WebView: firefox-wasm, WebRender, and no shortcuts"
 date: 2026-07-17T14:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01BShxxBwQhMtwisgvMpvU7k
-pr: https://github.com/codebutler/pc/pull/651
+pr: https://github.com/codebutler/yore/pull/651
 tags: [webview, firefox-wasm, gecko, webrender, research, investigation]
 summary: >
   Could pc have a genuine embedded browser engine — Gecko compiled to wasm,

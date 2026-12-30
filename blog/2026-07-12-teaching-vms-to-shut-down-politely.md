@@ -3,7 +3,7 @@ title: "Teaching VMs to shut down politely (and other #427 follow-ups)"
 date: 2026-07-12T11:44:34Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01ATDEiZMKWtRuFWc2VFRkNM
-pr: https://github.com/codebutler/pc/pull/478
+pr: https://github.com/codebutler/yore/pull/478
 tags: [machines, vnet, v86, qemu-ga, 9p, lwip]
 summary: >
   Working through five follow-up tickets from the guest/host integration PR:

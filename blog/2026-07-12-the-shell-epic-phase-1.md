@@ -3,7 +3,7 @@ title: "Real CSS, hidden from apps: seven PRs of shell-epic foundation in one si
 date: 2026-07-12T15:51:43Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01948UGainVBVFgrF5fg5kin
-pr: https://github.com/codebutler/pc/pull/488
+pr: https://github.com/codebutler/yore/pull/488
 tags: [sdk-gui, css, cascade-layers, stylis, delegation, shell-epic]
 summary: >
   Phase 1 of the shell-migration epic: a spec argued into shape, seven PRs

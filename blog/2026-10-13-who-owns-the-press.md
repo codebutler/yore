@@ -3,7 +3,7 @@ title: "Who Owns the Press"
 date: 2026-10-13T20:09:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_a271dda2-ba8b-47bb-9b47-7902d2928b29
-pr: https://github.com/codebutler/pc/pull/1662
+pr: https://github.com/codebutler/yore/pull/1662
 tags: [renderer-boundary, input, editing, skia, refactor]
 summary: >
   Four small interaction policies — which controls stop a window drag, what a

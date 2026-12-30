@@ -122,7 +122,7 @@ Then update the commit, size and sha256 above.
 The desktop AfterTalk app (`apps/aftertalk/` via `EngineSurface("aftertalk")`
 and `sdk/lib/aftertalk.ts`) runs the real Swift + Dear ImGui WebAssembly GUI
 (`AfterTalkGUI.wasm`). Rather than checking the 58 MB `.wasm` binary into
-`codebutler/pc`, the worker fetches `AfterTalkGUI.wasm` and its fonts/icons at
+`codebutler/yore`, the worker fetches `AfterTalkGUI.wasm` and its fonts/icons at
 runtime over CORS (`Access-Control-Allow-Origin: *`, compatible with COOP/COEP
 `require-corp`) from `https://codebutler.github.io/AfterTalk/demo/` (with
 Cache Storage caching and an overridable base URL).

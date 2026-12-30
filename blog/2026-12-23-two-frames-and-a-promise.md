@@ -3,7 +3,7 @@ title: "Two frames, then a promise nobody kept"
 date: 2026-12-23T00:25:00Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq"
-pr: https://github.com/codebutler/pc/pull/2959
+pr: https://github.com/codebutler/yore/pull/2959
 tags: [wrench, canvas, workers, e2e, debugging]
 summary: >
   The Wrench samples E2E job had been red for nearly two weeks and looked like a flaky

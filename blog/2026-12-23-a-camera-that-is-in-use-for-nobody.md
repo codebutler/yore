@@ -3,7 +3,7 @@ title: "A camera that is in use for nobody"
 date: 2026-12-23T22:40:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, camera, pipewire, privacy]
 summary: >
   Cam can ask for a camera and read it on Linux. The harder half was the small

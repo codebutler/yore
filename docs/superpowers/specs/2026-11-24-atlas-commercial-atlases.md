@@ -194,7 +194,7 @@ bun scripts/atlas/mappoint/streets2001-address-check.ts "$mad_dir"
 
 #### StreetFinder media and build decision (#2536)
 
-**No public edition build.** The 1996 discs contain Etak vector street maps for selected metro areas. Their MAP headers reserve rights and identify the data as proprietary. The 1997 README95 and the 1999 and 2000 READMEs explicitly identify Etak as Rand McNally's licensed electronic street-data supplier. The 1996 README and installed help describe map use and printing. The scanned 1999 booklet also reserves rights to Rand McNally. We found no permission to redistribute a converted street database. The reader produces aggregate measurements from local media. A possible owner-supplied local build, subject to the applicable terms, is tracked in [#2630](https://github.com/codebutler/pc/issues/2630).
+**No public edition build.** The 1996 discs contain Etak vector street maps for selected metro areas. Their MAP headers reserve rights and identify the data as proprietary. The 1997 README95 and the 1999 and 2000 READMEs explicitly identify Etak as Rand McNally's licensed electronic street-data supplier. The 1996 README and installed help describe map use and printing. The scanned 1999 booklet also reserves rights to Rand McNally. We found no permission to redistribute a converted street database. The reader produces aggregate measurements from local media. A possible owner-supplied local build, subject to the applicable terms, is tracked in [#2630](https://github.com/codebutler/yore/issues/2630).
 
 **Sources.** The inventories below give every regular file's size and ISO path and the SHA-256 of each examined image. The source ISOs and outer archives were checked against the Archive items' SHA-1 digests. The alternate 1996 item lists the same size and SHA-1 as the western ISO. Its [scanned disc label](https://archive.org/details/StreetFinder1996) identifies the Western United States, credits Etak Maps and reserves rights to Rand McNally. It offers no independent copy of the eastern index. The alternative 1999 dump was not opened.
 
@@ -842,7 +842,7 @@ NHPN 1997 keeps 1997's directions.
 
 ### 5.11 Trip Planner 98 has a separate highway graph
 
-**Decision (b) for [#2527](https://github.com/codebutler/pc/issues/2527).** Pursue an alternate 1997 highway edition. Trip Planner meets both topology bars in Connecticut and Wyoming and adds about 3,500 and 2,500 road km respectively over NHPN. Local street coverage rules out using it for general address-to-address directions on 1997 Streets. Building and route-testing the edition is tracked in [#2582](https://github.com/codebutler/pc/issues/2582).
+**Decision (b) for [#2527](https://github.com/codebutler/yore/issues/2527).** Pursue an alternate 1997 highway edition. Trip Planner meets both topology bars in Connecticut and Wyoming and adds about 3,500 and 2,500 road km respectively over NHPN. Local street coverage rules out using it for general address-to-address directions on 1997 Streets. Building and route-testing the edition is tracked in [#2582](https://github.com/codebutler/yore/issues/2582).
 
 **Source and structure.** The [catalogued TPUSA6.ISO](https://archive.org/details/microsoft-tripplanner-98-cd-rom-iso) is 576,608,256 bytes (MD5 `c283db5a38aa1293ddff9abbb4c01055`). In its `data/` directory, `mad.ts`'s `readDirectory` opens USA_CD, USA_HD and USAF as MOBB 3.0 (8, 11 and 6 streams). The routing layer has its own August 1997 files:
 

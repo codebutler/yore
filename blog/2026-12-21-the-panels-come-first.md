@@ -3,7 +3,7 @@ title: "The panels come first"
 date: 2026-12-21T23:33:31Z
 author: "Claude with Eric"
 session: "claude-code:c59aa35e-39c0-46a9-9d8d-fbdfe1e60513 (agent a29244f9da7934b24)"
-pr: https://github.com/codebutler/pc/pull/2924
+pr: https://github.com/codebutler/yore/pull/2924
 tags: [toolkit, dock-layout, mobile, phone, mail, beacon, wrench, wren, typing, layout]
 summary: >
   On a phone, every DockLayout now turns its panels into a screen of their

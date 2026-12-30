@@ -17,7 +17,7 @@ not commit messages — the human-readable arc.
   date: YYYY-MM-DDTHH:mm:ssZ   # full UTC instant — same-day posts sort by time
   author: …                 # who did the work (e.g. "Claude (Claude Code) with Eric")
   session: https://claude.ai/code/session_…   # the Claude Code session
-  pr: https://github.com/codebutler/pc/pull/…  # optional, if it shipped as a PR
+  pr: https://github.com/codebutler/yore/pull/…  # optional, if it shipped as a PR
   tags: [reverse-engineering, wasm, …]
   summary: >
     One or two sentences for an index / social card.

@@ -3,7 +3,7 @@ title: "Frames that hold things, a clock that flickered, and two bugs that were 
 date: 2026-09-23T07:10:40Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_8a47b76d-cd00-4907-bfa0-60ffcb555ea1
-pr: https://github.com/codebutler/pc/pull/1078
+pr: https://github.com/codebutler/yore/pull/1078
 tags: [wrench, visual-basic, design-surface, layout, renderer, debugging, toolkit]
 summary: >
   Wrench's F8 gives the form designer real containers (GroupBox and

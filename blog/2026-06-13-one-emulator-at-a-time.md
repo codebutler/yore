@@ -3,7 +3,7 @@ title: "The empty selector: three emscripten engines fighting over one window"
 date: 2026-06-13T18:43:08Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01HLZ3CZaNgdLnXTVzsb18k5
-pr: https://github.com/codebutler/pc/pull/232
+pr: https://github.com/codebutler/yore/pull/232
 tags: [emscripten, wasm, sdl, tic-80, scummvm, doom, globals, debugging]
 summary: >
   A crash with an empty CSS selector turned out to be TIC-80 reading a pointer

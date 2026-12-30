@@ -3,7 +3,7 @@ title: "A machine is a stranger"
 date: 2026-12-23T23:32:52Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, machines, qemu, networking, smb, appleshare, security]
 summary: >
   Machines on Linux now hands its PCs to the computer's own QEMU, and Yore gives its

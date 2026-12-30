@@ -3,7 +3,7 @@ title: "Cards learns to keep itself current"
 date: 2026-12-20T21:51:21Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq"
-pr: https://github.com/codebutler/pc/pull/2876
+pr: https://github.com/codebutler/yore/pull/2876
 tags: [wrench, cards, yorenet, presence, trust]
 summary: >
   Porting the Cards address book from TypeScript to a Wrench app turned into

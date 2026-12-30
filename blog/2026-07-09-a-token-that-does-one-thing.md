@@ -3,7 +3,7 @@ title: "Screenshots without committing binaries — and without a full-access to
 date: 2026-07-09T13:39:25Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_018TJWhF3FqMQpPT7gPuWwFx
-pr: https://github.com/codebutler/pc/pull/429
+pr: https://github.com/codebutler/yore/pull/429
 tags: [screenshots, ci, cloudflare, r2, security, credentials, tooling]
 summary: >
   The nicest solution to "how do PR screenshots work in a private repo" needed

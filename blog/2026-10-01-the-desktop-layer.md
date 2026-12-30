@@ -2,7 +2,7 @@
 title: "The desktop layer, and the canvas that wasn't claimed yet"
 date: 2026-10-01T17:03:21Z
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1379
+pr: https://github.com/codebutler/yore/pull/1379
 tags: [g5, canvas, wallpapers, screensavers, renderer, wrench]
 summary: >
   G5 gave every wallpaper, screensaver and desktop game one home, a full-desktop

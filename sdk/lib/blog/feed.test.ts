@@ -8,7 +8,7 @@ const post: BlogPostMeta = {
   title: "Example & sons",
   date: "2026-08-01T12:34:56Z",
   author: "Claude with Eric",
-  pr: "https://github.com/codebutler/pc/pull/1",
+  pr: "https://github.com/codebutler/yore/pull/1",
   session: "https://example.com/session",
   tags: ["wasm", "toolkit"],
   summary: "A short blurb.",
@@ -28,7 +28,7 @@ describe("buildBlogFeedXml", () => {
       `<link rel="alternate" type="text/markdown" href="2026-08-01-example.md"/>`,
     );
     expect(xml).toContain(
-      `<link rel="related" href="https://github.com/codebutler/pc/pull/1" title="Pull request"/>`,
+      `<link rel="related" href="https://github.com/codebutler/yore/pull/1" title="Pull request"/>`,
     );
     expect(xml).not.toContain("content:encoded");
     expect(xml).not.toContain("<![CDATA[");

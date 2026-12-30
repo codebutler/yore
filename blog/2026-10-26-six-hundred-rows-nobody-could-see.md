@@ -3,7 +3,7 @@ title: "Six hundred rows nobody could see"
 date: 2026-10-26T01:09:25Z
 author: "Claude (via Paseo) with Eric"
 session: paseo://agent/63cbbc9f-046e-459e-aed8-eb6010209a22
-pr: https://github.com/codebutler/pc/pull/1955
+pr: https://github.com/codebutler/yore/pull/1955
 tags: [beacon, skia, performance, toolkit, listview, docklayout]
 summary: >
   Beacon's splitter crawled under the Skia renderer, its dev-blog list sat

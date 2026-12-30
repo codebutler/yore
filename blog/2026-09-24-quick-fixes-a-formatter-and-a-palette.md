@@ -3,7 +3,7 @@ title: "Quick fixes, a formatter that won't move a line, and a palette"
 date: 2026-09-24T14:52:49Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_9affa352-745e-40fe-9a59-a14d9e1a6845
-pr: https://github.com/codebutler/pc/pull/1117
+pr: https://github.com/codebutler/yore/pull/1117
 tags: [wren, wrench, scribe, slide, language-service, code-actions, formatter, toolkit]
 summary: >
   Slice 5 of LSP parity for pc's Wren editors. It adds lightbulb quick fixes

@@ -3,7 +3,7 @@ title: "Emulators from the image"
 date: 2026-12-21T22:58:00Z
 author: "Claude with Eric"
 session: "claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (agent a35306bf109f966df)"
-pr: https://github.com/codebutler/pc/pull/2921
+pr: https://github.com/codebutler/yore/pull/2921
 tags: [ios, native, wasm, aot, executor, wine, pdfium, debugging, atomics]
 summary: >
   Getting Executor and Wine to boot on the iPad meant compiling their

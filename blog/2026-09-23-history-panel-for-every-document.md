@@ -3,7 +3,7 @@ title: "One History panel for six editors, and the dock panel that stopped liste
 date: 2026-09-23T07:35:17Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_060695d1-f01b-44d5-9922-89ebd4300b6c
-pr: https://github.com/codebutler/pc/pull/1081
+pr: https://github.com/codebutler/yore/pull/1081
 tags: [history, undo, toolkit, dock-layout, codemirror, reactivity, document-windows]
 summary: >
   Text, Page, Sheet, Slide, Brush and Burst now share a Photoshop-style History

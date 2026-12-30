@@ -3,7 +3,7 @@ title: "A page inside a painted desktop"
 date: 2026-10-17T23:59:27Z
 author: "Codex with Eric"
 session: https://claude.ai/code/session_8eeed9d0-c46c-4367-adb2-18d097b188a6
-pr: https://github.com/codebutler/pc/pull/1845
+pr: https://github.com/codebutler/yore/pull/1845
 tags: [skia, gecko, native-desktop, web-view]
 summary: >
   Spin's preview now runs through Gecko when the desktop is drawn by Skia. The

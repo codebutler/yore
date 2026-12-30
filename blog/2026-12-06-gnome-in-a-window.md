@@ -3,7 +3,7 @@ title: "GNOME in a window, and the blank screen that was really a missing GPU"
 date: 2026-12-06T03:45:00Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, giant-wolf (Claude Code session 4c78577e-adc0-4143-8ff6-49d11f61e275)"
-pr: https://github.com/codebutler/pc/pull/2682
+pr: https://github.com/codebutler/yore/pull/2682
 tags: [linux, debian, unkernel, wayland, gnome, virgl, webgl, performance]
 summary: >
   We ran a complete GNOME Shell inside one Yore window: Debian sid on unkernel,

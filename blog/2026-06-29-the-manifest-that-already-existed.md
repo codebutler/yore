@@ -3,7 +3,7 @@ title: "Reconstructing a worse manifest: the Omnia figure that never appeared"
 date: 2026-06-29T02:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01TGjvRqgYCCzQK6AUkk72Mo
-pr: https://github.com/codebutler/pc/pull/387
+pr: https://github.com/codebutler/yore/pull/387
 tags: [omnia, wikimedia, commons, data-pipeline, ingest, rate-limiting]
 summary: >
   An article promised a figure, the disc installed, and the image still didn't

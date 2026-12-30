@@ -3,7 +3,7 @@ title: "The runner had 4500 megabytes"
 date: 2026-09-24T23:32:34Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_10dcd3e9-8828-412a-bf6f-e7f4ed578e19
-pr: https://github.com/codebutler/pc/pull/1133
+pr: https://github.com/codebutler/yore/pull/1133
 tags: [ci, e2e, memory, oom, qemu, bun-test, measurement]
 summary: >
   The Wrench release PR failed CI three ways: two unit tests timed out and

@@ -3,7 +3,7 @@ title: "One descriptor per binding"
 date: 2026-09-23T13:34:29Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_32eb1e7b-584a-4dc8-a2c6-3eed7e334937
-pr: https://github.com/codebutler/pc/pull/1094
+pr: https://github.com/codebutler/yore/pull/1094
 tags: [wren, scripting, codegen, typescript, bindings, scribe, help]
 summary: >
   Phase 0 of generating every Wren binding from one typed value: a small DSL,

@@ -3,7 +3,7 @@ title: "BoxedWine Phase 1 host stack — /dev/pcwm, PCM, and the winepc.drv clif
 date: 2026-07-27T11:15:39Z
 author: Cursor agent with Eric
 session: https://cursor.com/agents/bc-2e5db0f7-877b-425a-818c-9769ec90db66
-pr: https://github.com/codebutler/pc/pull/778
+pr: https://github.com/codebutler/yore/pull/778
 tags: [wine, boxedwine, wasm, rootless, audio, vnet]
 summary: >
   We wired the BoxedWine host seams for rootless windows and ship-quality PCM

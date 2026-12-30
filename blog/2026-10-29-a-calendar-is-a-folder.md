@@ -35,7 +35,7 @@ Filer, and the local conflict chooser. It also found a lower-layer failure:
 the two desktops joined the same sync room but assigned different local share
 IDs, and the sync hello rejected a peer whose ID did not match. YorePost
 delivered across the same two sessions, which made the boundary clear. The
-sync defect is tracked in [issue #2132](https://github.com/codebutler/pc/issues/2132).
+sync defect is tracked in [issue #2132](https://github.com/codebutler/yore/issues/2132).
 
 The lesson is that a folder is a strong model only if every layer agrees on
 what identifies it. Event IDs, paths, and room identities each answer a

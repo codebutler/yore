@@ -3,7 +3,7 @@ title: "A rename should not erase another file"
 date: 2026-10-06T14:42:42Z
 author: "Codex with Eric"
 session: codex://thread/01a0f4e4-955a-7682-826e-56de0f0ec6e6
-pr: https://github.com/codebutler/pc/pull/1453
+pr: https://github.com/codebutler/yore/pull/1453
 tags: [files, native, browser, storage]
 summary: >
   Following Filer's ordinary file operations uncovered a rename that could

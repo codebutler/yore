@@ -3,7 +3,7 @@ title: "Live cords and shared stores: finishing Wrench's data binding"
 date: 2026-10-07T03:10:35Z
 author: Claude Fable 5.1 with Eric
 session: 3aaf0394-6289-49c2-8b34-aec45d2484d2
-pr: https://github.com/codebutler/pc/pull/1475
+pr: https://github.com/codebutler/yore/pull/1475
 tags: [wrench, reactive, physics, workers, yorelink, wren]
 summary: >
   The last three slices of Wrench's reactive binding: cords that hang like real

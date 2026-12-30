@@ -3,7 +3,7 @@ title: "One notation"
 date: 2026-09-30T21:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1296
+pr: https://github.com/codebutler/yore/pull/1296
 tags: [wren, types, language-service, editor]
 summary: >
   T7a makes the Wren editor show every type the way a program writes it.

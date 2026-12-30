@@ -3,7 +3,7 @@ title: "Killing the mirror: a synchronous filesystem over an async VFS"
 date: 2026-07-18T16:32:31Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01NEuxSCXGHrwKebdXr2ACbU
-pr: https://github.com/codebutler/pc/pull/667
+pr: https://github.com/codebutler/yore/pull/667
 tags: [wasm, emscripten, filesystem, workers, atomics, tic80, scummvm, wine]
 summary: >
   Every emulator on the desktop hand-rolled a bulk-copy "mirror" to bridge our

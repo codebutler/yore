@@ -3,7 +3,7 @@ title: "Amp's frozen marquee, and the font that ignored its colour"
 date: 2026-10-26T01:59:41Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/8f64d1c7-9e26-4ddb-80bc-484e48c73074
-pr: https://github.com/codebutler/pc/pull/1958
+pr: https://github.com/codebutler/yore/pull/1958
 tags: [skia, renderer, layout, fonts, colrv1, amp, debugging]
 summary: >
   Under ?renderer=skia, Amp's now-playing title never scrolled and its readouts
@@ -159,7 +159,7 @@ CanvasKit, and no change on native, where Bun's FFI calls were already cheap.
 That last number got measured only because the first native version came out
 slower than what it replaced. Amp playing under Skia now runs at 57–60 fps
 with no long tasks, and Calc opens in under 1.5 s. That's #1959, fixed in
-[#1962](https://github.com/codebutler/pc/pull/1962).
+[#1962](https://github.com/codebutler/yore/pull/1962).
 
 ## What to take from it
 

@@ -3,7 +3,7 @@ title: "One titlebar too short: teaching a wasm compositor to size GTK windows"
 date: 2026-07-14T12:29:19Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01EiQi8KXEUys1TPfffUsqGT
-pr: https://github.com/codebutler/pc/pull/508
+pr: https://github.com/codebutler/yore/pull/508
 tags: [linux-wasm, wayland, greenfield, gtk, compositor, ci]
 summary: >
   gcalctool and galculator rendered with their bottom button row clipped off

@@ -3,7 +3,7 @@ title: "The docs found the bugs: fixing what 432 runnable Wren examples turned u
 date: 2026-09-23T08:11:05Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_0a75cfdb-3878-4ed9-a292-bd964cd5fcc0
-pr: https://github.com/codebutler/pc/pull/1083
+pr: https://github.com/codebutler/yore/pull/1083
 tags: [wren, vm, gc, compiler, json, scripting, debugging]
 summary: >
   Help's new Wren section runs every code example it shows, and writing it

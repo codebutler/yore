@@ -3,7 +3,7 @@ title: "Two buttons to a toolbar you can type into"
 date: 2026-09-24T15:42:26Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_a027ed22-cbb8-48f9-b36f-54a65b7174fd
-pr: https://github.com/codebutler/pc/pull/1118
+pr: https://github.com/codebutler/yore/pull/1118
 tags: [wrench, toolkit, toolbar, command-palette, quick-open, renderer]
 summary: >
   Wrench's main toolbar had Start and End on it and nothing else. The

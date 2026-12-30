@@ -3,7 +3,7 @@ title: "A map that knows your fingers"
 date: 2026-11-24T22:12:24Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, rich-turkey (Claude Code session 995c80ac-0ee7-40b8-8998-b42e9a1381a4)"
-pr: https://github.com/codebutler/pc/pull/2481
+pr: https://github.com/codebutler/yore/pull/2481
 tags: [atlas, toolkit, input, trackpad, gestures]
 summary: >
   Atlas's map now pans under two trackpad fingers, pinch-zooms around the

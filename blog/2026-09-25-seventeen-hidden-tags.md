@@ -3,7 +3,7 @@ title: "Seventeen tags that said \"not you\""
 date: 2026-09-25T10:45:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_6430d129-b616-4a7f-89a5-4b41c8b209a0
-pr: https://github.com/codebutler/pc/pull/1164
+pr: https://github.com/codebutler/yore/pull/1164
 tags: [wren, bindings, typescript, identity, dialogs, api-design]
 summary: >
   The Wren binding generator's one rule is that TypeScript visibility decides

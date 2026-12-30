@@ -3,7 +3,7 @@ title: "The issue that ate its own explanation (and the 0.42px it was hiding)"
 date: 2026-07-17T11:02:53Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01K45L5vMs6yWZLpTiEbjVAe
-pr: https://github.com/codebutler/pc/pull/639
+pr: https://github.com/codebutler/yore/pull/639
 tags: [toolkit, webview, help, shadow-dom, css]
 summary: >
   Moving Help's article pane from a sandboxed iframe to the in-process WebView

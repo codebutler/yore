@@ -28,7 +28,7 @@ import type { NinePServer, NinePVfs } from "./ninep/server.ts";
 import { createNinePPortServer } from "./ninep/port-server.ts";
 import type { NinePMessagePortLike, NinePPortServer } from "./ninep/port-server.ts";
 
-/** Standard virtio-9p mount tags and device indices for codebutler/pc#2562. */
+/** Standard virtio-9p mount tags and device indices for codebutler/yore#2562. */
 export const NINEP_ROOT_MOUNT_TAG = "linuxroot";
 export const NINEP_NIXSTORE_MOUNT_TAG = "nixstore";
 export const VW_DEV_9P_LINUXROOT = 16;
@@ -169,7 +169,7 @@ export async function bootLinux(opts: {
   squashfs?: ArrayBuffer; // #43: read-only base-system squashfs image, served to the guest as /dev/vdX over virtio-blk (copied into a SAB shared with every worker). Absent → blk device mounts empty.
   stateDisk?: { image: ArrayBuffer | SharedArrayBuffer | Uint8Array; onDirty?: () => void }; // #177: RW state disk (/dev/vdb); >64 MiB must be a full SharedArrayBuffer; saveDisk() packs incremental CBHD dirties
   nixCache?: NinePVfs; // a read-only Nix binary cache VFS (createNixCacheExport); registered as the `nixcache` 9P export, mounted at /nix-cache so in-guest nix substitutes from it (#141)
-  /** codebutler/pc#2562: 9P2000.L guest root (`linuxroot` + `nixstore`) boot config. */
+  /** codebutler/yore#2562: 9P2000.L guest root (`linuxroot` + `nixstore`) boot config. */
   ninepRoot?: NinePRootBootOptions;
   onModuleCached?: () => void; // fires when a streamed user binary finishes compiling + caching host-side — lets the UI close a "loading <tool>…" indicator (#141)
   wayland?: {
@@ -266,7 +266,7 @@ export async function bootLinux(opts: {
       : undefined);
   const ninepServer = createNinePServer({ exports, msize: NINEP_MSIZE, trace: ninepTrace });
 
-  // codebutler/pc#2562: resolve optional dedicated `linuxroot` (dev 16) and
+  // codebutler/yore#2562: resolve optional dedicated `linuxroot` (dev 16) and
   // `nixstore` (dev 17) backends. Each may be a direct MessagePort (wrapped via
   // createNinePPortServer), a NinePServer (e.g. pc's dual-mount router), or a
   // NinePVfs (wrapped in createNinePServer). Track port adapters so kill() closes them.

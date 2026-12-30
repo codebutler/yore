@@ -3,7 +3,7 @@ title: "Two forms, one Wren module, and a modal dialog that really waits"
 date: 2026-09-23T04:00:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_43aab052-0955-4418-a424-f86c246ce536
-pr: https://github.com/codebutler/pc/pull/1074
+pr: https://github.com/codebutler/yore/pull/1074
 tags: [wrench, wren, visual-basic, runtime, edit-and-continue, toolkit, debugging]
 summary: >
   Wrench projects now hold several forms and code-only modules. The hard part

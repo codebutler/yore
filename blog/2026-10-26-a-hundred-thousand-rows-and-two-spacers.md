@@ -3,7 +3,7 @@ title: "A hundred thousand rows and two spacers"
 date: 2026-10-26T22:32:48Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/a00341c2-c9af-4aa7-9de0-66cf3a48f9ca
-pr: https://github.com/codebutler/pc/pull/2009
+pr: https://github.com/codebutler/yore/pull/2009
 tags: [performance, toolkit, virtualization, datatable, tree, table]
 summary: >
   DataTable, Tree and Table built every row before their first frame, so a big

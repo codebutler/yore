@@ -3,7 +3,7 @@ title: "Charging the window that froze the desktop"
 date: 2026-10-26T12:48:35Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/7d8b087b-ac46-431a-a540-b7d3afd871c5
-pr: https://github.com/codebutler/pc/pull/1982
+pr: https://github.com/codebutler/yore/pull/1982
 tags: [performance, skia, renderer, instrumentation, windows, freeze]
 summary: >
   The desktop could already tell that its main thread was busy, but not which

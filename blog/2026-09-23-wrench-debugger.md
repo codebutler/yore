@@ -3,7 +3,7 @@ title: "Stopping a program without letting it go: Wrench gets a debugger"
 date: 2026-09-23T07:36:32Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_859db5f8-ebfd-422d-8c0c-7aa5fc4028a1
-pr: https://github.com/codebutler/pc/pull/1082
+pr: https://github.com/codebutler/yore/pull/1082
 tags: [wrench, wren, visual-basic, debugger, edit-and-continue, wasm, toolkit]
 summary: >
   Wrench now has VB6's debugger: breakpoints that follow your edits, stepping

@@ -115,7 +115,7 @@ upstream had since done better.
 ### Push
 
 ```sh
-git log --format=%B main..HEAD; git diff main | grep -i -E "\byore|\bpc's|\bin pc\b|codebutler/pc"
+git log --format=%B main..HEAD; git diff main | grep -i -E "\byore|\bpc's|\bin pc\b|codebutler/(pc|yore)"
 git checkout main && git merge --ff-only merge-upstream && git push origin main
 ```
 

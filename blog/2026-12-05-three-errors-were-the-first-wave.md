@@ -3,7 +3,7 @@ title: "Three errors were the first wave"
 date: 2026-12-05T20:01:27Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, joyous-quail (6b2c1c15-d6f3-4f41-aa38-4919bc266013)"
-pr: https://github.com/codebutler/pc/pull/2674
+pr: https://github.com/codebutler/yore/pull/2674
 tags: [scriptc, bun, aot, native, glyphs, compilers, standalone, performance, metal]
 summary: >
   Glyphs was supposedly three compiler fixes away from a native ScriptC build.

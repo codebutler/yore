@@ -2,7 +2,7 @@
 title: "A folder is a selection"
 date: 2026-10-15T10:16:37Z
 author: Codex with Eric
-pr: https://github.com/codebutler/pc/pull/1743
+pr: https://github.com/codebutler/yore/pull/1743
 tags: [surf, gecko, yorefs, uploads]
 summary: >
   Connecting Surf's folder picker to YoreFS meant preserving a tree across

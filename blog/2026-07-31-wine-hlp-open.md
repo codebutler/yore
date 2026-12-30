@@ -3,7 +3,7 @@ title: "Double-click a .hlp, get the real WinHelp viewer"
 date: 2026-07-31
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-545fbbf5-266d-41aa-83f9-18429865c265
-pr: https://github.com/codebutler/pc/pull/823
+pr: https://github.com/codebutler/yore/pull/823
 tags: [wine, winhelp, hlp, winhlp32, compositor, gdi]
 summary: >
   Filer double-click for classic .hlp files now boots Microsoft's winhlp32.exe

@@ -3,7 +3,7 @@ title: "A Camera Is Not a Widget"
 date: 2026-10-17T14:29:01Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_8eeed9d0-c46c-4367-adb2-18d097b188a6
-pr: https://github.com/codebutler/pc/pull/1820
+pr: https://github.com/codebutler/yore/pull/1820
 tags: [cam, skia, canvas, camera, native, renderer-boundary]
 summary: >
   Cam was the last app the Skia renderer refused. Its frames lived in a DOM

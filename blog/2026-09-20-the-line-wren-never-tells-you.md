@@ -3,7 +3,7 @@ title: "The line Wren never tells you"
 date: 2026-09-20T04:10:56Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_dfaecf07-20ea-48ba-9c3b-628a187e113a
-pr: https://github.com/codebutler/pc/pull/1006
+pr: https://github.com/codebutler/yore/pull/1006
 tags: [toolkit, codemirror, wren, scribe, wrench]
 summary: >
   Adding completion and diagnostics to the shared CodeEditor widget, and

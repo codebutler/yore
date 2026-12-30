@@ -3,7 +3,7 @@ title: "Menus without a menubar: Wrench's F6, and four course corrections"
 date: 2026-09-23T12:05:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_38965a71-5896-4e27-b8e6-2addd65271f0
-pr: https://github.com/codebutler/pc/pull/1088
+pr: https://github.com/codebutler/yore/pull/1088
 tags: [wrench, menus, wren, yorelink, yjs, history-panel, design]
 summary: >
   Wrench forms can now have menus: built in a Tree-and-PropertyGrid Menu

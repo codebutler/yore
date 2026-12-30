@@ -3,7 +3,7 @@ title: "Teaching a worker to make sound: bridging Wine's audio + file dialogs ac
 date: 2026-07-16T16:18:47Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_013afZJpjsVojD1HRZofHeKP
-pr: https://github.com/codebutler/pc/pull/610
+pr: https://github.com/codebutler/yore/pull/610
 tags: [wine, workers, webaudio, offscreen-canvas, vendoring]
 summary: >
   Phase 3 of moving the wine-assembly guest off the main thread: a dedicated

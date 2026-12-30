@@ -3,7 +3,7 @@ title: "The scroll bar that took up no room"
 date: 2026-10-25T19:41:40Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/4cc1bea9-5e84-4259-b1a0-31f67118b387
-pr: https://github.com/codebutler/pc/pull/1943
+pr: https://github.com/codebutler/yore/pull/1943
 tags: [skia, renderer, layout, yoga, scrollbars]
 summary: >
   Under the Skia renderer every scroll pane painted its scroll bar on top of

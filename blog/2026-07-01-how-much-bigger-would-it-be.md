@@ -3,7 +3,7 @@ title: "Sizing the Atlas base map before designing its delivery"
 date: 2026-07-01T03:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_014esVFM6ub2b83ehS87UJAp
-pr: https://github.com/codebutler/pc/pull/403
+pr: https://github.com/codebutler/yore/pull/403
 tags: [atlas, pmtiles, tippecanoe, data, hydrography, decisions]
 summary: >
   Deeper zoom exposed a coarse base map. Every decision that followed —

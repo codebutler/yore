@@ -3,7 +3,7 @@ title: "The best diff is no diff: closing out Wine-in-a-Worker with a parity swe
 date: 2026-07-17T03:59:12Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01MYhc6UUxmJQTjKHAQ84wKE
-pr: https://github.com/codebutler/pc/pull/628
+pr: https://github.com/codebutler/yore/pull/628
 tags: [wine, workers, testing, playwright, visual-regression]
 summary: >
   Phase 4 of the wine-worker epic (#594): a worker-vs-main-runner parity

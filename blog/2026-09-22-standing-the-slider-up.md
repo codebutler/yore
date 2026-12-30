@@ -3,7 +3,7 @@ title: "Standing the Slider up"
 date: 2026-09-22T22:19:36Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_bb34c1fe-ed23-4213-bd69-8526b4a8164b
-pr: https://github.com/codebutler/pc/pull/1050
+pr: https://github.com/codebutler/yore/pull/1050
 tags: [toolkit, renderer, skia, wrench, accessibility]
 summary: >
   Wrench's tenth control needed a vertical Slider. The toolkit had none, and

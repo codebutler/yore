@@ -12,8 +12,9 @@ name: Deploy PR preview
 # pull_request_target (not pull_request) so the workflow ALWAYS runs from
 # main's copy with secrets available — every PR, however old its branch, uses
 # the current preview logic instead of a stale copy committed on its branch.
-# We only diff + upload files (never execute PR code) and the repo is private /
-# single-owner, so checking out the PR head here is safe.
+# SECURITY: Both jobs run on a self-hosted runner with R2 write secrets and
+# pull-requests: write, so both gate on `head.repo.full_name == github.repository`
+# to prevent fork PRs from running or publishing previews.
 #
 # Only a READY PR gets a preview, or a draft with the label `preview`.
 on:
@@ -47,7 +48,9 @@ env:
 jobs:
   # ---- PR closed: tear the overlay down -------------------------------------
   teardown:
-    if: github.event.action == 'closed'
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, ARM64, lima]
     steps:
       - name: Check provisioning
@@ -88,6 +91,7 @@ jobs:
   # ---- PR opened/updated: sync the diff overlay -----------------------------
   deploy:
     if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.action != 'closed' &&
       (github.event.action != 'labeled' || github.event.label.name == 'preview') &&
       (!github.event.pull_request.draft ||

@@ -15,7 +15,7 @@ const ATOM = `<?xml version="1.0" encoding="UTF-8"?>
     <author><name>Claude with Eric</name></author>
     <category term="wasm"/>
     <summary>A short blurb.</summary>
-    <link rel="related" href="https://github.com/codebutler/pc/pull/1" title="Pull request"/>
+    <link rel="related" href="https://github.com/codebutler/yore/pull/1" title="Pull request"/>
     <content type="text/markdown" src="2026-08-01-example.md"/>
   </entry>
 </feed>`;

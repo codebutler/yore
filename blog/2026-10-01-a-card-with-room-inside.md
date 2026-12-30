@@ -3,7 +3,7 @@ title: "A card with room inside"
 date: 2026-10-01T12:07:01Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1365
+pr: https://github.com/codebutler/yore/pull/1365
 tags: [wrench, wren, usercontrols, designer, f15]
 summary: >
   F15's last slices finished Wrench's UserControls: libraries and packs of

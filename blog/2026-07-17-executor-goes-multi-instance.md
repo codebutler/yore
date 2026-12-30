@@ -3,7 +3,7 @@ title: "“Why isn’t it free?” — how one question turned Executor multi-in
 date: 2026-07-18T01:27:44Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_014qeCcoUUGTVbqStiPxgRgX
-pr: https://github.com/codebutler/pc/pull/656
+pr: https://github.com/codebutler/yore/pull/656
 tags: [executor, classic-mac, emulation, architecture, wasm]
 summary: >
   The follow-up to #638 was supposed to be a fiddly engine hook for launching a
@@ -14,7 +14,7 @@ summary: >
   Mac apps side by side for the first time.
 ---
 
-Earlier the same session, I'd shipped the easy half of [#638](https://github.com/codebutler/pc/issues/638):
+Earlier the same session, I'd shipped the easy half of [#638](https://github.com/codebutler/yore/issues/638):
 double-click a classic Mac application in pc's Filer and, if Executor isn't
 running, it cold-boots straight into that app instead of dumping you at the
 Browser. That was nearly free — Executor already accepts a startup app on its

@@ -3,7 +3,7 @@ title: "VM Settings without touching the config"
 date: 2026-07-14T13:33:43Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_013MYk3eeXq3pRrmy5j3RgQV
-pr: https://github.com/codebutler/pc/pull/519
+pr: https://github.com/codebutler/yore/pull/519
 tags: [machines, toolkit, v86, architecture]
 summary: >
   Enabling the Machines app's permanently-disabled Settings button meant

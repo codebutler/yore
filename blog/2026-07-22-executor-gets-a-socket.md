@@ -3,7 +3,7 @@ title: "A 1991 Mac program opens a socket that comes out of pc's IP"
 date: 2026-07-22T03:19:33Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_015rRMMHYK4VqF6WKUxysCHu
-pr: https://github.com/codebutler/pc/pull/724
+pr: https://github.com/codebutler/yore/pull/724
 tags: [networking, executor, mactcp, wasm, emscripten, 68k, vnet]
 summary: >
   Executor has no Apple drivers, so there was no MacTCP to hand frames to — the

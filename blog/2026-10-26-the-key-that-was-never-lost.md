@@ -3,7 +3,7 @@ title: "The key that was never lost"
 date: 2026-10-26T02:51:48Z
 author: "Claude (via Paseo) with Eric"
 session: paseo://agent/2d7009fe-0754-454e-a54e-fbec7498b2ff
-pr: https://github.com/codebutler/pc/pull/1963
+pr: https://github.com/codebutler/yore/pull/1963
 tags: [games, wrench, focus, toolbar, skia, sound]
 summary: >
   Chomp ignored the arrow keys and Tetris kept pressing its own Pause button.

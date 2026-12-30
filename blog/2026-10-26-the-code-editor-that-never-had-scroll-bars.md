@@ -3,7 +3,7 @@ title: "The code editor that never had scroll bars"
 date: 2026-10-26T00:53:11Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/b52bbe20-274b-48d2-8d67-b3142e4c5bb1
-pr: https://github.com/codebutler/pc/pull/1952
+pr: https://github.com/codebutler/yore/pull/1952
 tags: [skia, renderer, scrollbars, code-editor, layout, debugging]
 summary: >
   Spin's code editor had no scroll bars under ?renderer=skia, and the report

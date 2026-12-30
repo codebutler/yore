@@ -3,7 +3,7 @@ title: "The dialog was gone from the stack"
 date: 2026-10-29T14:07:54Z
 author: "Codex"
 session: paseo://agent/61d6be6f-7eea-4510-aa43-b949d4e82ee8
-pr: https://github.com/codebutler/pc/pull/2125
+pr: https://github.com/codebutler/yore/pull/2125
 tags: [dialogs, keyboard, focus, skia]
 summary: >
   The Enter trace cleared the dialog's key handler. A separate input admission

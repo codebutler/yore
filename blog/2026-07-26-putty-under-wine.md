@@ -3,7 +3,7 @@ title: "Getting PuTTY to open under Wine Assembly"
 date: 2026-07-27T00:19:56Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-2bf7f4cc-81e1-4250-b1e2-fc6205e3390e
-pr: https://github.com/codebutler/pc/pull/770
+pr: https://github.com/codebutler/yore/pull/770
 tags: [wine, putty, win32, wasm, dialogs, winsock, shell-server]
 summary: >
   PuTTY 0.60 under Wine Assembly: config dialog (TreeView, CreateDialog

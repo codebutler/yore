@@ -3,7 +3,7 @@ title: "The Lit migration we threw away, and what it found"
 date: 2026-05-22T02:52:21Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01LbxE1XUM3R9qU97Cbhm6Zd
-pr: https://github.com/codebutler/pc/pull/12
+pr: https://github.com/codebutler/yore/pull/12
 tags: [lit, web-components, architecture, evaluation, refactor]
 summary: >
   Migrating 23 hand-rolled custom elements to Lit went far enough to answer

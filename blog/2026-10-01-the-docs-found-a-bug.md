@@ -3,7 +3,7 @@ title: "The docs found a bug"
 date: 2026-10-01T01:31:43Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1321
+pr: https://github.com/codebutler/yore/pull/1321
 tags: [wren, types, docs, help, wrench]
 summary: >
   T12 writes down what eleven slices of Wren type hints built: a Types page

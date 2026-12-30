@@ -3,7 +3,7 @@ title: "WASM-4: is there an API, and does it send CORS headers?"
 date: 2026-06-13T16:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_011Enhaogediaiz7sec8yuiL
-pr: https://github.com/codebutler/pc/pull/231
+pr: https://github.com/codebutler/yore/pull/231
 tags: [wasm-4, fantasy-console, cors, coep, catalog, vendoring]
 summary: >
   Adding a fantasy console to the desktop is a solved shape by now. The

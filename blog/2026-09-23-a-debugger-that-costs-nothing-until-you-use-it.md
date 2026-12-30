@@ -3,7 +3,7 @@ title: "A debugger that costs nothing until you use it"
 date: 2026-09-23T01:56:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_f22482e8-c6a5-4e2e-9bab-85aa6befe929
-pr: https://github.com/codebutler/pc/pull/1066
+pr: https://github.com/codebutler/yore/pull/1066
 tags: [wren, wasm, debugger, interpreter, scribe, wrench, workers]
 summary: >
   Scribe can now set breakpoints, step and read locals in a running Wren

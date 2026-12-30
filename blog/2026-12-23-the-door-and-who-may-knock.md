@@ -3,7 +3,7 @@ title: "The door, and who may knock"
 date: 2026-12-23T17:30:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/3042
+pr: https://github.com/codebutler/yore/pull/3042
 tags: [linux, bluetooth, greetd, security, desktop]
 summary: >
   Yore on Linux got a login screen and a Chooser for networks, headphones and

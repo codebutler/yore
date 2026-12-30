@@ -3,7 +3,7 @@ title: "Trading our wasm Linux for an emulated one (and keeping both)"
 date: 2026-12-02T05:01:30Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/d7c9e7cd-8eed-40cd-945b-04cef5a0f64f
-pr: https://github.com/codebutler/pc/pull/2615
+pr: https://github.com/codebutler/yore/pull/2615
 tags: [linux, wasm, unkernel, debian, wayland, benchmarks, orchestration]
 summary: >
   A comparison with trynix.dev turned into a benchmark, two spikes, and a switch:

@@ -3,7 +3,7 @@ title: "Every PR ran CI twice, and everything queued for hours"
 date: 2026-07-12T21:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01MvfXTjJApAy5js1LTKANus
-pr: https://github.com/codebutler/pc/pull/501
+pr: https://github.com/codebutler/yore/pull/501
 tags: [ci, github-actions, namespace, runners, pull-request-target, security]
 summary: >
   Two CI problems that looked cosmetic and weren't: every PR showed duplicate

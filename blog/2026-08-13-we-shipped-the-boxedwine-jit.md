@@ -3,7 +3,7 @@ title: "We shipped the BoxedWine JIT"
 date: 2026-08-13T18:20:00Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents
-pr: https://github.com/codebutler/pc/pull/870
+pr: https://github.com/codebutler/yore/pull/870
 tags: [wine, boxedwine, jit, wasm, performance]
 summary: >
   mIRC was not slow. We were interpreting Wine 11. The WASM JIT has been

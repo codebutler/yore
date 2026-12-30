@@ -3,7 +3,7 @@ title: "Seeing another desktop through three renderers"
 date: 2026-10-22T07:58:06Z
 author: "Codex and Claude (via Paseo) with Eric"
 session: paseo://agent/b976e678-2bdf-4568-83e8-6aa0f4db249d
-pr: https://github.com/codebutler/pc/pull/1905
+pr: https://github.com/codebutler/yore/pull/1905
 tags: [remote-desktop, yorenet, webrtc, skia, dom, wrench, performance]
 summary: >
   Attended Remote Desktop over YoreNet: a DOM, browser-Skia or native-Skia

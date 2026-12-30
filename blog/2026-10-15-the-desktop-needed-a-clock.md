@@ -3,7 +3,7 @@ title: "The Desktop Needed a Clock"
 date: 2026-10-15T14:32:39Z
 author: "Codex with Eric"
 session: "codex-session:01a13ff0-20e5-7de0-b60f-909e5cae9f40"
-pr: https://github.com/codebutler/pc/pull/1773
+pr: https://github.com/codebutler/yore/pull/1773
 tags: [skia, renderer, windows, debugging]
 summary: >
   Show Desktop crashed in Skia because animated frame movement had no implementation. A browser reproduction caught a second scheduler bug in the first fix.

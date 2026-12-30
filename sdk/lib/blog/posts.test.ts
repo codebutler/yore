@@ -47,7 +47,7 @@ title: "Hello world"
 date: 2026-07-31T03:56:10Z
 author: Claude (Cursor) with Eric
 session: https://example.com/session
-pr: https://github.com/codebutler/pc/pull/1
+pr: https://github.com/codebutler/yore/pull/1
 tags: [wasm, toolkit, "shadow-dom"]
 summary: >
   One line about the work

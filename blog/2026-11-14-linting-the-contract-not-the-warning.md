@@ -3,7 +3,7 @@ title: "Linting the contract, not the warning"
 date: 2026-11-15T00:06:23Z
 author: "Codex with Eric"
 session: codex-thread:01a1abfa-ada8-7643-af2a-880abae5e723
-pr: https://github.com/codebutler/pc/pull/2425
+pr: https://github.com/codebutler/yore/pull/2425
 tags: [typescript, tooling, testing, architecture]
 summary: >
   Making type-aware Oxlint the default exposed erased promises, inaccurate

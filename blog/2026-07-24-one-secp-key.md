@@ -3,7 +3,7 @@ title: "One secp key to rule them all"
 date: 2026-07-25T13:43:19Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f941e-936b-75c0-be9c-7ef4b0321477
-pr: https://github.com/codebutler/pc/pull/745
+pr: https://github.com/codebutler/yore/pull/745
 tags: [identity, nostr, secp256k1, chirp, phase-0]
 summary: >
   Phase 0 of the Chirp→Nostr cutover: wipe Ed25519/X25519, mint a silent

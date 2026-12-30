@@ -3,7 +3,7 @@ title: "Don't patch the minified blob"
 date: 2026-07-24T12:34:50Z
 author: "Composer (Cursor) with Eric"
 session: https://cursor.com/agents/bc-019f93e9-f297-755f-9221-0433591075b4
-pr: https://github.com/codebutler/pc/pull/741
+pr: https://github.com/codebutler/yore/pull/741
 tags: [vnet, dhcp, vendoring, tcpip]
 summary: >
   Windows guests were spamming "unsupported dhcp client message type: INFORM".

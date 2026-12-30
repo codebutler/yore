@@ -3,7 +3,7 @@ title: "Wrench's New Project dialog, and the three seams it needed"
 date: 2026-09-23T19:23:01Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_81e1d4a5-69e2-4f8c-97d4-de0c9af08604
-pr: https://github.com/codebutler/pc/pull/1100
+pr: https://github.com/codebutler/yore/pull/1100
 tags: [wrench, dialogs, document-window, icon-grid, toolkit]
 summary: >
   Wrench now opens the way Visual Basic 6 did: a New Project dialog with

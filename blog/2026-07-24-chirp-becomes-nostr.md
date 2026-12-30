@@ -3,7 +3,7 @@ title: "Chirp becomes a real Nostr client"
 date: 2026-07-25T13:43:19Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019f941e-936b-75c0-be9c-7ef4b0321477
-pr: https://github.com/codebutler/pc/pull/745
+pr: https://github.com/codebutler/yore/pull/745
 tags: [chirp, nostr, ndk, blossom, phase-0-5]
 summary: >
   Finished the Chirp→Nostr epic through Phase 5: secp identity, vendored NDK,

@@ -3,7 +3,7 @@ title: "Drawing the ABI line"
 date: 2026-08-14T14:36:05Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01KwqPVPmWwzepEDg9KhmYWk
-pr: https://github.com/codebutler/pc/pull/930
+pr: https://github.com/codebutler/yore/pull/930
 tags: [rename, wine, executor, boxedwine, emscripten, wasm, ci, testing, playwright]
 summary: >
   Finishing the pc → Yore rename meant deciding, file by file, which "pc"
@@ -171,7 +171,7 @@ On purpose, most of it. This PR:
 Left alone, deliberately: Wine's `/dev/pcwm` device node and its `'PCWM'`
 wire magic; Executor's `PC_MACTCP_DATA_BYTES` / `_pc_rootless_table()` /
 `PC_ROOTLESS_WINDOWS`; the `pc-previews` / `pc-packages` / `pc-screenshots`
-R2 buckets (live production infrastructure); and the `codebutler/pc` GitHub
+R2 buckets (live production infrastructure); and the `codebutler/yore` GitHub
 repo itself, which the original rename plan already called out as a
 separate ops decision. Those all need either a fork change plus a wasm
 rebuild plus a disc republish, or an actual infrastructure migration with
@@ -311,7 +311,7 @@ context at all.
 Executor's `PC_MACTCP_DATA_BYTES` / `_pc_rootless_table()` /
 `PC_ROOTLESS_WINDOWS` — a different vendored emulator's wasm ABI, its own
 fork, its own follow-up. The `pc-previews` / `pc-packages` /
-`pc-screenshots` R2 buckets and the `codebutler/pc` GitHub repo itself —
+`pc-screenshots` R2 buckets and the `codebutler/yore` GitHub repo itself —
 live infrastructure, a real migration rather than a text edit. Everything
 else this post described as deferred is done: the driver rebuilt, the
 wasm rebuilt, the wire format actually renamed on both ends and proven

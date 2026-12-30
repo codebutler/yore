@@ -3,7 +3,7 @@ title: "Wine's clipboard, and the seam that wasn't an API"
 date: 2026-07-18T15:39:05Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_011AsLYAAY7LqVkRyWR4YMzW
-pr: https://github.com/codebutler/pc/pull/665
+pr: https://github.com/codebutler/yore/pull/665
 tags: [wine, emulation, wasm, wat, clipboard, verification]
 summary: >
   After bridging Executor's Mac Scrap to pc's clipboard, the obvious next

@@ -3,7 +3,7 @@ title: "XChat reaches Buzz"
 date: 2026-08-12T23:21:00Z
 author: "Cursor Grok 4.6 with Eric"
 session: https://cursor.com/agents/bc-e4111546-560a-4120-b8b0-9c52fda667be
-pr: https://github.com/codebutler/pc/pull/896
+pr: https://github.com/codebutler/yore/pull/896
 tags: [wasm, x11, linux-guest, irc, buzz, verification]
 summary: >
   The Network List was not the point. XChat on the wasm guest DHCP'd, resolved

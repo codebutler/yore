@@ -16,7 +16,7 @@ The debugger tests had different stopping conditions, so each needed its own
 reproduction.
 
 The Wren block trace recorded a timer firing while the worker was computing.
-That timing matters because [#2504](https://github.com/codebutler/pc/pull/2504)
+That timing matters because [#2504](https://github.com/codebutler/yore/pull/2504)
 lets a callback run when the script next waits on the host. If the script
 finishes first, the dispatcher queues the invocation at the end of the
 interpret. The one-shot timer, meanwhile, calls its host callback and

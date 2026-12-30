@@ -3,7 +3,7 @@ title: "Wallops under rootless — chrome without words"
 date: 2026-07-31T03:00:08Z
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-e4b3095a-bac6-4eab-9d22-e903057676be
-pr: https://github.com/codebutler/pc/pull/819
+pr: https://github.com/codebutler/yore/pull/819
 tags: [executor, wallops, quickdraw, rootless, copybits]
 summary: >
   Wallops painted a Platinum frame and a white void. The bug was not TextEdit

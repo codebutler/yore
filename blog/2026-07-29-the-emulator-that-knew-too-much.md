@@ -3,7 +3,7 @@ title: "The emulator that knew too much"
 date: 2026-07-29T23:56:45Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_0196aciGncyWEK8i6tfay65V
-pr: https://github.com/codebutler/pc/pull/802
+pr: https://github.com/codebutler/yore/pull/802
 tags: [wine, wasm, win32, emulation, debugging, process]
 summary: >
   Microsoft Comic Chat "worked" under pc's Win32 interpreter because the

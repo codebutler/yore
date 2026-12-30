@@ -3,7 +3,7 @@ title: "Every pc gets its own IPv6: key-derived addresses, end to end in one go"
 date: 2026-08-04T06:40:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_019KDREbvX17HHMijvmqFDnQ
-pr: https://github.com/codebutler/pc/pull/828
+pr: https://github.com/codebutler/yore/pull/828
 tags: [networking, ipv6, vnet, yore6, p2p, lwip, wasm, machines, multi-agent]
 summary: >
   Until today every pc booted as the same anonymous router, fdcb:0:0:2::1.

@@ -3,7 +3,7 @@ title: "A new look is opt-in, not a new default"
 date: 2026-09-26T01:52:18Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_283284a6-5a2d-4a76-9aae-c9398c85ced3
-pr: https://github.com/codebutler/pc/pull/1191
+pr: https://github.com/codebutler/yore/pull/1191
 tags: [toolkit, tabs, help, regression, visual-diff]
 summary: >
   Help's Contents / Index / Search strip changed shape two days ago and nobody

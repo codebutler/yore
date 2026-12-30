@@ -3,7 +3,7 @@ title: "The guestbook that posted nowhere"
 date: 2026-05-28T21:21:01Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01DpYFmfRsrsN1EkHkzcRE77
-pr: https://github.com/codebutler/pc/pull/49
+pr: https://github.com/codebutler/yore/pull/49
 tags: [weave, net-web, wren, preview, iframe, storage, design]
 summary: >
   Submitting a guestbook entry worked on a served page and did nothing in the

@@ -1491,7 +1491,7 @@
       "licence": "commercial; no licence for redistribution",
       "evidence": [
         {
-          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "url": "https://github.com/codebutler/yore/tree/atlas-cdrom-catalogue",
           "note": "catalogue row, provenance Src (DOS International 1993 price lists, IA full text `dos-i"
         }
       ],
@@ -1536,7 +1536,7 @@
       "licence": "commercial; no licence for redistribution",
       "evidence": [
         {
-          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "url": "https://github.com/codebutler/yore/tree/atlas-cdrom-catalogue",
           "note": "catalogue row, provenance Cat (KB NL)"
         }
       ],
@@ -1581,7 +1581,7 @@
       "licence": "commercial; no licence for redistribution",
       "evidence": [
         {
-          "url": "https://github.com/codebutler/pc/tree/atlas-cdrom-catalogue",
+          "url": "https://github.com/codebutler/yore/tree/atlas-cdrom-catalogue",
           "note": "catalogue row, provenance Cat (KB NL)"
         }
       ],

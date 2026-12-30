@@ -3,7 +3,7 @@ title: "When the form had no app"
 date: 2026-10-12T21:39:16Z
 author: "Codex with Eric"
 session: ""
-pr: https://github.com/codebutler/pc/pull/1651
+pr: https://github.com/codebutler/yore/pull/1651
 tags: [wrench, wren, apps, debugging]
 summary: >
   Restoring Calc and Clock after their move to Wren uncovered a window ownership gap and led to editable designer forms.

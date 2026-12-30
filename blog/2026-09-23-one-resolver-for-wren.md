@@ -3,7 +3,7 @@ title: "Twenty-two nulls: one resolver for every Wren editor"
 date: 2026-09-23T20:40:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_ced13643-58e6-4911-b5a1-6eff1b66734b
-pr: https://github.com/codebutler/pc/pull/1107
+pr: https://github.com/codebutler/yore/pull/1107
 tags: [wrench, wren, scribe, code-intelligence, language-service, refactoring]
 summary: >
   Go to Definition in Wrench "didn't work in all cases", especially from a

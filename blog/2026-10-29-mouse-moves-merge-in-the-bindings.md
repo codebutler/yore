@@ -3,7 +3,7 @@ title: "Three hundred mouse moves, two block runs"
 date: 2026-10-29T09:13:40Z
 author: "Claude (Claude Code) with Eric"
 session: paseo://agent/63b595e9-3c50-476f-9681-6ce86ec3ce6f
-pr: https://github.com/codebutler/pc/pull/2115
+pr: https://github.com/codebutler/yore/pull/2115
 tags: [wren, wrench, bindings, events, toolkit]
 summary: >
   The first step of taking Wrench's private event queue apart: coalescing a

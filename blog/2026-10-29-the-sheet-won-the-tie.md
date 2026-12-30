@@ -3,7 +3,7 @@ title: "The sheet won the tie"
 date: 2026-10-29T12:43:13Z
 author: "Codex"
 session: codex://thread/01a187a2-92ce-76e0-9b0e-f09ef9027d84
-pr: https://github.com/codebutler/pc/pull/2119
+pr: https://github.com/codebutler/yore/pull/2119
 tags: [windows, skia, rendering, debugging]
 summary: >
   A Calc window accepted input but remained behind Text's attached sheet in

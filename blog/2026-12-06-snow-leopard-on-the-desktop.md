@@ -57,7 +57,7 @@ That rules out most of the obvious designs:
   `MessageChannel` addressed to a second, ordinary worker (the painter). The
   painter owns one canvas per window and draws each window's newest frame. The
   page's main thread never touches guest pixels, which is the
-  [#859](https://github.com/codebutler/pc/issues/859) lesson about
+  [#859](https://github.com/codebutler/yore/issues/859) lesson about
   `putImageData` on the main thread.
 - **Storage can't be asynchronous.** IndexedDB and most of OPFS are
   promise-based, so nothing can save mid-session. The overlay (the guest's

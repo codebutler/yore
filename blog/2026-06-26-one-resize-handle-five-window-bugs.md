@@ -3,7 +3,7 @@ title: "One resize handle, five window-manager bugs"
 date: 2026-06-26T16:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Y84fJdAtfC4JPg24VCjTPL
-pr: https://github.com/codebutler/pc/pull/253
+pr: https://github.com/codebutler/yore/pull/253
 tags: [amp, window-manager, ui, winamp, attachment, z-order]
 summary: >
   "Let the sequencer resize horizontally" turned into an audit of Amp's whole

@@ -3,7 +3,7 @@ title: "A control on its own"
 date: 2026-10-01T11:15:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1352
+pr: https://github.com/codebutler/yore/pull/1352
 tags: [wrench, wren, toolkit, designer, g2]
 summary: >
   G1 made every public toolkit widget a Wrench control. G2 asked what each

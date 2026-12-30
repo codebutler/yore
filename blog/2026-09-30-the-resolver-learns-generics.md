@@ -3,7 +3,7 @@ title: "The resolver learns generics"
 date: 2026-09-30T15:45:20Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1278
+pr: https://github.com/codebutler/yore/pull/1278
 tags: [wren, types, language-service, generics]
 summary: >
   T5c replaces the Wren language service's class-and-element type with the

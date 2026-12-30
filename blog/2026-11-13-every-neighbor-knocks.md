@@ -3,7 +3,7 @@ title: "Every neighbor knocks"
 date: 2026-11-13T06:40:00Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, faded-emu"
-pr: https://github.com/codebutler/pc/pull/2423
+pr: https://github.com/codebutler/yore/pull/2423
 tags: [neighbors, filer, yorenet, vfs, protocol, calendar]
 summary: >
   The last Neighbors change taught the file browser to connect, list volumes

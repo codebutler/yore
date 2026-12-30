@@ -3,7 +3,7 @@ title: "QEMU goes multi-arch: booting ARM and RISC-V Linux in a browser tab"
 date: 2026-07-17T12:53:29Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_01JMAG4J2btyWj1AEWyyKjpN
-pr: https://github.com/codebutler/pc/pull/650
+pr: https://github.com/codebutler/yore/pull/650
 tags: [qemu, wasm, emscripten, machines, docker, aarch64, riscv64]
 summary: >
   The Machines app's QEMU backend shipped x86_64-only. Adding aarch64 and

@@ -3,7 +3,7 @@ title: "The editor that kept putting back the past"
 date: 2026-12-23T16:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/2974
+pr: https://github.com/codebutler/yore/pull/2974
 tags: [gui, workers, editors, scribe, debugging]
 summary: >
   Typing at 80 ms a key into Scribe lost about 158 letters of 168. The driver

@@ -3,7 +3,7 @@ title: "One undo stack for five very different editors"
 date: 2026-05-26T12:42:51Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01SHepp1k7yTr8A5Yv6iJahs
-pr: https://github.com/codebutler/pc/pull/18
+pr: https://github.com/codebutler/yore/pull/18
 tags: [undo, history, page, sheet, slide, text, paint, yjs, architecture]
 summary: >
   Five document apps with five different data models needed undo. The

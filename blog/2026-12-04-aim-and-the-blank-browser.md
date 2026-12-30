@@ -3,7 +3,7 @@ title: "AIM, a browser it never asked for, and a crash named \"09\""
 date: 2026-12-04T21:03:26Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, paltry-owl (Claude Code session 71e648f7-98c3-40ce-b017-dbd6a914bec6)"
-pr: https://github.com/codebutler/pc/pull/2668
+pr: https://github.com/codebutler/yore/pull/2668
 tags: [wine, berrry-wine, ole, com, debugging, memory-corruption]
 summary: >
   AOL Instant Messenger started crashing after the last upstream merge, with a

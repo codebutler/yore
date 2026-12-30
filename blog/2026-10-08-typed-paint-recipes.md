@@ -3,7 +3,7 @@ title: "Plain boxes, one shade off: moving control recipes out of CSS"
 date: 2026-10-08T00:40:14Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1553
+pr: https://github.com/codebutler/yore/pull/1553
 tags: [renderer, skia, css, toolkit, refactor]
 summary: >
   Select, Input, the list box, the Start button and the Throbber had looks

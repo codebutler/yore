@@ -3,7 +3,7 @@ title: "A PDF Export That Left the Shadow"
 date: 2026-10-14T14:09:16Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_3eab2a32-a9f6-4769-8153-2268548eaa3d
-pr: https://github.com/codebutler/pc/pull/1701
+pr: https://github.com/codebutler/yore/pull/1701
 tags: [pdf, browser, page, shadow-dom, html2canvas]
 summary: >
   Browser Page's PDF export came out in the wrong fonts with no block

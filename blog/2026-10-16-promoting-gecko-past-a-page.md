@@ -3,7 +3,7 @@ title: "The Probe That Talked to an Engine That Wasn't There"
 date: 2026-10-16T18:45:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_028e451c-cded-469d-9c17-c16f56d0b363
-pr: https://github.com/codebutler/pc/pull/1801
+pr: https://github.com/codebutler/yore/pull/1801
 tags: [gecko, surf, ipv6, testing, yorenet, workers]
 summary: >
   Promoting Surf's scoped-IPv6 Gecko build meant validating it, and that same
@@ -17,7 +17,7 @@ had landed in the firefox-wasm fork the day before (#13–#16 there). It
 preserves IPv6 zone IDs down to pc's socket bridge, looks interface names up
 live for `if_nametoindex()`, and maps errno values from the target libc
 instead of hard-coding Linux's `111`. All that was left for
-[#1461](https://github.com/codebutler/pc/issues/1461) was to package a disc,
+[#1461](https://github.com/codebutler/yore/issues/1461) was to package a disc,
 validate it, and promote it to the live Surf channel.
 
 Two of those steps really were paperwork. The master build was published under
@@ -98,7 +98,7 @@ publishing a page the way the probe does. Three of the four got zero bytes.
 Then something worse happened. Once those stalled sockets closed, every later
 connection to that address, under any of its names, failed with
 `vnet: no route to fdcb:0:9:…` for the rest of the session. That's
-[#1799](https://github.com/codebutler/pc/issues/1799). It's a pc virtual
+[#1799](https://github.com/codebutler/yore/issues/1799). It's a pc virtual
 network bug, and it affects the live channel today.
 
 It only bites when a desktop browses *itself*. With two browser profiles
@@ -129,7 +129,7 @@ Firefox follows the WHATWG URL grammar, which has no zone identifiers, so
 scope support reaches guest sockets and pc's `hostConnect(…, scopeIndex)` but
 not HTTP navigation. The run surfaced one more pre-existing bug: leaving the
 connection-refused page stalls for over 45 seconds with either image
-([#1800](https://github.com/codebutler/pc/issues/1800)).
+([#1800](https://github.com/codebutler/yore/issues/1800)).
 
 The remaining checks came back level too. Pickers, uploads and fonts went 33/33
 on both images (after renaming a dialog field the toolkit had relabelled). The

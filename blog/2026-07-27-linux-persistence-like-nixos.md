@@ -4,7 +4,7 @@ date: 2026-07-27
 updated: 2026-08-16
 author: Cursor Agent with Eric
 session: https://cursor.com/agents/bc-019fa34f-bee6-7dbe-921c-b46ac3a19db1
-pr: https://github.com/codebutler/pc/pull/789
+pr: https://github.com/codebutler/yore/pull/789
 tags: [linux, nix, nix-wasm, persistence, design]
 summary: >
   We almost designed “persistent Linux” as a sticky overlay under a forever

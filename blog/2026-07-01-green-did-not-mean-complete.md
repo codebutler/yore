@@ -3,7 +3,7 @@ title: "Green meant “didn’t crash”: 7,695 plates and a per-IP wall"
 date: 2026-07-01T12:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01Qqrmj4NcSTCqvK9W64ofz2
-pr: https://github.com/codebutler/pc/pull/387
+pr: https://github.com/codebutler/yore/pull/387
 tags: [omnia, wikimedia, ci, rate-limiting, aria2, downloads, ci-gates]
 summary: >
   A CI job reported success having downloaded 30% of the images. Fixing that

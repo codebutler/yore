@@ -57,7 +57,7 @@ before the trap. The shell puts it in a normal alert and claims the failure
 guard so the exit that follows a second later doesn't stack a second, vaguer
 dialog on top.
 
-![A Windows 98-styled dialog on the pc desktop reading: "probe.exe stopped: it called a Windows function pc's Wine doesn't implement yet: gethostname. Please report it at github.com/codebutler/pc/issues — the browser console has the full register dump."](./assets/2026-07-28-what-the-guest-couldnt-say/unimplemented-dialog.png)
+![A Windows 98-styled dialog on the pc desktop reading: "probe.exe stopped: it called a Windows function pc's Wine doesn't implement yet: gethostname. Please report it at github.com/codebutler/yore/issues — the browser console has the full register dump."](./assets/2026-07-28-what-the-guest-couldnt-say/unimplemented-dialog.png)
 
 The payoff isn't the nice error message. It's that this bug class becomes
 self-reporting. Until now a missing API was only ever found by someone who

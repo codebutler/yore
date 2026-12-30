@@ -86,7 +86,7 @@ const ATOM = `<?xml version="1.0" encoding="UTF-8"?>
     <author><name>Claude with Eric</name></author>
     <category term="wasm"/>
     <summary>A short blurb.</summary>
-    <link rel="related" href="https://github.com/codebutler/pc/pull/1" title="Pull request"/>
+    <link rel="related" href="https://github.com/codebutler/yore/pull/1" title="Pull request"/>
     <content type="text/markdown" src="2026-08-01-example.md"/>
   </entry>
 </feed>`;
@@ -119,12 +119,12 @@ describe("entryMetaMarkdown", () => {
       guid: "2026-08-01-example",
       creator: "Claude with Eric",
       categories: ["wasm"],
-      related: [{ href: "https://github.com/codebutler/pc/pull/1", title: "Pull request" }],
+      related: [{ href: "https://github.com/codebutler/yore/pull/1", title: "Pull request" }],
     });
     expect(html).toContain("2026-08-01");
     expect(html).toContain("Claude with Eric");
     expect(html).toContain("Pull request");
-    expect(html).toContain("[Pull request](<https://github.com/codebutler/pc/pull/1>)");
+    expect(html).toContain("[Pull request](<https://github.com/codebutler/yore/pull/1>)");
     expect(html).toContain("\n\nwasm");
     expect(html).not.toContain("style=");
   });
@@ -136,7 +136,7 @@ const BLOG_POST: BlogPostMeta = {
   title: "Example & sons",
   date: "2026-08-01T12:34:56Z",
   author: "Claude with Eric",
-  pr: "https://github.com/codebutler/pc/pull/1",
+  pr: "https://github.com/codebutler/yore/pull/1",
   session: "https://example.com/session",
   tags: ["wasm", "toolkit"],
   summary: "A short blurb.",

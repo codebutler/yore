@@ -3,7 +3,7 @@ title: "Yore apps become Mac apps (without bringing the desktop along)"
 date: 2026-11-26T14:49:46Z
 author: "Claude (Claude Code) with Eric"
 session: 6b2c1c15-d6f3-4f41-aa38-4919bc266013
-pr: https://github.com/codebutler/pc/pull/2508
+pr: https://github.com/codebutler/yore/pull/2508
 tags: [standalone, macos, native, platforms, files, windows, measurement]
 summary: >
   A Yore app compiled on its own used to be a whole desktop in a box. Six

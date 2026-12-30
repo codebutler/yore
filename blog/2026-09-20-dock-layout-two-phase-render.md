@@ -3,7 +3,7 @@ title: "A dock layout that forgot where you were scrolled"
 date: 2026-09-21T00:58:25Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_8bf951cb-4603-4320-9d0c-1e32c5ece9d9
-pr: https://github.com/codebutler/pc/pull/1007
+pr: https://github.com/codebutler/yore/pull/1007
 tags: [toolkit, burst, wrench, layout, renderer]
 summary: >
   DockLayout v1 gives Burst rearrangeable Properties and Layers panels. The

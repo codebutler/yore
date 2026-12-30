@@ -3,7 +3,7 @@ title: "One network to route them all: collapsing three Wisp paths into the stac
 date: 2026-07-21T20:02:21Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01BWwghSyfsKrdKh3G1sc26k
-pr: https://github.com/codebutler/pc/pull/717
+pr: https://github.com/codebutler/yore/pull/717
 tags: [networking, lwip, vnet, wasm, curl, wisp, refactoring, debugging, checksums]
 summary: >
   Reviewing two networking PRs turned into an architecture decision: pc had
@@ -15,11 +15,11 @@ summary: >
 This started as a code review and ended as a rewrite — the good kind, where the
 rewrite deletes more than it adds.
 
-Two PRs were on the table. [#715](https://github.com/codebutler/pc/pull/715)
+Two PRs were on the table. [#715](https://github.com/codebutler/yore/pull/715)
 re-architected the Linux guest's internet uplink to terminate at the lwIP
 gateway and forward out an L3 TUN (`wan0`) — the culmination of the
 "[one packet, then silence](2026-07-21-one-packet-then-silence.md)" hunt.
-[#713](https://github.com/codebutler/pc/pull/713) gave the terminal real `curl`
+[#713](https://github.com/codebutler/yore/pull/713) gave the terminal real `curl`
 8.11.1 compiled to `wasm32-wasi`, its BSD sockets bridged over a futex to a
 **private WispClient** it built itself.
 
@@ -195,7 +195,7 @@ input path, and the culprit was one line in `lwipopts.h`:
 forwarding. It exists so a DHCP client can catch an offer before it has an IP —
 but defined to `(1)` it swallowed **every** off-LAN guest UDP datagram into
 `udp_input`, where it died for want of a listener. Restricting the hook to the
-DHCP ports (`67`/`68`) and rebuilding the wasm ([#721](https://github.com/codebutler/pc/pull/721))
+DHCP ports (`67`/`68`) and rebuilding the wasm ([#721](https://github.com/codebutler/yore/pull/721))
 sent guest UDP out `wan0` like TCP.
 
 **Then TCP still didn't complete** — and this one was a proper hunt. The guest
@@ -236,7 +236,7 @@ offload engine that doesn't exist, and nothing ever filled them back in. (The
 local-output path zeroes *then* recomputes via `inet_chksum` a few lines later;
 the forward path never got that second half.)
 
-The fix ([#722](https://github.com/codebutler/pc/pull/722)) is a deletion: drop
+The fix ([#722](https://github.com/codebutler/yore/pull/722)) is a deletion: drop
 the offload-zeroing block entirely. The incremental update just above already
 keeps the IP header valid across the TTL decrement, and forwarding touches
 neither the L4 payload nor the pseudo-header, so the TCP checksum was correct all

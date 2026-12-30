@@ -3,7 +3,7 @@ title: "The Settings Panel That Didn't Know What It Was About"
 date: 2026-08-05T12:27:08Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_017ad91E4LpTZyn7m9ppHFfx
-pr: https://github.com/codebutler/pc/pull/850
+pr: https://github.com/codebutler/yore/pull/850
 tags: [toolkit, settings, yorenet, nostr, chirp, ui]
 summary: >
   Redesigning Settings → YoreNet turned into a scoping question: most of the

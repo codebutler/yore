@@ -3,7 +3,7 @@ title: "A document is a value"
 date: 2026-09-30T20:05:48Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1288
+pr: https://github.com/codebutler/yore/pull/1288
 tags: [wrench, wren, documents, yorelink, rich-text, history]
 summary: >
   Text, Page and Brush share one document chrome: drafts, recents, rename,

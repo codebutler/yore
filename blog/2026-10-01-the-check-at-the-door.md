@@ -3,7 +3,7 @@ title: "The check at the door"
 date: 2026-10-01T01:10:51Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code
-pr: https://github.com/codebutler/pc/pull/1317
+pr: https://github.com/codebutler/yore/pull/1317
 tags: [wren, types, fork, wrench, debugger]
 summary: >
   T11 gives Wren's annotations an optional run-time meaning. In a Wrench

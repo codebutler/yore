@@ -1,6 +1,6 @@
 # Four TravelPilot navigation CDs
 
-Issue [#2537](https://github.com/codebutler/pc/issues/2537) follows catalogue ranks 3, 11 and 14. All four images contain a readable, multiscale vector display map. A separate navigation database occupies much of each image. **Keep all four editions local.** The measured display and traffic layers do not establish named street coverage, house ranges or a routable graph.
+Issue [#2537](https://github.com/codebutler/yore/issues/2537) follows catalogue ranks 3, 11 and 14. All four images contain a readable, multiscale vector display map. A separate navigation database occupies much of each image. **Keep all four editions local.** The measured display and traffic layers do not establish named street coverage, house ranges or a routable graph.
 
 ## Media and dates
 

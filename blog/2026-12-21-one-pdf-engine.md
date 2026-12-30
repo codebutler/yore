@@ -2,7 +2,7 @@
 title: "One PDF engine, three hosts, and the Find marks nobody could see"
 date: 2026-12-21T17:45:00Z
 author: "Claude (Claude Code) with Eric"
-pr: https://github.com/codebutler/pc/pull/2911
+pr: https://github.com/codebutler/yore/pull/2911
 session: "claude-code:7793b172-dfb8-4fa6-851f-bbd51742b71a (Paseo workspace 25nhaapq, joyous-quail; agent pf)"
 tags: [pdf, pdfium, wasm, viewer, ios, native, compositor]
 summary: >

@@ -73,7 +73,7 @@ Fixing that is a real feature with a real policy question: should a
 stranger's YoreNet page be able to launch apps on your computer? It doesn't
 belong in a welcome page. So the page names its apps in plain text ("Buzz",
 "Settings › YoreNet", "look in the Start menu, mostly under Internet"), and
-the gap is [#1672](https://github.com/codebutler/pc/issues/1672). The only
+the gap is [#1672](https://github.com/codebutler/yore/issues/1672). The only
 thing on the page that looks clickable is clickable.
 
 ## Two fonts that weren't what they seemed

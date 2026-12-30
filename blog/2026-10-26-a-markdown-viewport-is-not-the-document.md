@@ -3,7 +3,7 @@ title: "A Markdown viewport is not the document"
 date: 2026-10-26T12:45:55Z
 author: Codex
 session: paseo://agent/b0010a78-01b9-424d-a206-4da01a2277c0
-pr: https://github.com/codebutler/pc/pull/1981
+pr: https://github.com/codebutler/yore/pull/1981
 tags: [performance, markdown, text, rendering]
 summary: >
   A game ROM with a Markdown extension exposed two ways a preview could freeze a desktop: automatic admission of unsuitable content and layout of every block at once.

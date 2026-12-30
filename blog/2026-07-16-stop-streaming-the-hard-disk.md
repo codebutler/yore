@@ -3,7 +3,7 @@ title: "Stop Streaming the Hard Disk"
 date: 2026-07-16T16:08:23Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_018igGPRrbpcCoVdjiVvp4tU
-pr: https://github.com/codebutler/pc/pull/611
+pr: https://github.com/codebutler/yore/pull/611
 tags: [machines, emulation, vfs, downloads, v86, qemu]
 summary: >
   Machines' big classic-OS images used to stream from i.copy.sh forever —

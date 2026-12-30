@@ -3,7 +3,7 @@ title: "The buttons that were never wired"
 date: 2026-09-23T20:35:26Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_faefbabc-a02a-4543-bf7c-b7b85cdda69c
-pr: https://github.com/codebutler/pc/pull/1109
+pr: https://github.com/codebutler/yore/pull/1109
 tags: [sheet, page, toolkit, rich-text, debugging, agent-browser]
 summary: >
   Sheet's insert/delete row and column buttons had never done anything, and

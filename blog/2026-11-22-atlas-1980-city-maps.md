@@ -3,7 +3,7 @@ title: "Atlas's 1980 city maps, and the files that came before TIGER"
 date: 2026-11-22T14:51:17Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, dime-1980"
-pr: https://github.com/codebutler/pc/pull/2467
+pr: https://github.com/codebutler/yore/pull/2467
 tags: [atlas, dime, census, datum, fixed-width, history]
 summary: >
   Atlas's timeline now starts in 1980. The Census Bureau's GBF/DIME files

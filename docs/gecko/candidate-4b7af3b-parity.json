@@ -74,7 +74,7 @@
         "connections": 35,
         "stalledAfterHeaders": 7
       },
-      "note": "pc vnet defect reproduced without Gecko: https://github.com/codebutler/pc/issues/1799"
+      "note": "pc vnet defect reproduced without Gecko: https://github.com/codebutler/yore/issues/1799"
     },
     "upgrade from live + six reloads": {
       "candidate": {

@@ -992,7 +992,7 @@
       "licence": null,
       "evidence": [
         {
-          "url": "https://github.com/codebutler/pc/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md",
+          "url": "https://github.com/codebutler/yore/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md",
           "note": "catalogue second-pass row: manualzilla-id-5866892, -6861393, -6861440"
         }
       ],
@@ -1078,7 +1078,7 @@
       "licence": null,
       "evidence": [
         {
-          "url": "https://github.com/codebutler/pc/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md",
+          "url": "https://github.com/codebutler/yore/blob/atlas-cdrom-catalogue/docs/superpowers/specs/atlas-cdrom-catalogue/canada-latam.md",
           "note": "catalogue row: Garmin MetroGuide Canada 1999, not found"
         }
       ],
@@ -1765,7 +1765,7 @@
         "decodeNote": "Text decoded by Atlas (second round); not shipped.",
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "second round: '1,160,505 Canadian (a fourth field)'"
           }
         ],
@@ -1820,7 +1820,7 @@
         "format": "unknown",
         "evidence": [
           {
-            "url": "https://github.com/codebutler/pc/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
+            "url": "https://github.com/codebutler/yore/blob/main/docs/superpowers/specs/2026-11-22-atlas-phonebook-sources.md",
             "note": "Out of scope: '`CAN97` (Canada)'"
           }
         ],

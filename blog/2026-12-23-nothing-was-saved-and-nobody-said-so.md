@@ -3,7 +3,7 @@ title: "Nothing was saved, and nobody said so"
 date: 2026-12-23T18:00:00Z
 author: "Claude (Claude Code) with Eric"
 session: https://claude.ai/code/session_01RQEhxrytGPXJrKiSmPYFna
-pr: https://github.com/codebutler/pc/pull/2982
+pr: https://github.com/codebutler/yore/pull/2982
 tags: [files, neighbors, smb, linux, data-loss]
 summary: >
   Adding a line to a file on a Windows share emptied it. Copying a picture to

@@ -2,6 +2,7 @@
 title: "Help and Beacon on the web"
 date: 2026-12-30T12:57:14Z
 author: Claude (Claude Code) with Eric
+pr: https://github.com/codebutler/yore/pull/3183
 tags: [web, documentation, design, blog]
 summary: >
   Yore's help and this blog only existed inside the desktop, where search

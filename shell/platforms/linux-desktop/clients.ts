@@ -673,11 +673,24 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
     return input === lastInput && performance.now() < until;
   }
 
+  /** What the popup `id` was opened from in the end, itself if it is none.
+   *  Popups opened from each other have no such end: that is an error, and not
+   *  looked for without end (the engine keeps no stack for a call in tail
+   *  position, so asking each one's parent in turn would never stop). */
+  function openedFrom(id: number): number {
+    let from = id;
+    for (let steps = popups.size; ; steps--) {
+      const popup = popups.get(from);
+      if (!popup) return from;
+      if (steps === 0) throw new Error(`popup ${String(id)} is opened from itself`);
+      from = popup.parent;
+    }
+  }
+
   /** The window surface `id` is of; 0 for one outside any window. */
   function windowOf(id: number): number {
-    const popup = popups.get(id);
-    if (popup) return windowOf(popup.parent);
-    return toplevels.has(id) ? id : 0;
+    const from = openedFrom(id);
+    return toplevels.has(from) ? from : 0;
   }
 
   function wirePointer(
@@ -1476,8 +1489,7 @@ export function createLinuxClients(options: LinuxClientsOptions): LinuxClients {
 
   /** The layer surface `id` is, or is a popup of. */
   function layerOf(id: number): Layer | undefined {
-    const popup = popups.get(id);
-    return popup ? layerOf(popup.parent) : layers.get(id);
+    return layers.get(openedFrom(id));
   }
 
   /** Whether it is in front: active, or a sheet on one that is. */

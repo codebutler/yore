@@ -2,8 +2,8 @@ name: CI
 
 # Runs on READY pull requests only, and in full once a night from nightly.yml
 # (`workflow_call`). There is no run per push to main and none for a draft: in
-# one day 117 PR pushes and 24 merges had each started everything, on one
-# shared Mac, and most of those runs were cancelled by the next one. A PR runs
+# one day 117 PR pushes and 24 merges had each started everything, and most of
+# those runs were cancelled by the next one. A PR runs
 # the unit tests near its change (scripts/test-selection.mjs); the night runs
 # them all.
 #
@@ -21,8 +21,8 @@ name: CI
 # access to trigger, and gets the same read-only token as every other run.
 #
 # SECURITY: pull_request_target runs the workflow definition from the BASE
-# branch, but the checkout below pulls the PR HEAD, so PR code executes on the
-# self-hosted runner with the base repo's token. Guard the job so ONLY in-repo
+# branch, but the checkout below pulls the PR HEAD, so PR code executes with
+# the base repo's token and in main's cache scope. Guard the job so ONLY in-repo
 # PRs (head.repo.full_name == github.repository) ever run; fork PRs are skipped
 # under the non-required job name ('checks not run') before a runner is
 # requested. Permissions stay contents:read and pull-requests:read, and no
@@ -64,15 +64,8 @@ jobs:
       github.event.action != 'closed' && !github.event.pull_request.draft &&
       (github.event_name != 'pull_request_target' ||
       github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: [self-hosted, linux, ARM64, lima]
-    # Several of these jobs running at once share the Lima host's CPUs. Under
-    # that load typecheck and tests balloon from minutes to 15+ minutes and
-    # otherwise healthy tests time out. Queue every checks job, the nightly one
-    # included, rather than oversubscribing the host. The workflow concurrency
-    # above still cancels superseded runs of the same PR.
-    concurrency:
-      group: ci-checks-lima
-      queue: max
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -158,6 +151,12 @@ jobs:
       - name: Install xorriso
         if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         run: command -v xorriso || { sudo apt-get update && sudo apt-get install -y xorriso; }
+      # The runner pipes core dumps to systemd-coredump, which ignores `ulimit -c 0`
+      # and holds a crashed Bun for 17 s; a test that crashes one on purpose then
+      # times out.
+      - name: Turn core dumps off
+        if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
+        run: sudo sysctl -w kernel.core_pattern=core
       - name: test # bun test (pure-logic unit tests; PRs scoped to affected tests)
         if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         env:
@@ -165,7 +164,7 @@ jobs:
         run: bun run test
 
       # Through scripts/test.mjs like the unit tests, so a test that only
-      # timed out under the shared runner's load is retried serially too.
+      # timed out under load is retried serially too.
       - name: Browser-free calculator scenarios
         if: ${{ !cancelled() && steps.scope.outputs.docs != 'true' }}
         run: |

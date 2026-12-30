@@ -31,9 +31,9 @@ concurrency:
 jobs:
   debian-acceptance:
     # Long-running acceptance lane (timeout 180m) exercising both Debian (2 GiB
-    # guest RAM) and nix-wasm NOMMU (1.75 GiB state-disk SAB): needs the 8 GB
-    # heavy pool (.claude/rules/ci-workflows.md).
-    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    # guest RAM) and nix-wasm NOMMU (1.75 GiB state-disk SAB): 4.5 GB of memory
+    # is not enough.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4.2.2

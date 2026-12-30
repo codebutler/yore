@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { migrateKernelTerminologySources } from "./migrate-toolkit-class-imports.mjs";
 
 // The scoped language service still follows real imports, and profiling
-// under load showed 795 source files in its program. The shared Lima host
+// under load showed 795 source files in its program. The CI runner
 // has stretched these cold calls to 35–90 seconds in CI (#2552).
 setDefaultTimeout(120_000);
 

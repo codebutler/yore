@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   sync:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout pc
         uses: actions/checkout@v4.2.2

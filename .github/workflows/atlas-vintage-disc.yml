@@ -55,8 +55,7 @@
 # kept; the map switches classes at fixed zooms (apps/atlas/tiger/
 # draw-zoom.ts): interstates nationwide, local streets once you zoom into a city.
 #
-# Memory: the lima runner capped a job at 4,500 MiB; the heavy runner now
-# has 8 GB. A national 2010 street build fits in a linux/arm64 container
+# Memory: the runner has 16 GB. A national 2010 street build fits in a linux/arm64 container
 # with the 4,500 MiB cap at pool 6 (2026-11-20: anon peak 3,942 MiB, on Los
 # Angeles in the county pass); see .claude/rules/disc-packages.md, "TIGER
 # build memory". Shapefile years run at ATLAS_POOL 4 (vintage-params.ts
@@ -132,10 +131,11 @@ concurrency: atlas-vintage-disc
 
 jobs:
   rebuild:
-    runs-on: [self-hosted, linux, ARM64, lima, heavy] # long job: the separate heavy pool, never a CI slot
-    # A national build downloads ~3,200 counties; the default 6 h job limit is
-    # too tight for that on a shared host.
-    timeout-minutes: 720
+    runs-on: ubuntu-24.04-arm
+    # GitHub's limit for a job on a hosted runner. The slowest year took 157 min
+    # on the self-hosted runner this ran on until 2026-12-30; a year that climbs
+    # to a second rung downloads everything again.
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       # Serialized: years hitting the Census FTP (or r2.dev) at once trips its
@@ -144,8 +144,8 @@ jobs:
       # "all" is every year, 27 of them, run one after another.
       max-parallel: 1
       matrix:
-        # The year choice builds the matrix, so unselected years never occupy
-        # a lima runner slot. (The matrix context is not available in a
+        # The year choice builds the matrix, so unselected years never take
+        # a runner. (The matrix context is not available in a
         # job-level `if:` — a workflow using it fails to load.)
         year: ${{ fromJSON(inputs.years != '' && inputs.years || (inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006","2007","2008","2009","2010","2011","2012","2013","2014","2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"]' || format('["{0}"]', inputs.year))) }}
     steps:

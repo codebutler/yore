@@ -162,8 +162,8 @@ const HEADROOM_BYTES = 0.7 * 1024 ** 3;
 
 /**
  * The memory this process may actually use. Inside a container, `totalmem()`
- * reports the whole VM (13 GB on the lima runner) while the job's cgroup is
- * capped at 4.5 GB (RUNNER_MEMORY), so read the cgroup limit when there is one.
+ * reports the whole host's memory while the cgroup may be
+ * capped lower, so read the cgroup limit when there is one.
  */
 function memoryBudget() {
   for (const path of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {

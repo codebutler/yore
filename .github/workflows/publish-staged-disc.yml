@@ -41,9 +41,8 @@ concurrency: publish-staged-disc-${{ inputs.package }}
 
 jobs:
   publish:
-    # A manifest package can be ~2 GB down and up: past the 15-minute line
-    # that puts a job on the heavy runner (.claude/rules/ci-workflows.md).
-    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    # A manifest package can be ~2 GB down and up.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
       # The pointer step runs `node -e`; the runner's ambient node is v20.

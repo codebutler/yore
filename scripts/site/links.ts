@@ -39,7 +39,7 @@ export function brokenLinks(
 
   const broken: BrokenLink[] = [];
   for (const [page, html] of pages) {
-    for (const match of html.matchAll(/ (?:href|src)="([^"]*)"/g)) {
+    for (const match of html.matchAll(/ (?:href|src|srcset)="([^"]*)"/g)) {
       const target = decode(match[1] ?? "");
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
       const [address = "", hash = ""] = target.split("#");

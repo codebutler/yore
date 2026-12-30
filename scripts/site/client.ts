@@ -18,17 +18,6 @@ const remember = (key: string, value: string): void => {
 const readJson = async <T>(name: string): Promise<T> =>
   (await (await fetch(`${base}/${name}`)).json()) as T;
 
-// ── Light and dark ───────────────────────────────────────────────────
-
-document.querySelector(".scheme")?.addEventListener("click", () => {
-  const dark = root.dataset.scheme
-    ? root.dataset.scheme === "dark"
-    : matchMedia("(prefers-color-scheme: dark)").matches;
-  const next = dark ? "light" : "dark";
-  root.dataset.scheme = next;
-  remember("yore-scheme", next);
-});
-
 // ── TypeScript and Wren ──────────────────────────────────────────────
 
 const languages = document.querySelectorAll<HTMLButtonElement>(".langs button");

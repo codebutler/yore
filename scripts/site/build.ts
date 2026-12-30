@@ -178,6 +178,8 @@ export async function buildSite(options: BuildOptions): Promise<{ pages: number;
   write("assets/site.js", script);
   for (const [from, to] of FONTS) copy(`fonts/${from}`, `assets/fonts/${to}`);
   copy("img/icons/yore/computer-favicon.svg", "assets/icon.svg");
+  copy("scripts/site/assets/hero-light.png", "assets/hero-light.png");
+  copy("scripts/site/assets/hero-dark.png", "assets/hero-dark.png");
   for (const [from, to] of BLOG_LEGACY_SCREENSHOTS) {
     if (existsSync(join(REPO_ROOT, from))) copy(from, to);
   }

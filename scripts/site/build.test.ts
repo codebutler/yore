@@ -98,6 +98,15 @@ describe.each([
     expect(notFoundPage(ctx)).toContain('<meta name="robots" content="noindex">');
   });
 
+  test("light and dark mode follow system preference without a toolbar toggle", () => {
+    const home = page("/");
+    expect(home).not.toContain('class="scheme"');
+    expect(home).toContain(
+      `<source srcset="${base}/assets/hero-dark.png" media="(prefers-color-scheme: dark)">`,
+    );
+    expect(home).toContain(`<img src="${base}/assets/hero-light.png"`);
+  });
+
   test("a post carries its date, pull request and breadcrumbs", () => {
     const post = content.posts.find((p) => /^\d+$/.test(p.meta.pr ?? ""));
     if (!post) throw new Error("No post gives a bare pull request number");

@@ -33,8 +33,9 @@ import { treeHtml } from "./tree.ts";
 const HOME_DESCRIPTION =
   "Yore is a desktop environment for the browser, macOS and Linux, with its own windows, files, " +
   "network and apps. Read the documentation and the development blog.";
-/** Four chat programs from four systems in one room, on the desktop. */
-const HOME_PICTURE = "/blog/assets/2026-10-17-a-desktop-with-no-window/native-four-clients.png";
+/** Matching light and dark captures of the Yore desktop (Atlas, Executor, Amp, Calc, Clock). */
+const HOME_PICTURE_LIGHT = "/assets/hero-light.png";
+const HOME_PICTURE_DARK = "/assets/hero-dark.png";
 /** What Beacon calls this feed. */
 const FEED_TITLE = "Development Blog";
 
@@ -47,15 +48,7 @@ export interface PageContext {
 
 // ── The document ─────────────────────────────────────────────────────
 
-type IconName =
-  | "yore"
-  | "book"
-  | "file-text"
-  | "github"
-  | "home"
-  | "moon"
-  | "notebook"
-  | "rss-square";
+type IconName = "yore" | "book" | "file-text" | "github" | "home" | "notebook" | "rss-square";
 const icon = (name: IconName): string => `<i class="i" style="--i: var(--i-${name})"></i>`;
 
 interface Crumb {
@@ -85,18 +78,17 @@ interface Shell {
   readonly hidden?: boolean;
 }
 
-/** Runs before the first paint: the saved scheme and language. */
+/** Runs before the first paint: the saved reference language. */
 const BOOT_SCRIPT =
   "(()=>{const r=document.documentElement,g=k=>{try{return localStorage.getItem(k)}catch{}};" +
-  'r.classList.remove("no-js");const s=g("yore-scheme");if(s)r.dataset.scheme=s;' +
-  'r.dataset.lang=g("yore-lang")||"ts"})()';
+  'r.classList.remove("no-js");r.dataset.lang=g("yore-lang")||"ts"})()';
 
 const scriptJson = (value: object): string => JSON.stringify(value).replace(/</g, "\\u003c");
 
 function shell(ctx: PageContext, page: Shell): string {
   const { site } = ctx;
   const url = site.absolute(page.path);
-  const image = page.image ?? site.absolute(HOME_PICTURE);
+  const image = page.image ?? site.absolute(HOME_PICTURE_LIGHT);
   const meta = (name: string, content: string): string =>
     `<meta ${name.startsWith("og:") || name.startsWith("article:") ? "property" : "name"}="${name}" content="${escapeHtml(content)}">`;
   const asset = (path: string): string => escapeHtml(site.href(path));
@@ -149,7 +141,6 @@ ${head.join("\n")}
 <nav class="places" aria-label="Site">${place("home", "Home", "/")}${place("help", "Help", WELCOME.path)}${place("blog", "Blog", BLOG.path)}<a href="${GITHUB_REPO_URL}">GitHub</a></nav>
 ${paneButton}<nav class="location" aria-label="Location">${icon(page.icon)}<ol>${crumbs.join("")}</ol></nav>
 <div class="search" role="search"><input type="search" placeholder="Search" aria-label="Search" autocomplete="off" spellcheck="false"><ul class="results" hidden></ul></div>
-<button class="scheme" type="button" aria-label="Light or dark">${icon("moon")}</button>
 <a class="open" href="${YORE_APP_URL}">Open Yore</a>
 </header>
 ${page.body}
@@ -609,7 +600,7 @@ export function homePage(ctx: PageContext): string {
 <section class="hero"><div><h1>Yore</h1>
 <p>A desktop environment that runs in a web browser, on macOS and on Linux. It has its own window manager, file system, peer-to-peer network, apps and app builder.</p>
 <p>It also runs programs made for Windows 98, classic Mac OS, Mac OS X 10.6, Palm OS, DOS and Linux.</p></div>
-<figure><a href="${YORE_APP_URL}"><img src="${escapeHtml(site.href(HOME_PICTURE))}" width="1440" height="810" alt="The Yore desktop with four chat windows open on the same room: Buzz, mIRC, Wallops and XChat. Each shows the same messages in its own system's look."></a><figcaption>Buzz on Yore, mIRC for Windows 98, Wallops for the 68k Mac and XChat for Linux, all in one chat room</figcaption></figure></section>
+<figure><a href="${YORE_APP_URL}"><picture><source srcset="${escapeHtml(site.href(HOME_PICTURE_DARK))}" media="(prefers-color-scheme: dark)"><img src="${escapeHtml(site.href(HOME_PICTURE_LIGHT))}" width="1440" height="810" alt="The Yore desktop with Atlas, Executor (classic 68k Mac launcher), Amp, Calc and Clock open over the blueprint grid."></picture></a><figcaption>Atlas, Executor, Amp, Calc and Clock on the Yore desktop</figcaption></figure></section>
 <section class="board"><h2>Help</h2><div class="panels">${HELP_SECTIONS.filter((s) => s !== WELCOME)
       .map(panel)
       .join("\n")}</div></section>
